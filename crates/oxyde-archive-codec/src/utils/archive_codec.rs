@@ -17,8 +17,12 @@ pub enum Level {
 const LZMA_MEMORY_KB: u32 = 1024 * 1024;
 /// 2^30 bytes, the same 1 GiB.
 const ZSTD_WINDOW_LOG: u32 = 30;
-// Bound multithreaded xz under the worker's 1 GiB job, with room for I/O buffers.
-const XZ_ENCODER_MEMORY: u64 = 512 * 1024 * 1024;
+/// What multithreaded encoders plan for in a 1 GiB worker, with room for I/O buffers.
+const ENCODER_MEMORY: u64 = 512 * 1024 * 1024;
+/// Zstandard at level 19 with an 8 MiB window, per thread: its tables, a 32 MiB job, its
+/// share of the input ring and the job's output; then what the ring holds beyond.
+const ZSTD_BEST_THREAD: u64 = 160 * 1024 * 1024;
+const ZSTD_BEST_SHARED: u64 = 128 * 1024 * 1024;
 
 fn invalid_stream() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Invalid compressed stream")
@@ -95,6 +99,17 @@ pub fn encoder<W: Write>(
     level: Level,
     threads: usize,
 ) -> io::Result<Encoder<W>> {
+    encoder_within(ENCODER_MEMORY, codec, output, level, threads)
+}
+
+/// Uses as many of `threads` as `memory` bytes hold.
+pub fn encoder_within<W: Write>(
+    memory: u64,
+    codec: Codec,
+    output: W,
+    level: Level,
+    threads: usize,
+) -> io::Result<Encoder<W>> {
     let pick = |fast: u32, normal: u32, best: u32| match level {
         Level::Fast => fast,
         Level::Normal => normal,
@@ -110,11 +125,15 @@ pub fn encoder<W: Write>(
             bzip2::Compression::new(pick(1, 6, 9)),
         )),
         // Preset 8 has the 32 MiB dictionary of 7z best; preset 9 needs 674 MiB per thread.
-        Codec::Xz => xz_encoder(output, pick(1, 6, 8), threads)?,
+        Codec::Xz => xz_encoder(output, pick(1, 6, 8), threads, memory)?,
         Codec::Zstd => {
             let level = pick(1, 3, 19) as i32;
             let mut encoder = zstd::stream::write::Encoder::new(output, level)?;
-            let count = threads.min(if level >= 19 { 2 } else { 8 });
+            let count = threads.min(if level >= 19 {
+                (memory.saturating_sub(ZSTD_BEST_SHARED) / ZSTD_BEST_THREAD) as usize
+            } else {
+                8
+            });
             encoder.multithread(if count > 1 { count as u32 } else { 0 })?;
             encoder.window_log(23)?;
             Encoder::Zstd(encoder)
@@ -161,7 +180,12 @@ impl<R: Read> Read for Lz4Frames<R> {
 
 /// One thread streams a single block; several cut the input into independent blocks of
 /// three dictionaries, as `xz -T` does, with as many threads as the memory bound allows.
-fn xz_encoder<W: Write>(output: W, preset: u32, threads: usize) -> io::Result<Encoder<W>> {
+fn xz_encoder<W: Write>(
+    output: W,
+    preset: u32,
+    threads: usize,
+    memory: u64,
+) -> io::Result<Encoder<W>> {
     let mut options = lzma_rust2::XzOptions::with_preset(preset);
     let encoder = u64::from(options.lzma_options.get_memory_usage()) * 1024;
     let block = (3 * u64::from(options.lzma_options.dict_size)).max(1024 * 1024);
@@ -170,7 +194,7 @@ fn xz_encoder<W: Write>(output: W, preset: u32, threads: usize) -> io::Result<En
     // to be written in order.
     let usage = |count: u64| count * (encoder + 2 * block) + 3 * block;
     let mut count = threads.max(1) as u64;
-    while count > 1 && usage(count) > XZ_ENCODER_MEMORY {
+    while count > 1 && usage(count) > memory {
         count -= 1;
     }
     if count == 1 {

@@ -1,4 +1,5 @@
 //! A parser starts only after its resource job has been attached.
+use super::windows_worker_budget::Pool;
 use oxyde_preview_protocol::modes;
 use std::io::{self, Read, Write};
 use std::os::windows::{
@@ -66,7 +67,7 @@ impl Worker {
         memory_bytes: usize,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<(Self, std::fs::File, std::process::ChildStdin)> {
-        let budget = super::windows_worker_budget::acquire(memory_bytes, checkpoint)?;
+        let budget = super::windows_worker_budget::acquire(Pool::Common, memory_bytes, checkpoint)?;
         let job = job(memory_bytes)?;
         // Suggest enough capacity for one bounded video packet to reduce small
         // transfers through the polled pipe. Windows may choose another size.
@@ -86,7 +87,7 @@ impl Worker {
             _job: job,
             budget: Some(budget),
         };
-        super::windows_worker_budget::attach(HANDLE(worker.child.as_raw_handle()))?;
+        super::windows_worker_budget::attach(Pool::Common, HANDLE(worker.child.as_raw_handle()))?;
         unsafe {
             AssignProcessToJobObject(
                 HANDLE(worker._job.as_raw_handle()),

@@ -9,7 +9,7 @@ use crate::{
     platform::platform,
     utils::{
         archive_io_protocol::{
-            invalid, Entry, Frame, Message, Operation, Quality, Timestamp, MAX_BLOCK,
+            encode_memory, invalid, Entry, Frame, Message, Operation, Quality, Timestamp, MAX_BLOCK,
         },
         archive_limits::ArchiveBudget,
     },
@@ -106,6 +106,7 @@ pub(super) fn run(
         quality,
         entries: entries.len() as u64,
         output_limit,
+        memory: encode_memory(format),
         password,
         limits,
     };

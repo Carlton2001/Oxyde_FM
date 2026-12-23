@@ -34,12 +34,13 @@ pub(super) fn encode<T: Exchange>(
     quality: Quality,
     entries: u64,
     output_limit: u64,
+    memory: u64,
     password: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
     // AES encrypts each 7z block: the key comes before the compressor.
-    let seven_methods = |level: u32, turbo: bool| -> Vec<sevenz_rust2::EncoderConfiguration> {
+    let seven_methods = |plan: SevenPlan, bytes: u64| -> Vec<sevenz_rust2::EncoderConfiguration> {
         let mut methods = Vec::new();
         if let Some(password) = password {
             methods.push(
@@ -49,7 +50,7 @@ pub(super) fn encode<T: Exchange>(
                 .into(),
             );
         }
-        methods.push(seven_options(level, turbo).into());
+        methods.push(plan.options(bytes).into());
         methods
     };
     budget.check_entry_count(entries.try_into().map_err(|_| invalid())?)?;
@@ -64,7 +65,7 @@ pub(super) fn encode<T: Exchange>(
         Format::Zip => {
             // raw_copy_file copies in small blocks; coalesce them before IPC.
             let mut writer = zip::ZipWriter::new(io::BufWriter::with_capacity(MAX_BLOCK, output));
-            let mut jobs = ZipJobs::new();
+            let mut jobs = ZipJobs::new(memory);
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
                 let entry = metadata(connection, id)?;
@@ -127,8 +128,16 @@ pub(super) fn encode<T: Exchange>(
         Format::SevenZip => {
             let mut writer = sevenz_rust2::ArchiveWriter::new(output)
                 .map_err(super::super::archive_seven_open::archive_error)?;
-            writer.set_content_methods(seven_methods(level as u32, turbo(connection)?));
-            let mut solid = Vec::new();
+            // Reassessed at each solid block or large file, when Turbo may have changed.
+            let plan = || -> io::Result<SevenPlan> {
+                let threads = threads(turbo(connection)?);
+                Ok(SevenPlan::new(level as u32, threads, memory))
+            };
+            // The header, which holds the names, is encrypted with the writer's own methods:
+            // a block compressed elsewhere does not set them.
+            writer.set_content_methods(seven_methods(plan()?, 0));
+            let mut jobs = SolidJobs::new();
+            let mut solid = Solid::new();
             let mut solid_bytes = 0u64;
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
@@ -174,12 +183,17 @@ pub(super) fn encode<T: Exchange>(
                     continue;
                 }
                 if solid_bytes + entry.size > SOLID_BUFFER {
-                    flush_solid(&mut writer, &mut solid, connection)?;
+                    let plan = plan()?;
+                    jobs.compress(
+                        plan,
+                        seven_methods(plan, solid_bytes),
+                        std::mem::take(&mut solid),
+                        &mut writer,
+                        connection,
+                        checkpoint,
+                    )?;
                     solid_bytes = 0;
                 }
-                // lzma-rust2 0.22 keeps at most one chunk per thread in flight, so
-                // large files no longer need a single-threaded stream to bound memory.
-                writer.set_content_methods(seven_methods(level as u32, turbo(connection)?));
                 if !entry.directory && entry.size <= SOLID_BUFFER {
                     let mut bytes = Vec::with_capacity(entry.size as usize);
                     let mut reader = io::BufReader::with_capacity(
@@ -194,6 +208,10 @@ pub(super) fn encode<T: Exchange>(
                     notify(connection, Frame::new(Message::End { id }))?;
                     continue;
                 }
+                // lzma-rust2 0.22 keeps at most one chunk per thread in flight, so
+                // large files no longer need a single-threaded stream to bound memory.
+                jobs.drain_to(0, &mut writer, checkpoint)?;
+                writer.set_content_methods(seven_methods(plan()?, entry.size));
                 let reader = (!entry.directory).then(|| {
                     io::BufReader::with_capacity(
                         MAX_BLOCK,
@@ -208,7 +226,10 @@ pub(super) fn encode<T: Exchange>(
                 }
                 notify(connection, Frame::new(Message::End { id }))?;
             }
-            flush_solid(&mut writer, &mut solid, connection)?;
+            let plan = plan()?;
+            let methods = seven_methods(plan, solid_bytes);
+            jobs.compress(plan, methods, solid, &mut writer, connection, checkpoint)?;
+            jobs.drain_to(0, &mut writer, checkpoint)?;
             writer.finish()?.flush()?;
         }
         Format::Tar => {
@@ -223,7 +244,8 @@ pub(super) fn encode<T: Exchange>(
                 Quality::Best => crate::utils::archive_codec::Level::Best,
             };
             // Thread count is fixed at stream start; a later Turbo change has no effect.
-            let encoder = crate::utils::archive_codec::encoder(
+            let encoder = crate::utils::archive_codec::encoder_within(
+                encoder_memory(memory),
                 format.tar_codec().ok_or_else(invalid)?,
                 io::BufWriter::with_capacity(MAX_BLOCK, output),
                 level,
@@ -273,31 +295,4 @@ fn encode_tar<T: Exchange, W: Write>(
         notify(connection, Frame::new(Message::End { id }))?;
     }
     writer.finish()
-}
-
-fn flush_solid<W: Write + Seek, T: Exchange>(
-    writer: &mut sevenz_rust2::ArchiveWriter<W>,
-    solid: &mut Vec<(sevenz_rust2::ArchiveEntry, Vec<u8>)>,
-    connection: &Connection<T>,
-) -> io::Result<()> {
-    if solid.is_empty() {
-        return Ok(());
-    }
-    let (entries, readers): (Vec<_>, Vec<_>) = std::mem::take(solid)
-        .into_iter()
-        .map(|(entry, data)| {
-            (
-                entry,
-                sevenz_rust2::SourceReader::new(Checked {
-                    reader: io::Cursor::new(data),
-                    connection: connection.clone(),
-                    since_check: MAX_BLOCK,
-                }),
-            )
-        })
-        .unzip();
-    writer
-        .push_archive_entries(entries, readers)
-        .map_err(io::Error::other)?;
-    Ok(())
 }

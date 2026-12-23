@@ -23,14 +23,14 @@ fn mixed_workers_wait_for_memory_even_when_a_process_slot_is_free() {
 
 #[test]
 fn large_workers_leave_an_envelope_and_process_slot_for_navigation() {
-    let budget = Budget::with_reserve(2560, 4, 512);
+    let budget = Budget::with_reserve(2560, 4, 512, 0);
     let bulk = budget.acquire(1024, &|| Ok(()), Duration::ZERO).unwrap();
     let targeted = budget.acquire(1024, &|| Ok(()), Duration::ZERO).unwrap();
     assert!(budget.acquire(1024, &|| Ok(()), Duration::ZERO).is_err());
     let navigation = budget.acquire(512, &|| Ok(()), Duration::ZERO).unwrap();
     assert_eq!(budget.usage.lock().unwrap().bytes, 2560);
     drop((bulk, targeted, navigation));
-    let budget = Budget::with_reserve(4096, 4, 512);
+    let budget = Budget::with_reserve(4096, 4, 512, 0);
     let jobs = (0..3)
         .map(|_| budget.acquire(600, &|| Ok(()), Duration::ZERO).unwrap())
         .collect::<Vec<_>>();
@@ -41,7 +41,7 @@ fn large_workers_leave_an_envelope_and_process_slot_for_navigation() {
 
 #[test]
 fn seven_encoder_reservation_preserves_navigation_without_admitting_a_second_bulk_job() {
-    let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE);
+    let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE, 0);
     let encoder = budget
         .acquire(2 * 1024 * 1024 * 1024, &|| Ok(()), Duration::ZERO)
         .unwrap();
@@ -54,6 +54,48 @@ fn seven_encoder_reservation_preserves_navigation_without_admitting_a_second_bul
     assert_eq!(budget.usage.lock().unwrap().bytes, MEMORY_BYTES);
     drop((encoder, navigation));
     assert_eq!(budget.usage.lock().unwrap().bytes, 0);
+}
+
+#[test]
+fn an_encoder_with_its_own_pool_takes_neither_memory_nor_the_last_process_from_the_others() {
+    let large = 1024 * 1024 * 1024;
+    let budget = Budget::with_reserve(MEMORY_BYTES, 3, INTERACTIVE_RESERVE, 6 * large);
+    let encoder = |bytes| budget.acquire_in(Pool::Encoder, bytes, &|| Ok(()), Duration::ZERO);
+    let first = encoder(6 * large).unwrap();
+    assert!(
+        encoder(1).is_err(),
+        "one encoder's memory is never lent twice"
+    );
+    let decoder = budget.acquire(large, &|| Ok(()), Duration::ZERO).unwrap();
+    assert!(budget.acquire(large, &|| Ok(()), Duration::ZERO).is_err());
+    let navigation = budget
+        .acquire(INTERACTIVE_RESERVE, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    drop((first, decoder, navigation));
+    let usage = budget.usage.lock().unwrap();
+    assert_eq!((usage.bytes, usage.encoder_bytes), (0, 0));
+    assert_eq!((usage.workers, usage.large_workers), (0, 0));
+}
+
+#[test]
+fn encoder_memory_follows_the_computer_within_its_bounds() {
+    let grant = |ordinary, total, available| {
+        encoder_grant(ordinary, encoder_ceiling(total), total, available)
+    };
+    // 4 GiB: two LZMA2 threads instead of four or more.
+    assert_eq!(grant(2 * GIB, 4 * GIB, 2 * GIB), GIB);
+    // 8 GiB, whatever is free: as ever, and in the common pool.
+    assert_eq!(encoder_ceiling(8 * GIB), 0);
+    assert_eq!(grant(2 * GIB, 8 * GIB, 7 * GIB), 2 * GIB);
+    assert_eq!(grant(GIB, 8 * GIB, GIB / 2), GIB);
+    // 16 GiB, less what the hardware keeps.
+    assert_eq!(grant(GIB, 16 * GIB - GIB / 2, 8 * GIB), 2 * GIB);
+    assert_eq!(grant(GIB, 32 * GIB, 20 * GIB), 4 * GIB);
+    assert_eq!(grant(2 * GIB, 64 * GIB, 40 * GIB), 6 * GIB);
+    assert_eq!(grant(2 * GIB, 1024 * GIB, 900 * GIB), MAX_ENCODE_MEMORY);
+    // A large computer whose memory is in use.
+    assert_eq!(grant(2 * GIB, 64 * GIB, 6 * GIB), 3 * GIB);
+    assert_eq!(grant(2 * GIB, 64 * GIB, GIB), 2 * GIB);
 }
 
 #[test]
@@ -118,33 +160,40 @@ fn concurrent_mixed_envelopes_never_exceed_the_common_limits() {
 
 #[test]
 fn shared_job_has_native_aggregate_limits_without_breakaway() {
-    let job = create_job().unwrap();
-    let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    unsafe {
-        QueryInformationJobObject(
-            Some(HANDLE(job.as_raw_handle())),
-            JobObjectExtendedLimitInformation,
-            (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-            std::mem::size_of_val(&info) as u32,
-            None,
-        )
+    let encoder = 2 * GIB as usize;
+    let jobs = create_jobs(encoder).unwrap();
+    for (job, bytes) in [
+        (&jobs.root, MEMORY_BYTES + encoder),
+        // An encoder's share stays closed to the workers that parse files.
+        (&jobs.common, MEMORY_BYTES),
+    ] {
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        unsafe {
+            QueryInformationJobObject(
+                Some(HANDLE(job.as_raw_handle())),
+                JobObjectExtendedLimitInformation,
+                (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                std::mem::size_of_val(&info) as u32,
+                None,
+            )
+        }
+        .unwrap();
+        assert_eq!(info.JobMemoryLimit, bytes);
+        assert_eq!(
+            info.BasicLimitInformation.ActiveProcessLimit,
+            MAX_WORKERS as u32
+        );
+        assert_eq!(
+            (info.BasicLimitInformation.LimitFlags
+                & (JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK))
+                .0,
+            0
+        );
     }
-    .unwrap();
-    assert_eq!(info.JobMemoryLimit, MEMORY_BYTES);
-    assert_eq!(
-        info.BasicLimitInformation.ActiveProcessLimit,
-        MAX_WORKERS as u32
-    );
-    assert_eq!(
-        (info.BasicLimitInformation.LimitFlags
-            & (JOB_OBJECT_LIMIT_BREAKAWAY_OK | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK))
-            .0,
-        0
-    );
     let mut cpu = JOBOBJECT_CPU_RATE_CONTROL_INFORMATION::default();
     unsafe {
         QueryInformationJobObject(
-            Some(HANDLE(job.as_raw_handle())),
+            Some(HANDLE(jobs.root.as_raw_handle())),
             JobObjectCpuRateControlInformation,
             (&mut cpu as *mut JOBOBJECT_CPU_RATE_CONTROL_INFORMATION).cast(),
             std::mem::size_of_val(&cpu) as u32,
@@ -157,6 +206,50 @@ fn shared_job_has_native_aggregate_limits_without_breakaway() {
         cpu.ControlFlags,
         JOB_OBJECT_CPU_RATE_CONTROL_ENABLE | JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP
     );
+}
+
+/// The process probed by each pool, once in its jobs.
+#[test]
+fn only_an_encoder_reaches_past_the_common_total() {
+    use std::io::{BufRead, Write};
+    use std::os::windows::process::CommandExt;
+    use std::process::Stdio;
+    const MIB: usize = 1024 * 1024;
+    let root = create_job_with_limits(256 * MIB, 4).unwrap();
+    limit_processor(&root).unwrap();
+    let jobs = Jobs {
+        root,
+        common: create_job_with_limits(64 * MIB, 4).unwrap(),
+    };
+    for (pool, expected) in [
+        (Pool::Common, false),
+        (Pool::Encoder, true),
+        (Pool::Common, false),
+    ] {
+        let own = super::super::windows_preview_worker::job(200 * MIB).unwrap();
+        let mut command =
+            super::super::windows_process_launch::native_probe::command("memory-bytes");
+        command
+            .arg((128 * MIB).to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .creation_flags(0x08000000);
+        let mut child = super::super::windows_process_launch::spawn(command).unwrap();
+        jobs.attach(pool, HANDLE(child.as_raw_handle())).unwrap();
+        unsafe {
+            AssignProcessToJobObject(HANDLE(own.as_raw_handle()), HANDLE(child.as_raw_handle()))
+        }
+        .unwrap();
+        child.stdin.as_mut().unwrap().write_all(&[0xA7]).unwrap();
+        let mut report = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut report)
+            .unwrap();
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(report.trim(), format!("allocation={expected}"), "{pool:?}");
+    }
 }
 
 #[test]

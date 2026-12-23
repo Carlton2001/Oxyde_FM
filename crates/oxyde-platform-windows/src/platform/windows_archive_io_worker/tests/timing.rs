@@ -7,6 +7,7 @@ fn timing() -> Timing {
         quality: Quality::Fast,
         entries: 1,
         output_limit: 1024,
+        memory: crate::utils::archive_io_protocol::encode_memory(Format::Zip),
         password: None,
         limits: Limits {
             entries: 1,

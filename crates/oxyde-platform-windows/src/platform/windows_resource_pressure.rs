@@ -74,6 +74,18 @@ impl Sample {
             && self.available_commit >= MIN_AVAILABLE
     }
 }
+pub(super) struct Memory {
+    pub total_physical: u64,
+    /// Physical or commit, whichever is shorter.
+    pub available: u64,
+}
+pub(super) fn memory() -> io::Result<Memory> {
+    let sample = Sample::read()?;
+    Ok(Memory {
+        total_physical: sample.total_physical,
+        available: sample.available_physical.min(sample.available_commit),
+    })
+}
 pub(super) fn check() -> io::Result<()> {
     type Cached = Option<(Instant, Result<Sample, String>)>;
     static SAMPLE: OnceLock<Mutex<Cached>> = OnceLock::new();

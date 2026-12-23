@@ -41,6 +41,7 @@ fn encoded(
         quality: Quality::Fast,
         entries: 1,
         output_limit: 64 * 1024 * 1024,
+        memory: crate::utils::archive_io_protocol::encode_memory(format),
         password: None,
         limits: limits(),
     };

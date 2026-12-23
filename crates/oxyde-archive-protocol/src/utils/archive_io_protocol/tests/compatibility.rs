@@ -60,6 +60,7 @@ fn broker_v1_preserves_binary_data_and_optional_passwords() {
             quality: Quality::Fast,
             entries: 1,
             output_limit: 2,
+            memory: MAX_ENCODE_MEMORY,
             password,
             limits,
         };
@@ -70,7 +71,7 @@ fn broker_v1_preserves_binary_data_and_optional_passwords() {
             ),
             (
                 encode,
-                r#"{"mode":"Encode","format":"SevenZip","quality":"Fast","entries":1,"output_limit":2"#,
+                r#"{"mode":"Encode","format":"SevenZip","quality":"Fast","entries":1,"output_limit":2,"memory":6442450944"#,
             ),
         ] {
             let json = Zeroizing::new(

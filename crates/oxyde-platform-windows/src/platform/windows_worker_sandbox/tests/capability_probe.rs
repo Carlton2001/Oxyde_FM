@@ -72,6 +72,7 @@ fn temporary_capabilities_measure_service_compatibility_without_enabling_product
         let started = std::time::Instant::now();
         let (mut worker, output, input) = Worker::start_duplex_with_kind(
             native_probe::command("native-services"),
+            Pool::Common,
             512 * 1024 * 1024,
             &|| Ok(()),
             LaunchKind::LpacCapabilityProbe(names),

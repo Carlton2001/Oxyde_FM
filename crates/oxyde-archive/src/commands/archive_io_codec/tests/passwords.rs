@@ -148,6 +148,7 @@ fn encrypted(format: Format, password: &str) -> Vec<u8> {
             quality: Quality::Normal,
             entries: 2,
             output_limit: 1024 * 1024,
+            memory: crate::utils::archive_io_protocol::encode_memory(format),
             password: ArchiveSecret::new(password.into()),
             limits: limits(1024),
         },

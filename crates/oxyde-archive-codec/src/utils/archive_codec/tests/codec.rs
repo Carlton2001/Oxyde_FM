@@ -118,6 +118,18 @@ fn multithreaded_xz_cuts_blocks_and_roundtrips() {
 }
 
 #[test]
+fn best_xz_gets_several_threads_only_from_a_larger_memory() {
+    let parallel = |memory| {
+        matches!(
+            encoder_within(memory, Codec::Xz, Vec::new(), Level::Best, 16).unwrap(),
+            Encoder::XzMt(_)
+        )
+    };
+    assert!(!parallel(ENCODER_MEMORY));
+    assert!(parallel(3 * ENCODER_MEMORY));
+}
+
+#[test]
 fn oversized_dictionaries_are_refused_before_allocation() {
     // LZMA-alone header: properties, a valid 2 GiB dictionary, unknown size.
     let mut header = vec![0x5d, 0xf0, 0xff, 0xff, 0x7f];

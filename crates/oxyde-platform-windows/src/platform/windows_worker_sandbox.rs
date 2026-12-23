@@ -1,5 +1,6 @@
 //! Codec workers: zero-capability LPAC, explicit inherited handles and a job
 //! attached while the initial thread is suspended. No permissive fallback.
+use super::windows_worker_budget::Pool;
 use std::ffi::OsStr;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
@@ -482,7 +483,15 @@ impl Worker {
         memory: usize,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<(Self, File, File)> {
-        Self::start_duplex_with_kind(command, memory, checkpoint, LaunchKind::Lpac, None)
+        Self::start_duplex_in(command, Pool::Common, memory, checkpoint)
+    }
+    pub(super) fn start_duplex_in(
+        command: Command,
+        pool: Pool,
+        memory: usize,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<(Self, File, File)> {
+        Self::start_duplex_with_kind(command, pool, memory, checkpoint, LaunchKind::Lpac, None)
     }
     pub(super) fn start_duplex_source(
         command: Command,
@@ -490,7 +499,14 @@ impl Worker {
         checkpoint: &dyn Fn() -> io::Result<()>,
         source: &File,
     ) -> io::Result<(Self, File, File)> {
-        Self::start_duplex_with_kind(command, memory, checkpoint, LaunchKind::Lpac, Some(source))
+        Self::start_duplex_with_kind(
+            command,
+            Pool::Common,
+            memory,
+            checkpoint,
+            LaunchKind::Lpac,
+            Some(source),
+        )
     }
     #[cfg(test)]
     fn start_duplex_for_test(
@@ -500,6 +516,7 @@ impl Worker {
     ) -> io::Result<(Self, File, File)> {
         Self::start_duplex_with_kind(
             command,
+            Pool::Common,
             memory,
             &|| Ok(()),
             if lpac {
@@ -512,13 +529,14 @@ impl Worker {
     }
     fn start_duplex_with_kind(
         command: Command,
+        pool: Pool,
         memory: usize,
         checkpoint: &dyn Fn() -> io::Result<()>,
         kind: LaunchKind,
         source: Option<&File>,
     ) -> io::Result<(Self, File, File)> {
         checkpoint()?;
-        let budget = super::windows_worker_budget::acquire(memory, checkpoint)?;
+        let budget = super::windows_worker_budget::acquire(pool, memory, checkpoint)?;
         let profile = Profile::create()?;
         let runtime = Runtime::create(Path::new(command.get_program()), profile.sid, checkpoint)?;
         checkpoint()?;
@@ -672,7 +690,7 @@ impl Worker {
             profile: Some(profile),
             budget: Some(budget),
         };
-        super::windows_worker_budget::attach(HANDLE(worker.child.as_raw_handle()))?;
+        super::windows_worker_budget::attach(pool, HANDLE(worker.child.as_raw_handle()))?;
         unsafe {
             AssignProcessToJobObject(
                 HANDLE(worker._job.as_raw_handle()),

@@ -94,6 +94,7 @@ fn com_and_registry_capability_probe_measures_private_access_and_tcp_with_positi
     let started = Instant::now();
     let (mut worker, output, input) = Worker::start_duplex_with_kind(
         make(),
+        Pool::Common,
         512 * 1024 * 1024,
         &|| Ok(()),
         LaunchKind::LpacCapabilityProbe(&["lpacCom", "registryRead"]),

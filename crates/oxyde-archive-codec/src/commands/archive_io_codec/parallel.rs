@@ -12,7 +12,6 @@ use std::{
 
 const MIB: usize = 1024 * 1024;
 pub(super) const ZIP_BUFFER: u64 = 256 * MIB as u64;
-const ZIP_MEMORY: usize = 768 * MIB;
 pub(super) const SOLID_BUFFER: u64 = 128 * MIB as u64;
 
 pub(super) struct Checked<R, T> {
@@ -42,36 +41,84 @@ pub(super) fn threads(turbo: bool) -> usize {
     }
 }
 
-pub(super) fn seven_options(
-    level: u32,
-    turbo: bool,
-) -> sevenz_rust2::encoder_options::Lzma2Options {
-    use sevenz_rust2::encoder_options::Lzma2Options;
-    // Keep dictionaries and each thread's match finder below the existing job budget.
-    let dictionary = match level {
-        0..=1 => MIB,
-        2..=6 => 16 * MIB,
-        _ => 32 * MIB,
-    };
-    // Reserve room in the 2 GiB 7z encode job for source/result queues and codec/runtime
-    // overhead as well as the dictionary/match finder estimate used here.
-    let count = threads(turbo).min((1536 * MIB / (dictionary * 12 + 32 * MIB)).max(1));
-    let mut options = if count > 1 {
-        Lzma2Options::from_level_mt(level, count as u32, (dictionary * 2).max(8 * MIB) as u64)
-    } else {
-        Lzma2Options::from_level(level)
-    };
-    options.set_dictionary_size(dictionary as u32);
-    options
+/// What dictionaries, match finders and blocks in flight may take of the memory granted
+/// to the worker; the rest covers its queues, buffers and runtime.
+pub(super) fn encoder_memory(memory: u64) -> u64 {
+    memory - (memory / 4).max(512 * MIB as u64)
 }
 
-struct Job {
-    memory: usize,
-    result: mpsc::Receiver<io::Result<Vec<u8>>>,
+/// How a 7z is cut for several threads. Memory and processors decide how much is
+/// compressed at once, never how blocks are cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct SevenPlan {
+    level: u32,
+    dictionary: usize,
+    /// Threads for one stream.
+    pub threads: usize,
+    /// Solid blocks compressed at once.
+    pub blocks: usize,
+}
+impl SevenPlan {
+    pub(super) fn new(level: u32, threads: usize, memory: u64) -> Self {
+        let dictionary = match level {
+            0..=1 => MIB,
+            2..=6 => 16 * MIB,
+            _ => 32 * MIB,
+        };
+        let memory = encoder_memory(memory) as usize;
+        let encoder = dictionary * 12 + 32 * MIB;
+        let mut plan = Self {
+            level,
+            dictionary,
+            threads: threads.min(memory / encoder).max(1),
+            blocks: 1,
+        };
+        // A solid block holds few chunks: past them, more threads need more blocks, each
+        // with its sources and up to as much output.
+        let used = plan.threads.min(SOLID_BUFFER as usize / plan.chunk());
+        plan.blocks = (threads / used)
+            .min(memory / (used * encoder + 2 * SOLID_BUFFER as usize))
+            .max(1);
+        plan
+    }
+    fn chunk(&self) -> usize {
+        (self.dictionary * 2).max(8 * MIB)
+    }
+    /// For a stream of `bytes`: one that fills a single chunk needs no other thread.
+    pub(super) fn options(&self, bytes: u64) -> sevenz_rust2::encoder_options::Lzma2Options {
+        use sevenz_rust2::encoder_options::Lzma2Options;
+        let chunk = self.chunk() as u64;
+        let threads = bytes.div_ceil(chunk).min(self.threads as u64);
+        let mut options = if threads > 1 {
+            Lzma2Options::from_level_mt(self.level, threads as u32, chunk)
+        } else {
+            Lzma2Options::from_level(self.level)
+        };
+        options.set_dictionary_size(self.dictionary as u32);
+        options
+    }
+}
+
+struct Job<T> {
+    result: mpsc::Receiver<io::Result<T>>,
     /// Set when the job's output is no longer wanted, such as on cancellation.
     abandoned: Arc<AtomicBool>,
 }
-impl Drop for Job {
+impl<T> Job<T> {
+    fn wait(&self, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<T> {
+        loop {
+            checkpoint()?;
+            match self.result.recv_timeout(Duration::from_millis(5)) {
+                Ok(result) => return result,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(io::Error::other("Archive encoder disconnected"))
+                }
+            }
+        }
+    }
+}
+impl<T> Drop for Job<T> {
     fn drop(&mut self) {
         // The encoder checks this between chunks: the pool does not finish a
         // whole compression nobody will read.
@@ -103,7 +150,7 @@ impl Pool {
             let receiver = self.receiver.clone();
             self.workers.push(
                 std::thread::Builder::new()
-                    .name("zip-encode".into())
+                    .name("archive-encode".into())
                     .spawn(move || loop {
                         let task = receiver
                             .lock()
@@ -118,9 +165,9 @@ impl Pool {
         }
         self.sender
             .as_ref()
-            .ok_or_else(|| io::Error::other("ZIP encoder stopped"))?
+            .ok_or_else(|| io::Error::other("Archive encoder stopped"))?
             .send(task)
-            .map_err(|_| io::Error::other("ZIP encoder disconnected"))
+            .map_err(|_| io::Error::other("Archive encoder disconnected"))
     }
 }
 impl Drop for Pool {
@@ -134,22 +181,25 @@ impl Drop for Pool {
 
 pub(super) struct ZipJobs {
     // Jobs drop first: abandoned, the pool skips their remaining chunks.
-    jobs: VecDeque<Job>,
+    jobs: VecDeque<(usize, Job<Vec<u8>>)>,
     memory: usize,
+    /// Estimate for sources, results and encoders.
+    limit: u64,
     pool: Pool,
 }
 impl ZipJobs {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(memory: u64) -> Self {
         Self {
             jobs: VecDeque::new(),
             memory: 0,
+            limit: memory / 4 * 3,
             pool: Pool::new(),
         }
     }
     pub(super) fn full(&self, size: u64, count: usize) -> bool {
         !self.jobs.is_empty()
             && (self.jobs.len() >= count
-                || self.memory as u64 + size * 3 + 8 * MIB as u64 > ZIP_MEMORY as u64)
+                || self.memory as u64 + size * 3 + 8 * MIB as u64 > self.limit)
     }
     pub(super) fn push(&mut self, entry: Entry, bytes: Vec<u8>, level: i64) -> io::Result<()> {
         // Vec growth can retain twice the encoded capacity for incompressible
@@ -185,11 +235,7 @@ impl ZipJobs {
         });
         self.pool.run(self.jobs.len() + 1, task)?;
         self.memory += memory;
-        self.jobs.push_back(Job {
-            memory,
-            result,
-            abandoned,
-        });
+        self.jobs.push_back((memory, Job { result, abandoned }));
         Ok(())
     }
     pub(super) fn drain_one<W: Write + Seek>(
@@ -197,20 +243,11 @@ impl ZipJobs {
         writer: &mut zip::ZipWriter<W>,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<()> {
-        let Some(job) = self.jobs.pop_front() else {
+        let Some((memory, job)) = self.jobs.pop_front() else {
             return Ok(());
         };
-        let bytes = loop {
-            checkpoint()?;
-            match job.result.recv_timeout(Duration::from_millis(5)) {
-                Ok(result) => break result?,
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    return Err(io::Error::other("ZIP encoder disconnected"))
-                }
-            }
-        };
-        self.memory -= job.memory;
+        let bytes = job.wait(checkpoint)?;
+        self.memory -= memory;
         let mut archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(io::Error::other)?;
         let file = archive.by_index(0).map_err(io::Error::other)?;
         writer.raw_copy_file(file).map_err(io::Error::other)
@@ -224,6 +261,117 @@ impl ZipJobs {
             self.drain_one(writer, checkpoint)?;
         }
         Ok(())
+    }
+}
+
+/// The files of one solid block, whole in memory.
+pub(super) type Solid = Vec<(sevenz_rust2::ArchiveEntry, Vec<u8>)>;
+
+/// Solid 7z blocks compressed away from the archive, then appended in order: the archive
+/// has the same blocks as when they are compressed one after the other.
+pub(super) struct SolidJobs {
+    // Jobs drop first, as for ZIP.
+    jobs: VecDeque<Job<sevenz_rust2::PreparedBlock>>,
+    pool: Pool,
+}
+impl SolidJobs {
+    pub(super) fn new() -> Self {
+        Self {
+            jobs: VecDeque::new(),
+            pool: Pool::new(),
+        }
+    }
+    fn push(
+        &mut self,
+        methods: Vec<sevenz_rust2::EncoderConfiguration>,
+        solid: Solid,
+    ) -> io::Result<()> {
+        let (sender, result) = mpsc::sync_channel(1);
+        let abandoned = Arc::new(AtomicBool::new(false));
+        let encoder_abandoned = abandoned.clone();
+        let task: Task = Box::new(move || {
+            let (entries, readers): (Vec<_>, Vec<_>) = solid
+                .into_iter()
+                .map(|(entry, data)| {
+                    let reader = Wanted {
+                        reader: Cursor::new(data),
+                        abandoned: encoder_abandoned.clone(),
+                    };
+                    (entry, sevenz_rust2::SourceReader::new(reader))
+                })
+                .unzip();
+            let block = sevenz_rust2::prepare_block(Arc::new(methods), entries, readers);
+            let _ = sender.send(block.map_err(io::Error::other));
+        });
+        self.pool.run(self.jobs.len() + 1, task)?;
+        self.jobs.push_back(Job { result, abandoned });
+        Ok(())
+    }
+    /// Compresses a block beside the previous ones if the plan has room for several, or
+    /// straight into the archive.
+    pub(super) fn compress<W: Write + Seek, T: Exchange>(
+        &mut self,
+        plan: SevenPlan,
+        methods: Vec<sevenz_rust2::EncoderConfiguration>,
+        solid: Solid,
+        writer: &mut sevenz_rust2::ArchiveWriter<W>,
+        connection: &Connection<T>,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.drain_to(plan.blocks - 1, writer, checkpoint)?;
+        if solid.is_empty() {
+            return Ok(());
+        }
+        if plan.blocks > 1 {
+            return self.push(methods, solid);
+        }
+        let (entries, readers): (Vec<_>, Vec<_>) = solid
+            .into_iter()
+            .map(|(entry, data)| {
+                let reader = Checked {
+                    reader: Cursor::new(data),
+                    connection: connection.clone(),
+                    since_check: MAX_BLOCK,
+                };
+                (entry, sevenz_rust2::SourceReader::new(reader))
+            })
+            .unzip();
+        writer.set_content_methods(methods);
+        writer
+            .push_archive_entries(entries, readers)
+            .map_err(io::Error::other)?;
+        Ok(())
+    }
+    /// Appends the oldest blocks until at most `pending` are left.
+    pub(super) fn drain_to<W: Write + Seek>(
+        &mut self,
+        pending: usize,
+        writer: &mut sevenz_rust2::ArchiveWriter<W>,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
+        while self.jobs.len() > pending {
+            let Some(job) = self.jobs.pop_front() else {
+                break;
+            };
+            writer
+                .push_prepared_block(job.wait(checkpoint)?)
+                .map_err(io::Error::other)?;
+        }
+        Ok(())
+    }
+}
+
+/// Stops feeding an encoder whose block is no longer wanted.
+struct Wanted {
+    reader: Cursor<Vec<u8>>,
+    abandoned: Arc<AtomicBool>,
+}
+impl Read for Wanted {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        if self.abandoned.load(Ordering::Relaxed) {
+            return Err(io::Error::other("Archive encoder abandoned"));
+        }
+        self.reader.read(bytes)
     }
 }
 

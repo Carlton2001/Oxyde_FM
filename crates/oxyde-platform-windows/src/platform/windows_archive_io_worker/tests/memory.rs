@@ -1,8 +1,10 @@
 use super::*;
-use crate::utils::archive_io_protocol::{Format, Limits, Quality};
+use crate::utils::archive_io_protocol::{
+    encode_memory, Format, Limits, Quality, MAX_ENCODE_MEMORY,
+};
 
 #[test]
-fn only_seven_encoding_uses_the_larger_envelope_and_navigation_stays_reserved() {
+fn an_encoder_gets_what_its_operation_grants_and_a_decoder_never_more_than_one_gibibyte() {
     let limits = Limits {
         entries: 10,
         bytes: 1024,
@@ -11,24 +13,20 @@ fn only_seven_encoding_uses_the_larger_envelope_and_navigation_stays_reserved() 
         decoded: 1024,
     };
     for format in [Format::Zip, Format::SevenZip, Format::Tar, Format::TarZst] {
-        let operation = Operation::Encode {
-            format,
-            quality: Quality::Normal,
-            entries: 1,
-            output_limit: 2048,
-            password: None,
-            limits,
-        };
-        let expected = if format == Format::SevenZip {
-            2 * MEMORY_BYTES
-        } else {
-            MEMORY_BYTES
-        };
-        assert_eq!(worker_memory(&operation), expected);
-        assert!(
-            worker_memory(&operation) + 512 * 1024 * 1024
-                <= super::super::windows_worker_budget::MEMORY_BYTES
-        );
+        for memory in [encode_memory(format), MAX_ENCODE_MEMORY] {
+            let encode = Operation::Encode {
+                format,
+                quality: Quality::Normal,
+                entries: 1,
+                output_limit: 2048,
+                memory,
+                password: None,
+                limits,
+            };
+            assert_eq!(worker_memory(&encode) as u64, memory);
+            let sized = worker_memory(&sized(encode)) as u64;
+            assert!((MEMORY_BYTES as u64..=MAX_ENCODE_MEMORY).contains(&sized));
+        }
         let decode = Operation::Decode {
             format,
             source_size: 1024,
@@ -39,6 +37,7 @@ fn only_seven_encoding_uses_the_larger_envelope_and_navigation_stays_reserved() 
             password: None,
             limits,
         };
-        assert_eq!(worker_memory(&decode), MEMORY_BYTES);
+        assert_eq!(worker_memory(&sized(decode.clone())), MEMORY_BYTES);
+        assert_eq!(sized(decode.clone()), decode);
     }
 }

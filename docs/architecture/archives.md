@@ -51,14 +51,25 @@ Turbo keeps the chosen quality level and raises parallelism. The job's CPU limit
 
 The worker runs at normal priority in both modes. Lowered, it starves as soon as other programs keep every core busy: an extraction of 3 s was not over after 100 s, and opening one file inside an archive, which has no operation and so never had Turbo, starved the same way. Without Turbo, one thread keeps it discreet.
 
-7z creation/rebuild reserves a 2 GiB job, even without Turbo so it can be turned on midway. Other Decode/Encode paths keep 1 GiB. The global budget stays 2.5 GiB, with 512 MiB reserved for small navigation workers; another targeted archive read needing 1 GiB may wait up to 30 s, then be refused if its reservation stays unavailable.
+Decoding always keeps a 1 GiB job, and all the workers that parse files share 2.5 GiB, with 512 MiB reserved for small navigation workers: these limits hold a hostile archive back and do not depend on the computer. An encoder's memory does ([`windows_worker_budget.rs`](../../crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs)):
+
+| Physical memory | Encoder's job | Counted in |
+| --- | --- | --- |
+| Under 5 GiB | 1 GiB for every format | the 2.5 GiB |
+| Up to 15 GiB | 2 GiB for 7z, 1 GiB for the others | the 2.5 GiB |
+| From 15 GiB (a computer sold with 16) | One eighth of the memory, 2 GiB at least and 6 GiB at most, if as much again is free at launch; otherwise half of what is free, never less than the previous row | a pool of its own, for one encoder |
+
+- The parent chooses the limit at launch, with or without Turbo since it can be turned on midway, enforces it with the job and tells the worker (`Operation::Encode::memory`, whose bounds the protocol checks). The worker asks the system nothing, and only plans its threads within it.
+- An encoder parses no archive: a rebuild decodes in another worker first, under the decoding limits, and its encoder compresses the resulting files as a creation does. A second job, nested in the shared one, keeps the 2.5 GiB of the others closed to them whatever the encoder's pool holds.
+- With a pool of its own, an encoder no longer takes from what an archive being opened needs. On a smaller computer, a targeted read needing 1 GiB during a 7z creation may still wait up to 30 s, then be refused.
+- On Linux the parent passes the ordinary limits (2 GiB for 7z, 1 GiB for the others).
 
 | Format | Parallel work and limits |
 | --- | --- |
-| ZIP | Up to 16 files compressed at once depending on CPU, assembled in order without recompression. Admission estimated at 768 MiB for sources, results and encoders; a file over 256 MiB streams on one thread. A single file is not split into parallel DEFLATE. |
-| 7z | Multithreaded LZMA2, large files included; thread count reduced by dictionary and a 1.5 GiB encoder estimate. Small files grouped in solid blocks of 128 MiB at most, separated by large files. Fast/normal/best dictionaries: 1/16/32 MiB. |
-| TAR.ZST | Up to 8 Zstandard threads, 2 at best level, 8 MiB window. Thread count fixed at stream start; toggling Turbo later changes nothing. |
-| TAR.XZ | xz presets 1/6/8 through lzma-rust2, in pure Rust. With several threads, independent blocks of three dictionaries, as `xz -T` writes them; threads reduced until the estimate (encoders, blocks in flight and their worst-case output) fits 512 MiB, so best runs on one thread as a single block. Fixed at stream start like TAR.ZST. |
+| ZIP | Up to 16 files compressed at once depending on CPU, assembled in order without recompression. Admission estimated at three quarters of the job for sources, results and encoders; a file over 256 MiB streams on one thread. A single file is not split into parallel DEFLATE. |
+| 7z | Multithreaded LZMA2, large files included; thread count reduced by dictionary until the estimate fits the job, less a quarter of it (512 MiB at least). Small files grouped in solid blocks of 128 MiB at most, separated by large files; several blocks compressed at once when memory and processors allow, then appended in order. Blocks and their chunks are cut the same whatever the memory. Fast/normal/best dictionaries: 1/16/32 MiB. |
+| TAR.ZST | Up to 8 Zstandard threads, 8 MiB window. At best level, 2 in a 1 GiB job and up to 16 in a larger one (160 MiB each); the output does not depend on it. Thread count fixed at stream start; toggling Turbo later changes nothing. |
+| TAR.XZ | xz presets 1/6/8 through lzma-rust2, in pure Rust. With several threads, independent blocks of three dictionaries, as `xz -T` writes them; threads reduced until the estimate (encoders, blocks in flight and their worst-case output) fits the job, less a quarter of it (512 MiB at least): in 1 GiB, best runs on one thread as a single block; in more, its blocks make the archive about 1% larger. Fixed at stream start like TAR.ZST. |
 | TAR.GZ, TAR.BZ2, TAR.LZ4 | Single-threaded streams (gzip/bzip2 levels 1/6/9; LZ4 has no level, 4 MiB blocks with a content checksum). Turbo changes nothing. |
 | TAR | No compression: sequential traversal and writing. Turbo changes nothing. |
 

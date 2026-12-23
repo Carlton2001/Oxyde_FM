@@ -71,6 +71,7 @@ pub fn run<T: Exchange + Send + 'static>(
             quality,
             entries,
             output_limit,
+            memory,
             password,
             ..
         } => {
@@ -88,6 +89,7 @@ pub fn run<T: Exchange + Send + 'static>(
                         quality,
                         entries,
                         output_limit,
+                        memory,
                         password.as_ref(),
                         &budget,
                         &checkpoint,
@@ -880,6 +882,7 @@ mod tests {
                 quality,
                 entries: 3,
                 output_limit: 2 * 1024 * 1024,
+                memory: oxyde_archive_protocol::utils::archive_io_protocol::encode_memory(format),
                 password: None,
                 limits: limits(content.len() as u64),
             },
@@ -1010,4 +1013,5 @@ mod tests {
     }
 
     mod round_trips;
+    mod solid_blocks;
 }

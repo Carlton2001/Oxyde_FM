@@ -80,6 +80,7 @@ fn a_zip_member_compressing_past_4_gib_is_written() {
             quality: Quality::Fast,
             entries: 1,
             output_limit: u64::MAX / 2,
+            memory: crate::utils::archive_io_protocol::encode_memory(Format::Zip),
             password: None,
             limits: Limits {
                 entries: 10,

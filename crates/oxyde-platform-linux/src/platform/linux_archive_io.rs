@@ -5,9 +5,7 @@ use super::linux_sandbox::Profile;
 use super::linux_worker::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
-use crate::utils::archive_io_protocol::{
-    invalid, Control, Format, Frame, Message, Operation, Wire,
-};
+use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, TryLockError};
@@ -15,8 +13,6 @@ use std::time::{Duration, Instant};
 
 const FLAG: &str = crate::utils::archive_io_protocol::FLAG;
 const MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
-/// LZMA2 dictionaries and pending solid blocks share this envelope.
-const SEVEN_ENCODE_MEMORY_BYTES: u64 = 2 * MEMORY_BYTES;
 /// A frame fits whole, so that block transfers do not cost a context switch per 64 KiB.
 const PIPE_BYTES: usize = crate::utils::archive_io_protocol::MAX_FRAME;
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -27,16 +23,10 @@ static TARGETED: Mutex<()> = Mutex::new(());
 static BULK: Mutex<()> = Mutex::new(());
 
 fn worker_memory(operation: &Operation) -> u64 {
-    if matches!(
-        operation,
-        Operation::Encode {
-            format: Format::SevenZip,
-            ..
-        }
-    ) {
-        SEVEN_ENCODE_MEMORY_BYTES
-    } else {
-        MEMORY_BYTES
+    match operation {
+        // What the codec plans its threads for.
+        Operation::Encode { memory, .. } => *memory,
+        Operation::Decode { .. } => MEMORY_BYTES,
     }
 }
 

@@ -1,4 +1,5 @@
 //! Event-driven duplex archive supervision. No codec or pathname requests here.
+use super::windows_worker_budget;
 use super::windows_worker_sandbox::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
@@ -18,9 +19,8 @@ use windows::Win32::System::JobObjects::{
 };
 
 const MEMORY_BYTES: usize = 1024 * 1024 * 1024;
-const SEVEN_ENCODE_MEMORY_BYTES: usize = 2 * MEMORY_BYTES;
 /// After Finished, the worker owes only its exit; a saturated machine or a 7z worker
-/// freeing its 2 GiB envelope can take seconds, which is not a protocol failure.
+/// freeing its envelope can take seconds, which is not a protocol failure.
 const EXIT_GRACE: Duration = Duration::from_secs(10);
 static TARGETED: Mutex<()> = Mutex::new(());
 static BULK: Mutex<()> = Mutex::new(());
@@ -29,19 +29,18 @@ mod timing;
 mod transport;
 
 fn worker_memory(operation: &Operation) -> usize {
-    if matches!(
-        operation,
-        Operation::Encode {
-            format: crate::utils::archive_io_protocol::Format::SevenZip,
-            ..
-        }
-    ) {
-        // LZMA2 dictionaries and pending solid blocks share this envelope. The
-        // common 2.5 GiB admission still reserves 512 MiB for navigation.
-        SEVEN_ENCODE_MEMORY_BYTES
-    } else {
-        MEMORY_BYTES
+    match operation {
+        Operation::Encode { memory, .. } => *memory as usize,
+        // What a hostile archive can use, whatever the computer has.
+        Operation::Decode { .. } => MEMORY_BYTES,
     }
+}
+/// Sizes an encoder for this computer; the worker plans its threads within that.
+fn sized(mut operation: Operation) -> Operation {
+    if let Operation::Encode { memory, .. } = &mut operation {
+        *memory = windows_worker_budget::encoder_memory(*memory);
+    }
+    operation
 }
 
 #[cfg(test)]
@@ -100,6 +99,7 @@ pub(super) fn run(
     handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
 ) -> io::Result<Duration> {
     let _slot = admission(&operation, controls)?;
+    let operation = sized(operation);
     let mut parent_failed = false;
     let stats = run_in(
         &crate::utils::archive_io_protocol::worker_executable()?,
@@ -126,8 +126,9 @@ pub(super) fn run(
         io::Error::other(crate::models::error::ArchiveProcessingFailure)
     })?;
     log::debug!(
-        "Archive worker peak committed memory: {} bytes",
-        stats.peak_memory
+        "Archive worker peak committed memory: {} of {} bytes",
+        stats.peak_memory,
+        worker_memory(&operation)
     );
     Ok(stats.active)
 }
@@ -175,8 +176,12 @@ pub(super) fn supervise(
 ) -> io::Result<Stats> {
     check(controls)?;
     let mut timing = timing::Timing::new(&operation);
+    let pool = match operation {
+        Operation::Encode { .. } => windows_worker_budget::encoder_pool(),
+        Operation::Decode { .. } => windows_worker_budget::Pool::Common,
+    };
     let (mut worker, output, input) =
-        Worker::start_duplex_checked(command, memory, &|| check(controls).map(|_| ()))?;
+        Worker::start_duplex_in(command, pool, memory, &|| check(controls).map(|_| ()))?;
     timing.started_worker();
     let pipe = transport::Pipe::start(output, input, session)?;
     let mut wire = Wire::new(session);
@@ -388,6 +393,7 @@ mod tests {
             quality: Quality::Fast,
             entries: 1,
             output_limit: 100,
+            memory: crate::utils::archive_io_protocol::MIN_ENCODE_MEMORY,
             password: None,
             limits,
         }

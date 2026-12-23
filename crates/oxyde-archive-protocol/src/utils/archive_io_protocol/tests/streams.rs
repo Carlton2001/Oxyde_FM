@@ -44,13 +44,14 @@ fn only_a_single_compressed_file_carries_one_safe_member_name() {
 
 #[test]
 fn encoders_exist_for_writable_tar_codecs_only() {
-    let encode = |format| {
+    let encode_within = |format, memory| {
         Frame::new(Message::Start {
             operation: Operation::Encode {
                 format,
                 quality: Quality::Fast,
                 entries: 1,
                 output_limit: 1,
+                memory,
                 password: None,
                 limits: Limits {
                     entries: 1,
@@ -63,6 +64,7 @@ fn encoders_exist_for_writable_tar_codecs_only() {
         })
         .validate()
     };
+    let encode = |format| encode_within(format, encode_memory(format));
     for format in [
         Format::Zip,
         Format::SevenZip,
@@ -77,6 +79,10 @@ fn encoders_exist_for_writable_tar_codecs_only() {
     }
     for format in [Format::TarLzma, Format::Stream(Codec::Gzip), Format::Iso] {
         assert!(encode(format).is_err(), "{format:?}");
+    }
+    assert!(encode_within(Format::SevenZip, MAX_ENCODE_MEMORY).is_ok());
+    for memory in [0, MIN_ENCODE_MEMORY - 1, MAX_ENCODE_MEMORY + 1, u64::MAX] {
+        assert!(encode_within(Format::SevenZip, memory).is_err(), "{memory}");
     }
 }
 

@@ -10,6 +10,9 @@ pub const MAX_NAME: usize = 32 * 1024;
 pub const MAX_ERROR: usize = 16 * 1024;
 pub const MAX_METADATA: usize = 256 * 1024;
 pub const HEADER: usize = 40;
+/// Bounds of the memory a parent may grant an encoder.
+pub const MIN_ENCODE_MEMORY: u64 = 1024 * 1024 * 1024;
+pub const MAX_ENCODE_MEMORY: u64 = 6 * 1024 * 1024 * 1024;
 const MAGIC: &[u8; 4] = b"OXAI";
 const VERSION: u16 = 1;
 
@@ -62,6 +65,15 @@ impl Format {
     }
 }
 
+/// The memory granted to an encoder on an ordinary computer. LZMA2 dictionaries and
+/// pending solid blocks need the larger one.
+pub fn encode_memory(format: Format) -> u64 {
+    match format {
+        Format::SevenZip => 2 * MIN_ENCODE_MEMORY,
+        _ => MIN_ENCODE_MEMORY,
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Quality {
     Fast,
@@ -108,6 +120,9 @@ pub enum Operation {
         quality: Quality,
         entries: u64,
         output_limit: u64,
+        /// Hard limit of the worker's memory, which the parent chooses and enforces; the
+        /// codec plans its threads within it.
+        memory: u64,
         /// Encrypts a ZIP (AES-256) or a 7z (AES-256, header included); never logged.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         password: Option<super::archive_password::ArchiveSecret>,
@@ -332,10 +347,14 @@ impl Message {
                         format,
                         entries,
                         output_limit,
+                        memory,
                         password,
                         limits,
                         ..
                     } => {
+                        if !(MIN_ENCODE_MEMORY..=MAX_ENCODE_MEMORY).contains(memory) {
+                            return Err(invalid());
+                        }
                         if let Some(password) = password {
                             password.validate()?;
                             if !matches!(format, Format::Zip | Format::SevenZip) {
