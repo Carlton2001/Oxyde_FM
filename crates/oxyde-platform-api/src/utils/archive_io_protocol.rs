@@ -1,11 +1,13 @@
 pub use oxyde_archive_protocol::utils::archive_io_protocol::*;
 
+#[cfg(feature = "test-support")]
 thread_local! {
     static TEST_EXECUTABLE: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Scoped integration-test injection; Windows production uses the dedicated
 /// archive executable next to the application, never a local-codec fallback.
+#[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub fn with_worker_executable_for_tests<T>(path: &std::path::Path, run: impl FnOnce() -> T) -> T {
     struct Restore(Option<std::path::PathBuf>);
@@ -20,18 +22,15 @@ pub fn with_worker_executable_for_tests<T>(path: &std::path::Path, run: impl FnO
 
 #[doc(hidden)]
 pub fn worker_executable() -> std::io::Result<std::path::PathBuf> {
-    TEST_EXECUTABLE
-        .with(|value| value.borrow().clone())
-        .map_or_else(
-            || {
-                Ok(
-                    std::env::current_exe()?.with_file_name(if cfg!(target_os = "windows") {
-                        "oxyde-archive-io-worker.exe"
-                    } else {
-                        "oxyde-archive-io-worker"
-                    }),
-                )
-            },
-            Ok,
-        )
+    #[cfg(feature = "test-support")]
+    if let Some(path) = TEST_EXECUTABLE.with(|value| value.borrow().clone()) {
+        return Ok(path);
+    }
+    Ok(
+        std::env::current_exe()?.with_file_name(if cfg!(target_os = "windows") {
+            "oxyde-archive-io-worker.exe"
+        } else {
+            "oxyde-archive-io-worker"
+        }),
+    )
 }

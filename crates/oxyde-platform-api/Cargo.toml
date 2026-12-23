@@ -13,6 +13,8 @@ workspace = true
 # needs neither their wire types nor the archive source adapters.
 default = ["archive-workers"]
 archive-workers = ["dep:oxyde-archive-protocol"]
+# Lets tests choose the archive worker executable. Never enabled by a published package.
+test-support = ["archive-workers"]
 
 [dependencies]
 oxyde-core = { path = "../oxyde-core" }

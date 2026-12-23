@@ -101,6 +101,7 @@ mod windows_worker_budget;
 mod windows_worker_sandbox;
 mod windows_write_access;
 mod windows_wsl;
+#[cfg(feature = "test-support")]
 #[doc(hidden)]
 pub mod worker_test_support;
 pub use service::platform;

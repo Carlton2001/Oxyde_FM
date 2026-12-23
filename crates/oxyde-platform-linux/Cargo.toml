@@ -9,7 +9,7 @@ publish = false
 workspace = true
 
 [features]
-test-support = []
+test-support = ["oxyde-platform-api/test-support"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
 oxyde-core = { path = "../oxyde-core" }
@@ -51,4 +51,5 @@ wayland-protocols = { version = "0.32.9", features = ["client"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 ctor.workspace = true
+oxyde-platform-api = { path = "../oxyde-platform-api", features = ["test-support"] }
 walkdir.workspace = true

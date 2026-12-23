@@ -12,7 +12,7 @@ workspace = true
 oxyde-archive = { path = "../oxyde-archive" }
 oxyde-search = { path = "../oxyde-search" }
 oxyde-fs = { path = "../oxyde-fs", features = ["test-support"] }
-oxyde-platform-api = { path = "../oxyde-platform-api" }
+oxyde-platform-api = { path = "../oxyde-platform-api", features = ["test-support"] }
 oxyde-core = { path = "../oxyde-core" }
 oxyde-archive-protocol = { path = "../oxyde-archive-protocol" }
 oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }

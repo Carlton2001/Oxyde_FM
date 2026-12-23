@@ -44,6 +44,7 @@ pub(super) fn run_in(
     let bytes = confined(command, path, secret, deadline, checkpoint)?;
     archive_listing_protocol::decode(&bytes, path, internal)
 }
+#[cfg(feature = "test-support")]
 pub(super) fn supervise(
     command: Command,
     path: &Path,
@@ -186,6 +187,7 @@ fn confined(
         }
     })
 }
+#[cfg(feature = "test-support")]
 pub(super) fn supervise_index(
     command: Command,
     path: &Path,

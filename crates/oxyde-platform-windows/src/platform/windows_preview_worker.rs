@@ -226,6 +226,7 @@ pub fn run_audio_metadata_in(executable: &Path, path: &Path) -> io::Result<Vec<u
     )
 }
 
+#[cfg(any(test, feature = "test-support"))]
 pub(super) fn run_image_mode_in(
     executable: &Path,
     path: &Path,
