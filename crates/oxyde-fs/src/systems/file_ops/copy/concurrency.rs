@@ -43,7 +43,10 @@ pub(super) fn storage<'a>(paths: impl Iterator<Item = &'a Path>) -> Storage {
         worst = worst.max(*drives.entry(drive).or_insert_with(|| {
             if platform().volumes().is_ssd(path) {
                 Storage::Solid
-            } else if platform().is_network_path(path) {
+            } else if platform().is_network_path(path)
+                // The mark of a share mounted on Linux (NFS, SMB, SSHFS).
+                || platform().volumes().physical_disk_id(path) & (1 << 63) != 0
+            {
                 Storage::Network
             } else {
                 Storage::Other
