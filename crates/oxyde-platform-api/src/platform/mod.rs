@@ -160,6 +160,23 @@ impl MountPlace {
     }
 }
 
+type EnterBrokerIo = dyn Fn() -> std::io::Result<IoCancellationGuard> + Send + Sync;
+/// The broker I/O scopes of a thread, for its helpers: what stops its I/O stops theirs.
+#[doc(hidden)]
+#[derive(Clone)]
+pub struct SharedBrokerIo(std::sync::Arc<EnterBrokerIo>);
+impl SharedBrokerIo {
+    pub fn new(
+        enter: impl Fn() -> std::io::Result<IoCancellationGuard> + Send + Sync + 'static,
+    ) -> Self {
+        Self(std::sync::Arc::new(enter))
+    }
+    /// Called on the helper, whose I/O can be stopped until the guard is dropped.
+    pub fn enter(&self) -> std::io::Result<IoCancellationGuard> {
+        (self.0)()
+    }
+}
+
 /// Keeps a platform cancellation monitor alive only for its owning I/O scope,
 /// or holds back its requests for the duration of a cleanup section.
 #[doc(hidden)]
@@ -787,6 +804,11 @@ pub trait Platform: Send + Sync {
         _pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> std::io::Result<IoCancellationGuard> {
         Ok(IoCancellationGuard::new(()))
+    }
+    /// Lets helper threads of the calling one run their I/O under the scopes it is in.
+    #[doc(hidden)]
+    fn share_broker_io(&self) -> SharedBrokerIo {
+        SharedBrokerIo::new(|| Ok(IoCancellationGuard::new(())))
     }
     /// Keep cleanup I/O on this thread from being interrupted by an enclosing
     /// broker scope that is already stopping.

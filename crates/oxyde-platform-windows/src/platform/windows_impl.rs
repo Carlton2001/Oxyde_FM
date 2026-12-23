@@ -307,6 +307,9 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<super::IoCancellationGuard> {
         super::windows_broker_cancellation::watch(remaining, cancel, pause)
     }
+    fn share_broker_io(&self) -> super::SharedBrokerIo {
+        super::windows_broker_cancellation::share()
+    }
     fn suspend_broker_io_cancellation(&self) -> super::IoCancellationGuard {
         super::windows_broker_cancellation::suspend()
     }

@@ -1,0 +1,362 @@
+//! Finishes decoded files while the next ones are written.
+//!
+//! Each file waits for its device, then for its Internet mark: with a mark, that is most
+//! of the time an extraction of small files takes. With Turbo, a few helper threads do
+//! these two waits for several files at once. They receive an open file, its held folder
+//! and the bytes of the mark, and decide nothing. The parent's thread keeps the rest, in
+//! the archive's order: the checks between the two steps, the cache's proof, the count of
+//! finished files and the first error. Without Turbo, everything runs there, one file
+//! after the other.
+use super::{archive_owned_tree::OwnedTree, output_durability::Durability};
+#[cfg(not(test))]
+use crate::utils::archive_mutation_test::checkpoint;
+use crate::{platform::platform, utils::archive_mutation_test::Stage};
+use std::{
+    collections::VecDeque,
+    fs::File,
+    io,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, Mutex,
+    },
+    thread::JoinHandle,
+};
+
+/// Files written but not finished: what the parent may be ahead of its devices.
+const WINDOW: usize = 16;
+const HELPERS: usize = 8;
+
+#[cfg(test)]
+fn checkpoint(_: Stage, _: &Path, _: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+type Answer<T> = mpsc::Receiver<io::Result<T>>;
+
+enum Step {
+    Settling(Answer<Option<Stage>>),
+    Marking(Answer<()>),
+    Finished,
+    Refused(io::Error),
+}
+
+struct Pending {
+    path: PathBuf,
+    file: Arc<File>,
+    step: Step,
+}
+
+pub(crate) struct Completion {
+    // Declared before the helpers: an abandoned answer never holds them back.
+    queue: VecDeque<Pending>,
+    helpers: Helpers,
+    durability: Durability,
+    provenance: Option<Arc<[u8]>>,
+    refused: bool,
+}
+
+impl Completion {
+    pub fn new(durability: Durability, provenance: Option<Vec<u8>>) -> Self {
+        Self {
+            queue: VecDeque::new(),
+            helpers: Helpers::default(),
+            durability,
+            provenance: provenance.map(Into::into),
+            refused: false,
+        }
+    }
+    /// Only Windows has something to wait for: elsewhere files stay in the page cache.
+    fn overlaps(&self, turbo: bool) -> bool {
+        turbo
+            && cfg!(target_os = "windows")
+            && (self.durability != Durability::Metadata || self.provenance.is_some())
+    }
+
+    /// Takes a file whose content and dates are written. `finished` is called for each
+    /// file once nothing is left to do for it, this one or an earlier one.
+    pub fn add(
+        &mut self,
+        target: &OwnedTree,
+        path: PathBuf,
+        file: File,
+        turbo: bool,
+        finished: &mut dyn FnMut(),
+    ) -> io::Result<()> {
+        let file = Arc::new(file);
+        if !self.overlaps(turbo) {
+            self.finish(target, finished)?;
+            let result = self.finish_alone(target, &path, &file);
+            self.refused |= result.is_err();
+            result?;
+            drop(file);
+            finished();
+            return Ok(());
+        }
+        while self.queue.len() >= WINDOW {
+            self.finish_first(target, finished)?;
+        }
+        let durability = self.durability;
+        let answer = self
+            .helpers
+            .run(self.queue.len() + 1, file.clone(), move |file| {
+                durability.settle(file)
+            })?;
+        self.queue.push_back(Pending {
+            path,
+            file,
+            step: Step::Settling(answer),
+        });
+        self.advance(target, finished)
+    }
+
+    fn finish_alone(&self, target: &OwnedTree, path: &Path, file: &File) -> io::Result<()> {
+        let stage = self.durability.settle(file)?;
+        observe(target, path, stage)?;
+        if let Some(data) = &self.provenance {
+            target.mark(path, file, data)?;
+        }
+        target.complete_cache_write(path, file)
+    }
+
+    /// Goes on with every file whose current wait is over, without waiting for any.
+    pub fn advance(&mut self, target: &OwnedTree, finished: &mut dyn FnMut()) -> io::Result<()> {
+        self.mark_settled(target);
+        loop {
+            // A refusal is reported once the files before it are finished.
+            if self
+                .queue
+                .iter()
+                .any(|file| matches!(file.step, Step::Refused(_)))
+            {
+                return self.finish(target, finished);
+            }
+            let Some(first) = self.queue.front_mut() else {
+                return Ok(());
+            };
+            if let Step::Marking(answer) = &first.step {
+                first.step = match answer.try_recv() {
+                    Err(mpsc::TryRecvError::Empty) => return Ok(()),
+                    Err(mpsc::TryRecvError::Disconnected) => Step::Refused(stopped()),
+                    Ok(answer) => marked(answer),
+                };
+            }
+            match &first.step {
+                Step::Settling(_) | Step::Marking(_) => return Ok(()),
+                Step::Finished | Step::Refused(_) => self.take_first(target, finished)?,
+            }
+        }
+    }
+
+    /// Waits for every file taken so far.
+    pub fn finish(&mut self, target: &OwnedTree, finished: &mut dyn FnMut()) -> io::Result<()> {
+        while !self.queue.is_empty() {
+            self.finish_first(target, finished)?;
+        }
+        Ok(())
+    }
+
+    /// The error of an extraction that failed with `error`: files are finished in the
+    /// archive's order, so one still pending that fails did so first. Nothing is waited
+    /// for once the user or the deadline stopped the operation.
+    pub fn first_error(
+        &mut self,
+        target: &OwnedTree,
+        error: io::Error,
+        cancelled: bool,
+        finished: &mut dyn FnMut(),
+    ) -> io::Error {
+        let stopped = cancelled
+            || matches!(
+                error.kind(),
+                io::ErrorKind::Interrupted | io::ErrorKind::TimedOut
+            );
+        if self.refused || stopped {
+            return error;
+        }
+        self.finish(target, finished).err().unwrap_or(error)
+    }
+
+    fn finish_first(&mut self, target: &OwnedTree, finished: &mut dyn FnMut()) -> io::Result<()> {
+        loop {
+            self.mark_settled(target);
+            let Some(first) = self.queue.front_mut() else {
+                return Ok(());
+            };
+            match &first.step {
+                Step::Settling(answer) => {
+                    let answer = answer.recv().unwrap_or_else(|_| Err(stopped()));
+                    first.step =
+                        after_settling(&mut self.helpers, &self.provenance, target, first, answer);
+                }
+                Step::Marking(answer) => {
+                    first.step = marked(answer.recv().unwrap_or_else(|_| Err(stopped())));
+                }
+                Step::Finished | Step::Refused(_) => return self.take_first(target, finished),
+            }
+        }
+    }
+
+    /// Checks the files on their device, in order, and has their mark written.
+    fn mark_settled(&mut self, target: &OwnedTree) {
+        for file in &mut self.queue {
+            if let Step::Settling(answer) = &file.step {
+                let answer = match answer.try_recv() {
+                    Err(mpsc::TryRecvError::Empty) => return,
+                    Err(mpsc::TryRecvError::Disconnected) => Err(stopped()),
+                    Ok(answer) => answer,
+                };
+                file.step =
+                    after_settling(&mut self.helpers, &self.provenance, target, file, answer);
+            }
+            if matches!(file.step, Step::Refused(_)) {
+                return;
+            }
+        }
+    }
+
+    fn take_first(&mut self, target: &OwnedTree, finished: &mut dyn FnMut()) -> io::Result<()> {
+        let Some(first) = self.queue.pop_front() else {
+            return Ok(());
+        };
+        let result = match first.step {
+            Step::Refused(error) => Err(error),
+            _ => target.complete_cache_write(&first.path, &first.file),
+        };
+        self.refused |= result.is_err();
+        result?;
+        // The helpers gave the file back with their answer: this closes it.
+        drop(first.file);
+        finished();
+        Ok(())
+    }
+}
+
+/// Helpers end before the caller goes on: until then a file they hold cannot be removed.
+impl Drop for Completion {
+    fn drop(&mut self) {
+        self.helpers.abandoned.store(true, Ordering::Relaxed);
+    }
+}
+
+fn stopped() -> io::Error {
+    io::Error::other("Archive output helper stopped")
+}
+fn marked(answer: io::Result<()>) -> Step {
+    answer.map_or_else(Step::Refused, |()| Step::Finished)
+}
+
+fn observe(target: &OwnedTree, path: &Path, settled: Option<Stage>) -> io::Result<()> {
+    for stage in settled.into_iter().chain([Stage::OutputComplete]) {
+        checkpoint(stage, path, target.path())?;
+    }
+    target.check_at(
+        path.parent()
+            .ok_or_else(|| io::Error::other("Missing archive parent"))?,
+    )
+}
+
+fn after_settling(
+    helpers: &mut Helpers,
+    provenance: &Option<Arc<[u8]>>,
+    target: &OwnedTree,
+    pending: &Pending,
+    settled: io::Result<Option<Stage>>,
+) -> Step {
+    let step = || {
+        observe(target, &pending.path, settled?)?;
+        let Some(data) = provenance.clone() else {
+            return Ok(Step::Finished);
+        };
+        let parents = target.held_parents(&pending.path)?;
+        let path = pending.path.clone();
+        let answer = helpers.run(0, pending.file.clone(), move |file| {
+            platform().write_archive_output_provenance(parents.directory(), file, &path, &data)
+        })?;
+        Ok(Step::Marking(answer))
+    };
+    step().unwrap_or_else(Step::Refused)
+}
+
+type Task = Box<dyn FnOnce() + Send>;
+
+/// Threads started as files queue up, and stopped with the extraction. The native I/O
+/// they wait on stops as the parent's does, on cancellation and at the deadline.
+#[derive(Default)]
+struct Helpers {
+    tasks: Option<(mpsc::Sender<Task>, Arc<Mutex<mpsc::Receiver<Task>>>)>,
+    threads: Vec<JoinHandle<()>>,
+    abandoned: Arc<AtomicBool>,
+}
+
+impl Helpers {
+    fn run<T: Send + 'static>(
+        &mut self,
+        pending: usize,
+        file: Arc<File>,
+        work: impl FnOnce(&File) -> io::Result<T> + Send + 'static,
+    ) -> io::Result<Answer<T>> {
+        if self.threads.len() < pending.min(HELPERS) {
+            self.start()?;
+        }
+        let (answer, receiver) = mpsc::sync_channel(1);
+        let abandoned = self.abandoned.clone();
+        let task = Box::new(move || {
+            let result = if abandoned.load(Ordering::Relaxed) {
+                Err(stopped())
+            } else {
+                work(&file)
+            };
+            // Given back first: the parent closes the file when it takes the answer.
+            drop(file);
+            let _ = answer.send(result);
+        });
+        let (tasks, _) = self.tasks.as_ref().ok_or_else(stopped)?;
+        tasks.send(task).map_err(|_| stopped())?;
+        Ok(receiver)
+    }
+    fn start(&mut self) -> io::Result<()> {
+        let (_, tasks) = self.tasks.get_or_insert_with(|| {
+            let (sender, receiver) = mpsc::channel();
+            (sender, Arc::new(Mutex::new(receiver)))
+        });
+        let tasks = tasks.clone();
+        let watch = platform().share_broker_io();
+        let (ready, started) = mpsc::sync_channel(1);
+        self.threads.push(
+            std::thread::Builder::new()
+                .name("archive-output".into())
+                .spawn(move || {
+                    let _watched = match watch.enter() {
+                        Ok(guard) => guard,
+                        Err(error) => {
+                            let _ = ready.send(Err(error));
+                            return;
+                        }
+                    };
+                    let _ = ready.send(Ok(()));
+                    loop {
+                        let task = tasks
+                            .lock()
+                            .map_err(|_| ())
+                            .and_then(|tasks| tasks.recv().map_err(|_| ()));
+                        let Ok(task) = task else { break };
+                        task();
+                    }
+                })?,
+        );
+        started.recv().unwrap_or_else(|_| Err(stopped()))
+    }
+}
+impl Drop for Helpers {
+    fn drop(&mut self) {
+        self.tasks = None;
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "windows"))]
+#[path = "output_completion/tests/order.rs"]
+mod tests;

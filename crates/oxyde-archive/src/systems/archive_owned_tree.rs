@@ -583,12 +583,15 @@ impl OwnedTree {
     ) -> io::Result<()> {
         self.tree.as_ref().unwrap().check_all(checkpoint)
     }
+    /// The folder of an output, checked and held for as long as the value lives.
+    pub fn held_parents(&self, path: &Path) -> io::Result<HeldParents> {
+        self.tree
+            .as_ref()
+            .unwrap()
+            .file_parents(path, &mut || Ok(()), &mut |_| {})
+    }
     pub fn mark(&self, path: &Path, file: &File, data: &[u8]) -> io::Result<()> {
-        let parents =
-            self.tree
-                .as_ref()
-                .unwrap()
-                .file_parents(path, &mut || Ok(()), &mut |_| {})?;
+        let parents = self.held_parents(path)?;
         platform().write_archive_output_provenance(parents.directory(), file, path, data)
     }
     /// Release rename guards for workspace editing; identity trackers remain alive.

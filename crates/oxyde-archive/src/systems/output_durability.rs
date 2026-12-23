@@ -7,7 +7,7 @@ use std::io;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Durability {
     /// The file itself is kept: an extraction, renamed or not, or the open cache. On
-    /// Windows it is on its device before the next one starts. Linux file managers leave
+    /// Windows it is on its device before it counts as finished. Linux file managers leave
     /// an extraction to the page cache: flushing each file costs seconds per thousand on
     /// Btrfs.
     #[default]

@@ -137,3 +137,61 @@ fn suspended_cleanup_io_survives_a_stopping_scope_until_the_suspension_ends() {
     output.write_all(&[42]).unwrap();
     assert_eq!(thread.join().unwrap(), [42]);
 }
+
+#[test]
+fn helpers_share_the_scopes_of_their_thread_and_leave_them_with_their_guard() {
+    let cancel = Arc::new(AtomicBool::new(false));
+    let guard = watch(Duration::from_secs(10), cancel.clone(), Default::default()).unwrap();
+    let watched = || {
+        let scope = guard.state().downcast_ref::<Scope>().unwrap();
+        scope.monitor.state.targets.lock().unwrap().len()
+    };
+    let shared = share();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let mut outputs = Vec::new();
+    let mut helpers = Vec::new();
+    for _ in 0..3 {
+        let mut read = HANDLE::default();
+        let mut write = HANDLE::default();
+        unsafe { CreatePipe(&mut read, &mut write, None, 0) }.unwrap();
+        let mut input = std::fs::File::from(unsafe { OwnedHandle::from_raw_handle(read.0) });
+        outputs.push(std::fs::File::from(unsafe {
+            OwnedHandle::from_raw_handle(write.0)
+        }));
+        let (shared, sender) = (shared.clone(), sender.clone());
+        helpers.push(std::thread::spawn(move || {
+            let watched = shared.enter().unwrap();
+            sender.send(None).unwrap();
+            let error = input.read_exact(&mut [0]).unwrap_err();
+            drop(watched);
+            sender.send(Some(error.raw_os_error())).unwrap();
+            let mut byte = [0];
+            input.read_exact(&mut byte).unwrap();
+            byte
+        }));
+    }
+    for _ in 0..3 {
+        assert_eq!(receiver.recv_timeout(Duration::from_secs(3)).unwrap(), None);
+    }
+    // One monitor for all of them.
+    assert_eq!(watched(), 4);
+    cancel.store(true, Ordering::Release);
+    for _ in 0..3 {
+        assert_eq!(
+            receiver.recv_timeout(Duration::from_secs(3)).unwrap(),
+            Some(Some(995))
+        );
+    }
+    assert_eq!(watched(), 1);
+    // Still cancelled, the scope no longer reaches them.
+    std::thread::sleep(Duration::from_millis(50));
+    for output in &mut outputs {
+        output.write_all(&[42]).unwrap();
+    }
+    for helper in helpers {
+        assert_eq!(helper.join().unwrap(), [42]);
+    }
+    drop(guard);
+    // Outside any scope, nothing is watched.
+    drop(share().enter().unwrap());
+}

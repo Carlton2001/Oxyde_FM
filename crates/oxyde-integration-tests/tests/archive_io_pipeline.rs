@@ -39,6 +39,8 @@ mod seven_crc;
 mod tar_fidelity;
 #[path = "support/tree_handles.rs"]
 mod tree_handles;
+#[path = "support/turbo_extraction.rs"]
+mod turbo_extraction;
 
 fn native<T>(run: impl FnOnce() -> T) -> T {
     oxyde_platform_windows::platform::fixtures::ArchiveWorkers::from_env().run(run)

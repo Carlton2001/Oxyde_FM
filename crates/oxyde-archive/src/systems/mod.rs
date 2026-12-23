@@ -13,6 +13,9 @@ pub(crate) mod archive_volumes;
 pub(crate) mod archive_workspace;
 mod compression_output;
 mod compression_sources;
+#[cfg(any(target_os = "windows", not(test)))]
+#[cfg_attr(test, allow(dead_code))]
+mod output_completion;
 #[cfg_attr(test, allow(dead_code))]
 pub(crate) mod output_durability;
 #[cfg(any(target_os = "windows", not(test)))]

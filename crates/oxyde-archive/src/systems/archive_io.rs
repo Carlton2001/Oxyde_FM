@@ -1,6 +1,7 @@
 //! Parent-owned files and destinations for the headless archive codecs.
 use super::archive_owned_tree::OwnedTree;
 use super::file_ops::{FileOperation, FileOperationManager};
+use super::output_completion::Completion;
 use super::output_durability::Durability;
 use crate::{
     platform::platform,
@@ -157,6 +158,12 @@ pub(crate) fn decode(
         path,
     )?;
     let mut output: Option<File> = None;
+    let mut completion = Completion::new(durability, provenance);
+    let mut file_finished = || {
+        if let Some(op) = op {
+            op.lock().unwrap().processed_files += 1;
+        }
+    };
     let mut decoded = 0u64;
     let decoded_limit = limits
         .decoded
@@ -223,6 +230,7 @@ pub(crate) fn decode(
             _ => {}
         }
         state.accept(&frame)?;
+        completion.advance(target, &mut file_finished)?;
         if let Some(verifier) = &mut fidelity {
             match &frame.message {
                 Message::Entry { entry } => verifier.entry(entry)?,
@@ -280,39 +288,17 @@ pub(crate) fn decode(
                         times = times.set_accessed(time.system()?);
                     }
                     file.set_times(times)?;
-                    let settled = durability.settle(&file)?;
-                    let complete = crate::utils::archive_mutation_test::Stage::OutputComplete;
-                    for stage in settled.into_iter().chain([complete]) {
-                        crate::utils::archive_mutation_test::checkpoint(
-                            stage,
-                            &target.path().join(relative_archive_path(&entry.name)?),
-                            target.path(),
-                        )?;
-                    }
-                    target.check_at(
-                        target
-                            .path()
-                            .join(relative_archive_path(&entry.name)?)
-                            .parent()
-                            .ok_or_else(invalid)?,
-                    )?;
-                    if let Some(data) = &provenance {
-                        target.mark(
-                            &target.path().join(relative_archive_path(&entry.name)?),
-                            &file,
-                            data,
-                        )?;
-                    }
-                    target.complete_cache_write(
-                        &target.path().join(relative_archive_path(&entry.name)?),
-                        &file,
-                    )?;
-                }
-                if let Some(op) = op {
-                    op.lock().unwrap().processed_files += 1;
+                    let path = target.path().join(relative_archive_path(&entry.name)?);
+                    let turbo = control()?.turbo;
+                    completion.add(target, path, file, turbo, &mut file_finished)?;
+                } else {
+                    // A folder waits for nothing.
+                    file_finished();
                 }
             }
             Message::Finished => {
+                // The worker's result is only accepted once every file is finished.
+                completion.finish(target, &mut file_finished)?;
                 target.check_at(target.path())?;
             }
             Message::ManifestEnd => {}
@@ -321,6 +307,12 @@ pub(crate) fn decode(
         Ok(ack())
     });
     drop(output);
+    let result = result.map_err(|error| {
+        let cancelled = control().is_ok_and(|control| control.cancelled);
+        completion.first_error(target, error, cancelled, &mut file_finished)
+    });
+    // Its helpers hold files until they end: before the caller removes any.
+    drop(completion);
     let active = result?;
     budget.exclude_wait(started.elapsed().saturating_sub(active));
     budget.check_time()?;
