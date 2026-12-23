@@ -153,6 +153,9 @@ def check(root, triple, members_only=False):
     for package, enabled in sorted(resolved_features().items()):
         if enabled != everything[package]:
             violations.append(f"{package[0]}: features differ between the default members and the workspace")
+        # The default members cover the published selection: test code must stay out of it.
+        if any("test-support" in line.split(",") for line in enabled):
+            violations.append(f"{package[0]}: test-support enabled outside tests")
 
     # Invert the unified graph, including feature activations by other members.
     unified = tree(inverse={"gpui"}) if "gpui" in tree() else set()
@@ -217,7 +220,8 @@ def synthetic(root, triple):
         (root / folder / "src/lib.rs").touch()
         (root / folder / "src/main.rs").touch()
     (root / "gpui/Cargo.toml").write_text('[package]\nname="gpui"\nversion="1.0.0"\n')
-    (root / "flate2/Cargo.toml").write_text('[package]\nname="flate2"\nversion="1.0.0"\n')
+    (root / "flate2/Cargo.toml").write_text(
+        '[package]\nname="flate2"\nversion="1.0.0"\n[features]\ntest-support=[]\n')
     (root / "bridge/Cargo.toml").write_text(
         '[package]\nname="bridge"\nversion="1.0.0"\n[dependencies]\n'
         'gpui={path="../gpui",optional=true}\nflate2={path="../flate2",optional=true}\n')
@@ -248,6 +252,10 @@ def synthetic(root, triple):
             application += 'bridge={path="../bridge",features=["flate2"]}\n'
         if mode == "unaligned":
             application += 'bridge={path="../bridge"}\n'
+        if mode == "test-support":
+            application += 'flate2={path="../flate2",features=["test-support"]}\n'
+        if mode == "dev-test-support":
+            application += '[dev-dependencies]\nflate2={path="../flate2",features=["test-support"]}\n'
         member(APPLICATION, application)
         for worker in WORKERS - {extracted}:
             member(worker, image if worker == IMAGE else "")
@@ -330,6 +338,10 @@ def self_test(triple):
         for name, differs in (("oxyde-archive-io-worker", False), ("oxyde-archive-codec", True)):
             if any("features differ" in line for line in resolve(name, "unaligned")) != differs:
                 raise ValueError(f"wrong decision on the features of the application and {name}")
+        # Only a dev-dependency may enable the test code of a package.
+        for mode, shipped in (("test-support", True), ("dev-test-support", False)):
+            if any("test-support" in line for line in resolve(mode=mode)) != shipped:
+                raise ValueError(f"wrong decision on the features of the application: {mode}")
         (root / "oxyde-platform-linux/Cargo.toml").write_text(
             '[package]\nname="oxyde-platform-linux"\nversion="1.0.0"\n')
         if resolve("oxyde-archive-list-worker", "gated"):
