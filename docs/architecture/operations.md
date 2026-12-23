@@ -59,7 +59,7 @@ All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`cr
 
 | Operation | Turbo priority | Turbo concurrency | When applied |
 | --- | --- | --- | --- |
-| Copy, cross-volume move | Normal | SSD (sources and destination): up to 4 files from 2 files. Rotating disk, network or unknown: up to 4 only with at least 8 files averaging under 32 MiB | Priority: between files and during copy. Concurrency: at file boundaries. |
+| Copy, cross-volume move | Normal | SSD (sources and destination): up to 4 files from 2 files. Otherwise up to 4 only with at least 8 files, averaging under 32 MiB on a network share, under 1 MiB on a rotating, USB or unknown disk, where several longer files at once add head movements (`copy/concurrency.rs`; on Linux a share counts as unknown) | Priority: between files and during copy. Concurrency: at file boundaries. |
 | Same-volume rename | Normal | None | At operation start |
 | Permanent deletion | High, from start | Up to 4 selected items; in a single selected folder, its first-level subfolders on up to 4 workers. Linux: one worker on Btrfs, slower in parallel ([details](linux-access.md#turbo-and-parallelism)) | Priority: between items and during traversal. Workers: fixed at each item's start. |
 | Trash | Normal | None | Before each batch and at Shell checkpoints, folders included |

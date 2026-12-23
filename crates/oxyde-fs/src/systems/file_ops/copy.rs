@@ -1,8 +1,11 @@
+mod concurrency;
 mod destinations;
 mod directories;
 mod links;
 mod whole_moves;
 mod worker;
+
+pub use concurrency::with_copy_workers_for_benchmark;
 
 use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
@@ -13,18 +16,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-
-// Measurement hook only: zero keeps the production policy.
-static BENCHMARK_WORKERS: AtomicUsize = AtomicUsize::new(0);
-
-/// Forces the Turbo copy worker count while `run` executes. Benchmarks only.
-#[doc(hidden)]
-pub fn with_copy_workers_for_benchmark<R>(workers: usize, run: impl FnOnce() -> R) -> R {
-    BENCHMARK_WORKERS.store(workers, Ordering::Relaxed);
-    let result = run();
-    BENCHMARK_WORKERS.store(0, Ordering::Relaxed);
-    result
-}
 
 impl FileOperationManager {
     fn record_created_copy_directory(
@@ -724,46 +715,19 @@ impl FileOperationManager {
         let files_to_process_arc = Arc::new(files_to_process);
         let current_index = Arc::new(AtomicUsize::new(0));
 
-        // On solid-state storage, parallel streams also hide per-file latency
-        // (security scans of each read-back). Rotational or unknown storage keeps
-        // one stream for a handful of files or large files, to avoid seek contention.
-        let solid_state = num_tasks > 1 && {
-            // One storage query per drive or share, not per file.
-            let mut drives = HashMap::new();
-            let mut solid = |path: &Path| {
-                // Per folder: a volume mounted in `C:\mnt\hdd` is not drive C.
-                #[cfg(target_os = "windows")]
-                let drive = path.parent().map(|parent| parent.as_os_str().to_owned());
-                // Every path starts at `/`: the filesystem tells the drives apart.
-                #[cfg(not(target_os = "windows"))]
-                let drive = path
-                    .metadata()
-                    .ok()
-                    .map(|metadata| std::os::unix::fs::MetadataExt::dev(&metadata));
-                *drives
-                    .entry(drive)
-                    .or_insert_with(|| platform().volumes().is_ssd(path))
-            };
-            solid(&target_dir)
-                && files_to_process_arc
-                    .iter()
-                    .all(|(selected, _, _)| solid(selected.path()))
-        };
-        let core_count = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4);
-        let concurrency = if num_tasks == 0 {
-            0
+        let storage = if num_tasks > 1 {
+            let sources = files_to_process_arc
+                .iter()
+                .map(|(selected, _, _)| selected.path());
+            concurrency::storage(std::iter::once(target_dir.as_path()).chain(sources))
         } else {
-            match BENCHMARK_WORKERS.load(Ordering::Relaxed) {
-                0 => Self::copy_worker_count(num_tasks, total_bytes, core_count, solid_state),
-                forced => forced.min(num_tasks),
-            }
+            concurrency::Storage::Solid
         };
+        let concurrency = concurrency::copy_workers(num_tasks, total_bytes, storage);
 
         log::info!(target: "oxyde::copy_timing",
-            "copy_plan op={} copying_files={} total_bytes={} workers_available={} solid_state={} turbo={} normal_workers=1",
-            op.lock().unwrap().id, num_tasks, total_bytes, concurrency, solid_state,
+            "copy_plan op={} copying_files={} total_bytes={} workers_available={} storage={:?} turbo={} normal_workers=1",
+            op.lock().unwrap().id, num_tasks, total_bytes, concurrency, storage,
             turbo_flag.load(Ordering::Relaxed));
 
         let mut handles = Vec::with_capacity(concurrency);
@@ -973,22 +937,5 @@ impl FileOperationManager {
 
         *last_processed_bytes = current_bytes;
         *last_emit = std::time::Instant::now();
-    }
-
-    pub(super) fn copy_worker_count(
-        file_count: usize,
-        total_bytes: u64,
-        core_count: usize,
-        solid_state: bool,
-    ) -> usize {
-        if file_count < 2 {
-            1
-        } else if solid_state {
-            core_count.clamp(2, 4)
-        } else if file_count < 8 || total_bytes / file_count as u64 >= 32 * 1024 * 1024 {
-            1
-        } else {
-            core_count.clamp(2, 4)
-        }
     }
 }
