@@ -726,6 +726,8 @@ pub enum ArchiveLimitKind {
     Depth,
     Seconds,
     Decoded,
+    /// Files and folders kept open at once, all archive operations together.
+    OpenFiles,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -769,6 +771,7 @@ impl fmt::Display for ArchiveLimitFailure {
             ArchiveLimitKind::Depth => "depth",
             ArchiveLimitKind::Seconds => "seconds",
             ArchiveLimitKind::Decoded => "decoded",
+            ArchiveLimitKind::OpenFiles => "open-files",
         };
         write!(f, "Archive limit exceeded [{kind}:{}]", self.limit)
     }
@@ -790,6 +793,7 @@ impl ArchiveLimitFailure {
             "depth" => ArchiveLimitKind::Depth,
             "seconds" => ArchiveLimitKind::Seconds,
             "decoded" => ArchiveLimitKind::Decoded,
+            "open-files" => ArchiveLimitKind::OpenFiles,
             _ => return None,
         };
         Some(Self {

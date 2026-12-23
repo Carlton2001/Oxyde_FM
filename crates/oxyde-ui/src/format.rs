@@ -518,6 +518,11 @@ mod tests {
                     100_000,
                     format_number(100_000, language),
                 ),
+                (
+                    ArchiveLimitKind::OpenFiles,
+                    200_000,
+                    format_number(200_000, language),
+                ),
                 (ArchiveLimitKind::Depth, 64, "64".into()),
                 (
                     ArchiveLimitKind::SourceBytes,
@@ -987,6 +992,7 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         ArchiveLimitKind::Depth => Message::ArchiveLimitDepth,
         ArchiveLimitKind::Seconds => Message::ArchiveLimitTime,
         ArchiveLimitKind::Decoded => Message::ArchiveLimitDecoded,
+        ArchiveLimitKind::OpenFiles => Message::ArchiveLimitOpenFiles,
     };
     let limit = match failure.kind {
         ArchiveLimitKind::Bytes
