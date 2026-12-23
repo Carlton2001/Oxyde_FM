@@ -293,3 +293,25 @@ fn volumes_sharing_a_disk_number_are_judged_apart() {
             .several
     );
 }
+
+#[test]
+fn a_document_behind_a_stalled_one_keeps_the_next_turn_of_its_disk() {
+    let admission = Admission::new();
+    // The oldest document waits for a disk that never answers.
+    let stalled = admission.try_take(text(1, false)).unwrap();
+    let oldest = admission.ask(office(1, false));
+    // The next one is ready, but the permit is taken by a document of another disk.
+    let permit = admission.try_take(office(3, false)).unwrap();
+    let next = admission.ask(office(2, false));
+    // Texts of its disk cannot overtake it: it is ready when the permit comes back.
+    assert!(admission.try_take(text(2, false)).is_none());
+    let later = admission.ask(office(3, false));
+    drop(permit);
+    let turn = admission.granted(next, office(2, false)).unwrap();
+    assert!(admission.granted(later, office(3, false)).is_none());
+    drop(turn);
+    drop(admission.granted(later, office(3, false)).unwrap());
+    drop(stalled);
+    assert!(admission.granted(oldest, office(1, false)).is_some());
+    assert!(admission.is_idle());
+}

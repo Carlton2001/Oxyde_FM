@@ -55,9 +55,9 @@ impl State {
     fn grant(&mut self) {
         // Disks whose next turn belongs to an older request.
         let mut reserved = Vec::new();
-        // A shared turn kept for the oldest document while another one is being read.
+        // A shared turn kept for the next document while another one is being read.
         let mut kept = None;
-        let mut oldest_document = true;
+        let mut next_document = true;
         let mut index = 0;
         while let Some(&(number, request)) = self.waiting.get(index) {
             let disk = request.disk;
@@ -82,15 +82,16 @@ impl State {
                 continue;
             }
             // A document that would wait for the permit anyway delays nobody, except the
-            // oldest: its disk is ready for it when the permit comes back.
-            if !request.office || !self.office || oldest_document {
+            // next to get it: its disk is ready for it when the permit comes back. Those
+            // before it wait for their disks, which may be stalled.
+            if !request.office || !self.office || next_document {
                 if disk_ready && disk.several {
                     kept = Some(disk.number);
                 } else {
                     reserved.push(disk.number);
                 }
             }
-            oldest_document &= !request.office;
+            next_document &= !(request.office && disk_ready);
             index += 1;
         }
     }
