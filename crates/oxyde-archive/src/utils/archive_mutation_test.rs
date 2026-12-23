@@ -15,6 +15,8 @@ pub enum Stage {
     OutputDurable,
     /// A view's file was handed to its device, whose cache was not waited for.
     OutputWrittenBack,
+    /// A decoded file is complete, on every system: same paths as `OutputDurable`.
+    OutputComplete,
 }
 type Hook = Box<dyn FnMut(Stage, &Path, &Path) -> io::Result<()>>;
 thread_local! { static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) }; }

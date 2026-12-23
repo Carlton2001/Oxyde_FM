@@ -280,7 +280,9 @@ pub(crate) fn decode(
                         times = times.set_accessed(time.system()?);
                     }
                     file.set_times(times)?;
-                    if let Some(stage) = durability.settle(&file)? {
+                    let settled = durability.settle(&file)?;
+                    let complete = crate::utils::archive_mutation_test::Stage::OutputComplete;
+                    for stage in settled.into_iter().chain([complete]) {
                         crate::utils::archive_mutation_test::checkpoint(
                             stage,
                             &target.path().join(relative_archive_path(&entry.name)?),

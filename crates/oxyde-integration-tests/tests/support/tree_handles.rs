@@ -146,7 +146,7 @@ fn a_cancelled_extraction_gives_its_handles_back_and_keeps_foreign_files() {
         let (folder, mut files) = (target.join("7"), 0);
         let result = with_hook_for_tests(
             move |stage, _, _| {
-                if stage != Stage::OutputDurable {
+                if stage != Stage::OutputComplete {
                     return Ok(());
                 }
                 files += 1;
