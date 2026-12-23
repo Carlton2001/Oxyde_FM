@@ -103,6 +103,14 @@ pub fn write_thumbnail_cache(
     Ok(())
 }
 
+// On Windows the worker reads this cache, never the parent: a security choice (2b5278e4),
+// not an oversight, although it starts a process on each hit. The worker also writes the
+// entries, outside LPAC and after the Shell's handlers and the document's parser ran in it.
+// Read here, they would hand the parent encoded files from that process, where it only
+// takes pixels of a checked length. The parent's own disk decoders set no precedent: they
+// expect files the parent encoded from such pixels, within tighter limits (grid: 24 KiB and
+// 128 px; icons: PNG alone), which an ordinary 256 px JPEG entry exceeds.
+// On Linux the parent writes the entries itself, from the confined worker's pixels.
 pub fn get_thumbnail_raw(path: String) -> Result<RgbaImage, CommandError> {
     #[cfg(target_os = "windows")]
     return isolated_thumbnail("cached-thumbnail", &path);

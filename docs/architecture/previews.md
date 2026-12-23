@@ -149,7 +149,7 @@ The same deferred removal applies to PDF pages evicted during scrolling. Pending
 | Persisted thumbnail | JPEG quality 75 if opaque, PNG if alpha; 24 KiB per file at most |
 | Windows storage | `oxyde/thumbnails` under the user cache, or portable cache; quota 256 MiB / 4096 entries |
 
-Hover neither reads nor writes the disk cache. A thumbnail does not fill the preview cache. Outputs too heavy stay displayable without persisting; small images are not enlarged. Old preview caches are ignored until the Clear cache action.
+Hover neither reads nor writes the disk cache, except for Office thumbnails (256 px, quota above). On Windows, their entries are read and written by the one-shot worker, never by the parent: each hit starts a process, on purpose, so that the parent decodes no file encoded where the Shell's handlers ran. On Linux, the parent reads and writes them. A thumbnail does not fill the preview cache. Outputs too heavy stay displayable without persisting; small images are not enlarged. Old preview caches are ignored until the Clear cache action.
 
 Keys use path, type, size and date; workers check the source before reuse and around decoding. Errors are not cached. Clearing the cache invalidates running generations. The size/date signature is no proof of identity or content.
 
