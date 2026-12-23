@@ -13,6 +13,8 @@ mod native_process;
 #[path = "support/test_slots.rs"]
 mod test_slots;
 use test_slots::slot;
+#[path = "support/archive_rendezvous.rs"]
+mod rendezvous_tests;
 #[path = "support/archive_transport.rs"]
 mod transport_tests;
 use native_process::native_probe;

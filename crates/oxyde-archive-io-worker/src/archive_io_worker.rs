@@ -47,25 +47,13 @@ impl<R: Read, W: Write> Client<R, W> {
         Ok(reply)
     }
 }
+/// Every frame is a rendezvous: before any effect, the parent checks cancellation, the
+/// deadline and memory pressure, and answers a requested pause instead, keeping the frame
+/// until Resume. A request therefore needs no Checkpoint of its own before it; the codecs
+/// send those while they compute, which also refresh the Turbo state.
 impl<R: Read, W: Write> Exchange for Client<R, W> {
     fn exchange(&mut self, frame: Frame) -> io::Result<Frame> {
         let checkpoint = frame.message == Message::Checkpoint;
-        // Rendezvous before every resource/content request, including codec
-        // header reads and encoder flushes that bypass higher-level checkpoints.
-        if frame.message != Message::Checkpoint {
-            let reply = self.perform(Frame::new(Message::Checkpoint))?;
-            let Message::Ack {
-                pause: false,
-                turbo,
-            } = reply.message
-            else {
-                return Err(invalid());
-            };
-            if !reply.data.is_empty() {
-                return Err(invalid());
-            }
-            self.turbo = turbo;
-        }
         let reply = self.perform(frame)?;
         if let Message::Ack {
             pause: false,
@@ -142,40 +130,5 @@ pub fn run_if_requested() -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn data_ack_does_not_reset_turbo_and_pause_resume_keeps_control_value() {
-        for paused in [false, true] {
-            let session = [3; 16];
-            let mut wire = Wire::new(session);
-            let mut input = Vec::new();
-            wire.write(
-                &mut input,
-                &Frame::new(Message::Ack {
-                    pause: paused,
-                    turbo: true,
-                }),
-            )
-            .unwrap();
-            if paused {
-                wire.write(&mut input, &Frame::new(Message::Resume { turbo: true }))
-                    .unwrap();
-            }
-            wire.write(
-                &mut input,
-                &Frame::new(Message::Ack {
-                    pause: false,
-                    turbo: false,
-                }),
-            )
-            .unwrap();
-            let mut output = Vec::new();
-            let mut client = Client::new(input.as_slice(), &mut output, session);
-            client
-                .exchange(Frame::new(Message::Begin { id: 0 }))
-                .unwrap();
-            assert!(client.turbo());
-        }
-    }
-}
+#[path = "archive_io_worker/tests/exchange.rs"]
+mod tests;
