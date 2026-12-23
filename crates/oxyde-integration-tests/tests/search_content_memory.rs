@@ -9,7 +9,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc,
+        Arc, Mutex, MutexGuard, PoisonError,
     },
     time::Instant,
 };
@@ -79,8 +79,18 @@ fn measure<T>(run: impl FnOnce() -> T) -> (T, usize, usize, std::time::Duration)
     )
 }
 
+/// The counters are those of the whole process: each test holds this from its start to its
+/// end. A test that failed does not stop the next one.
+fn exclusive() -> MutexGuard<'static, ()> {
+    static RUNNING: Mutex<()> = Mutex::new(());
+    let guard = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+    search_as_on_an_internal_ssd_for_tests();
+    guard
+}
+
 #[test]
 fn advanced_search_allocations_remain_bounded_as_a_line_grows() {
+    let _exclusive = exclusive();
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("minified.txt");
     let chunk = [b'x'; 64 * 1024];
@@ -217,7 +227,7 @@ fn peak_of_a_content_search(root: &std::path::Path, pattern: String) -> usize {
 
 #[test]
 fn the_threads_of_a_content_search_share_a_bounded_matching_memory() {
-    search_as_on_an_internal_ssd_for_tests();
+    let _exclusive = exclusive();
     let limit = 48 * 1024 * 1024;
 
     // Random letters exhaust the cached automata, which leaves the state sets of the engine.
