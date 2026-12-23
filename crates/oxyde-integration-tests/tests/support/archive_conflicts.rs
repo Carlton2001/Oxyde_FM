@@ -220,8 +220,9 @@ fn a_copy_into_an_archive_shows_the_conflicts_of_a_view() {
             assert_eq!(found.len(), 1);
             assert_eq!(found[0].source.path, text(&same));
             assert_eq!(found[0].target.path, text(member));
-            // Windows takes both names for one: the view decides.
-            assert_eq!(conflicts(&[case], archive, false).len(), 1);
+            // Windows takes both names for one, Linux does not: the view decides.
+            let same_name = usize::from(cfg!(target_os = "windows"));
+            assert_eq!(conflicts(&[case], archive, false).len(), same_name);
             // Onto itself, a member is no conflict; a folder never copied has none.
             assert!(conflicts(std::slice::from_ref(member), archive, true).is_empty());
             assert!(conflicts(&[folder], archive, true).is_empty());

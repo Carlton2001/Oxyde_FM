@@ -7,6 +7,10 @@ use oxyde_archive::commands::archive::{
 use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
 use oxyde_core::models::{error::ArchivePasswordFailure, file_entry::FileEntry, CommandError};
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
+use oxyde_platform_api::platform::platform;
+#[cfg(target_os = "linux")]
+use oxyde_platform_linux::platform::fixtures::ArchiveWorkers;
+#[cfg(target_os = "windows")]
 use oxyde_platform_windows::platform::fixtures::ArchiveWorkers;
 use std::{
     fs,
@@ -22,7 +26,7 @@ fn settle() {
 
 /// Runs `action` where every worker is missing: only a kept index can answer.
 fn without_workers<T>(action: impl FnOnce() -> T) -> T {
-    let missing = std::env::current_dir().unwrap().join("no-such-worker.exe");
+    let missing = std::env::current_dir().unwrap().join("no-such-worker");
     ArchiveWorkers {
         list: missing.clone(),
         io: missing,
@@ -50,13 +54,109 @@ fn names(entries: &[FileEntry]) -> Vec<&str> {
 
 /// `internal` as the worker lists it alone, without index.
 fn alone(archive: &Path, internal: &str) -> Vec<FileEntry> {
-    oxyde_platform_windows::platform::worker_test_support::archive_listing::run_in(
-        &crate::built_binary::path("oxyde-archive-list-worker"),
-        archive,
-        internal,
-        Duration::from_secs(120),
-    )
-    .unwrap()
+    let listed = platform().list_archive_directory(archive, None, internal, false, &|| Ok(()));
+    listed.unwrap().entries
+}
+
+/// Archives of every format with their password, if any, and one of their folders.
+fn every_format(root: &Path) -> Vec<(PathBuf, &'static str, Option<&'static str>)> {
+    let mut archives: Vec<_> = fixtures(root)
+        .into_iter()
+        .map(|(archive, name, _)| (archive, name.split('/').next().unwrap(), None))
+        .collect();
+    let stream = root.join("notes.txt.gz");
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    io::Write::write_all(&mut gz, b"content").unwrap();
+    fs::write(&stream, gz.finish().unwrap()).unwrap();
+    archives.push((stream, "", None));
+
+    let mut writer = zip::ZipWriter::new(fs::File::create(root.join("locked.zip")).unwrap());
+    let options =
+        zip::write::SimpleFileOptions::default().with_aes_encryption(zip::AesMode::Aes256, "right");
+    writer.start_file("docs/note.txt", options).unwrap();
+    io::Write::write_all(&mut writer, b"secret").unwrap();
+    writer.finish().unwrap();
+    archives.push((root.join("locked.zip"), "docs", Some("right")));
+    let source = root.join("to-lock");
+    fs::create_dir_all(source.join("docs")).unwrap();
+    fs::write(source.join("docs").join("note.txt"), b"secret").unwrap();
+    let seven = root.join("locked.7z");
+    sevenz_rust2::compress_to_path_encrypted(&source, &seven, "right".into()).unwrap();
+    archives.push((seven, "docs", Some("right")));
+    for (name, password) in [("plain.rar", None), ("locked.rar", Some("right"))] {
+        let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50)
+            .password(password.map(|text: &str| text.as_bytes().to_vec()))
+            .header_encryption(password.is_some());
+        for name in ["docs/note.txt", "last.txt"] {
+            builder
+                .add_bytes(name.into(), b"secret".to_vec(), None, None)
+                .unwrap();
+        }
+        fs::write(root.join(name), builder.to_bytes().unwrap()).unwrap();
+        archives.push((root.join(name), "docs", password));
+    }
+    archives
+}
+
+/// One reply for a folder and its index, against the two replies that give them apart.
+#[test]
+fn a_folder_and_its_index_read_at_once_equal_those_read_apart() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        for (archive, folder, password) in every_format(temp.path()) {
+            let secret = |text: &str| ArchiveSecret::new(text.into()).unwrap();
+            let listed = |internal: &str, password: Option<&str>, with_index: bool| {
+                platform().list_archive_directory(
+                    &archive,
+                    password.map(secret).as_ref(),
+                    internal,
+                    with_index,
+                    &|| Ok(()),
+                )
+            };
+            let whole = platform()
+                .index_archive_contents(&archive, password.map(secret).as_ref(), None, &|| Ok(()))
+                .unwrap();
+            for internal in ["", folder] {
+                let at_once = listed(internal, password, true).unwrap();
+                let apart = listed(internal, password, false).unwrap();
+                assert!(!apart.entries.is_empty() && apart.index.is_none());
+                assert_eq!(
+                    format!("{:?}", at_once.entries),
+                    format!("{:?}", apart.entries),
+                    "{archive:?} {internal}"
+                );
+                // The Linux sandbox names a compressed file otherwise: no index beside it.
+                if cfg!(target_os = "linux") && archive.ends_with("notes.txt.gz") {
+                    assert!(at_once.index.is_none());
+                    continue;
+                }
+                let index = at_once.index.unwrap().validate(&archive).unwrap();
+                assert_eq!(format!("{index:?}"), format!("{whole:?}"), "{archive:?}");
+            }
+            // A refusal is the same, and so are the names a format leaves in clear.
+            let answer = |internal: &str, tried: Option<&str>, with_index: bool| match listed(
+                internal, tried, with_index,
+            ) {
+                Ok(listed) => format!("{:?}", listed.entries),
+                Err(error) => error.to_string(),
+            };
+            for with_index in [false, true] {
+                let error = answer("absent", password, with_index);
+                assert!(error.contains("Archive directory not found"), "{error}");
+            }
+            for tried in [None, Some("wrong")] {
+                if password.is_some() {
+                    assert_eq!(
+                        answer("", tried, true),
+                        answer("", tried, false),
+                        "{archive:?} {tried:?}"
+                    );
+                }
+            }
+        }
+    });
 }
 
 /// Writes the archive again in place, under its size and date.

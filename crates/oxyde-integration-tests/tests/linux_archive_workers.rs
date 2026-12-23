@@ -8,8 +8,20 @@ use std::{
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc, Mutex},
 };
+#[path = "support/archive_conflicts.rs"]
+mod archive_conflicts;
+#[path = "support/archive_index.rs"]
+mod archive_index;
 #[path = "support/iso.rs"]
 mod iso;
+#[path = "support/rar_sets.rs"]
+mod rar_sets;
+#[path = "support/test_slots.rs"]
+mod test_slots;
+use rar_sets::rar_set;
+use test_slots::slot;
+// The name the scenarios shared with Windows know it by.
+use confined as native;
 
 fn confined<T>(run: impl FnOnce() -> T) -> T {
     oxyde_platform_linux::platform::fixtures::ArchiveWorkers::from_env().run(run)
@@ -497,47 +509,10 @@ fn rar_archives_extract_and_open_with_or_without_password() {
     protected_archives::rar_archives_extract_and_open_with_or_without_password();
 }
 
-/// Volumes of a RAR set, written as WinRAR names them.
-fn rar_set(folder: &Path, password: Option<&str>, headers: bool) -> Vec<PathBuf> {
-    let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50)
-        .password(password.map(|value| value.as_bytes().to_vec()))
-        .header_encryption(headers)
-        .volume_size(Some(64 * 1024));
-    let mut state = 0x9E37_79B9u32;
-    let noise: Vec<u8> = (0..300_000)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            state as u8
-        })
-        .collect();
-    builder.add_directory(b"docs".to_vec(), None, None).unwrap();
-    builder
-        .add_bytes(
-            b"docs/note.txt".to_vec(),
-            b"secret payload".to_vec(),
-            None,
-            None,
-        )
-        .unwrap();
-    builder
-        .add_bytes(b"noise.bin".to_vec(), noise, None, None)
-        .unwrap();
-    builder
-        .add_bytes(b"last.txt".to_vec(), b"tail".to_vec(), None, None)
-        .unwrap();
-    let volumes = builder.build_volumes(None).unwrap();
-    assert!(volumes.len() > 2);
-    volumes
-        .into_iter()
-        .enumerate()
-        .map(|(index, bytes)| {
-            let path = folder.join(format!("set.part{}.rar", index + 1));
-            fs::write(&path, bytes).unwrap();
-            path
-        })
-        .collect()
+#[test]
+fn indexing_a_split_rar_refuses_its_password_as_its_check_does() {
+    let _slot = slot();
+    rar_sets::indexing_a_split_rar_refuses_its_password_as_its_check_does();
 }
 
 /// A split RAR is listed, extracted and opened from any of its volumes, through the broker.
@@ -591,7 +566,7 @@ fn rar_volume_sets_list_extract_and_open() {
                 [
                     ("docs".to_owned(), 0),
                     ("last.txt".to_owned(), 4),
-                    ("noise.bin".to_owned(), 300_000)
+                    ("noise.bin".to_owned(), 200_000)
                 ]
             );
             if !headers {
@@ -609,7 +584,7 @@ fn rar_volume_sets_list_extract_and_open() {
                 fs::read(target.join("docs/note.txt")).unwrap(),
                 b"secret payload"
             );
-            assert_eq!(fs::read(target.join("noise.bin")).unwrap().len(), 300_000);
+            assert_eq!(fs::read(target.join("noise.bin")).unwrap().len(), 200_000);
             assert_eq!(fs::read(target.join("last.txt")).unwrap(), b"tail");
             oxyde_archive::commands::archive::with_archive_cache_base_for_tests(&base, || {
                 for (member, expected) in [
