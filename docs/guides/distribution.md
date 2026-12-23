@@ -61,7 +61,7 @@ A `data` folder next to the executable turns on portable mode, whatever the work
 
 TEMP, TMP and TMPDIR are redirected to `data/temp` before threads start, and children inherit them. Installed configuration and Tauri data are neither imported nor modified. If `data` is unusable an error is shown: there is no silent fallback to AppData, so writable media is required.
 
-To move the application, move the whole `Oxyde_FM` folder, `data` included; stored paths to user files are not rewritten. Removing `data` turns portable mode off at next start. Clearing the cache in settings keeps configuration, logs and session. No shortcut or uninstall entry is created.
+To move the application, move the whole `Oxyde_FM` folder, `data` included; stored paths to user files are not rewritten. Removing `data` turns portable mode off at next start. A `data` link or junction whose target is missing (unplugged drive, moved folder) still selects portable mode: Oxyde shows an error and does not start, rather than using the installed profile. Restore the target, or remove the link. Clearing the cache in settings keeps configuration, logs and session. No shortcut or uninstall entry is created.
 
 This isolation covers files Oxyde manages, not traces left by Windows, external tools or file operations the user requests. Ephemeral AppContainer profiles are still used and removed as usual; protections are not reduced in portable mode. On a medium without access rights (FAT32, exFAT), the worker sandbox and the cache of files opened from archives cannot protect their files in `data/temp`: they use the system temporary folder instead, for transient files only.
 
