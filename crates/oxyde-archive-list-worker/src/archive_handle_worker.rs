@@ -3,7 +3,6 @@ use oxyde_archive_protocol::utils::archive_listing_protocol::{self, HANDLE_FLAG 
 use oxyde_archive_protocol::utils::{
     archive_limits::ArchiveLimits,
     archive_password::{self, ArchiveSecret},
-    archive_security::relative_archive_path,
 };
 use oxyde_core::models::{error::CommandError, file_entry::FileEntry};
 use oxyde_core::utils::archive::ArchiveFormat;
@@ -49,52 +48,6 @@ fn indexed(
             "Unsupported archive metadata format".into(),
         )),
     }
-}
-
-fn directory(
-    path: &Path,
-    internal: &str,
-    entries: Vec<FileEntry>,
-) -> Result<Vec<FileEntry>, CommandError> {
-    let prefix = relative_archive_path(internal)?;
-    let mut seen = std::collections::HashSet::new();
-    let mut files = Vec::new();
-    // A folder that the archive no longer has is an error, not an empty listing.
-    let mut found = prefix.as_os_str().is_empty();
-    for mut entry in entries {
-        let relative = Path::new(&entry.path)
-            .strip_prefix(path)
-            .map_err(|_| io::Error::other("Invalid archive entry"))?;
-        let Ok(relative) = relative.strip_prefix(&prefix) else {
-            continue;
-        };
-        found = true;
-        let mut parts = relative.components();
-        let Some(first) = parts.next() else {
-            continue;
-        };
-        let name = first.as_os_str().to_string_lossy().into_owned();
-        if !seen.insert(name.clone()) {
-            continue;
-        }
-        entry.is_dir |= parts.next().is_some();
-        if entry.is_dir {
-            entry.size = 0;
-        }
-        entry.path = path
-            .join(&prefix)
-            .join(&name)
-            .to_string_lossy()
-            .into_owned();
-        entry.name = name;
-        files.push(entry);
-    }
-    if !found {
-        return Err(CommandError::ArchiveError(
-            archive_listing_protocol::DIRECTORY_NOT_FOUND.into(),
-        ));
-    }
-    Ok(files)
 }
 
 pub fn run_if_requested() -> bool {
@@ -147,7 +100,9 @@ pub fn run_if_requested() -> bool {
             archive_listing_protocol::encode_index(entries, path, &mut output)
         } else if mode == archive_listing_protocol::DIRECTORY_MODE {
             archive_listing_protocol::encode(
-                entries.and_then(|entries| directory(path, &internal, entries)),
+                entries.and_then(|entries| {
+                    archive_listing_protocol::directory_entries(path, &internal, entries)
+                }),
                 &mut output,
             )
         } else {
