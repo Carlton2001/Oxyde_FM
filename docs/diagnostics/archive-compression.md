@@ -15,7 +15,7 @@ python scripts/test_workers.py --offline -- cargo run --offline --locked -p oxyd
 
 The [launcher](../guides/development.md#check-a-change) builds the I/O worker and passes its path, which the tool prints. Without it, the tool stops. For a release measurement, add `--profile release` before the first `--`.
 
-A second argument picks the format: `zip` (default), `7z`, `tar` or `tar.zst`. An optional third filters a mode, such as `production-normal-turbo`, or `turbo` for both Turbo qualities. The report shows the codec's effective level (TAR: 0).
+A second argument picks the format: `zip` (default), `7z`, `tar`, `tar.zst` or `tar.xz`. An optional third filters a mode, such as `production-normal-turbo`, or `turbo` for the three Turbo qualities. With `oxyde_platform_windows=debug` in `RUST_LOG`, the worker's peak memory and its limit are logged. The report shows the codec's effective level (TAR: 0).
 
 With no argument the tool generates a small private set under `target/`. With a folder, it reads without writing; links and reparse points are refused. Output goes in a new `target/archive-compression-<uuid>/`.
 
@@ -24,6 +24,7 @@ With no argument the tool generates a small private set under `target/`. With a 
 | `production-fast` | Windows production path, isolated worker, ZIP level 1, no Turbo |
 | `production-fast-turbo` | Same path and level, with Turbo |
 | `production-normal-turbo` | Production path, normal quality kept, with Turbo |
+| `production-best-turbo` | Same with best quality; only when the third argument asks for it |
 | `direct-fast` | Same ZIP library at level 1, written directly by the tool |
 | `direct-normal` | Same direct writing at level 6 |
 

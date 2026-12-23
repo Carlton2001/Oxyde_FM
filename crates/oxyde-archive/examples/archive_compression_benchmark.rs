@@ -57,12 +57,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         if matches!(
             path.extension().and_then(|s| s.to_str()),
-            Some("tar" | "zst")
+            Some("tar" | "zst" | "xz")
         ) {
-            let input: Box<dyn Read> = if path.extension().and_then(|s| s.to_str()) == Some("zst") {
-                Box::new(zstd::stream::read::Decoder::new(File::open(path)?)?)
-            } else {
-                Box::new(File::open(path)?)
+            let input: Box<dyn Read> = match path.extension().and_then(|s| s.to_str()) {
+                Some("zst") => Box::new(zstd::stream::read::Decoder::new(File::open(path)?)?),
+                Some("xz") => Box::new(lzma_rust2::XzReader::new(
+                    io::BufReader::new(File::open(path)?),
+                    true,
+                )),
+                _ => Box::new(File::open(path)?),
             };
             let mut archive = tar::Archive::new(input);
             let mut actual = BTreeMap::new();
@@ -219,7 +222,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     let mut results = Vec::new();
     let format = std::env::args().nth(2).unwrap_or_else(|| "zip".into());
-    if !matches!(format.as_str(), "zip" | "7z" | "tar" | "tar.zst") {
+    if !matches!(format.as_str(), "zip" | "7z" | "tar" | "tar.zst" | "tar.xz") {
         return Err("Unsupported benchmark format".into());
     }
     let selected_mode = std::env::args().nth(3);
@@ -227,6 +230,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("production-fast", 1),
         ("production-fast-turbo", 1),
         ("production-normal-turbo", 6),
+        ("production-best-turbo", 9),
         ("direct-fast", 1),
         ("direct-normal", 6),
     ] {
@@ -239,9 +243,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }) {
             continue;
         }
+        // Up to a minute for a few hundred megabytes: only when asked for.
+        if selected_mode.is_none() && mode == "production-best-turbo" {
+            continue;
+        }
         if format != "zip" && mode.starts_with("direct-") {
             continue;
         }
+        let quality = match level {
+            1 => "fast",
+            6 => "normal",
+            _ => "best",
+        };
         platform().set_thread_priority(ThreadPriority::Normal);
         let output = output_root.join(format!("{mode}.{format}"));
         eprintln!("BEGIN {mode}");
@@ -253,7 +266,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Some(output.clone()),
                 None,
             );
-            operation.compression_quality = if level == 1 { "fast" } else { "normal" }.into();
+            operation.compression_quality = quality.into();
             operation.turbo_flag.store(
                 mode.ends_with("-turbo"),
                 std::sync::atomic::Ordering::Relaxed,
@@ -278,9 +291,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let actual_level = match format.as_str() {
             "tar" => 0,
             "tar.zst" if level == 6 => 3,
+            "tar.zst" if level == 9 => 19,
+            "tar.xz" if level == 9 => 8,
             _ => level,
         };
-        let result = serde_json::json!({"mode": mode, "quality": if level == 1 { "fast" } else { "normal" }, "level": actual_level, "seconds": seconds, "archive_bytes": bytes, "contents_verified": true});
+        let result = serde_json::json!({"mode": mode, "quality": quality, "level": actual_level, "seconds": seconds, "archive_bytes": bytes, "contents_verified": true});
         eprintln!("RESULT {result}");
         results.push(result);
         fs::remove_file(&output)?;
