@@ -18,6 +18,17 @@ static RECEIVED: AtomicU64 = AtomicU64::new(NOT_RAISED);
 
 /// Raises the soft limit to the hard one; returns what changed, for the log.
 pub(super) fn raise() -> Option<String> {
+    let change = raise_soft_limit();
+    // Archive operations keep a descriptor per file: they are refused with their own message
+    // while a quarter is left for the rest, copies and the interface among them.
+    if let Some(limit) = getrlimit(Resource::Nofile).current {
+        let kept = usize::try_from(limit - limit / 4).unwrap_or(usize::MAX);
+        oxyde_platform_api::systems::kept_handles::lower_ceiling(kept);
+    }
+    change
+}
+
+fn raise_soft_limit() -> Option<String> {
     let limit = getrlimit(Resource::Nofile);
     let received = limit.current?;
     let target = limit.maximum.unwrap_or(UNLIMITED_CEILING);
