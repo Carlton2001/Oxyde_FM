@@ -80,7 +80,7 @@ impl FileFilters {
             filter_types: tab.filter_types.clone(),
             filter_name: tab.filter_name.clone(),
             filter_name_regex: tab.filter_name_regex,
-            trash_search: if tab.path == "trash://" {
+            search_text: if tab.filters_in_place() {
                 tab.search_text.trim().to_lowercase()
             } else {
                 String::new()
@@ -122,7 +122,7 @@ impl FileFilters {
         self.admission.is_none()
             && self.filter_types.is_empty()
             && self.filter_name.is_empty()
-            && self.trash_search.is_empty()
+            && self.search_text.is_empty()
             && self.filter_original_location.is_empty()
             && self.filter_sizes.is_empty()
             && self.filter_size_range.is_none()
@@ -152,9 +152,19 @@ impl FileFilters {
             return files.to_vec();
         }
         let compiled = self.compile(today);
+        // Duplicates are only told from their copies: a group is kept whole or left out.
+        let kept: std::collections::HashSet<u32> = files
+            .iter()
+            .filter_map(|file| Some((file, file.duplicate?.group)))
+            .filter(|(file, _)| compiled.matches(file, None))
+            .map(|(_, group)| group)
+            .collect();
         files
             .iter()
-            .filter(|file| compiled.matches(file, None))
+            .filter(|file| match file.duplicate {
+                Some(member) => kept.contains(&member.group),
+                None => compiled.matches(file, None),
+            })
             .cloned()
             .collect()
     }
@@ -167,9 +177,9 @@ impl FileFilters {
                 .map(|admission| admission.matcher(&super::admission::system_mime_matches)),
             name: NameMatcher::new(&self.filter_name, self.filter_name_regex),
             search: self
-                .trash_search
+                .search_text
                 .contains(['*', '?'])
-                .then(|| glob::Pattern::new(&self.trash_search)),
+                .then(|| glob::Pattern::new(&self.search_text)),
             location: self.filter_original_location.to_lowercase(),
             today,
         }
@@ -247,10 +257,13 @@ impl CompiledFilters<'_> {
         let matches_search = match &self.search {
             Some(Ok(pattern)) => pattern.matches(&f.name.to_lowercase()),
             // A pattern still being typed (`[a`) searches its text rather than emptying the list.
-            Some(Err(_)) => f.name.to_lowercase().contains(&filters.trash_search),
+            Some(Err(_)) => f.name.to_lowercase().contains(&filters.search_text),
             None => {
-                filters.trash_search.is_empty()
-                    || f.name.to_lowercase().contains(&filters.trash_search)
+                filters.search_text.is_empty()
+                    || f.name.to_lowercase().contains(&filters.search_text)
+                    // Copies share their name: their folders tell them apart.
+                    || (f.duplicate.is_some()
+                        && f.path.to_lowercase().contains(&filters.search_text))
             }
         };
         matches_type

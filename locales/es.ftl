@@ -1244,10 +1244,6 @@ duplicate-remove-folder = Quitar de la lista
 
 duplicate-warning = Seleccionar varias unidades puede ralentizar considerablemente la búsqueda.
 
-duplicate-filter = Filtrar resultados...
-
-duplicate-idle = Configure la búsqueda y haga clic en Buscar.
-
 duplicate-empty = No se encontraron duplicados.
 
 duplicate-scanning = Analizando archivos: { $current }
@@ -1264,9 +1260,6 @@ duplicate-files = { $file_count ->
    *[other] { $file_number } archivos
     }
 
-duplicate-group = Grupo { $index }
-
-duplicate-failed = La búsqueda ha fallado: { $error }
 duplicate-unreadable = { $count ->
     [one] No se pudo leer { $number } archivo y no se ha comparado.
    *[other] No se pudieron leer { $number } archivos y no se han comparado.
@@ -1276,7 +1269,53 @@ duplicate-size-range = { $min } – { $max }
 
 duplicate-disk = Disco n.º { $disk }
 
-duplicate-go-to-folder = Haga clic para ir a la carpeta
+duplicate-tab-title = Duplicados
+
+duplicate-skip-managed = Omitir las carpetas del sistema y de las aplicaciones
+
+duplicate-edit = Modificar…
+
+duplicate-stop = Detener
+
+duplicate-stopped = Búsqueda detenida.
+
+duplicate-copies = { $count ->
+    [one] { $number } copia
+   *[other] { $number } copias
+    }
+
+duplicate-identical = Contenido idéntico
+
+duplicate-different = Contenido diferente
+
+duplicate-compare = Comparar el contenido
+
+duplicate-comparing = Comparando…
+
+duplicate-compare-stop = Detener la comparación
+
+duplicate-compare-failed = No se pudo comparar el contenido
+
+duplicate-last-copy-title = Eliminación rechazada
+
+duplicate-last-copy = { $count ->
+    [one] No quedaría ninguna copia de «{ $name }».
+   *[other] No quedaría ninguna copia de { $number } archivos.
+    }
+
+duplicate-last-copy-hint = { $count ->
+    [one] Anule la selección de al menos una copia para continuar.
+   *[other] Anule la selección de al menos una copia de cada uno para continuar.
+    }
+
+duplicate-last-copy-files = Últimas copias seleccionadas
+
+duplicate-last-copy-more = { $count ->
+    [one] y { $number } más
+   *[other] y { $number } más
+    }
+
+duplicate-last-copy-unknown = Eliminación rechazada: no se pudo comprobar que quedaría una copia
 
 folder-size-empty = Vacío
 folder-size-provisional-description =

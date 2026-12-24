@@ -70,6 +70,7 @@ pub(crate) use toasts::ToastKind;
 pub(crate) mod advanced_search;
 pub(crate) mod archive_password;
 pub(crate) mod archive_protection;
+pub(crate) mod duplicate_tab;
 pub(crate) mod duplicates;
 pub(crate) mod file_chooser;
 mod folder_handler;

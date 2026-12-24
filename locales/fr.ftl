@@ -970,8 +970,6 @@ duplicate-add-folder-title = Ajouter un dossier à la recherche
 duplicate-add-folder-accept = Ajouter
 duplicate-remove-folder = Retirer de la liste
 duplicate-warning = Sélectionner plusieurs lecteurs peut ralentir considérablement la recherche.
-duplicate-filter = Filtrer les résultats…
-duplicate-idle = Configurez la recherche puis cliquez sur Rechercher.
 duplicate-empty = Aucun doublon trouvé.
 duplicate-scanning = Parcours des fichiers : { $current }
 duplicate-hashing = Comparaison du contenu : { $current } / { $total }
@@ -983,15 +981,42 @@ duplicate-files = { $file_count ->
     [one] { $file_number } fichier
    *[other] { $file_number } fichiers
     }
-duplicate-group = Groupe { $index }
-duplicate-failed = La recherche a échoué : { $error }
 duplicate-unreadable = { $count ->
     [one] { $number } fichier n’a pas pu être lu et n’a pas été comparé.
    *[other] { $number } fichiers n’ont pas pu être lus et n’ont pas été comparés.
     }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disque #{ $disk }
-duplicate-go-to-folder = Cliquez pour aller au dossier
+duplicate-tab-title = Doublons
+duplicate-skip-managed = Ignorer les dossiers système et d’applications
+duplicate-edit = Modifier…
+duplicate-stop = Arrêter
+duplicate-stopped = Recherche arrêtée.
+duplicate-copies = { $count ->
+    [one] { $number } copie
+   *[other] { $number } copies
+    }
+duplicate-identical = Contenu identique
+duplicate-different = Contenu différent
+duplicate-compare = Comparer le contenu
+duplicate-comparing = Comparaison en cours…
+duplicate-compare-stop = Arrêter la comparaison
+duplicate-compare-failed = Impossible de comparer le contenu
+duplicate-last-copy-title = Suppression refusée
+duplicate-last-copy = { $count ->
+    [one] Il ne resterait aucune copie de « { $name } ».
+   *[other] Il ne resterait aucune copie de { $number } fichiers.
+    }
+duplicate-last-copy-hint = { $count ->
+    [one] Désélectionnez au moins une copie pour continuer.
+   *[other] Désélectionnez au moins une copie de chacun pour continuer.
+    }
+duplicate-last-copy-files = Dernières copies sélectionnées
+duplicate-last-copy-more = { $count ->
+    [one] et { $number } autre
+   *[other] et { $number } autres
+    }
+duplicate-last-copy-unknown = Suppression refusée : impossible de vérifier qu’une copie resterait
 folder-size-empty = Vide
 folder-size-provisional-description =
     Taille à actualiser.

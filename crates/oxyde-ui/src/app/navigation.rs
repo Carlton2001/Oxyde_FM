@@ -842,6 +842,10 @@ impl OxydeApp {
         if crate::workspace::is_tool_path(&path) {
             return;
         }
+        if super::duplicate_tab::is_duplicates_path(&path) {
+            self.request_duplicates(pane_id, tab_idx, path, cx);
+            return;
+        }
         if path.starts_with("search://") {
             self.request_quick_search(pane_id, tab_idx, path, cx);
             return;

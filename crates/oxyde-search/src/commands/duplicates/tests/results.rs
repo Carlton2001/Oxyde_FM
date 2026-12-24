@@ -1,0 +1,228 @@
+use super::*;
+use DuplicateContent::{Different, Identical};
+
+struct Files {
+    root: tempfile::TempDir,
+    found: Vec<FoundFile>,
+}
+
+/// Files of one group, by name and content, as a search by size lists them.
+fn files(contents: &[(&str, &[u8])]) -> Files {
+    let root = tempfile::tempdir().unwrap();
+    let found = contents
+        .iter()
+        .map(|(name, content)| {
+            let path = root.path().join(name);
+            std::fs::write(&path, content).unwrap();
+            let mut entry =
+                file_entry_from_metadata(&path, &std::fs::symlink_metadata(&path).unwrap());
+            entry.duplicate = Some(DuplicateMember::default());
+            FoundFile::of(&entry).unwrap()
+        })
+        .collect();
+    Files { root, found }
+}
+
+impl Files {
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join(name)
+    }
+
+    fn listed(&self) -> Vec<String> {
+        still_duplicated(&self.found, true, &AtomicBool::new(false))
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.name)
+            .collect()
+    }
+
+    fn compare(&mut self) {
+        match compare_contents(&self.found, &AtomicBool::new(false)) {
+            Comparison::Done(found) => self.found = found,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Name, part and content of each file.
+    fn members(&self) -> Vec<(String, u32, DuplicateContent)> {
+        self.found
+            .iter()
+            .map(|file| {
+                let name = Path::new(&file.path).file_name().unwrap();
+                (
+                    name.to_string_lossy().into_owned(),
+                    file.member.part,
+                    file.member.content,
+                )
+            })
+            .collect()
+    }
+
+    /// The names whose deletion with the others of `names` would take the last copy.
+    fn last(&self, names: &[&str]) -> Vec<String> {
+        let doomed = names
+            .iter()
+            .map(|name| path_text::encode(&self.path(name)))
+            .collect();
+        last_copies(&self.found, &doomed, true)
+            .iter()
+            .map(|path| {
+                Path::new(path)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_deleted_copy_leaves_and_comes_back_when_the_deletion_is_undone() {
+    let files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);
+    assert_eq!(files.listed(), ["a", "b", "c"]);
+    std::fs::remove_file(files.path("b")).unwrap();
+    assert_eq!(files.listed(), ["a", "c"]);
+    std::fs::remove_file(files.path("c")).unwrap();
+    assert!(files.listed().is_empty(), "one file is no duplicate");
+    std::fs::write(files.path("b"), b"same").unwrap();
+    assert_eq!(files.listed(), ["a", "b"]);
+}
+
+#[test]
+fn a_file_that_no_longer_matches_the_criteria_leaves() {
+    let files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);
+    std::fs::write(files.path("c"), b"longer").unwrap();
+    assert_eq!(files.listed(), ["a", "b"]);
+    let named = still_duplicated(&files.found, false, &AtomicBool::new(false)).unwrap();
+    assert_eq!(named.len(), 3, "a search by name alone ignores sizes");
+}
+
+#[test]
+fn a_cancelled_check_lists_nothing_new() {
+    let files = files(&[("a", b"same"), ("b", b"same")]);
+    assert!(still_duplicated(&files.found, true, &AtomicBool::new(true)).is_none());
+}
+
+#[test]
+fn comparing_tells_identical_files_from_the_others() {
+    let mut same = files(&[("a", b"same"), ("b", b"same")]);
+    same.compare();
+    assert_eq!(
+        same.members(),
+        [("a".into(), 0, Identical), ("b".into(), 0, Identical)]
+    );
+
+    let mut mixed = files(&[
+        ("a", b"1111"),
+        ("b", b"2222"),
+        ("c", b"2222"),
+        ("d", b"2222"),
+        ("e", b"3333"),
+        ("f", b"3333"),
+        ("g", b"another size"),
+    ]);
+    mixed.compare();
+    assert_eq!(
+        mixed.members(),
+        [
+            ("a".into(), 2, Different),
+            ("b".into(), 0, Identical),
+            ("c".into(), 0, Identical),
+            ("d".into(), 0, Identical),
+            ("e".into(), 1, Identical),
+            ("f".into(), 1, Identical),
+            ("g".into(), 2, Different),
+        ]
+    );
+    assert_eq!(mixed.listed().len(), 7);
+}
+
+#[test]
+fn a_file_unlike_the_others_stays_only_beside_copies() {
+    let mut files = files(&[("a", b"same"), ("b", b"same"), ("c", b"else")]);
+    files.compare();
+    assert_eq!(files.listed(), ["a", "b", "c"]);
+    std::fs::remove_file(files.path("b")).unwrap();
+    assert!(files.listed().is_empty());
+}
+
+#[test]
+fn a_group_without_any_copy_stays_to_say_so() {
+    let mut files = files(&[("a", b"1111"), ("b", b"2222")]);
+    files.compare();
+    assert_eq!(
+        files.members(),
+        [("a".into(), 0, Different), ("b".into(), 0, Different)]
+    );
+    assert_eq!(files.listed(), ["a", "b"]);
+    assert_eq!(files.last(&["b"]), ["b"]);
+    std::fs::remove_file(files.path("b")).unwrap();
+    assert!(files.listed().is_empty());
+}
+
+#[test]
+fn a_compared_file_written_since_leaves_even_at_the_same_size() {
+    let mut files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);
+    files.compare();
+    let path = files.path("c");
+    std::fs::write(&path, b"diff").unwrap();
+    let later = SystemTime::now() + std::time::Duration::from_secs(5);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .set_modified(later)
+        .unwrap();
+    assert_eq!(files.listed(), ["a", "b"]);
+}
+
+#[test]
+fn a_cancelled_comparison_says_nothing() {
+    let files = files(&[("a", b"same"), ("b", b"same")]);
+    assert_eq!(
+        compare_contents(&files.found, &AtomicBool::new(true)),
+        Comparison::Cancelled
+    );
+}
+
+#[test]
+fn a_deletion_that_leaves_a_copy_is_allowed() {
+    let files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);
+    assert!(files.last(&["a"]).is_empty());
+    assert!(files.last(&["a", "c"]).is_empty());
+    assert_eq!(files.last(&["a", "b", "c"]), ["a"]);
+}
+
+#[test]
+fn a_copy_gone_or_changed_since_the_search_saves_nothing() {
+    let files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);
+    std::fs::remove_file(files.path("b")).unwrap();
+    assert!(files.last(&["a"]).is_empty());
+    std::fs::write(files.path("c"), b"changed").unwrap();
+    assert_eq!(files.last(&["a"]), ["a"]);
+}
+
+#[test]
+fn each_file_unlike_the_others_is_a_last_copy() {
+    let mut files = files(&[
+        ("a", b"same"),
+        ("b", b"same"),
+        ("c", b"else"),
+        ("d", b"four"),
+    ]);
+    files.compare();
+    assert!(files.last(&["a"]).is_empty());
+    assert_eq!(files.last(&["a", "c", "d"]), ["c", "d"]);
+}
+
+#[test]
+fn a_second_path_to_the_deleted_file_is_no_copy() {
+    let mut files = files(&[("a", b"same")]);
+    std::fs::hard_link(files.path("a"), files.path("b")).unwrap();
+    let mut second = files.found[0].clone();
+    second.path = path_text::encode(&files.path("b"));
+    files.found.push(second);
+    assert_eq!(files.listed(), ["a", "b"]);
+    assert_eq!(files.last(&["a"]), ["a"]);
+}

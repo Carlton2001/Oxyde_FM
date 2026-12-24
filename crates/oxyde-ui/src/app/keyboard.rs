@@ -38,6 +38,8 @@ impl OxydeApp {
         if let Some(pane) = self.state.find_pane(&id) {
             let index = pane.active_tab_index;
             let path = pane.active_tab().path.clone();
+            let tab_id = pane.active_tab().id.clone();
+            self.retry_unfinished_duplicates(&tab_id);
             self.refresh_tab_files(&id, index, path, cx);
         }
     }

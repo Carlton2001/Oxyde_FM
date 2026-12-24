@@ -41,7 +41,7 @@ GPUI already clicks a focused element on Space and Enter.
 | Window | Specific keys |
 | --- | --- |
 | Properties | Ctrl+Tab, Ctrl+Page Up/Down or arrows change tab; Permissions stops in reading order |
-| Duplicates locations, results | One stop each: arrows move, Enter or Space acts, Delete removes a folder, Left and Right fold |
+| Duplicates locations | One stop: arrows move, Enter or Space checks, Delete removes a folder |
 | Operations | Up, Down, Home, End choose the operation |
 | Theme window | Themes and color vision are one stop each |
 | Conflicts | Filters are one stop (Left, Right); Up, Down move the list |

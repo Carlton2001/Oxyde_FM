@@ -723,6 +723,11 @@ impl Platform for WindowsPlatform {
         bulk_expand_excluded(path, name, drive.as_deref())
     }
 
+    fn is_managed_folder(&self, path: &std::path::Path) -> bool {
+        use super::windows_managed_folders::{is_managed, profiles};
+        is_managed(path, profiles())
+    }
+
     fn trash_original_path(&self, id: &std::path::Path) -> Option<std::path::PathBuf> {
         super::windows_trash::original_path(id)
     }

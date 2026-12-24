@@ -901,6 +901,11 @@ fn redirect_tabs(
         for (index, tab) in pane.tabs.iter_mut().enumerate() {
             tab.back_stack.retain(|path| !affected(path));
             tab.forward_stack.retain(|path| !affected(path));
+            // Reads its files again: those of the drive are gone, for now.
+            if tab.is_duplicates() {
+                requests.push((pane.id.clone(), index, tab.path.clone()));
+                continue;
+            }
             if !affected(&tab.path) {
                 continue;
             }

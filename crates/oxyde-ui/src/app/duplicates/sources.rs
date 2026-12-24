@@ -26,8 +26,8 @@ fn separator(outlined: bool, theme: OxydeTheme) -> Hsla {
     }
 }
 
-/// Corner radius shared by the sidebar's framed blocks.
-const PANEL_RADIUS: Rems = rems(0.5);
+/// Corner radius shared by the window's framed blocks.
+pub(super) const PANEL_RADIUS: Rems = rems(0.5);
 /// The rows' radius inside a framed block, inset by its border.
 const PANEL_INNER_RADIUS: Rems = rems(0.4375);
 
@@ -38,10 +38,6 @@ impl DuplicateWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let section_title = |icon: &'static str, message: Message, cx: &App| {
-            crate::components::tool_window::section(cx.i18n().text(message), Some(icon), cx)
-                .mb(rems(0.5))
-        };
         let mut sidebar = div()
             .id("duplicate-sidebar")
             .size_full()
@@ -51,11 +47,14 @@ impl DuplicateWindow {
             .py(rems(0.8))
             .flex()
             .flex_col()
-            .child(section_title(
-                "icons/database.svg",
-                Message::DuplicateLocations,
-                cx,
-            ));
+            .child(
+                crate::components::tool_window::section(
+                    cx.i18n().text(Message::DuplicateLocations),
+                    Some("icons/database.svg"),
+                    cx,
+                )
+                .mb(rems(0.5)),
+            );
         let folders: Vec<_> = self.locations.folders().collect();
         // The entry the keyboard outlines, in `location_entries` order.
         let cursor = self.keyboard_location(window);
@@ -76,37 +75,31 @@ impl DuplicateWindow {
                     .fixed_tooltip(crate::components::tooltip::Tooltip::text(shown.clone()))
                     .child(shown),
             );
-            let remove =
-                div()
-                    .id(("duplicate-remove", index))
-                    .flex_none()
-                    .size(rems(1.5))
-                    .rounded(rems(0.25))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .when(!self.running, |button| {
-                        button.hover(move |s| s.bg(theme.control_hover))
-                    })
-                    .native_tooltip(crate::components::tooltip::Tooltip::text(
-                        cx.i18n().text(Message::DuplicateRemoveFolder),
-                    ))
-                    // The press stays on the button: it does not check the row.
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        if !this.running {
-                            this.locations.remove(&removed);
-                            cx.notify();
-                        }
-                    }))
-                    .child(svg().path("icons/x.svg").size(rems(0.875)).text_color(
-                        if self.running {
-                            theme.icon_disabled
-                        } else {
-                            theme.text_muted
-                        },
-                    ));
+            let remove = div()
+                .id(("duplicate-remove", index))
+                .flex_none()
+                .size(rems(1.5))
+                .rounded(rems(0.25))
+                .flex()
+                .items_center()
+                .justify_center()
+                .hover(move |s| s.bg(theme.control_hover))
+                .native_tooltip(crate::components::tooltip::Tooltip::text(
+                    cx.i18n().text(Message::DuplicateRemoveFolder),
+                ))
+                // The press stays on the button: it does not check the row.
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.locations.remove(&removed);
+                    cx.notify();
+                }))
+                .child(
+                    svg()
+                        .path("icons/x.svg")
+                        .size(rems(0.875))
+                        .text_color(theme.text_muted),
+                );
             let outlined = cursor == Some(index);
             folder_list = folder_list.child(
                 self.location_row(
@@ -123,7 +116,6 @@ impl DuplicateWindow {
                 .child(remove),
             );
         }
-        let can_add = !self.running;
         folder_list = folder_list.child(
             div()
                 .id("duplicate-add-folder")
@@ -139,12 +131,8 @@ impl DuplicateWindow {
                 .items_center()
                 .gap(rems(0.75))
                 .bg(theme.active_background)
-                .text_color(if can_add {
-                    theme.text
-                } else {
-                    theme.text_muted
-                })
-                .when(can_add, |row| row.hover(move |s| s.bg(theme.hover)))
+                .text_color(theme.text)
+                .hover(move |s| s.bg(theme.hover))
                 .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                     // A click leaves no focus on the row, whose Enter would ask again once
                     // the chooser closes: Enter searches, as before the click.
@@ -158,11 +146,7 @@ impl DuplicateWindow {
                         .path("icons/folder-plus.svg")
                         .size(rems(0.875))
                         .flex_none()
-                        .text_color(if can_add {
-                            theme.text
-                        } else {
-                            theme.icon_disabled
-                        }),
+                        .text_color(theme.text),
                 )
                 .child(cx.i18n().text(Message::DuplicateAddFolder)),
         );
@@ -228,63 +212,7 @@ impl DuplicateWindow {
                     .child(cx.i18n().text(Message::DuplicateWarning)),
             );
         }
-        sidebar = sidebar.child(div().mt(rems(1.75)).child(section_title(
-            "icons/settings-2.svg",
-            Message::DuplicateSettings,
-            cx,
-        )));
-        let mut options = div()
-            .flex_none()
-            .rounded(PANEL_RADIUS)
-            .border(rems(0.0625))
-            .border_color(theme.border)
-            .bg(theme.header)
-            .p(rems(0.75))
-            .flex()
-            .flex_col()
-            .gap(rems(0.6));
-        for (index, message) in [
-            Message::DuplicateName,
-            Message::DuplicateSize,
-            Message::DuplicateContent,
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let checked = self.options[index];
-            options = options.child(
-                div()
-                    .id(("criterion", index))
-                    .track_focus(&self.option_focus[index])
-                    .tab_index(0)
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.5))
-                    .child(crate::elements::focus_ring::focus_ring(
-                        crate::elements::checkbox::checkbox(theme, checked, false),
-                        crate::elements::focus_ring::keyboard_focused(
-                            &self.option_focus[index],
-                            window,
-                        ),
-                        false,
-                        theme,
-                    ))
-                    .child(cx.i18n().text(message))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.running {
-                            this.options[index] = !this.options[index];
-                            let options = this.options;
-                            let _ = this.owner.update(cx, |owner, cx| {
-                                owner.config.duplicate_search_options =
-                                    Some(serde_json::json!(options));
-                                owner.save_preferences(cx);
-                            });
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        sidebar.child(options)
+        sidebar
     }
 
     /// The frame holding a list of locations.
@@ -347,12 +275,10 @@ impl DuplicateWindow {
             .items_center()
             .gap(rems(0.625))
             .bg(theme.active_background)
-            .when(!self.running, |row| row.hover(move |s| s.bg(theme.hover)))
+            .hover(move |s| s.bg(theme.hover))
             .on_click(cx.listener(move |this, _, _, cx| {
-                if !this.running {
-                    this.locations.toggle(&target);
-                    cx.notify();
-                }
+                this.locations.toggle(&target);
+                cx.notify();
             }))
             .child(crate::elements::checkbox::checkbox(theme, checked, false))
             .child(

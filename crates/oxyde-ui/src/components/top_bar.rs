@@ -72,6 +72,9 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     {
         return "icons/network.svg";
     }
+    if crate::app::duplicate_tab::is_duplicates_path(path) {
+        return "icons/files.svg";
+    }
     if path.starts_with("search://") {
         return "icons/search.svg";
     }

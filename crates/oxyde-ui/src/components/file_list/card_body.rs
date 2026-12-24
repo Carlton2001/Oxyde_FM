@@ -58,8 +58,12 @@ impl CardBody<'_> {
         self.file.is_hidden || self.file.is_system
     }
 
+    /// What stands under the name: the type, or a duplicate's folder, which tells it from
+    /// the other copies.
     fn kind(&self, cx: &App) -> String {
-        if network_entry(self.file) {
+        if self.file.duplicate.is_some() {
+            super::presentation::parent_folder(self.file)
+        } else if network_entry(self.file) {
             network_category(self.file, cx.i18n())
         } else if self.file.is_dir {
             cx.i18n().text(Message::FileTypeFolder).to_uppercase()
@@ -165,6 +169,9 @@ impl CardBody<'_> {
                 self.theme.text_muted
             })
             .text_ellipsis()
+            .when(self.file.duplicate.is_some(), |line| {
+                line.text_ellipsis_middle()
+            })
             .overflow_hidden()
             .when(self.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
             .child(kind)

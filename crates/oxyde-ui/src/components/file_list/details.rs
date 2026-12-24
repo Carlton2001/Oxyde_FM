@@ -1,4 +1,5 @@
 use super::details_row::{render_details_row, DetailsRowParams};
+use super::duplicate_header;
 use super::group_header::render as group_header;
 use super::headers::render_headers;
 use super::presentation::status_actions;
@@ -10,7 +11,7 @@ use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::tooltip::NativeTooltipExt;
 use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
-use crate::date_groups::DisplayRow;
+use crate::date_groups::{DisplayRow, GroupKey};
 use crate::format::{format_number, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Language, Message};
 use crate::scale::{logical, rem_pixels};
@@ -55,10 +56,15 @@ pub(super) fn render_details_file_list(
         Some(cx.i18n().text(Message::EmptyFiltered).to_string())
     } else {
         match &active_tab.load_status {
+            TabLoadStatus::Loading if active_tab.is_duplicates() => {
+                Some(cx.i18n().text(Message::QuickSearchRunning).to_string())
+            }
             TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
             TabLoadStatus::Ready => Some(
                 cx.i18n()
-                    .text(if active_tab.quick_search.is_some() {
+                    .text(if active_tab.is_duplicates() {
+                        active_tab.no_duplicates_message()
+                    } else if active_tab.quick_search.is_some() {
                         Message::QuickSearchEmpty
                     } else {
                         Message::FolderEmpty
@@ -284,6 +290,7 @@ pub(super) fn render_details_file_list(
                                 let selected_paths = selected_paths.clone();
                                 let action_target = action_target.clone();
                                 let drag_selection = drag_selection.clone();
+                                let comparing = active_tab.compared_groups();
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
@@ -300,6 +307,27 @@ pub(super) fn render_details_file_list(
                                             }
                                             let theme = *OxydeTheme::global(cx);
                                             let index = match &rows[i] {
+                                                DisplayRow::Header(
+                                                    group @ GroupKey::Duplicate {
+                                                        group: rank, ..
+                                                    },
+                                                    _,
+                                                ) => {
+                                                    return duplicate_header::render(
+                                                        group.clone(),
+                                                        &files,
+                                                        groups
+                                                            .get(group)
+                                                            .map(Vec::as_slice)
+                                                            .unwrap_or_default(),
+                                                        collapsed.contains(group),
+                                                        comparing.contains(rank),
+                                                        p_id_for_list.clone(),
+                                                        h_inner.clone(),
+                                                        crate::style::row_height(),
+                                                        cx,
+                                                    )
+                                                }
                                                 DisplayRow::Header(group, count) => {
                                                     return group_header(
                                                         group.clone(),
@@ -482,13 +510,15 @@ pub(super) fn render_details_file_list(
                     background_menu(handle.clone(), pane_id.clone()),
                 ),
         )
-        .child(super::selection_button::render(
-            view,
-            &pane_id,
-            handle.clone(),
-            theme,
-            cx,
-        ))
+        .when(!active_tab.is_duplicates(), |list| {
+            list.child(super::selection_button::render(
+                view,
+                &pane_id,
+                handle.clone(),
+                theme,
+                cx,
+            ))
+        })
         // 3. Gutters interactifs
         .child(
             div()
@@ -794,7 +824,7 @@ pub(super) fn render_details_file_list(
             .child(status_actions(
                 &pane_id,
                 active_tab.show_size_histogram,
-                active_tab.is_grouped(),
+                (!active_tab.is_duplicates()).then(|| active_tab.is_grouped()),
                 ViewMode::Details,
                 status_corner,
                 handle.clone(),

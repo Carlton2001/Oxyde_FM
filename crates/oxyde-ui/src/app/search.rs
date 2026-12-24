@@ -351,6 +351,9 @@ fn shown_query(path: &str, query: &str) -> String {
 }
 
 pub fn search_label(path: &str, i18n: &crate::i18n::I18n) -> Option<String> {
+    if super::duplicate_tab::is_duplicates_path(path) {
+        return Some(i18n.text(Message::DuplicateTabTitle).to_string());
+    }
     let (root, query) = parse_search_path(path)?;
     let query = shown_query(path, &query);
     let mut args = FluentArgs::new();
@@ -630,7 +633,7 @@ impl OxydeApp {
         }
         cx.notify();
     }
-    fn search_tab_location(&mut self, tab_id: &str) -> Option<(String, usize)> {
+    pub(super) fn search_tab_location(&mut self, tab_id: &str) -> Option<(String, usize)> {
         if !self.enter_window_of_tab(tab_id) {
             return None;
         }
@@ -744,11 +747,12 @@ impl OxydeApp {
             return;
         };
         tab.search_text = text;
-        if tab.path == "trash://" {
+        let filters = tab.filters_in_place();
+        if filters {
             tab.invalidate_preparation();
         }
         tab.search_revision = tab.search_revision.wrapping_add(1);
-        if let Some(search) = &tab.quick_search {
+        if let Some(search) = tab.quick_search.as_ref().filter(|_| !filters) {
             search.cancellation.0.store(true, Ordering::Relaxed);
         }
         let revision = tab.search_revision;
@@ -781,8 +785,8 @@ impl OxydeApp {
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
-        // Keep the trash location and item identities: only displayed names filter.
-        if tab.path == "trash://" {
+        // Keep the trash or the duplicates listed: only what is displayed filters.
+        if tab.filters_in_place() {
             self.prepare_current_tab(tab_id.to_owned(), cx);
             cx.notify();
             return;
@@ -829,7 +833,7 @@ impl OxydeApp {
         tab.search_revision = tab.search_revision.wrapping_add(1);
         tab.search_text.clear();
         tab.search_input = None;
-        if tab.path == "trash://" {
+        if tab.filters_in_place() {
             self.prepare_current_tab(tab_id.to_owned(), cx);
             cx.notify();
             return;

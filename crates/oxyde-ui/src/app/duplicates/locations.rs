@@ -114,6 +114,14 @@ impl Locations {
         }
     }
 
+    /// Checks `paths` alone, listing the folders among them that were not.
+    pub(super) fn select_only(&mut self, paths: Vec<String>) {
+        self.selected.clear();
+        for path in paths {
+            self.add_folder(path, LocationKind::Added);
+        }
+    }
+
     pub(super) fn select(&mut self, path: &str) {
         if let Some(listed) = self.items.iter().find(|l| paths_match(&l.path, path)) {
             self.selected.insert(listed.path.clone());
@@ -169,9 +177,6 @@ pub(super) fn searchable_folder(path: &str) -> bool {
 impl DuplicateWindow {
     /// Lists the folders of tabs opened since the window was, checked.
     pub(super) fn add_tab_folders(&mut self, folders: Vec<String>, cx: &mut Context<Self>) {
-        if self.running {
-            return;
-        }
         for folder in folders {
             if !self.locations.lists(&folder) {
                 self.locations.add_folder(folder, LocationKind::Tab);
@@ -182,9 +187,6 @@ impl DuplicateWindow {
 
     /// Asks for a folder to add, in Oxyde's chooser above this window.
     pub(super) fn choose_folder(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.running {
-            return;
-        }
         let start = self
             .locations
             .folders()
@@ -202,10 +204,8 @@ impl DuplicateWindow {
             owner.choose_folder(title, accept, start, window, cx, move |_, folder, cx| {
                 let folder = oxyde_core::utils::path_text::encode(&folder);
                 let _ = this.update(cx, |this, cx| {
-                    if !this.running {
-                        this.locations.add_folder(folder, LocationKind::Added);
-                        cx.notify();
-                    }
+                    this.locations.add_folder(folder, LocationKind::Added);
+                    cx.notify();
                 });
             });
         });

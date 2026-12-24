@@ -1,3 +1,4 @@
+use crate::models::file_entry::{DuplicateContent, DuplicateMember};
 use crate::models::{CommandError, FileEntry};
 use dashmap::DashMap;
 use jwalk::WalkDir;
@@ -11,19 +12,26 @@ use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use crate::utils::hardware::{get_physical_disk_id, is_ssd};
+use scope::Scope;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+mod results;
+mod scope;
+
+pub use results::{compare_contents, last_copies, still_duplicated, Comparison, FoundFile};
+pub use scope::Shown;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DuplicateStage {
+    #[default]
     Scanning,
     Hashing,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct DuplicatesProgress {
     pub stage: DuplicateStage,
     pub current: usize,
     pub total: usize,
-    pub message: String,
     /// Files left out of the comparison because they could not be read.
     pub unreadable: usize,
 }
@@ -34,13 +42,7 @@ impl DuplicateSearchState {
     pub fn new() -> Self {
         Self(
             Arc::new(AtomicBool::new(false)),
-            Arc::new(Mutex::new(DuplicatesProgress {
-                stage: DuplicateStage::Scanning,
-                current: 0,
-                total: 0,
-                message: String::new(),
-                unreadable: 0,
-            })),
+            Arc::new(Mutex::new(DuplicatesProgress::default())),
         )
     }
 }
@@ -54,19 +56,24 @@ impl Default for DuplicateSearchState {
 pub struct DuplicateGroup {
     /// Smallest member size; a name-only group may contain other sizes.
     pub size: u64,
+    /// Each names its group, ranked as the groups are.
     pub files: Vec<FileEntry>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DuplicateSearchOptions {
     pub by_name: bool,
     pub by_size: bool,
     pub by_content: bool,
+    /// Leaves out the folders the system and the applications fill, unless given.
+    #[serde(default)]
+    pub skip_managed_folders: bool,
 }
 
 const PARTIAL_HASH_SIZE: usize = 4096;
 
 /// A file as the scan found it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct ScannedFile {
     path: PathBuf,
     size: u64,
@@ -83,15 +90,6 @@ impl ScannedFile {
                 .modified
                 .is_none_or(|scanned| metadata.modified().is_ok_and(|date| date == scanned))
     }
-}
-
-fn is_recycle_bin_name(name: &std::ffi::OsStr) -> bool {
-    name.to_string_lossy().eq_ignore_ascii_case("$Recycle.Bin")
-}
-
-fn is_inside_recycle_bin(path: &Path) -> bool {
-    path.components()
-        .any(|component| is_recycle_bin_name(component.as_os_str()))
 }
 
 fn calculate_hash<P: AsRef<Path>>(
@@ -212,6 +210,20 @@ fn publish(
             .cmp(&a.size)
             .then_with(|| a.files[0].path.cmp(&b.files[0].path))
     });
+    let content = if options.by_content {
+        DuplicateContent::Identical
+    } else {
+        DuplicateContent::NotCompared
+    };
+    for (group, rank) in result_groups.iter_mut().zip(0..) {
+        for file in &mut group.files {
+            file.duplicate = Some(DuplicateMember {
+                group: rank,
+                part: 0,
+                content,
+            });
+        }
+    }
     result_groups
 }
 
@@ -421,6 +433,22 @@ pub async fn find_duplicates(
     state: &DuplicateSearchState,
     paths: Vec<String>,
     options: DuplicateSearchOptions,
+    shown: Shown,
+) -> Result<Vec<DuplicateGroup>, CommandError> {
+    let scope = Scope {
+        shown,
+        managed: options
+            .skip_managed_folders
+            .then_some(|folder: &Path| crate::platform::platform().is_managed_folder(folder)),
+    };
+    find_in_scope(state, paths, options, scope).await
+}
+
+async fn find_in_scope(
+    state: &DuplicateSearchState,
+    paths: Vec<String>,
+    options: DuplicateSearchOptions,
+    scope: Scope,
 ) -> Result<Vec<DuplicateGroup>, CommandError> {
     // Each run owns its token; never reset a token cancelled before the worker starts.
     let progress = state.1.clone();
@@ -454,7 +482,7 @@ pub async fn find_duplicates(
                     continue;
                 }
             };
-            if is_inside_recycle_bin(&root) {
+            if scope::is_inside_recycle_bin(&root) {
                 continue;
             }
             // Keep ordinary volume paths for hardware detection and navigation.
@@ -469,13 +497,14 @@ pub async fn find_duplicates(
                 unreachable = Some(CommandError::IoError(format!("{path}: not a directory")));
                 continue;
             }
-            if roots
-                .iter()
-                .any(|existing: &PathBuf| root.starts_with(existing))
-            {
+            if roots.iter().any(|existing: &PathBuf| {
+                root.starts_with(existing) && scope.reaches(existing, &root)
+            }) {
                 continue;
             }
-            roots.retain(|existing| !existing.starts_with(&root));
+            roots.retain(|existing| {
+                !(existing.starts_with(&root) && scope.reaches(&root, existing))
+            });
             roots.push(root);
         }
         if roots.is_empty() {
@@ -503,15 +532,16 @@ pub async fn find_duplicates(
             let is_target_ssd = is_ssd(root_path);
             let num_threads = if is_target_ssd { 16 } else { 2 };
 
+            let mut attributes = crate::utils::visibility::WalkAttributes::default();
             for entry in WalkDir::new(root_path)
+                // `scope` decides: the walker only knows names starting with a dot.
+                .skip_hidden(false)
                 .parallelism(jwalk::Parallelism::RayonNewPool(num_threads))
-                .process_read_dir(|_, _, _, children| {
-                    // Prune the directory before jwalk schedules its contents.
-                    children.retain(|child| {
-                        !child.as_ref().is_ok_and(|entry| {
-                            entry.file_type().is_dir() && is_recycle_bin_name(entry.file_name())
-                        })
-                    });
+                .process_read_dir(move |depth, folder, _, children| {
+                    // Without a depth, the entry is the folder given, always walked.
+                    if depth.is_some() {
+                        scope.prune(folder, children);
+                    }
                 })
                 .into_iter()
                 .filter_map(|e| e.ok())
@@ -522,11 +552,10 @@ pub async fn find_duplicates(
                 if entry.file_type().is_file() {
                     if let Ok(metadata) = entry.metadata() {
                         let size = metadata.len();
-                        // If no criteria selected, skip (shouldn't happen with UI)
-                        if !options.by_name && !options.by_size && !options.by_content {
+                        let path = entry.path();
+                        if !scope.admits_file(&mut attributes, &path, &metadata) {
                             continue;
                         }
-
                         let mut key = GroupKey {
                             name: None,
                             size: None,
@@ -546,7 +575,7 @@ pub async fn find_duplicates(
 
                         let mut groups = initial_groups.lock().unwrap();
                         groups.entry(key).or_default().push(ScannedFile {
-                            path: entry.path(),
+                            path,
                             size,
                             modified: metadata.modified().ok(),
                         });
@@ -598,9 +627,20 @@ pub fn cancel_find_duplicates(state: &DuplicateSearchState) {
     state.0.store(true, Ordering::Relaxed);
 }
 
+/// Hidden and system entries included.
+#[cfg(test)]
+const EVERYTHING: Shown = Shown {
+    hidden: true,
+    system: true,
+};
+
 #[cfg(test)]
 #[path = "duplicates/tests/exclusions.rs"]
 mod exclusion_tests;
+
+#[cfg(test)]
+#[path = "duplicates/tests/scope.rs"]
+mod scope_tests;
 
 #[cfg(test)]
 #[path = "duplicates/tests/content.rs"]
@@ -634,7 +674,9 @@ mod tests {
                     by_name: name,
                     by_size: size,
                     by_content: content,
+                    ..Default::default()
                 },
+                EVERYTHING,
             ))
             .unwrap()
     }

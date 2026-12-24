@@ -193,6 +193,8 @@ pub enum SizeCategory {
 #[derive(Clone)]
 pub struct TabState {
     pub quick_search: Option<crate::app::search::QuickSearchState>,
+    /// What a duplicate search found here, kept while the tab shows another location.
+    pub(crate) duplicates: Option<crate::app::duplicate_tab::DuplicateResults>,
     pub search_input: Option<gpui::Entity<crate::components::input::TextInput>>,
     pub search_slide: crate::app::search::SearchInputSlide,
     pub search_text: String,
@@ -305,7 +307,8 @@ struct FileFilters {
     filter_types: std::collections::HashSet<String>,
     filter_name: String,
     filter_name_regex: bool,
-    trash_search: String,
+    /// The text of the search field where it filters the list, in lowercase.
+    search_text: String,
     filter_original_location: String,
     filter_sizes: std::collections::HashSet<SizeCategory>,
     filter_size_range: Option<SizeRange>,

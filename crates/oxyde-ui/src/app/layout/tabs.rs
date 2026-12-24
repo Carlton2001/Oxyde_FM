@@ -246,6 +246,9 @@ impl OxydeApp {
                 "__network_vincinity__" => TabIcon::Svg("icons/globe.svg"),
                 "trash://" => TabIcon::Svg("icons/trash-sidebar.svg"),
                 crate::platform::WSL_ROOT => TabIcon::Svg("icons/box.svg"),
+                path if crate::app::duplicate_tab::is_duplicates_path(path) => {
+                    TabIcon::Svg("icons/files.svg")
+                }
                 _ => {
                     if let Some(drive) = self
                         .places

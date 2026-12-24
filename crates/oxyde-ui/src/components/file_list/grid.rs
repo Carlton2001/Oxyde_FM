@@ -1,3 +1,4 @@
+use super::duplicate_header;
 use super::grid_card::{render_grid_card, GridCardParams};
 use super::group_header::render as group_header;
 use super::presentation::status_actions;
@@ -9,7 +10,7 @@ use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::tooltip::NativeTooltipExt;
 use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
-use crate::date_groups::DisplayRow;
+use crate::date_groups::{DisplayRow, GroupKey};
 use crate::format::{format_number, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::logical;
@@ -98,10 +99,15 @@ pub(super) fn render_grid_file_list(
         Some(cx.i18n().text(Message::EmptyFiltered).to_string())
     } else {
         match &tab.load_status {
+            TabLoadStatus::Loading if tab.is_duplicates() => {
+                Some(cx.i18n().text(Message::QuickSearchRunning).to_string())
+            }
             TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
             TabLoadStatus::Ready => Some(
                 cx.i18n()
-                    .text(if tab.quick_search.is_some() {
+                    .text(if tab.is_duplicates() {
+                        tab.no_duplicates_message()
+                    } else if tab.quick_search.is_some() {
                         Message::QuickSearchEmpty
                     } else {
                         Message::FolderEmpty
@@ -199,6 +205,7 @@ pub(super) fn render_grid_file_list(
             let rows = rows.clone();
             let groups = presentation.groups.clone();
             let collapsed = tab.collapsed_groups.clone();
+            let comparing = tab.compared_groups();
             let provisional_sizes = tab.folder_sizes.provisional_paths();
             let selected = selected.clone();
             let drag_selection = drag_selection.clone();
@@ -215,6 +222,22 @@ pub(super) fn render_grid_file_list(
                     .map(|row_index| {
                         let theme = *OxydeTheme::global(cx);
                         let indices = match &rows[row_index] {
+                            DisplayRow::Header(
+                                group @ GroupKey::Duplicate { group: rank, .. },
+                                _,
+                            ) => {
+                                return div().flex_none().child(duplicate_header::render(
+                                    group.clone(),
+                                    &files,
+                                    groups.get(group).map(Vec::as_slice).unwrap_or_default(),
+                                    collapsed.contains(group),
+                                    comparing.contains(rank),
+                                    pane_id.clone(),
+                                    handle.clone(),
+                                    crate::style::row_height(),
+                                    cx,
+                                ))
+                            }
                             DisplayRow::Header(group, count) => {
                                 return div().flex_none().child(group_header(
                                     group.clone(),
@@ -603,13 +626,15 @@ pub(super) fn render_grid_file_list(
             theme.background
         })
         .child(contents)
-        .child(super::selection_button::render(
-            view,
-            &pane_id,
-            handle.clone(),
-            theme,
-            cx,
-        ))
+        .when(!tab.is_duplicates(), |list| {
+            list.child(super::selection_button::render(
+                view,
+                &pane_id,
+                handle.clone(),
+                theme,
+                cx,
+            ))
+        })
         .when_some(
             match &view.drag_target {
                 Some(DragTarget::SelectionRectangle {
@@ -709,7 +734,7 @@ pub(super) fn render_grid_file_list(
                 .child(status_actions(
                     &pane_id,
                     tab.show_size_histogram,
-                    tab.is_grouped(),
+                    (!tab.is_duplicates()).then(|| tab.is_grouped()),
                     tab.view_mode,
                     status_corner,
                     handle.clone(),

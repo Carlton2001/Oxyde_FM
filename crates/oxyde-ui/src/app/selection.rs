@@ -537,6 +537,10 @@ impl OxydeApp {
     pub fn select_all(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab = pane.active_tab_mut();
+            // Of duplicates, a copy of each has to stay.
+            if tab.is_duplicates() {
+                return;
+            }
             tab.selected_paths.clear();
             let all_paths: Vec<String> = tab
                 .filtered_files()
@@ -555,6 +559,9 @@ impl OxydeApp {
     pub(crate) fn invert_selection(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab = pane.active_tab_mut();
+            if tab.is_duplicates() {
+                return;
+            }
             let inverted = tab
                 .filtered_files()
                 .iter()

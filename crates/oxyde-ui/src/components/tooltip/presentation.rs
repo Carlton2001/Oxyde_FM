@@ -1,6 +1,6 @@
 use super::placement::PreviewTooltip;
 use super::position::CursorTooltip;
-use super::{DriveTooltip, DuplicateResultTooltip, Tooltip};
+use super::{DriveTooltip, Tooltip};
 use crate::format::{format_date, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::rem_pixels;
@@ -395,82 +395,6 @@ mod drive_usage_tests {
         let (used, ratio) = super::drive_usage(100, 21).unwrap();
         assert_eq!(used, 79);
         assert!((ratio - 0.79).abs() < 0.0001);
-    }
-}
-
-impl Render for DuplicateResultTooltip {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *OxydeTheme::global(cx);
-        let width = rem_pixels(rems(26.5))
-            .min((window.viewport_size().width - rem_pixels(rems(2.0))).max(px(1.0)));
-        let content_width = (width - rem_pixels(rems(1.625))).as_f32().max(1.0);
-        let wrap = |text: SharedString, size: Rems, weight: FontWeight, location: bool| {
-            let line = shape(window, &text, size, weight);
-            let ranges = if location {
-                location_line_ranges(&text, content_width, glyph_positions(&line))
-            } else {
-                text_line_ranges(&text, content_width, false, glyph_positions(&line))
-            };
-            ranges
-                .into_iter()
-                .map(|range| text[range].to_string())
-                .collect::<Vec<_>>()
-        };
-        let mut args = FluentArgs::new();
-        args.set("value", self.location.as_str());
-        let location = cx.i18n().text_with_args(Message::TooltipLocation, &args);
-        frame(theme)
-            .w(width)
-            .max_w(width)
-            .px(rems(0.75))
-            .py(rems(0.5))
-            .font_family("Inter")
-            .font_weight(crate::style::DEFAULT_FONT_WEIGHT)
-            .line_height(relative(1.25))
-            .flex()
-            .flex_col()
-            .gap(rems(0.5))
-            .child(
-                div()
-                    .text_size(TITLE_SIZE)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.text)
-                    .children(
-                        wrap(self.name.clone(), TITLE_SIZE, FontWeight::MEDIUM, false)
-                            .into_iter()
-                            .map(|line| div().whitespace_nowrap().child(line)),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(DETAIL_SIZE)
-                    .text_color(theme.text_muted)
-                    .children(
-                        wrap(
-                            location,
-                            DETAIL_SIZE,
-                            crate::style::DEFAULT_FONT_WEIGHT,
-                            true,
-                        )
-                        .into_iter()
-                        .map(|line| div().whitespace_nowrap().child(line)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.375))
-                    .text_size(DETAIL_SIZE)
-                    .text_color(theme.accent)
-                    .child(cx.i18n().text(Message::DuplicateGoToFolder))
-                    .child(
-                        svg()
-                            .path("icons/folder-search.svg")
-                            .size(rems(0.875))
-                            .text_color(theme.accent),
-                    ),
-            )
     }
 }
 

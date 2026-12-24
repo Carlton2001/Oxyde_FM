@@ -1244,10 +1244,6 @@ duplicate-remove-folder = Aus der Liste entfernen
 
 duplicate-warning = Die Auswahl mehrerer Laufwerke kann die Suche erheblich verlangsamen.
 
-duplicate-filter = Ergebnisse filtern...
-
-duplicate-idle = Konfigurieren Sie die Suche und klicken Sie auf Suchen.
-
 duplicate-empty = Keine Duplikate gefunden.
 
 duplicate-scanning = Dateien werden durchsucht: { $current }
@@ -1264,9 +1260,6 @@ duplicate-files = { $file_count ->
    *[other] { $file_number } Dateien
     }
 
-duplicate-group = Gruppe { $index }
-
-duplicate-failed = Suche fehlgeschlagen: { $error }
 duplicate-unreadable = { $count ->
     [one] { $number } Datei konnte nicht gelesen werden und wurde nicht verglichen.
    *[other] { $number } Dateien konnten nicht gelesen werden und wurden nicht verglichen.
@@ -1276,7 +1269,53 @@ duplicate-size-range = { $min } – { $max }
 
 duplicate-disk = Datenträger Nr. { $disk }
 
-duplicate-go-to-folder = Klicken, um zum Ordner zu wechseln
+duplicate-tab-title = Duplikate
+
+duplicate-skip-managed = System- und Anwendungsordner überspringen
+
+duplicate-edit = Bearbeiten…
+
+duplicate-stop = Beenden
+
+duplicate-stopped = Suche beendet.
+
+duplicate-copies = { $count ->
+    [one] { $number } Kopie
+   *[other] { $number } Kopien
+    }
+
+duplicate-identical = Identischer Inhalt
+
+duplicate-different = Unterschiedlicher Inhalt
+
+duplicate-compare = Inhalt vergleichen
+
+duplicate-comparing = Vergleich läuft…
+
+duplicate-compare-stop = Vergleich beenden
+
+duplicate-compare-failed = Inhalt kann nicht verglichen werden
+
+duplicate-last-copy-title = Löschen verweigert
+
+duplicate-last-copy = { $count ->
+    [one] Von „{ $name }“ bliebe keine Kopie übrig.
+   *[other] Von { $number } Dateien bliebe keine Kopie übrig.
+    }
+
+duplicate-last-copy-hint = { $count ->
+    [one] Heben Sie die Auswahl mindestens einer Kopie auf, um fortzufahren.
+   *[other] Heben Sie die Auswahl mindestens einer Kopie jeder Datei auf, um fortzufahren.
+    }
+
+duplicate-last-copy-files = Ausgewählte letzte Kopien
+
+duplicate-last-copy-more = { $count ->
+    [one] und { $number } weitere
+   *[other] und { $number } weitere
+    }
+
+duplicate-last-copy-unknown = Löschen verweigert: Es ließ sich nicht prüfen, ob eine Kopie übrig bliebe
 
 folder-size-empty = Leer
 folder-size-provisional-description =

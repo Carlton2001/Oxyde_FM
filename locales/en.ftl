@@ -964,8 +964,6 @@ duplicate-add-folder-title = Add a folder to the search
 duplicate-add-folder-accept = Add
 duplicate-remove-folder = Remove from the list
 duplicate-warning = Selecting several drives can considerably slow down the search.
-duplicate-filter = Filter results…
-duplicate-idle = Configure the search and click Search.
 duplicate-empty = No duplicates found.
 duplicate-scanning = Scanning files: { $current }
 duplicate-hashing = Comparing content: { $current } / { $total }
@@ -977,15 +975,42 @@ duplicate-files = { $file_count ->
     [one] { $file_number } file
    *[other] { $file_number } files
     }
-duplicate-group = Group { $index }
-duplicate-failed = Search failed: { $error }
 duplicate-unreadable = { $count ->
     [one] { $number } file could not be read and was not compared.
    *[other] { $number } files could not be read and were not compared.
     }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disk #{ $disk }
-duplicate-go-to-folder = Click to go to the folder
+duplicate-tab-title = Duplicates
+duplicate-skip-managed = Skip system and application folders
+duplicate-edit = Edit…
+duplicate-stop = Stop
+duplicate-stopped = Search stopped.
+duplicate-copies = { $count ->
+    [one] { $number } copy
+   *[other] { $number } copies
+    }
+duplicate-identical = Identical content
+duplicate-different = Different content
+duplicate-compare = Compare content
+duplicate-comparing = Comparing…
+duplicate-compare-stop = Stop comparing
+duplicate-compare-failed = Unable to compare the content
+duplicate-last-copy-title = Deletion refused
+duplicate-last-copy = { $count ->
+    [one] No copy of “{ $name }” would remain.
+   *[other] No copy of { $number } files would remain.
+    }
+duplicate-last-copy-hint = { $count ->
+    [one] Deselect at least one copy to continue.
+   *[other] Deselect at least one copy of each to continue.
+    }
+duplicate-last-copy-files = Last copies selected
+duplicate-last-copy-more = { $count ->
+    [one] and { $number } more
+   *[other] and { $number } more
+    }
+duplicate-last-copy-unknown = Deletion refused: unable to check that a copy would remain
 folder-size-empty = Empty
 folder-size-provisional-description =
     Size awaiting an update.

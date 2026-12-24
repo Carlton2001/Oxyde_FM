@@ -62,9 +62,16 @@ impl OxydeApp {
                     .when(!pane.active_tab().is_tool(), |content| {
                         content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
                     })
-                    .when(pane.active_tab().quick_search_query().is_some(), |pane| {
-                        pane.child(self.render_quick_search_banner(&p_id, cx))
-                    })
+                    .when(
+                        pane.active_tab().quick_search_query().is_some(),
+                        |content| {
+                            content.child(if pane.active_tab().is_duplicates() {
+                                self.render_duplicates_banner(&p_id, cx)
+                            } else {
+                                self.render_quick_search_banner(&p_id, cx)
+                            })
+                        },
+                    )
                     .map(|content| {
                         if pane.active_tab().is_viewer() {
                             content.when_some(

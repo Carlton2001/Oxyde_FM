@@ -442,15 +442,10 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .px(rems(0.5))
                         .text_color(theme.text_muted)
                         .truncate()
+                        // The end of the path often tells copies apart.
+                        .when(file.duplicate.is_some(), |cell| cell.text_ellipsis_middle())
                         .text_size(rems(0.75))
-                        .child(
-                            std::path::Path::new(
-                                file.original_path.as_deref().unwrap_or(&file.path),
-                            )
-                            .parent()
-                            .map(|parent| parent.to_string_lossy().into_owned())
-                            .unwrap_or_default(),
-                        ),
+                        .child(super::presentation::parent_folder(file)),
                 )
             })
             .when(!network_panel, |row| {

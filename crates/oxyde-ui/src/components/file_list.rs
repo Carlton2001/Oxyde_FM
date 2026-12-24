@@ -2,6 +2,7 @@ mod card_body;
 mod cloud_status;
 mod details;
 mod details_row;
+mod duplicate_header;
 mod filter_status;
 mod filters;
 mod grid;

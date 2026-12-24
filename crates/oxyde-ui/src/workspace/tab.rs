@@ -23,8 +23,15 @@ impl TabState {
             })
     }
 
+    /// Whether the search field filters what is listed rather than searching a folder.
+    pub(crate) fn filters_in_place(&self) -> bool {
+        self.path == "trash://" || self.is_duplicates()
+    }
+
     pub(crate) fn grouping(&self) -> crate::date_groups::GroupMode {
-        if self.supports_grouping(self.group_mode) {
+        if self.is_duplicates() {
+            crate::date_groups::GroupMode::Duplicates
+        } else if self.supports_grouping(self.group_mode) {
             self.group_mode
         } else {
             crate::date_groups::GroupMode::None
@@ -38,7 +45,11 @@ impl TabState {
         if self.path == "__network_vincinity__" {
             return mode == GroupMode::None;
         }
+        if self.is_duplicates() {
+            return false;
+        }
         match mode {
+            GroupMode::Duplicates => false,
             GroupMode::Deleted => self.path == "trash://",
             GroupMode::Origin => self.path == "trash://" || self.quick_search.is_some(),
             GroupMode::Created => self.path != "trash://" && self.archive_root.is_none(),
@@ -66,6 +77,7 @@ impl TabState {
     /// A renamed item stays selected under its new name, as in Nautilus.
     /// Returns whether it was selected.
     pub(crate) fn follow_renamed_item(&mut self, old_path: &str, new_path: &str) -> bool {
+        self.follow_renamed_duplicate(old_path, new_path);
         for path in [&mut self.selection_anchor, &mut self.keyboard_cursor]
             .into_iter()
             .flatten()
@@ -140,6 +152,7 @@ impl TabState {
         Self {
             id,
             quick_search: None,
+            duplicates: None,
             search_input: None,
             search_slide: Default::default(),
             search_text: String::new(),

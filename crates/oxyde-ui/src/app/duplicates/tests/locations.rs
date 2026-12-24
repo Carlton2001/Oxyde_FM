@@ -82,3 +82,14 @@ fn only_folders_on_disk_are_searchable() {
         assert!(!searchable_folder(path), "{path}");
     }
 }
+
+#[test]
+fn a_search_to_change_checks_its_own_locations_alone() {
+    let mut locations = locations();
+    let (kept, asked) = (folder("Photos"), folder("Music"));
+    locations.add_folder(kept.clone(), LocationKind::Tab);
+    locations.select_only(vec![asked.clone(), ROOT.into()]);
+    assert!(!locations.is_selected(&kept));
+    assert_eq!(locations.selected_paths(), vec![ROOT.to_string(), asked]);
+    assert!(locations.lists(&kept));
+}

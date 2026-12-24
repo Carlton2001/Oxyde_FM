@@ -47,6 +47,27 @@ impl CloudAvailability {
     }
 }
 
+/// What a duplicate search knows of the contents of a group.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum DuplicateContent {
+    /// Only the names or the sizes were compared.
+    #[default]
+    NotCompared,
+    Identical,
+    /// Compared, and like no other file of the group.
+    Different,
+}
+
+/// The group of a duplicate search a file belongs to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct DuplicateMember {
+    /// The group's rank in the results.
+    pub group: u32,
+    /// Its part, once comparing the contents has told some of its files apart.
+    pub part: u32,
+    pub content: DuplicateContent,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct FileEntry {
     pub native_kind: Option<NativeFileKind>,
@@ -81,6 +102,8 @@ pub struct FileEntry {
     /// Unix permission and special bits (`0o7777`), without the file type; a link
     /// shows its target's. None outside Unix and for virtual entries.
     pub mode: Option<u32>,
+    /// The file's group in the results of a duplicate search, unset elsewhere.
+    pub duplicate: Option<DuplicateMember>,
 }
 
 /// File revision used by asynchronous consumers; this does not establish object identity.

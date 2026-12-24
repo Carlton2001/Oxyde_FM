@@ -67,16 +67,14 @@ impl DuplicateWindow {
         };
         match (key, entry) {
             ("space" | "enter", LocationEntry::Add) => self.choose_folder(window, cx),
-            ("space" | "enter", LocationEntry::Location(path)) if !self.running => {
-                self.locations.toggle(path)
-            }
+            ("space" | "enter", LocationEntry::Location(path)) => self.locations.toggle(path),
             // Drives stay listed: only a folder leaves the list.
             ("delete", LocationEntry::Location(path))
-                if !self.running && self.locations.folders().any(|l| &l.path == path) =>
+                if self.locations.folders().any(|l| &l.path == path) =>
             {
                 self.locations.remove(path)
             }
-            ("space" | "enter" | "delete", _) => {}
+            ("delete", _) => {}
             _ => return false,
         }
         cx.notify();
