@@ -12,7 +12,7 @@ Starting a file ghost immediately closes the hover preview, pending preparation 
 
 `components/tooltip/hover.rs` shares a session per window, panel and tab/folder. Initial delay: 750 ms; tolerance between items: 300 ms. Leaving, clicking, scrolling, navigating or a menu closes the session. Cancelable timers and revisions discard stale results.
 
-With no hovered item, the bubble hides immediately and frees its preview. The 300 ms tolerance keeps the session and the pixels of that preview alone: a new item in the same region skips the initial delay and shows them dimmed while it loads, as cards leave a gap between them where rows do not. Moving directly between two items keeps the bubble shown.
+With no hovered item, the bubble hides after 150 ms and frees its preview: crossing the few pixels between two cards does not blink. Leaving the list hides it at once. The 300 ms tolerance keeps the session and the pixels of that preview alone: a new item in the same region skips the initial delay and shows them dimmed while it loads, as cards leave a gap between them where rows do not. Moving directly between two items keeps the bubble shown.
 
 On first hover, the view and its preview are prepared during the 750 ms, with nothing shown early. The cancelable task owns this view until publication; leaving the item frees it. 750 ms is a minimum: if the preview is still running, publication waits for its content (first frame for a video) or definitive error. Text and preview appear together, with no "Loading preview…" step. This extra wait does not apply to replacements in a session already visible.
 

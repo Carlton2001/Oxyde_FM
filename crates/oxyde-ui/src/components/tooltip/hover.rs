@@ -19,10 +19,9 @@ const BRIDGE_DELAY: Duration = Duration::from_millis(300);
 /// How long a due tooltip waits for its window to be active again, as when a menu that held
 /// the keyboard closes and the compositor gives it back.
 const ACTIVATION_GRACE: Duration = Duration::from_millis(1000);
-/// A compositor shows every frame of a window, so hiding at once would blink each time the
-/// pointer crosses the gap between two items. A Windows surface hides without a frame.
-#[cfg(not(target_os = "windows"))]
-const GAP_DELAY: Duration = Duration::from_millis(80);
+/// Hiding at once would blink each time the pointer crosses the few pixels between two
+/// cards. In empty space, the tooltip leaves this much later.
+const GAP_DELAY: Duration = Duration::from_millis(150);
 type Builder = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
 
 #[derive(Default)]
@@ -309,21 +308,12 @@ fn hover(
             return;
         }
         let revision = session.timing.revision;
-        // Let all hover listeners handle this movement first: a direct switch
-        // to another item must not briefly hide the shared surface.
-        #[cfg(target_os = "windows")]
-        window.defer(cx, move |window, cx| hide_gap(revision, window, cx));
         let task = window.spawn(cx, async move |cx| {
-            #[cfg(not(target_os = "windows"))]
-            {
-                cx.background_executor().timer(GAP_DELAY).await;
-                let _ = cx.update(|window, cx| hide_gap(revision, window, cx));
-                cx.background_executor()
-                    .timer(BRIDGE_DELAY - GAP_DELAY)
-                    .await;
-            }
-            #[cfg(target_os = "windows")]
-            cx.background_executor().timer(BRIDGE_DELAY).await;
+            cx.background_executor().timer(GAP_DELAY).await;
+            let _ = cx.update(|window, cx| hide_gap(revision, window, cx));
+            cx.background_executor()
+                .timer(BRIDGE_DELAY - GAP_DELAY)
+                .await;
             let _ = cx.update(|window, cx| {
                 expire_bridge(revision, window, cx);
             });
