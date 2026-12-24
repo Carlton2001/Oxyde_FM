@@ -61,7 +61,7 @@ ctor = "1.0.14"
 dirs = "7.0.0"
 embed-resource = "3.0.11"
 env_logger = "0.11.11"
-# SIMD resizing of thumbnails, within one level per channel of `image` for opaque ones.
+# SIMD resizing of thumbnails and previews, within one level per channel of `image` for opaque ones.
 fast_image_resize = { version = "5.5", default-features = false, features = ["image"] }
 flate2 = "1.0.30"
 futures = "0.3"
@@ -117,6 +117,45 @@ opt-level = 2
 # checks, a ZIP member past 4 GiB panicked the archive worker.
 [profile.dev.package.zlib-rs]
 overflow-checks = false
+
+# Image decoders at release speed: with the checks of a development build, a preview
+# took three times as long, which looked like a regression of Oxyde itself.
+[profile.dev.package.image]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.zune-core]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.png]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.fdeflate]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.image-webp]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.gif]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.weezl]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.fast_image_resize]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
 
 # Same pinned GPUI Windows backend, with full-size atlas initialization fixed.
 # Provenance and the small native patch: vendor/gpui_windows/README.oxyde.md.
