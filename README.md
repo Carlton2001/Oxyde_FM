@@ -1,7 +1,7 @@
 # Oxyde
 
 <p align="center">
-  <img src="screenshots/win-dark-1920.webp" alt="Oxyde on Windows" width="100%" />
+  <img src="docs/images/win-dark-1920.webp" alt="Oxyde on Windows" width="100%" />
 </p>
 
 Oxyde is a native file manager for **Windows 10 and 11** and **Linux**, built in **Rust** with a **GPUI** interface and **Tokio** for background work. It combines multipane browsing, an integrated viewer, advanced search, archives and tracked file operations, built around one rule: a file operation must never cost you your data.
