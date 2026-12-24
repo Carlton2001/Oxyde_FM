@@ -40,7 +40,7 @@ fn a_damaged_animation_keeps_the_frames_read_before_the_damage() {
     assert!(collect_frames(vec![damage()].into_iter(), POLICY).is_err());
 }
 
-/// Each kind of pixel a decoder returns, reduced as `image` does it.
+/// Each kind of pixel a decoder returns, reduced as `image` does it when opaque.
 #[test]
 fn thumbnails_match_the_reference_reduction() {
     let source = RgbaImage::from_fn(1200, 701, |x, y| {
@@ -70,7 +70,7 @@ fn thumbnails_match_the_reference_reduction() {
             .zip(expected.as_raw())
             .map(|(left, right)| left.abs_diff(*right))
             .max();
-        assert!(difference <= Some(2), "{color:?}: {difference:?}");
+        assert!(difference <= Some(1), "{color:?}: {difference:?}");
     }
 }
 

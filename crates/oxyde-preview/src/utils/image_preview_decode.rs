@@ -117,20 +117,30 @@ fn classify_decode(error: image::ImageError) -> PreviewError {
 
 /// Reduces a large source to a grid thumbnail, on several pixels at once: a 12-megapixel
 /// photo took longer to reduce than to decode.
-fn thumbnail(image: DynamicImage, side: u32) -> DynamicImage {
-    use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
+fn thumbnail(mut image: DynamicImage, side: u32) -> DynamicImage {
+    use fast_image_resize::{FilterType, MulDiv, ResizeAlg, ResizeOptions, Resizer};
     let (width, height) = (image.width(), image.height());
     let ratio = f64::from(side) / f64::from(width.max(height));
     let fitted = |length: u32| ((f64::from(length) * ratio).round() as u32).max(1);
     let mut reduced = DynamicImage::new(fitted(width), fitted(height), image.color());
-    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear));
-    match Resizer::new().resize(&image, &mut reduced, &options) {
+    // Colors weigh by their opacity. Done here in place: the resizer would copy the whole
+    // source, which already takes up to half of the worker's memory.
+    let alpha = MulDiv::new();
+    let weighted = image.color().has_alpha() && alpha.multiply_alpha_inplace(&mut image).is_ok();
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+        .use_alpha(false);
+    let mut reduced = match Resizer::new().resize(&image, &mut reduced, &options) {
         Ok(()) => reduced,
         Err(error) => {
             log::debug!("Thumbnail reduced without SIMD: {error}");
             image.resize(side, side, image::imageops::FilterType::Triangle)
         }
+    };
+    if weighted {
+        let _ = alpha.divide_alpha_inplace(&mut reduced);
     }
+    reduced
 }
 
 fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {

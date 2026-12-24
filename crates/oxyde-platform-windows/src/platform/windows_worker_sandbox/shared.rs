@@ -14,7 +14,8 @@ use std::time::Duration;
 /// What the executable was when copied: an update makes a new copy.
 #[derive(PartialEq, Eq)]
 struct Stamp {
-    id: (u64, [u8; 16]),
+    /// None on FAT and exFAT, as on a USB stick: the length and date then decide.
+    id: Option<(u64, [u8; 16])>,
     length: u64,
     modified: u64,
 }
@@ -26,7 +27,7 @@ impl Stamp {
             .open(source)?;
         let metadata = file.metadata()?;
         Ok(Self {
-            id: file_id(&file)?,
+            id: file_id(&file).ok(),
             length: metadata.file_size(),
             modified: metadata.last_write_time(),
         })

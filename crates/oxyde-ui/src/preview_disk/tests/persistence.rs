@@ -49,6 +49,20 @@ fn changed_source_invalidates_existing_key_and_has_a_different_cache_name() {
 }
 
 #[test]
+fn only_the_listed_revision_already_on_disk_skips_decoding() {
+    let (_root, source, key) = fixture();
+    let listed = read_stamp(&source).unwrap();
+    let again = || Key::in_root(&source, "grid-image", key.file.parent().unwrap());
+    assert!(cached_image(&source, Some(&listed), again()).is_err());
+    key.write(&pixels(false));
+    let image = cached_image(&source, Some(&listed), again()).unwrap();
+    assert_eq!(image.as_bytes(0).unwrap(), pixels(false).bgra.as_raw());
+    std::fs::write(&source, b"new different length").unwrap();
+    assert!(cached_image(&source, Some(&listed), again()).is_err());
+    assert!(cached_image(&source, None, again()).is_err());
+}
+
+#[test]
 fn malformed_and_oversized_cache_files_are_misses() {
     let (_root, _, key) = fixture();
     std::fs::create_dir_all(key.file.parent().unwrap()).unwrap();

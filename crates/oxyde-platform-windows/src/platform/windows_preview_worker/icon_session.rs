@@ -209,6 +209,9 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
+        if windows_worker_budget::must_yield(pool) {
+            session = None;
+        }
     }
 }
 

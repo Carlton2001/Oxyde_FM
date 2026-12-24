@@ -329,7 +329,8 @@ fn delayed_exit_retains_admission_until_native_exit_is_confirmed() {
 #[test]
 fn thumbnail_sessions_follow_the_computer_within_their_bounds() {
     // Two cores, or a 4 GiB computer: nothing beyond what it had.
-    assert_eq!(thumbnail_sessions_for(4 * GIB, 2), 1);
+    assert_eq!(thumbnail_sessions_for(8 * GIB, 2), 1);
+    assert_eq!(thumbnail_sessions_for(4 * GIB, 16), 1);
     assert_eq!(grid_ceiling(8 * GIB, 2), 0);
     assert_eq!(thumbnail_sessions_for(8 * GIB, 16), 2);
     // 16 GiB, less what the hardware keeps.
@@ -341,6 +342,35 @@ fn thumbnail_sessions_follow_the_computer_within_their_bounds() {
     assert_eq!(
         thumbnail_sessions_for(1024 * GIB, 256),
         MAX_THUMBNAIL_SESSIONS
+    );
+}
+
+#[test]
+fn a_waiting_worker_is_served_by_a_borrowed_session_and_stops_new_ones() {
+    let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE, 0);
+    let borrowed = budget.borrow(THUMBNAIL_SESSION_BYTES).unwrap();
+    let icons = budget
+        .acquire(THUMBNAIL_SESSION_BYTES, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    let document = budget
+        .acquire(GIB as usize, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    let waiter = budget.clone();
+    let viewer = std::thread::spawn(move || {
+        waiter.acquire(GIB as usize, &|| Ok(()), Duration::from_secs(60))
+    });
+    while budget.waiting.load(Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
+    }
+    // What a borrowed session does once `must_yield` tells it.
+    drop(borrowed);
+    let viewer = viewer.join().unwrap().unwrap();
+    assert_eq!(budget.waiting.load(Ordering::SeqCst), 0);
+    drop((viewer, icons, document));
+    let _waiting = Waiting::new(&budget);
+    assert_eq!(
+        budget.borrow(ICON_SESSION_BYTES).err().unwrap().kind(),
+        io::ErrorKind::ResourceBusy
     );
 }
 

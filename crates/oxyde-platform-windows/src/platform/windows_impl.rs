@@ -1877,7 +1877,7 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
     ) -> Result<(), crate::models::CommandError> {
         super::thumbnails::stream_video_frames_sync(path, on_frame, cancelled)
     }
-    /// Windows' own thumbnail (system cache, hardware decoding); the decoded
+    /// Windows' own thumbnail, made from the file rather than its cache; the decoded
     /// frame at two seconds only when no shell handler provides one.
     fn video_grid_thumbnail(
         &self,

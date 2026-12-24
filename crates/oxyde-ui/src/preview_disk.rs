@@ -243,9 +243,17 @@ pub(crate) fn cached_grid(
     path: &str,
     expected: Option<&Stamp>,
 ) -> Result<Arc<RenderImage>, String> {
-    checked_grid_image(Path::new(path), expected, || {
-        Key::new(Path::new(path), grid_kind(path, false))
-            .and_then(|key| key.read())
+    let key = Key::new(Path::new(path), grid_kind(path, false));
+    cached_image(Path::new(path), expected, key)
+}
+
+fn cached_image(
+    path: &Path,
+    expected: Option<&Stamp>,
+    key: Option<Key>,
+) -> Result<Arc<RenderImage>, String> {
+    checked_grid_image(path, expected, || {
+        key.and_then(|key| key.read())
             .map(|pixels| pixels.bgra)
             .ok_or_else(|| "No cached thumbnail".into())
     })

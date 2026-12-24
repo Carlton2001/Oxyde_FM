@@ -293,7 +293,13 @@ fn serve_with(
         if STOPPING.load(Ordering::Acquire) {
             break;
         }
-        match requests.recv_timeout(Duration::from_secs(1)) {
+        // A borrowed session gives its memory back soon after another worker asks for it.
+        let wait = if session.is_some() && envelope.pool == Pool::Grid {
+            Duration::from_millis(200)
+        } else {
+            Duration::from_secs(1)
+        };
+        match requests.recv_timeout(wait) {
             Ok(Message::Request(request)) => {
                 let started = Instant::now();
                 let result = (|| {
@@ -341,7 +347,8 @@ fn serve_with(
                 }
             }
         }
-        if release.swap(false, Ordering::AcqRel) {
+        if release.swap(false, Ordering::AcqRel) || windows_worker_budget::must_yield(envelope.pool)
+        {
             session = None;
         }
     }

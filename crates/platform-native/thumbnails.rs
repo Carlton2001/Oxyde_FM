@@ -618,7 +618,18 @@ fn fresh_shell_thumbnail(path: &str) -> Result<RgbaImage, CommandError> {
         let shared =
             shared.ok_or_else(|| CommandError::SystemError("Missing Shell thumbnail".into()))?;
         // Detached, the bitmap is no longer released with its shared owner.
-        super::windows_thumbnail_bitmap::into_image(shared.Detach()?)
+        let image = super::windows_thumbnail_bitmap::into_image(shared.Detach()?)?;
+        // A handler may answer larger than asked, which the session's reply refuses.
+        if image.width() <= THUMB_SIZE && image.height() <= THUMB_SIZE {
+            return Ok(image);
+        }
+        Ok(image::DynamicImage::ImageRgba8(image)
+            .resize(
+                THUMB_SIZE,
+                THUMB_SIZE,
+                image::imageops::FilterType::Triangle,
+            )
+            .into_rgba8())
     }
 }
 

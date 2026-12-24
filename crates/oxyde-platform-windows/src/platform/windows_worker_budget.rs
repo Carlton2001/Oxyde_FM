@@ -3,6 +3,7 @@
 use crate::utils::archive_io_protocol::{MAX_ENCODE_MEMORY, MIN_ENCODE_MEMORY};
 use std::io;
 use std::os::windows::io::{AsRawHandle, BorrowedHandle, FromRawHandle, OwnedHandle};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::HANDLE;
@@ -44,12 +45,16 @@ pub(super) const VIDEO_SESSION_BYTES: usize = 512 * 1024 * 1024;
 const SPARE_BYTES: usize = 1024 * 1024 * 1024;
 const SPARE_WORKERS: usize = 2;
 
+/// Below, as on a computer sold with 4 GiB, sessions beyond the first would push the
+/// others into the page file.
+const SMALL_GIB: u64 = 7;
+
 fn thumbnail_sessions_for(total_physical: u64, processors: usize) -> usize {
     // A computer sold with 16 or 32 GiB reports a little less.
     match (total_physical / GIB, processors) {
         (30.., 12..) => MAX_THUMBNAIL_SESSIONS,
         (15.., 8..) => 3,
-        (_, 4..) => 2,
+        (SMALL_GIB.., 4..) => 2,
         _ => 1,
     }
 }
@@ -147,6 +152,8 @@ struct Usage {
     large_workers: usize,
 }
 struct Budget {
+    /// Workers waiting for room: a borrowed session gives its own back to them.
+    waiting: AtomicUsize,
     usage: Mutex<Usage>,
     changed: Condvar,
     bytes: usize,
@@ -166,6 +173,7 @@ impl Budget {
         encoder_bytes: usize,
     ) -> Arc<Self> {
         Arc::new(Self {
+            waiting: AtomicUsize::new(0),
             usage: Mutex::new(Usage::default()),
             changed: Condvar::new(),
             bytes,
@@ -204,6 +212,7 @@ impl Budget {
         }
         let started = Instant::now();
         let large = encoder || (self.reserve != 0 && bytes > self.reserve);
+        let mut waiting = None;
         loop {
             // Never call arbitrary caller code under the accounting lock.
             checkpoint()?;
@@ -245,6 +254,7 @@ impl Budget {
                     "Global worker budget is busy",
                 ));
             }
+            waiting.get_or_insert_with(|| Waiting::new(self));
             let _ = self
                 .changed
                 .wait_timeout(usage, Duration::from_millis(10))
@@ -259,13 +269,11 @@ impl Budget {
             .usage
             .lock()
             .map_err(|_| io::Error::other("Worker budget poisoned"))?;
-        if usage.workers + 1 + SPARE_WORKERS > self.workers
+        if self.waiting.load(Ordering::Acquire) > 0
+            || usage.workers + 1 + SPARE_WORKERS > self.workers
             || usage.bytes + bytes + SPARE_BYTES > self.bytes
         {
-            return Err(io::Error::new(
-                io::ErrorKind::ResourceBusy,
-                "No memory to spare for another session",
-            ));
+            return Err(no_room());
         }
         usage.workers += 1;
         usage.bytes += bytes;
@@ -275,6 +283,32 @@ impl Budget {
             bytes,
             large: false,
         })
+    }
+}
+fn no_room() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::ResourceBusy,
+        "No memory to spare for another session",
+    )
+}
+fn may_borrow() -> bool {
+    static ENOUGH: OnceLock<bool> = OnceLock::new();
+    *ENOUGH.get_or_init(|| {
+        super::windows_resource_pressure::memory()
+            .is_ok_and(|memory| memory.total_physical >= SMALL_GIB * GIB)
+    })
+}
+
+struct Waiting<'a>(&'a Budget);
+impl<'a> Waiting<'a> {
+    fn new(budget: &'a Budget) -> Self {
+        budget.waiting.fetch_add(1, Ordering::AcqRel);
+        Self(budget)
+    }
+}
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.waiting.fetch_sub(1, Ordering::AcqRel);
     }
 }
 pub(super) struct Permit {
@@ -302,12 +336,22 @@ impl Drop for Permit {
     }
 }
 
+static BUDGET: OnceLock<Arc<Budget>> = OnceLock::new();
+
+/// Whether a session of `pool` must end now: it borrowed room another worker waits for.
+pub(super) fn must_yield(pool: Pool) -> bool {
+    pool == Pool::Grid
+        && !grid_has_own_memory()
+        && BUDGET
+            .get()
+            .is_some_and(|budget| budget.waiting.load(Ordering::Acquire) > 0)
+}
+
 pub(super) fn acquire(
     pool: Pool,
     bytes: usize,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> io::Result<Permit> {
-    static BUDGET: OnceLock<Arc<Budget>> = OnceLock::new();
     static GRID: OnceLock<Arc<Budget>> = OnceLock::new();
     let checkpoint = || {
         checkpoint()?;
@@ -328,6 +372,9 @@ pub(super) fn acquire(
     });
     if pool == Pool::Grid {
         checkpoint()?;
+        if !may_borrow() {
+            return Err(no_room());
+        }
         return budget.borrow(bytes);
     }
     budget.acquire_in(pool, bytes, &checkpoint, ADMISSION_TIME)
