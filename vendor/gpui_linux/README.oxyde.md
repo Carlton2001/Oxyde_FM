@@ -99,6 +99,10 @@ compare both copies to the new upstream.
   `application/x-kde-cutselection`, each sent in its own format; a text entry whose metadata
   is `cut` marks them as cut. Upstream offered text only, so Oxyde ran `wl-copy` for GNOME's
   format alone, which Dolphin and GTK 4 do not read.
+- `gpui_linux/src/linux/wayland/clipboard.rs` and `gpui_linux/src/linux/x11/{client,clipboard}.rs`:
+  a clipboard item with an image is offered in the image's format; upstream wrote an empty text.
+  Under X11, data over 192 KiB goes in chunks (`INCR`, ICCCM 2.7.2): sent at once, an image over
+  the server's request limit stopped the clipboard's thread, and later copies with it.
 - `Platform::clipboard_offers` (`gpui/src/platform.rs`, false by default), `App::clipboard_offers`
   (`gpui/src/app.rs`), `DisplayConnection::clipboard_offers`
   (`gpui_linux/src/linux/{platform,display_connection}.rs`, false under X11) and its Wayland version (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`): whether another

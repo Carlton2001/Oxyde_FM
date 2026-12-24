@@ -38,9 +38,9 @@ use x11rb::{
     protocol::{
         Event,
         xproto::{
-            Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property,
-            PropertyNotifyEvent, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent,
-            SelectionRequestEvent, Time, WindowClass,
+            Atom, AtomEnum, ChangeWindowAttributesAux, ConnectionExt as _, CreateWindowAux,
+            EventMask, PropMode, Property, PropertyNotifyEvent, SELECTION_NOTIFY_EVENT,
+            SelectionNotifyEvent, SelectionRequestEvent, Time, Window, WindowClass,
         },
     },
     rust_connection::RustConnection,
@@ -201,6 +201,21 @@ struct ClipboardData {
 
     /// The atom representing the format in which the data is encoded.
     format: Atom,
+}
+
+/// Oxyde: a chunk every X server accepts in one request; the usual limit without the
+/// BIG-REQUESTS extension is 256 KiB.
+const INCR_CHUNK: usize = 192 * 1024;
+const MAX_INCR_TRANSFERS: usize = 8;
+
+/// Oxyde: data sent to another client chunk by chunk. Upstream sent everything at once: an
+/// image over the server's request limit (16 MiB) stopped the clipboard's thread.
+struct IncrTransfer {
+    requestor: Window,
+    property: Atom,
+    target: Atom,
+    bytes: Vec<u8>,
+    sent: usize,
 }
 
 enum ReadSelNotifyResult {
@@ -668,7 +683,11 @@ impl Inner {
         Ok(false)
     }
 
-    fn handle_selection_request(&self, event: SelectionRequestEvent) -> Result<()> {
+    fn handle_selection_request(
+        &self,
+        event: SelectionRequestEvent,
+        transfers: &mut Vec<IncrTransfer>,
+    ) -> Result<()> {
         let selection = match self.kind_of(event.selection) {
             Some(kind) => kind,
             None => {
@@ -719,6 +738,11 @@ impl Inner {
             let data = self.selection_of(selection).data.read();
             if let Some(data_list) = &*data {
                 success = match data_list.iter().find(|d| d.format == event.target) {
+                    // Oxyde: more than one request can carry goes in chunks.
+                    Some(data) if data.bytes.len() > INCR_CHUNK => {
+                        self.start_transfer(&event, data.bytes.clone(), transfers)?;
+                        true
+                    }
                     Some(data) => {
                         self.server
                             .conn
@@ -768,6 +792,91 @@ impl Inner {
             .map_err(into_unknown)?;
 
         self.server.conn.flush().map_err(into_unknown)
+    }
+
+    /// Oxyde: announces an INCR transfer (ICCCM 2.7.2). The requestor deletes the property
+    /// to ask for each chunk.
+    fn start_transfer(
+        &self,
+        event: &SelectionRequestEvent,
+        bytes: Vec<u8>,
+        transfers: &mut Vec<IncrTransfer>,
+    ) -> Result<()> {
+        let conn = &self.server.conn;
+        conn.change_window_attributes(
+            event.requestor,
+            &ChangeWindowAttributesAux::new().event_mask(EventMask::PROPERTY_CHANGE),
+        )
+        .map_err(into_unknown)?;
+        conn.change_property32(
+            PropMode::REPLACE,
+            event.requestor,
+            event.property,
+            self.atoms.INCR,
+            &[bytes.len() as u32],
+        )
+        .map_err(into_unknown)?;
+        // A request for the same property replaces one its requestor gave up; the oldest
+        // goes when others were left unfinished.
+        transfers.retain(|transfer| {
+            (transfer.requestor, transfer.property) != (event.requestor, event.property)
+        });
+        if transfers.len() >= MAX_INCR_TRANSFERS {
+            transfers.remove(0);
+        }
+        transfers.push(IncrTransfer {
+            requestor: event.requestor,
+            property: event.property,
+            target: event.target,
+            bytes,
+            sent: 0,
+        });
+        Ok(())
+    }
+
+    /// Oxyde: writes the next chunk of a transfer whose property was just deleted, then an
+    /// empty one that ends it.
+    fn continue_transfer(
+        &self,
+        event: &PropertyNotifyEvent,
+        transfers: &mut Vec<IncrTransfer>,
+    ) -> Result<()> {
+        if event.state != Property::DELETE {
+            return Ok(());
+        }
+        let Some(index) = transfers.iter().position(|transfer| {
+            (transfer.requestor, transfer.property) == (event.window, event.atom)
+        }) else {
+            return Ok(());
+        };
+        let transfer = &mut transfers[index];
+        let end = (transfer.sent + INCR_CHUNK).min(transfer.bytes.len());
+        let chunk = &transfer.bytes[transfer.sent..end];
+        let conn = &self.server.conn;
+        conn.change_property8(
+            PropMode::REPLACE,
+            transfer.requestor,
+            transfer.property,
+            transfer.target,
+            chunk,
+        )
+        .map_err(into_unknown)?;
+        let finished = chunk.is_empty();
+        transfer.sent = end;
+        if finished {
+            let requestor = transfers.remove(index).requestor;
+            if !transfers
+                .iter()
+                .any(|transfer| transfer.requestor == requestor)
+            {
+                conn.change_window_attributes(
+                    requestor,
+                    &ChangeWindowAttributesAux::new().event_mask(EventMask::NO_EVENT),
+                )
+                .map_err(into_unknown)?;
+            }
+        }
+        conn.flush().map_err(into_unknown)
     }
 
     fn ask_clipboard_manager_to_request_our_data(&self) -> Result<()> {
@@ -853,6 +962,7 @@ fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>>
 
     let mut written = false;
     let mut notified = false;
+    let mut transfers = Vec::new();
 
     loop {
         match context.server.conn.wait_for_event().map_err(into_unknown)? {
@@ -889,7 +999,7 @@ fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>>
                 );
                 // Someone is requesting the clipboard content from us.
                 context
-                    .handle_selection_request(event)
+                    .handle_selection_request(event, &mut transfers)
                     .map_err(into_unknown)?;
 
                 // if we are in the progress of saving to the clipboard manager
@@ -907,6 +1017,11 @@ fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>>
                         }
                     }
                 }
+            }
+            Event::PropertyNotify(event) => {
+                context
+                    .continue_transfer(&event, &mut transfers)
+                    .map_err(into_unknown)?;
             }
             Event::SelectionNotify(event) => {
                 // We've requested the clipboard content and this is the answer.
@@ -1008,7 +1123,6 @@ impl Clipboard {
         }
     }
 
-    #[allow(unused)]
     pub(crate) fn set_image(
         &self,
         image: Image,
@@ -1018,7 +1132,8 @@ impl Clipboard {
         let format = self.image_format_atom(image.format);
         let data = vec![ClipboardData {
             bytes: image.bytes,
-            format: self.inner.atoms.PNG__MIME,
+            // Oxyde: upstream announced PNG whatever the format.
+            format,
         }];
         self.inner.write(data, selection, wait)
     }

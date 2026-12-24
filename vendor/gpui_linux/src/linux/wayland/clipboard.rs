@@ -37,8 +37,19 @@ fn files(item: &ClipboardItem) -> Option<(&[std::path::PathBuf], bool)> {
     Some((paths, cut))
 }
 
+/// Oxyde: the image of an item.
+fn image(item: &ClipboardItem) -> Option<&Image> {
+    item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::Image(image) => Some(image),
+        _ => None,
+    })
+}
+
 /// Oxyde: what an item is offered as.
 pub(crate) fn offered(item: &ClipboardItem) -> Vec<&'static str> {
+    if let Some(image) = image(item) {
+        return vec![image.format.mime_type()];
+    }
     let mut types = TEXT_MIME_TYPES.to_vec();
     if files(item).is_some() {
         types.extend(FILE_MIME_TYPES);
@@ -62,6 +73,9 @@ fn file_uri(path: &std::path::Path) -> String {
 
 /// Oxyde: the bytes of an item for `mime_type`.
 pub(crate) fn bytes_for(item: &ClipboardItem, mime_type: &str) -> Option<Vec<u8>> {
+    if let Some(image) = image(item) {
+        return (image.format.mime_type() == mime_type).then(|| image.bytes.clone());
+    }
     let uris = |separator: &str| {
         files(item).map(|(paths, _)| paths.iter().map(|path| file_uri(path)).collect::<Vec<_>>().join(separator))
     };
@@ -343,5 +357,13 @@ mod oxyde_tests {
         assert_eq!(text("application/x-kde-cutselection"), "1");
         assert_eq!(text("text/plain"), "/tmp/Été a\n/tmp/b");
         assert_eq!(offered(&ClipboardItem::new_string("text".into())).len(), 3);
+    }
+
+    #[test]
+    fn an_image_is_offered_in_its_format_alone() {
+        let item = ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, vec![1, 2, 3]));
+        assert_eq!(offered(&item), ["image/png"]);
+        assert_eq!(bytes_for(&item, "image/png"), Some(vec![1, 2, 3]));
+        assert_eq!(bytes_for(&item, "text/plain"), None);
     }
 }
