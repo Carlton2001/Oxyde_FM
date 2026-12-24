@@ -30,7 +30,7 @@ try {
     Write-Host "Native test fixtures: $fixtureRoot"
 
     & python scripts/check-mden-syntax.py
-    if ($LASTEXITCODE -ne 0) { throw 'vendor/mden-syntax does not match MDen.' }
+    if ($LASTEXITCODE -ne 0) { throw 'vendor/mden-syntax is not the commit of MDen it names.' }
 
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
     # crates/oxyde/build.rs copies the fetched library next to the executables and tests.

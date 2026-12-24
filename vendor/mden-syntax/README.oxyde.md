@@ -1,12 +1,12 @@
 # mden-syntax in Oxyde
 
 Source: `crates/mden-syntax` of MDen, commit `695ddeb07aec4b00c72c8fb44eb3ef87c9a1e4a3`, copied unchanged by
-`scripts/sync-mden-syntax.ps1`. Oxyde builds this copy until MDen is public,
-then will depend on MDen's Git repository instead.
+`scripts/sync-mden-syntax.ps1`. Oxyde builds this copy until MDen publishes
+its releases, then will depend on MDen's Git repository instead.
 
 Do not edit it here: change the crate in MDen, commit, then run the script.
-`scripts/check-mden-syntax.py` verifies that the copy matches MDen's checkout;
-both full test suites run it when MDen is checked out next to Oxyde.
+`scripts/check-mden-syntax.py` verifies that the copy is this commit on GitHub and
+tells when a newer crate is there; both full test suites start with it.
 The crate's own README describes it; its notices ship under
 `licenses/syntaxes/`.
 
@@ -14,7 +14,7 @@ The crate's own README describes it; its notices ship under
 
 Replace this copy with a Git dependency pinned to a MDen release tag, as GPUI
 is pinned to a Zed revision:
-`mden-syntax = { git = "https://github.com/<owner>/MDen", tag = "<release>" }`.
+`mden-syntax = { git = "https://github.com/Carlton2001/MDen", tag = "<release>" }`.
 Then delete `vendor/mden-syntax`, `scripts/sync-mden-syntax.ps1`,
 `scripts/check-mden-syntax.py` and its calls in `scripts/test-windows.ps1` and
 `scripts/test-linux.sh`; point the notice copies of
