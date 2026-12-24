@@ -15,11 +15,10 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 | Initial delay | 750 ms |
 | Tolerance between items | 300 ms |
 | Hide with no hovered item | 150 ms |
-| Stable hover before a replacement loads | 150 ms |
 | "Loading preview…" appears | after 1 s |
 
 - The first preview is prepared during the 750 ms. Publication waits for content or a definitive error, so text and picture appear together.
-- A replacement shows new metadata over the old picture, grey at 15 % opacity (GPU only). If the new pixels are already in RAM, the old bubble stays sharp while they are validated.
+- A replacement loads at once and appears as soon as it is ready. Until then, it shows new metadata over the old picture, grey at 15 % opacity (GPU only). If the new pixels are already in RAM, the old bubble stays sharp while they are validated.
 - The RAM hint reads no file, blocks on no lock and never publishes unvalidated pixels.
 - Videos and tooltips without preview change at once.
 - Between two cards, the gap keeps the session and dims the previous picture; leaving the list hides it at once.

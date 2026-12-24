@@ -66,15 +66,14 @@ fn grid_cache_reuses_disk_pixels_beyond_32_cards_and_checks_revisions() {
 }
 
 #[test]
-fn hover_cache_reports_valid_hits_and_keeps_its_quota_separate_from_grid() {
+fn hover_cache_reuses_valid_covers_and_keeps_its_quota_separate_from_grid() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("hover.mp3");
     std::fs::write(&path, b"first revision").unwrap();
     let path = path.to_str().unwrap();
     assert!(!super::may_have_cached(path));
-    let (original, cached) =
+    let original =
         super::with_cache(path, false, None, || Ok(image(512, 256, [1, 2, 3, 255]))).unwrap();
-    assert!(!cached);
     assert!(super::may_have_cached(path));
     for index in 0..64 {
         let grid = root.path().join(format!("grid-{index}.mp3"));
@@ -84,19 +83,15 @@ fn hover_cache_reports_valid_hits_and_keeps_its_quota_separate_from_grid() {
         })
         .unwrap();
     }
-    let (hit, cached) = super::with_cache(path, false, None, || {
+    let hit = super::with_cache(path, false, None, || {
         panic!("Hover must not extract the cover again")
     })
     .unwrap();
-    assert!(cached);
     assert!(Arc::ptr_eq(&original, &hit));
     std::fs::write(path, b"changed revision").unwrap();
-    let (_, cached) =
+    let changed =
         super::with_cache(path, false, None, || Ok(image(512, 256, [3, 2, 1, 255]))).unwrap();
-    assert!(
-        !cached,
-        "Changed sources must not bypass the fresh-preview delay"
-    );
+    assert!(!Arc::ptr_eq(&original, &changed));
     super::invalidate(path);
     assert!(!super::may_have_cached(path));
 }

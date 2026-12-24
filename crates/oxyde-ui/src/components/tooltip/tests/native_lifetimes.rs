@@ -78,7 +78,6 @@ fn check_hidden_tooltip_releases_preview(reason: HideReason) {
                 media_asset: None,
                 original_image: None,
                 audio_source: None,
-                audio_cached: false,
                 message: None,
                 loading_delay_elapsed: false,
                 _video_cancellation: Some(Arc::new(CancelVideoPreview(cancellation))),

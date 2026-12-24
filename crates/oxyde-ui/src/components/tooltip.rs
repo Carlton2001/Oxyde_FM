@@ -90,13 +90,6 @@ impl Tooltip {
             .is_none_or(|preview| preview.ready_for_initial_display(cx))
     }
 
-    pub(super) fn cached_for_handover(&self, cx: &mut App) -> bool {
-        self.preview_view
-            .as_ref()
-            .map(|preview| preview.read(cx).clone())
-            .is_some_and(|preview| preview.cached_for_handover(cx))
-    }
-
     pub(super) fn ready_for_handover(&self, cx: &mut App) -> bool {
         self.preview_view
             .as_ref()
@@ -477,7 +470,6 @@ pub struct PreviewTask {
     media_asset: Option<SharedString>,
     original_image: Option<std::path::PathBuf>,
     audio_source: Option<String>,
-    audio_cached: bool,
     message: Option<Message>,
     loading_delay_elapsed: bool,
     _video_cancellation: Option<Arc<CancelVideoPreview>>,

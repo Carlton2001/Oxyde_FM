@@ -92,15 +92,15 @@ pub(crate) fn clear() {
     }
 }
 
-pub(crate) fn load(path: &str) -> Result<(Arc<RenderImage>, bool), String> {
+pub(crate) fn load(path: &str) -> Result<Arc<RenderImage>, String> {
     load_size(path, false)
 }
 
 pub(crate) fn load_thumbnail(path: &str) -> Result<Arc<RenderImage>, String> {
-    load_size(path, true).map(|(image, _)| image)
+    load_size(path, true)
 }
 
-fn load_size(path: &str, thumbnail: bool) -> Result<(Arc<RenderImage>, bool), String> {
+fn load_size(path: &str, thumbnail: bool) -> Result<Arc<RenderImage>, String> {
     with_cache(path, thumbnail, None, || {
         let pixels = crate::platform::platform()
             .audio_cover(Path::new(path), thumbnail)
@@ -116,7 +116,7 @@ pub(crate) fn load_grid(
     expected: Option<&FileStamp>,
     load: impl FnOnce() -> Result<Arc<RenderImage>, String>,
 ) -> Result<Arc<RenderImage>, String> {
-    with_cache(path, true, expected, load).map(|(image, _)| image)
+    with_cache(path, true, expected, load)
 }
 
 /// UI hint only: source validation stays on the loading worker.
@@ -136,7 +136,7 @@ fn with_cache(
     thumbnail: bool,
     expected: Option<&FileStamp>,
     load: impl FnOnce() -> Result<Arc<RenderImage>, String>,
-) -> Result<(Arc<RenderImage>, bool), String> {
+) -> Result<Arc<RenderImage>, String> {
     let stamp = || {
         std::fs::metadata(path)
             .map_err(|error| error.to_string())
@@ -158,7 +158,7 @@ fn with_cache(
             if Some(&entry.1) == before.as_ref() {
                 let image = entry.2.clone();
                 cache.entries.push_back(entry);
-                return Ok((image, true));
+                return Ok(image);
             }
         }
         cache.revision
@@ -197,7 +197,7 @@ fn with_cache(
                 .push_back((path.to_owned(), stamp, image.clone(), thumbnail));
         }
     }
-    Ok((image, false))
+    Ok(image)
 }
 
 #[cfg(test)]

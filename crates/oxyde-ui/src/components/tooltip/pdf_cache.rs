@@ -136,14 +136,14 @@ fn may_have_cached_in(cache: &Mutex<Cache>, path: &str) -> bool {
         .unwrap_or(true)
 }
 
-pub(super) fn load(path: String) -> Result<(Arc<RenderImage>, bool), String> {
+pub(super) fn load(path: String) -> Result<Arc<RenderImage>, String> {
     let cache = CACHE.get_or_init(|| Mutex::new(Cache::default()));
     let revision = cache.lock().unwrap().revision;
     let signature = Signature::read(&path);
     if let Some(key) = &signature {
         if let Some(image) = cache.lock().unwrap().get(key) {
             log::debug!("Tooltip PDF decoded cache hit: {path}");
-            return Ok((image, true));
+            return Ok(image);
         }
     }
     log::debug!("Tooltip PDF decoded cache miss: {path}");
@@ -160,7 +160,7 @@ pub(super) fn load(path: String) -> Result<(Arc<RenderImage>, bool), String> {
             cache.insert_if_current(revision, key, image.clone(), bytes);
         }
     }
-    Ok((image, false))
+    Ok(image)
 }
 
 #[cfg(test)]

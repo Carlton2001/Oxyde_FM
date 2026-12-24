@@ -2,13 +2,7 @@
 use super::{scope::Scope, Sessions};
 use crate::components::tooltip::{PreviewPixels, Tooltip};
 use gpui::{AnyView, App, Window};
-use std::time::{Duration, Instant};
-
-const CHANGE_DELAY: Duration = Duration::from_millis(150);
-
-fn can_publish(elapsed: Duration, preview_ready: bool, cached: bool) -> bool {
-    preview_ready && (cached || elapsed >= CHANGE_DELAY)
-}
+use std::time::Duration;
 
 fn ready(view: &AnyView, cx: &mut App) -> bool {
     match view.clone().downcast::<Tooltip>() {
@@ -38,7 +32,6 @@ pub(super) fn replace(
         super::publish_tooltip(view, window, cx);
         return;
     }
-    let started = Instant::now();
     let (shown, ghost) = cx
         .default_global::<Sessions>()
         .windows
@@ -87,15 +80,7 @@ pub(super) fn replace(
                     super::clear(window, cx);
                     return true;
                 }
-                let preview_ready = ready(&view, cx);
-                let cached = view
-                    .clone()
-                    .downcast::<Tooltip>()
-                    .ok()
-                    .is_some_and(|tooltip| {
-                        tooltip.update(cx, |tooltip, cx| tooltip.cached_for_handover(cx))
-                    });
-                if !can_publish(started.elapsed(), preview_ready, cached) {
+                if !ready(&view, cx) {
                     return false;
                 }
                 if let Ok(tooltip) = view.clone().downcast::<Tooltip>() {
@@ -120,7 +105,3 @@ pub(super) fn replace(
         .unwrap()
         .task = Some(task);
 }
-
-#[cfg(test)]
-#[path = "../tests/handover_tests.rs"]
-mod tests;

@@ -122,16 +122,16 @@ impl Cache {
     }
 }
 
-fn cached_load_with_status(
+fn cached_load(
     cache: &Mutex<Cache>,
     path: &Path,
     decode: impl FnOnce() -> Result<PreviewImage, PreviewError>,
-) -> Result<(PreviewImage, bool), PreviewError> {
+) -> Result<PreviewImage, PreviewError> {
     let revision = cache.lock().unwrap().revision;
     let signature = Signature::read(path);
     if let Some(preview) = cache.lock().unwrap().get(path, signature.as_ref()) {
         log::debug!("Tooltip image decoded cache hit: {}", path.display());
-        return Ok((preview, true));
+        return Ok(preview);
     }
     log::debug!("Tooltip image decoded cache miss: {}", path.display());
     // Do not hold the cache lock during decoding, and never retain failures.
@@ -144,15 +144,12 @@ fn cached_load_with_status(
             }
         }
     }
-    Ok((preview, false))
+    Ok(preview)
 }
 
-pub(super) fn load(
-    path: &Path,
-    renderer: &SvgRenderer,
-) -> Result<(PreviewImage, bool), PreviewError> {
+pub(super) fn load(path: &Path, renderer: &SvgRenderer) -> Result<PreviewImage, PreviewError> {
     let cache = CACHE.get_or_init(|| Mutex::new(Cache::new(MAX_ENTRIES, MAX_BYTES)));
-    cached_load_with_status(cache, path, || {
+    cached_load(cache, path, || {
         crate::image_preview::load_path(path, renderer)
     })
 }
@@ -186,15 +183,6 @@ pub(super) fn invalidate(path: &Path) {
     if let Some(cache) = CACHE.get() {
         cache.lock().unwrap().invalidate(path);
     }
-}
-
-#[cfg(test)]
-fn cached_load(
-    cache: &Mutex<Cache>,
-    path: &Path,
-    decode: impl FnOnce() -> Result<PreviewImage, PreviewError>,
-) -> Result<PreviewImage, PreviewError> {
-    cached_load_with_status(cache, path, decode).map(|(preview, _)| preview)
 }
 
 #[cfg(test)]

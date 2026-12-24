@@ -47,23 +47,6 @@ impl PreviewTask {
             });
         fit_media_size(width, natural_height, maximum_width, height)
     }
-    pub(super) fn cached_for_handover(&self, cx: &mut App) -> bool {
-        if self.audio_source.is_some() {
-            return self.audio_cached;
-        }
-        if let Some(source) = &self.media_asset {
-            return cx
-                .fetch_asset::<TooltipPreviewAsset>(source)
-                .is_some_and(|result| matches!(result, Ok((_, true))));
-        }
-        if let Some(source) = &self.original_image {
-            return cx
-                .fetch_asset::<TooltipImageAsset>(source)
-                .is_some_and(|result| matches!(result, Ok((_, true))));
-        }
-        false
-    }
-
     pub(super) fn ready_for_handover(&self, cx: &mut App) -> bool {
         if self.transition_image.is_some() {
             return self.ready_for_initial_display(cx);
@@ -103,13 +86,13 @@ impl PreviewTask {
             return cx
                 .fetch_asset::<TooltipPreviewAsset>(source)
                 .and_then(Result::ok)
-                .map(|(image, _)| (image, None));
+                .map(|image| (image, None));
         }
         if let Some(source) = &self.original_image {
             return cx
                 .fetch_asset::<TooltipImageAsset>(source)
                 .and_then(Result::ok)
-                .map(|(preview, _)| (preview.image, preview.natural_size));
+                .map(|preview| (preview.image, preview.natural_size));
         }
         match &self.data {
             Some(PreviewData::Image(image)) => Some((image.clone(), None)),
@@ -131,13 +114,13 @@ impl PreviewTask {
             return window
                 .use_asset::<TooltipPreviewAsset>(source, cx)
                 .and_then(Result::ok)
-                .map(|(image, _)| (image, None));
+                .map(|image| (image, None));
         }
         if let Some(source) = &self.original_image {
             return window
                 .use_asset::<TooltipImageAsset>(source, cx)
                 .and_then(Result::ok)
-                .map(|(preview, _)| (preview.image, preview.natural_size));
+                .map(|preview| (preview.image, preview.natural_size));
         }
         match &self.data {
             Some(PreviewData::Image(image)) => Some((image.clone(), None)),
@@ -148,7 +131,7 @@ impl PreviewTask {
         if let Some(source) = &self.original_image {
             return window.use_asset::<TooltipImageAsset>(source, cx).and_then(
                 |result| match result {
-                    Ok((preview, _)) => preview.notice,
+                    Ok(preview) => preview.notice,
                     Err(error) => Some(error.message()),
                 },
             );
@@ -189,7 +172,6 @@ impl PreviewTask {
                 media_asset: None,
                 original_image: Some(path),
                 audio_source: None,
-                audio_cached: false,
                 message: None,
                 loading_delay_elapsed: false,
                 _video_cancellation: None,
@@ -207,7 +189,6 @@ impl PreviewTask {
                 media_asset: Some(path),
                 original_image: None,
                 audio_source: None,
-                audio_cached: false,
                 message: None,
                 loading_delay_elapsed: false,
                 _video_cancellation: None,
@@ -303,7 +284,6 @@ impl PreviewTask {
                 }
 
                 let mut failure_message = None;
-                let mut audio_cached = false;
                 let preview = match preview_type {
                     PreviewType::Audio => {
                         match crate::preview_jobs::load_hover(move || {
@@ -311,10 +291,7 @@ impl PreviewTask {
                         })
                         .await
                         {
-                            Ok((image, cached)) => {
-                                audio_cached = cached;
-                                Some(PreviewData::Image(image))
-                            }
+                            Ok(image) => Some(PreviewData::Image(image)),
                             Err(error) => {
                                 log::debug!("Audio tooltip cover unavailable: {error}");
                                 None
@@ -444,7 +421,6 @@ impl PreviewTask {
                         None
                     };
                     this.data = preview;
-                    this.audio_cached = audio_cached;
                     cx.notify();
                 });
             }
@@ -456,7 +432,6 @@ impl PreviewTask {
             media_asset: None,
             original_image: None,
             audio_source,
-            audio_cached: false,
             message: None,
             loading_delay_elapsed: false,
             transition_image: None,

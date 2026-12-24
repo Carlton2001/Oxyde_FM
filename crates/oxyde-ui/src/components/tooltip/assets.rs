@@ -6,7 +6,7 @@ pub(super) struct TooltipPreviewAsset;
 
 impl Asset for TooltipPreviewAsset {
     type Source = SharedString;
-    type Output = Result<(Arc<RenderImage>, bool), ImageCacheError>;
+    type Output = Result<Arc<RenderImage>, ImageCacheError>;
 
     fn load(
         source: Self::Source,
@@ -33,8 +33,7 @@ pub(super) struct TooltipImageAsset;
 
 impl Asset for TooltipImageAsset {
     type Source = std::path::PathBuf;
-    type Output =
-        Result<(crate::image_preview::PreviewImage, bool), crate::image_preview::PreviewError>;
+    type Output = Result<crate::image_preview::PreviewImage, crate::image_preview::PreviewError>;
 
     fn load(
         source: Self::Source,
