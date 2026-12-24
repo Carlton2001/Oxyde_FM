@@ -365,27 +365,29 @@ fn passwords_are_judged_alike() {
 #[test]
 fn a_cancellation_stops_at_the_next_frame() {
     let bytes = files(60, 200_000, options());
-    let all = decode_until(&bytes, u64::MAX, None, limits(16 << 20), quiet());
-    assert_eq!(all.error, None);
-    for at in [
-        all.talk.frames / 3,
-        all.talk.frames / 2,
-        all.talk.frames - 5,
-    ] {
-        let stop: Script = Box::new(move |frame, _| {
-            if frame >= at {
+    // Chosen by member: how many frames keep the conversation alive depends on the load.
+    let places: [fn(&Message) -> bool; 3] = [
+        |message| matches!(message, Message::Begin { id: 20 }),
+        |message| matches!(message, Message::Chunk { id: 30, .. }),
+        |message| matches!(message, Message::End { id: 57 }),
+    ];
+    for (place, ended) in places.into_iter().zip([20, 30, 57]) {
+        let refused = Arc::new(Mutex::new(0));
+        let count = Arc::clone(&refused);
+        let stop: Script = Box::new(move |_, frame| {
+            let mut count = count.lock().unwrap();
+            if *count > 0 || place(&frame.message) {
+                *count += 1;
                 return Err(io::Error::new(io::ErrorKind::BrokenPipe, "stopped"));
             }
             Ok(())
         });
         let stopped = decode_until(&bytes, u64::MAX, None, limits(16 << 20), stop);
         assert!(stopped.error.unwrap().contains("stopped"));
+        assert_eq!(stopped.ended.len(), ended);
         // Nothing but the report of the failure follows.
-        assert!(
-            stopped.talk.frames <= at + 1,
-            "{}",
-            stopped.talk.frames - at
-        );
+        let refused = *refused.lock().unwrap();
+        assert!(refused <= 2, "{refused}");
     }
 }
 
