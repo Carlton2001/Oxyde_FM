@@ -2,16 +2,28 @@ use gpui::{AssetSource, Result, SharedString};
 use rust_embed::RustEmbed;
 use std::borrow::Cow;
 
+// Every file of an embedded folder ends up in the executable. The other folders of
+// `assets` hold what only one system or the build needs.
 #[derive(RustEmbed)]
-#[folder = "../../assets/"]
-struct Assets;
+#[folder = "../../assets/fonts/"]
+struct Fonts;
+
+#[derive(RustEmbed)]
+#[folder = "../../assets/icons/"]
+#[prefix = "icons/"]
+struct Icons;
+
+#[derive(RustEmbed)]
+#[folder = "../../assets/visuals/"]
+#[prefix = "visuals/"]
+struct Visuals;
 
 // GPUI's Linux text system loads every face at its default instance and
 // ignores the variable `wght` axis, so bold Inter would render as Regular.
 // Static instances of the weights the interface uses restore them there.
 #[cfg(target_os = "linux")]
 #[derive(RustEmbed)]
-#[folder = "../../assets_linux/fonts/"]
+#[folder = "../../assets/fonts-linux/"]
 struct LinuxStaticFonts;
 
 // SVG units in Lucide's 24 × 24 viewBox; scales with the rendered icon size.
@@ -26,15 +38,12 @@ impl EmbeddedAssetSource {
     }
 
     pub fn load_fonts(&self, cx: &gpui::App) -> Result<()> {
-        let mut embedded_fonts = Vec::new();
-        // List fonts from the embedded assets
-        for path in Assets::iter() {
-            if path.starts_with("fonts/") && (path.ends_with(".ttf") || path.ends_with(".otf")) {
-                if let Some(font_bytes) = self.load(&path)? {
-                    embedded_fonts.push(font_bytes);
-                }
-            }
-        }
+        #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
+        let mut embedded_fonts: Vec<_> = Fonts::iter()
+            .filter(|path| path.ends_with(".ttf") || path.ends_with(".otf"))
+            .filter_map(|path| Fonts::get(&path))
+            .map(|file| file.data)
+            .collect();
         #[cfg(target_os = "linux")]
         embedded_fonts.extend(
             LinuxStaticFonts::iter()
@@ -50,7 +59,7 @@ impl EmbeddedAssetSource {
 impl AssetSource for EmbeddedAssetSource {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         // Rust-embed handles paths with standard separators, even on Windows
-        match Assets::get(path) {
+        match Icons::get(path).or_else(|| Visuals::get(path)) {
             Some(file) => {
                 if path.starts_with("icons/") && path.ends_with(".svg") {
                     let source = std::str::from_utf8(&file.data)?;
@@ -85,7 +94,7 @@ impl AssetSource for EmbeddedAssetSource {
             format!("{}/", p)
         };
 
-        for embedded_path in Assets::iter() {
+        for embedded_path in Icons::iter().chain(Visuals::iter()) {
             if embedded_path.starts_with(&prefix) {
                 result.push(SharedString::from(embedded_path.to_string()));
             }
