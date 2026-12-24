@@ -26,6 +26,12 @@ use std::{
 /// Files written but not finished: what the parent may be ahead of its devices.
 const WINDOW: usize = 16;
 const HELPERS: usize = 8;
+/// Their bytes, together. A flush under way cannot be interrupted: this bounds what a
+/// cancellation may have to wait for. A larger file is finished alone.
+const WINDOW_BYTES: u64 = 64 << 20;
+/// From this size, a file is finished alone on a rotating, USB or unknown disk: writing the
+/// next one meanwhile would cost more head movements than it hides, as for copies.
+const SLOW_DISK_ALONE: u64 = 1 << 20;
 
 #[cfg(test)]
 fn checkpoint(_: Stage, _: &Path, _: &Path) -> io::Result<()> {
@@ -44,6 +50,7 @@ enum Step {
 struct Pending {
     path: PathBuf,
     file: Arc<File>,
+    size: u64,
     step: Step,
 }
 
@@ -54,6 +61,10 @@ pub(crate) struct Completion {
     durability: Durability,
     provenance: Option<Arc<[u8]>>,
     refused: bool,
+    /// The bytes of the queue.
+    waiting: u64,
+    /// The largest file that may overlap others, once the disk was looked at.
+    largest: Option<u64>,
 }
 
 impl Completion {
@@ -64,27 +75,34 @@ impl Completion {
             durability,
             provenance: provenance.map(Into::into),
             refused: false,
+            waiting: 0,
+            largest: None,
         }
     }
-    /// Only Windows has something to wait for: elsewhere files stay in the page cache.
-    fn overlaps(&self, turbo: bool) -> bool {
+    /// Only Windows has something to wait for: elsewhere files stay in the page cache. The
+    /// proof of the open cache describes one unfinished file at a time.
+    fn overlaps(&mut self, target: &OwnedTree, size: u64, turbo: bool) -> bool {
         turbo
             && cfg!(target_os = "windows")
             && (self.durability != Durability::Metadata || self.provenance.is_some())
+            && !target.has_cache_proof()
+            && size <= *self.largest.get_or_insert_with(|| largest(target.path()))
+            && self.helpers.staffed(self.queue.len() + 1)
     }
 
-    /// Takes a file whose content and dates are written. `finished` is called for each
-    /// file once nothing is left to do for it, this one or an earlier one.
+    /// Takes a file of `size` bytes whose content and dates are written. `finished` is called
+    /// for each file once nothing is left to do for it, this one or an earlier one.
     pub fn add(
         &mut self,
         target: &OwnedTree,
         path: PathBuf,
         file: File,
+        size: u64,
         turbo: bool,
         finished: &mut dyn FnMut(),
     ) -> io::Result<()> {
         let file = Arc::new(file);
-        if !self.overlaps(turbo) {
+        if !self.overlaps(target, size, turbo) {
             self.finish(target, finished)?;
             let result = self.finish_alone(target, &path, &file);
             self.refused |= result.is_err();
@@ -93,18 +111,20 @@ impl Completion {
             finished();
             return Ok(());
         }
-        while self.queue.len() >= WINDOW {
+        while self.queue.len() >= WINDOW
+            || !self.queue.is_empty() && self.waiting.saturating_add(size) > WINDOW_BYTES
+        {
             self.finish_first(target, finished)?;
         }
         let durability = self.durability;
         let answer = self
             .helpers
-            .run(self.queue.len() + 1, file.clone(), move |file| {
-                durability.settle(file)
-            })?;
+            .run(file.clone(), move |file| durability.settle(file))?;
+        self.waiting += size;
         self.queue.push_back(Pending {
             path,
             file,
+            size,
             step: Step::Settling(answer),
         });
         self.advance(target, finished)
@@ -219,6 +239,7 @@ impl Completion {
         let Some(first) = self.queue.pop_front() else {
             return Ok(());
         };
+        self.waiting -= first.size;
         let result = match first.step {
             Step::Refused(error) => Err(error),
             _ => target.complete_cache_write(&first.path, &first.file),
@@ -239,6 +260,13 @@ impl Drop for Completion {
     }
 }
 
+fn largest(target: &Path) -> u64 {
+    if platform().volumes().is_ssd(target) || platform().is_network_path(target) {
+        WINDOW_BYTES
+    } else {
+        SLOW_DISK_ALONE - 1
+    }
+}
 fn stopped() -> io::Error {
     io::Error::other("Archive output helper stopped")
 }
@@ -270,7 +298,7 @@ fn after_settling(
         };
         let parents = target.held_parents(&pending.path)?;
         let path = pending.path.clone();
-        let answer = helpers.run(0, pending.file.clone(), move |file| {
+        let answer = helpers.run(pending.file.clone(), move |file| {
             platform().write_archive_output_provenance(parents.directory(), file, &path, &data)
         })?;
         Ok(Step::Marking(answer))
@@ -281,31 +309,39 @@ fn after_settling(
 type Task = Box<dyn FnOnce() + Send>;
 
 /// Threads started as files queue up, and stopped with the extraction. The native I/O
-/// they wait on stops as the parent's does, on cancellation and at the deadline.
+/// they wait on is cancelled as the parent's is, on cancellation and at the deadline; a
+/// flush under way ends first, as on the parent's thread.
 #[derive(Default)]
 struct Helpers {
     tasks: Option<(mpsc::Sender<Task>, Arc<Mutex<mpsc::Receiver<Task>>>)>,
     threads: Vec<JoinHandle<()>>,
     abandoned: Arc<AtomicBool>,
+    /// The system refused a thread: those already started go on, no other is asked for.
+    refused: bool,
 }
 
 impl Helpers {
+    /// Starts one more thread while files wait. `false` when there is none.
+    fn staffed(&mut self, pending: usize) -> bool {
+        if !self.refused && self.threads.len() < pending.min(HELPERS) {
+            self.refused = self.start().is_err();
+        }
+        !self.threads.is_empty()
+    }
     fn run<T: Send + 'static>(
-        &mut self,
-        pending: usize,
+        &self,
         file: Arc<File>,
         work: impl FnOnce(&File) -> io::Result<T> + Send + 'static,
     ) -> io::Result<Answer<T>> {
-        if self.threads.len() < pending.min(HELPERS) {
-            self.start()?;
-        }
         let (answer, receiver) = mpsc::sync_channel(1);
         let abandoned = self.abandoned.clone();
         let task = Box::new(move || {
             let result = if abandoned.load(Ordering::Relaxed) {
                 Err(stopped())
             } else {
-                work(&file)
+                // A panic is this file's failure, never a silence nor one helper less.
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&file)))
+                    .unwrap_or_else(|_| Err(stopped()))
             };
             // Given back first: the parent closes the file when it takes the answer.
             drop(file);
@@ -323,29 +359,29 @@ impl Helpers {
         let tasks = tasks.clone();
         let watch = platform().share_broker_io();
         let (ready, started) = mpsc::sync_channel(1);
-        self.threads.push(
-            std::thread::Builder::new()
-                .name("archive-output".into())
-                .spawn(move || {
-                    let _watched = match watch.enter() {
-                        Ok(guard) => guard,
-                        Err(error) => {
-                            let _ = ready.send(Err(error));
-                            return;
-                        }
-                    };
-                    let _ = ready.send(Ok(()));
-                    loop {
-                        let task = tasks
-                            .lock()
-                            .map_err(|_| ())
-                            .and_then(|tasks| tasks.recv().map_err(|_| ()));
-                        let Ok(task) = task else { break };
-                        task();
+        let thread = std::thread::Builder::new()
+            .name("archive-output".into())
+            .spawn(move || {
+                let _watched = match watch.enter() {
+                    Ok(guard) => guard,
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                        return;
                     }
-                })?,
-        );
-        started.recv().unwrap_or_else(|_| Err(stopped()))
+                };
+                let _ = ready.send(Ok(()));
+                loop {
+                    let task = tasks
+                        .lock()
+                        .map_err(|_| ())
+                        .and_then(|tasks| tasks.recv().map_err(|_| ()));
+                    let Ok(task) = task else { break };
+                    task();
+                }
+            })?;
+        started.recv().unwrap_or_else(|_| Err(stopped()))?;
+        self.threads.push(thread);
+        Ok(())
     }
 }
 impl Drop for Helpers {

@@ -60,7 +60,7 @@ fn every_file_is_marked_and_closed_before_it_counts_whatever_turbo_does() {
         for index in 0..60 {
             let (path, file) = decoded.file(index);
             completion
-                .add(&decoded.tree, path, file, turbo(index), &mut finished)
+                .add(&decoded.tree, path, file, 1, turbo(index), &mut finished)
                 .unwrap();
             assert!(completion.queue.len() <= WINDOW);
             assert_eq!(count.get() + completion.queue.len(), index + 1);
@@ -95,7 +95,7 @@ fn a_refused_flush_is_reported_in_order_and_stops_the_count() {
                     20 | 23 => decoded.unflushable(index),
                     _ => decoded.file(index),
                 };
-                result = completion.add(&decoded.tree, path, file, turbo, &mut || count += 1);
+                result = completion.add(&decoded.tree, path, file, 1, turbo, &mut || count += 1);
                 if result.is_err() {
                     break;
                 }
@@ -126,7 +126,7 @@ fn a_file_replaced_before_its_mark_is_refused_in_order() {
         let (path, file) = decoded.file(index);
         // The third one is handed over with the file of another path.
         let path = if index == 2 { decoded.path(0) } else { path };
-        let added = completion.add(&decoded.tree, path, file, true, &mut || count += 1);
+        let added = completion.add(&decoded.tree, path, file, 1, true, &mut || count += 1);
         if added.is_err() {
             assert!(completion.refused);
             assert_eq!(count, 2);
@@ -159,15 +159,15 @@ fn an_earlier_file_still_pending_explains_a_later_failure_unless_stopped() {
                 decoded.file(index)
             };
             let file = Arc::new(file);
+            assert!(completion.helpers.staffed(index + 1));
             let answer = completion
                 .helpers
-                .run(index + 1, file.clone(), |file| {
-                    Durability::Kept.settle(file)
-                })
+                .run(file.clone(), |file| Durability::Kept.settle(file))
                 .unwrap();
             completion.queue.push_back(Pending {
                 path,
                 file,
+                size: 0,
                 step: Step::Settling(answer),
             });
         }
@@ -200,9 +200,78 @@ fn names_alone_start_no_helper() {
     for index in 0..4 {
         let (path, file) = decoded.file(index);
         completion
-            .add(&decoded.tree, path, file, true, &mut || count += 1)
+            .add(&decoded.tree, path, file, 1, true, &mut || count += 1)
             .unwrap();
     }
     assert_eq!(count, 4);
     assert!(completion.helpers.threads.is_empty());
+}
+
+/// Sizes are only told here: what waits is bounded in bytes, and a file too large for the
+/// disk is finished alone.
+#[test]
+fn large_files_wait_together_within_a_bound_or_alone() {
+    for (largest, size, alone) in [
+        (WINDOW_BYTES, WINDOW_BYTES / 4, false),
+        (WINDOW_BYTES, WINDOW_BYTES, false),
+        (WINDOW_BYTES, WINDOW_BYTES + 1, true),
+        (SLOW_DISK_ALONE - 1, SLOW_DISK_ALONE - 1, false),
+        (SLOW_DISK_ALONE - 1, SLOW_DISK_ALONE, true),
+    ] {
+        let mut decoded = Decoded::new();
+        let mut completion = Completion::new(Durability::Kept, Some(MARK.to_vec()));
+        completion.largest = Some(largest);
+        let mut count = 0;
+        for index in 0..12 {
+            // Small ones between: a file finished alone waits for them first.
+            let size = if index % 3 == 2 { 1 } else { size };
+            let (path, file) = decoded.file(index);
+            completion
+                .add(&decoded.tree, path, file, size, true, &mut || count += 1)
+                .unwrap();
+            assert!(completion.waiting <= WINDOW_BYTES);
+            let waiting: u64 = completion.queue.iter().map(|file| file.size).sum();
+            assert_eq!(completion.waiting, waiting);
+            if alone && size != 1 {
+                assert!(completion.queue.is_empty());
+            }
+        }
+        completion
+            .finish(&decoded.tree, &mut || count += 1)
+            .unwrap();
+        assert_eq!((count, completion.waiting), (12, 0));
+        for index in 0..12 {
+            assert_eq!(mark_of(&decoded.path(index)).unwrap(), MARK);
+        }
+    }
+}
+
+#[test]
+fn files_are_finished_without_helpers_when_the_system_refuses_them() {
+    let mut decoded = Decoded::new();
+    let mut completion = Completion::new(Durability::Kept, Some(MARK.to_vec()));
+    completion.helpers.refused = true;
+    let mut count = 0;
+    for index in 0..4 {
+        let (path, file) = decoded.file(index);
+        completion
+            .add(&decoded.tree, path, file, 1, true, &mut || count += 1)
+            .unwrap();
+        assert!(completion.queue.is_empty());
+        assert_eq!(mark_of(&decoded.path(index)).unwrap(), MARK);
+    }
+    assert_eq!(count, 4);
+}
+
+#[test]
+fn a_helper_that_panics_refuses_its_file_and_goes_on() {
+    let mut helpers = Helpers::default();
+    let file = Arc::new(tempfile::tempfile().unwrap());
+    assert!(helpers.staffed(1));
+    for _ in 0..3 {
+        let answer = helpers.run::<()>(file.clone(), |_| panic!("helper"));
+        assert!(answer.unwrap().recv().unwrap().is_err());
+    }
+    let answer = helpers.run(file, |_| Ok(7)).unwrap();
+    assert_eq!(answer.recv().unwrap().unwrap(), 7);
 }

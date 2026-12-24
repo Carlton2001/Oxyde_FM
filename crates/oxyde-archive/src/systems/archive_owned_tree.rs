@@ -412,6 +412,13 @@ impl OwnedTree {
         }
         Ok(())
     }
+    /// The open cache: a proof on disk follows each write.
+    pub(super) fn has_cache_proof(&self) -> bool {
+        #[cfg(target_os = "windows")]
+        return self.recovery.is_some();
+        #[cfg(not(target_os = "windows"))]
+        false
+    }
     #[cfg(not(test))]
     pub(super) fn cache_write_observed(&self, _path: &Path) -> io::Result<()> {
         #[cfg(target_os = "windows")]

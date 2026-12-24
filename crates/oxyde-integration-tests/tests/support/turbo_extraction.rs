@@ -271,3 +271,45 @@ fn a_damaged_member_decoded_ahead_leaves_nothing() {
         assert_eq!(errors[0], errors[1]);
     });
 }
+
+#[test]
+fn protected_members_decoded_side_by_side_ask_for_their_password() {
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
+    use oxyde_core::models::error::ArchivePasswordFailure;
+    let _slot = alone();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("locked.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default()
+            .with_aes_encryption(zip::AesMode::Aes256, "correct horse");
+        for index in 0..LARGE {
+            zip.start_file(index.to_string(), options).unwrap();
+            zip.write_all(&large_content(index)).unwrap();
+        }
+        zip.finish().unwrap();
+        let target = temp.path().join("target");
+        for (password, refusal) in [
+            (None, Some(ArchivePasswordFailure::Required)),
+            (Some("wrong"), Some(ArchivePasswordFailure::Wrong)),
+            (Some("correct horse"), None),
+        ] {
+            if let Some(password) = password {
+                remember(&archive, ArchiveSecret::new(password.into()).unwrap());
+            }
+            let result = run(&extraction(true), &archive, &target);
+            assert_eq!(
+                result
+                    .err()
+                    .map(|error| ArchivePasswordFailure::from_message(&error).unwrap()),
+                refusal
+            );
+            assert_eq!(target.exists(), refusal.is_none());
+        }
+        forget(&archive);
+        for index in 0..LARGE {
+            let extracted = fs::read(target.join(index.to_string())).unwrap();
+            assert!(extracted == large_content(index), "{index}");
+        }
+    });
+}

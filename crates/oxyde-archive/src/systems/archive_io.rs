@@ -290,7 +290,7 @@ pub(crate) fn decode(
                     file.set_times(times)?;
                     let path = target.path().join(relative_archive_path(&entry.name)?);
                     let turbo = control()?.turbo;
-                    completion.add(target, path, file, turbo, &mut file_finished)?;
+                    completion.add(target, path, file, entry.size, turbo, &mut file_finished)?;
                 } else {
                     // A folder waits for nothing.
                     file_finished();
