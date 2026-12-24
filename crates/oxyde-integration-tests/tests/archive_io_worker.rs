@@ -643,11 +643,23 @@ fn frames_probe(mode: &str, messages: &[Message]) -> Command {
     command
 }
 
+/// A child inherits a lowered priority, which a CI agent or a scheduled task may give the
+/// tests: only what the supervisor does must decide the worker's.
+fn at_normal_priority() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn SetPriorityClass(process: *mut std::ffi::c_void, class: u32) -> i32;
+    }
+    assert_ne!(unsafe { SetPriorityClass(GetCurrentProcess(), 0x20) }, 0);
+}
+
 /// Where other programs keep every core busy, a lowered worker would not run at all: the
 /// user's extraction, or the one file they open, would never end.
 #[test]
 fn a_worker_keeps_its_normal_priority_with_and_without_turbo() {
     let _slot = slot();
+    at_normal_priority();
     for turbo in [false, true] {
         windows_archive_io_worker::supervise(
             frames_probe("steady-priority", &[Message::Finished]),

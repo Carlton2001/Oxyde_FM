@@ -173,6 +173,8 @@ fn main() {
                 .collect();
             std::io::stdout().write_all(&frames).unwrap();
             std::io::stdout().flush().unwrap();
+            // The parent's reply needs an open pipe, however late a busy machine sends it.
+            std::thread::sleep(Duration::from_millis(500));
         }
         "sleep" => std::thread::sleep(Duration::from_secs(10)),
         "crash" => std::process::exit(9),
