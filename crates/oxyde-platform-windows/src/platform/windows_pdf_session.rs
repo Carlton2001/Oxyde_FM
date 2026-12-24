@@ -30,7 +30,14 @@ const VIEWER_SIDE: u32 = preview_protocol::PREVIEW.side;
 mod previews;
 
 pub(super) fn run_previews() -> io::Result<()> {
-    previews::run()
+    previews::run("pdf-thumbnail", "pdf")
+}
+
+/// The same requests for the thumbnails of videos, all of one size.
+pub(super) fn run_video_thumbnails() -> io::Result<()> {
+    // Kept for the whole session: the handlers stay loaded between two files.
+    let _com = super::windows_com::ComApartment::sta_or_existing().map_err(io::Error::other)?;
+    previews::run("video-shell", "video-shell")
 }
 
 fn frame(reply: Reply, output: &mut impl Write) -> io::Result<()> {

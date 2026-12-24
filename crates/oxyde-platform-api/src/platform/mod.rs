@@ -1572,6 +1572,8 @@ pub trait Platform: Send + Sync {
         Ok(metadata)
     }
 
+    /// Starts a thumbnail decoder ahead of the first folder of images.
+    fn warm_thumbnails(&self) {}
     /// Starts the Viewer's image decoder ahead of its first image.
     fn warm_viewer_images(&self) {}
     /// Ends the Viewer's image decoder while it shows other content.
@@ -1588,6 +1590,12 @@ pub trait Platform: Send + Sync {
     fn run_pdf_preview_session_worker(&self) -> std::io::Result<()> {
         Err(std::io::Error::other(
             "PDF previews unavailable on this platform",
+        ))
+    }
+    #[doc(hidden)]
+    fn run_video_thumbnail_session_worker(&self) -> std::io::Result<()> {
+        Err(std::io::Error::other(
+            "Video thumbnail sessions unavailable on this platform",
         ))
     }
     /// Brings the media decoders' plugin registry up to date; opens no document.

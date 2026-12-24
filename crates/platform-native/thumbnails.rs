@@ -589,6 +589,39 @@ fn shell_thumbnail_raw(path: &str) -> Result<RgbaImage, CommandError> {
     }
 }
 
+/// The thumbnail Windows' handler makes from the file as it is now: Explorer's cache is
+/// neither read nor written, which also takes less time for a file it does not know.
+#[cfg(target_os = "windows")]
+fn fresh_shell_thumbnail(path: &str) -> Result<RgbaImage, CommandError> {
+    use windows::core::PCWSTR;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{
+        IShellItem, IThumbnailCache, LocalThumbnailCache, SHCreateItemFromParsingName,
+        WTS_EXTRACTDONOTCACHE, WTS_EXTRACTINPROC, WTS_FORCEEXTRACTION,
+    };
+    let _com = super::windows_com::ComApartment::sta_or_existing()
+        .map_err(|error| CommandError::SystemError(error.to_string()))?;
+    let wide_path = crate::utils::path_text::hstring(path)?;
+    unsafe {
+        let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(wide_path.as_ptr()), None)?;
+        let extractor: IThumbnailCache =
+            CoCreateInstance(&LocalThumbnailCache, None, CLSCTX_INPROC_SERVER)?;
+        let mut shared = None;
+        extractor.GetThumbnail(
+            &item,
+            THUMB_SIZE,
+            WTS_FORCEEXTRACTION | WTS_EXTRACTDONOTCACHE | WTS_EXTRACTINPROC,
+            Some(&mut shared),
+            None,
+            None,
+        )?;
+        let shared =
+            shared.ok_or_else(|| CommandError::SystemError("Missing Shell thumbnail".into()))?;
+        // Detached, the bitmap is no longer released with its shared owner.
+        super::windows_thumbnail_bitmap::into_image(shared.Detach()?)
+    }
+}
+
 #[cfg(not(target_os = "windows"))]
 pub(super) fn get_office_thumbnail_uncached(path: String) -> Result<RgbaImage, CommandError> {
     (readers().office)(path)
@@ -690,7 +723,7 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
                 super::icons::get_file_icon(path, size.into())
             }
             "thumbnail" => get_thumbnail_uncached(path),
-            "video-shell" => shell_thumbnail_raw(&path),
+            "video-shell" => fresh_shell_thumbnail(&path),
             "office" => get_office_thumbnail_uncached(path),
             "pdf" => super::windows_pdf_thumbnail::get(path),
             "pdf-thumbnail" => super::windows_pdf_thumbnail::get_grid(path),

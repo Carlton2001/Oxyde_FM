@@ -29,6 +29,12 @@ pub fn run_if_requested() -> bool {
             }
             return crate::platform::platform().run_pdf_preview_session_worker();
         }
+        if mode == "video-thumbnails" {
+            if arguments.next().is_some() {
+                return Err(std::io::Error::other("Unexpected video session argument"));
+            }
+            return crate::platform::platform().run_video_thumbnail_session_worker();
+        }
         if mode == "media-registry" {
             if arguments.next().is_some() {
                 return Err(std::io::Error::other("Unexpected registry argument"));

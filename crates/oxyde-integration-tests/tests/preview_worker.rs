@@ -413,6 +413,53 @@ fn actual_video_worker_streams_pixels_timestamps_and_releases_source_on_stop() {
 }
 
 #[test]
+fn video_thumbnail_session_answers_several_files_and_releases_them() {
+    use std::io::{Read, Write};
+    let directory = tempfile::tempdir().unwrap();
+    let mut child = std::process::Command::new(built_binary::path("oxyde"))
+        .args([
+            oxyde_preview_protocol::modes::PREVIEW_FLAG,
+            "video-thumbnails",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = child.stdout.take().unwrap();
+    input.write_all(&[0xA7]).unwrap();
+    let mut ask = |id: u64, path: &Path| {
+        let path = path.to_str().unwrap();
+        let mut packet = vec![0];
+        packet.extend_from_slice(&(path.len() as u32).to_le_bytes());
+        packet.extend_from_slice(path.as_bytes());
+        input.write_all(&packet).unwrap();
+        let mut header = [0; 12];
+        output.read_exact(&mut header).unwrap();
+        assert_eq!(u64::from_le_bytes(header[..8].try_into().unwrap()), id);
+        let mut bytes = vec![0; u32::from_le_bytes(header[8..].try_into().unwrap()) as usize];
+        output.read_exact(&mut bytes).unwrap();
+        preview_protocol::decode(&bytes).unwrap()
+    };
+    for (id, name) in [(1, "first.avi"), (2, "second.avi")] {
+        let source = directory.path().join(name);
+        tiny_video(&source, false);
+        let reply = ask(id, &source);
+        let Reply::Images { frames, .. } = reply else {
+            panic!("Video thumbnail unavailable")
+        };
+        assert_eq!(frames.len(), 1);
+        // Nothing keeps the file once its thumbnail is there.
+        std::fs::remove_file(&source).unwrap();
+    }
+    // A file with no thumbnail is an error, after which the session ends.
+    let broken = directory.path().join("broken.avi");
+    std::fs::write(&broken, b"not a video").unwrap();
+    assert!(matches!(ask(3, &broken), Reply::Error { .. }));
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
 fn stream_supervisor_cancels_stalled_native_work_and_rejects_invalid_packets() {
     let started = Instant::now();
     transport::supervise_stream(

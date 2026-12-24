@@ -27,6 +27,9 @@ mod lanes;
 pub(super) fn shutdown_image_session() {
     image_session::shutdown();
 }
+pub(super) fn warm_thumbnails() {
+    image_session::warm_thumbnails();
+}
 pub(super) fn warm_viewer_images() {
     image_session::warm_viewer();
 }
@@ -207,6 +210,13 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
         // must not start one per file at once.
         let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         return run_in(&std::env::current_exe()?, mode, path, DEADLINE);
+    }
+    if mode == "video-shell" && session_input(path) {
+        match icon_session::run_video(path) {
+            // No memory to spare for a session: one process for this file, as below.
+            Err(error) if error.kind() == io::ErrorKind::ResourceBusy => {}
+            result => return result,
+        }
     }
     // The slot guards no data: a panic that poisoned it left nothing to repair.
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

@@ -237,6 +237,32 @@ pub(crate) fn load_grid(
     }
 }
 
+/// The thumbnail already on disk for this revision, if any. A cover shares its image with
+/// other files through `load_grid`, which alone reads it.
+pub(crate) fn cached_grid(
+    path: &str,
+    expected: Option<&Stamp>,
+) -> Result<Arc<RenderImage>, String> {
+    checked_grid_image(Path::new(path), expected, || {
+        Key::new(Path::new(path), grid_kind(path, false))
+            .and_then(|key| key.read())
+            .map(|pixels| pixels.bgra)
+            .ok_or_else(|| "No cached thumbnail".into())
+    })
+}
+
+fn grid_kind(path: &str, audio: bool) -> &'static str {
+    use crate::components::icons::{get_preview_type, PreviewType};
+    if audio {
+        return "grid-audio-cover-v2";
+    }
+    match get_preview_type(path) {
+        PreviewType::Pdf => "grid-pdf",
+        PreviewType::Video => "grid-video-2s",
+        _ => "grid-image",
+    }
+}
+
 fn checked_grid_image(
     path: &Path,
     expected: Option<&Stamp>,
@@ -274,23 +300,8 @@ fn checked_grid_image_with_metadata(
 }
 
 fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<RgbaImage, String> {
-    let pdf = Path::new(path)
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
-    let video = !audio
-        && matches!(
-            crate::components::icons::get_preview_type(path),
-            crate::components::icons::PreviewType::Video
-        );
-    let kind = if audio {
-        "grid-audio-cover-v2"
-    } else if pdf {
-        "grid-pdf"
-    } else if video {
-        "grid-video-2s"
-    } else {
-        "grid-image"
-    };
+    let kind = grid_kind(path, audio);
+    let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s");
     let key = Key::new(Path::new(path), kind);
     let lease = generation_lock(key.as_ref());
     let _guard = lease.as_ref().map(|lock| {

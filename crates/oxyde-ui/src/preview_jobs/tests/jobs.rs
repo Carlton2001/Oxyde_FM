@@ -23,20 +23,22 @@ fn preview_jobs_viewer_and_hover_bypass_a_saturated_grid_queue() {
         .clone()
         .try_acquire_many_owned(MAX_STILL_JOBS as u32)
         .unwrap();
-    let (metadata, hover) = {
+    let (metadata, hover, cached) = {
         let _entered = runtime.enter();
         (
             load_viewer(|| Ok::<_, String>(42)),
             load_hover(|| Ok::<_, String>(7)),
+            load_cached(|| Ok::<_, String>(3)),
         )
     };
-    let (metadata, hover) = runtime.block_on(async {
-        tokio::time::timeout(PATIENCE, futures::future::join(metadata, hover))
+    let (metadata, hover, cached) = runtime.block_on(async {
+        tokio::time::timeout(PATIENCE, futures::future::join3(metadata, hover, cached))
             .await
             .unwrap()
     });
     assert_eq!(metadata.unwrap(), 42);
     assert_eq!(hover.unwrap(), 7);
+    assert_eq!(cached.unwrap(), 3);
     drop(occupied);
 }
 

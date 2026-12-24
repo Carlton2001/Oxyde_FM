@@ -38,6 +38,10 @@ impl Asset for GridThumbnailAsset {
         cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         let renderer = cx.svg_renderer();
+        let (path, stamp, audio) = (source.path.clone(), source.stamp.clone(), source.audio);
+        let cached = crate::preview_jobs::load_cached(move || {
+            crate::preview_disk::cached_grid(&path, stamp.as_ref())
+        });
         let task = crate::preview_jobs::load(move || {
             crate::preview_disk::load_grid(
                 &source.path,
@@ -48,6 +52,11 @@ impl Asset for GridThumbnailAsset {
             .map_err(|error| ImageCacheError::Asset(error.into()))
         });
         async move {
+            if !audio {
+                if let Ok(image) = cached.await {
+                    return Ok(image);
+                }
+            }
             let image = task
                 .await
                 .map_err(|error| ImageCacheError::Asset(error.into()))?;

@@ -1,7 +1,11 @@
-//! Bounded native path sessions. Shell icons and PDF previews use separate processes.
+//! Bounded native path sessions. Shell icons, PDF previews and video
+//! thumbnails use separate processes.
 use super::{lanes::Lanes, native, Worker, DEADLINE};
-use crate::platform::windows_worker_budget::{Pool, ICON_SESSIONS, ICON_SESSION_BYTES};
+use crate::platform::windows_worker_budget::{
+    self, Pool, ICON_SESSIONS, ICON_SESSION_BYTES, MAX_VIDEO_SESSIONS, VIDEO_SESSION_BYTES,
+};
 use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
+use oxyde_preview_protocol::modes::PREVIEW_FLAG;
 use std::{
     io::{self, Read, Write},
     os::windows::io::AsRawHandle,
@@ -22,6 +26,9 @@ static REVISION: AtomicU64 = AtomicU64::new(0);
 static ICON_SERVICES: [OnceLock<Result<Service, String>>; ICON_SESSIONS] =
     [const { OnceLock::new() }; ICON_SESSIONS];
 static ICON_LANES: Lanes = Lanes::new();
+static VIDEO_SERVICES: [OnceLock<Result<Service, String>>; MAX_VIDEO_SESSIONS] =
+    [const { OnceLock::new() }; MAX_VIDEO_SESSIONS];
+static VIDEO_LANES: Lanes = Lanes::new();
 static PDF_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 const IDLE: Duration = Duration::from_secs(15);
 
@@ -29,20 +36,40 @@ const IDLE: Duration = Duration::from_secs(15);
 enum Kind {
     Icons,
     Pdf,
+    Video,
 }
 impl Kind {
     fn max_requests(self) -> u64 {
-        if self == Self::Pdf {
-            32
-        } else {
-            MAX_REQUESTS
+        match self {
+            Self::Icons => MAX_REQUESTS,
+            Self::Pdf | Self::Video => 32,
         }
     }
     fn max_reply(self) -> usize {
-        if self == Self::Pdf {
-            1024 * 1024 * 4 + 16 * 1024
+        match self {
+            Self::Icons | Self::Video => MAX_REPLY,
+            Self::Pdf => 1024 * 1024 * 4 + 16 * 1024,
+        }
+    }
+    fn memory(self) -> usize {
+        match self {
+            Self::Icons => ICON_SESSION_BYTES,
+            Self::Pdf => 512 * 1024 * 1024,
+            Self::Video => VIDEO_SESSION_BYTES,
+        }
+    }
+    fn thread(self) -> &'static str {
+        match self {
+            Self::Icons => "shell-icon-session",
+            Self::Pdf => "pdf-preview-session",
+            Self::Video => "video-thumbnail-session",
+        }
+    }
+    fn pool(self, lane: usize) -> Pool {
+        if self == Self::Video || lane > 0 {
+            Pool::Grid
         } else {
-            MAX_REPLY
+            Pool::Common
         }
     }
     fn revision(self) -> u64 {
@@ -85,6 +112,11 @@ pub(super) fn run_pdf(path: &Path, thumbnail: bool) -> io::Result<Vec<u8>> {
     run_kind(path, !thumbnail, Kind::Pdf, 0)
 }
 
+pub(super) fn run_video(path: &Path) -> io::Result<Vec<u8>> {
+    let lane = VIDEO_LANES.take(windows_worker_budget::video_sessions(), &checkpoint)?;
+    run_kind(path, false, Kind::Video, lane.index)
+}
+
 fn run_kind(path: &Path, large: bool, kind: Kind, lane: usize) -> io::Result<Vec<u8>> {
     checkpoint()?;
     // A name with a lone surrogate goes on as `path_text` writes it.
@@ -94,30 +126,19 @@ fn run_kind(path: &Path, large: bool, kind: Kind, lane: usize) -> io::Result<Vec
             "Native preview path exceeds session request limit",
         ));
     }
-    let cell = if kind == Kind::Pdf {
-        &PDF_SERVICE
-    } else {
-        &ICON_SERVICES[lane]
+    let cell = match kind {
+        Kind::Icons => &ICON_SERVICES[lane],
+        Kind::Pdf => &PDF_SERVICE,
+        Kind::Video => &VIDEO_SERVICES[lane],
     };
     let service = cell
         .get_or_init(|| {
             let (sender, requests) = mpsc::sync_channel(1);
             let (done, completion) = mpsc::channel();
             std::thread::Builder::new()
-                .name(
-                    if kind == Kind::Pdf {
-                        "pdf-preview-session"
-                    } else {
-                        "shell-icon-session"
-                    }
-                    .into(),
-                )
+                .name(kind.thread().into())
                 .spawn(move || {
-                    serve_kind(
-                        requests,
-                        kind,
-                        if lane == 0 { Pool::Common } else { Pool::Grid },
-                    );
+                    serve_kind(requests, kind, kind.pool(lane));
                     let _ = done.send(());
                 })
                 .map_err(|error| error.to_string())?;
@@ -194,7 +215,11 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
 pub(super) fn shutdown() {
     STOPPING.store(true, Ordering::Release);
     let deadline = Instant::now() + Duration::from_secs(2);
-    for cell in ICON_SERVICES.iter().chain([&PDF_SERVICE]) {
+    for cell in ICON_SERVICES
+        .iter()
+        .chain(&VIDEO_SERVICES)
+        .chain([&PDF_SERVICE])
+    {
         if let Some(Ok(service)) = cell.get() {
             if let Ok(done) = service.done.lock() {
                 let left = deadline.saturating_duration_since(Instant::now());
@@ -226,18 +251,13 @@ impl Session {
     }
     fn start_kind(executable: &Path, started: Instant, kind: Kind, pool: Pool) -> io::Result<Self> {
         let mut command = Command::new(executable);
-        if kind == Kind::Pdf {
-            command.args([oxyde_preview_protocol::modes::PREVIEW_FLAG, "pdf-previews"]);
-        } else {
-            command.arg(FLAG);
-        }
-        let memory = if kind == Kind::Pdf {
-            512 * 1024 * 1024
-        } else {
-            ICON_SESSION_BYTES
+        match kind {
+            Kind::Icons => command.arg(FLAG),
+            Kind::Pdf => command.args([PREVIEW_FLAG, "pdf-previews"]),
+            Kind::Video => command.args([PREVIEW_FLAG, "video-thumbnails"]),
         };
         let (worker, output, input) =
-            Worker::start_duplex_in(command, pool, memory, &|| checked(started))?;
+            Worker::start_duplex_in(command, pool, kind.memory(), &|| checked(started))?;
         Ok(Self {
             worker,
             output,
@@ -255,7 +275,7 @@ impl Session {
             && self.requests < self.kind.max_requests()
             && self.written + next_length <= MAX_INPUT
             && self.last_used.elapsed() < IDLE
-            && (self.kind != Kind::Pdf || self.created.elapsed() < Duration::from_secs(60))
+            && (self.kind == Kind::Icons || self.created.elapsed() < Duration::from_secs(60))
             && matches!(self.worker.child.try_wait(), Ok(None))
     }
     fn request(&mut self, path: &str, large: bool, started: Instant) -> io::Result<Vec<u8>> {

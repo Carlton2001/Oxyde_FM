@@ -1,5 +1,5 @@
-//! One bounded LPAC session amortizes runtime staging (about 1.4 s per process)
-//! across nearby image requests. Tooltips, the Viewer, audio covers and the fields read
+//! Bounded LPAC sessions amortize process startup across nearby image requests: one to
+//! two seconds for the first, which copies the executable, about 15 ms for the next. Tooltips, the Viewer, audio covers and the fields read
 //! for batch renaming use separate sessions: a Viewer image needs a larger job, and none
 //! waits for another.
 //! A compromised decoder can retain earlier images until recycling; it gains no
@@ -189,6 +189,16 @@ pub(super) fn release_viewer() {
         // message only wakes an idle session sooner.
         VIEWER_RELEASE.store(true, Ordering::Release);
         let _ = service.sender.try_send(Message::Release);
+    }
+}
+
+/// Prepares the first thumbnail session: the copy of the worker's executable and its
+/// first scan by the antivirus then come before the first folder of images.
+pub(super) fn warm_thumbnails() {
+    if checkpoint().is_ok() {
+        if let Ok(service) = thumbnail_service(0) {
+            let _ = service.sender.try_send(Message::Warm);
+        }
     }
 }
 

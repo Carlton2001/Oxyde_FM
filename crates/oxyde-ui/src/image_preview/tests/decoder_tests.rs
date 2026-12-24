@@ -28,7 +28,13 @@ fn grid_decode_reduces_directly_to_128_pixels_with_triangle() {
     for pixel in expected.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    assert_eq!(bytes(&decoded, 0), expected.as_raw().as_slice());
+    // The SIMD reduction rounds within one level of the reference.
+    let actual = bytes(&decoded, 0);
+    assert_eq!(actual.len(), expected.as_raw().len());
+    assert!(actual
+        .iter()
+        .zip(expected.as_raw())
+        .all(|(value, expected)| value.abs_diff(*expected) <= 1));
 }
 
 #[test]

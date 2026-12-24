@@ -9,7 +9,10 @@ use tokio::runtime::Handle;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
 const MAX_STILL_JOBS: usize = 4;
-const MAX_ICON_JOBS: usize = 2;
+/// More than the Shell processes: icons already on disk pass while others are made.
+const MAX_ICON_JOBS: usize = 6;
+/// Thumbnails read back from the disk cache, a millisecond or two each.
+const MAX_CACHED_JOBS: usize = 4;
 const MAX_VIDEO_JOBS: usize = 1;
 /// A hover read stuck in the system (unreachable share, named pipe) gives its
 /// slot back after this delay, longer than the workers' own 15 s timeout.
@@ -233,8 +236,23 @@ where
     load_on(still_queue(), work)
 }
 
+/// Thumbnails already on disk do not wait behind those being decoded.
+pub(crate) fn load_cached<T, E>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> + Send
+where
+    T: Send + 'static,
+    E: Display + Send + 'static,
+{
+    static QUEUE: OnceLock<PreviewQueue> = OnceLock::new();
+    load_on(
+        QUEUE.get_or_init(|| PreviewQueue::new(MAX_CACHED_JOBS)),
+        work,
+    )
+}
+
 /// Native icons have their own bounded admission so document previews cannot
-/// delay even memory/disk icon hits. Shell requests remain sequential downstream.
+/// delay even memory/disk icon hits. The platform bounds its Shell requests itself.
 pub(crate) fn load_icon<T, E>(
     work: impl FnOnce() -> Result<T, E> + Send + 'static,
 ) -> impl Future<Output = Result<T, String>> + Send

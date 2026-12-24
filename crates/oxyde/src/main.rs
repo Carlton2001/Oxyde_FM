@@ -396,6 +396,14 @@ fn main() {
             } else {
                 // Tells the user and ends Oxyde itself when no window opens.
                 oxyde_ui::app::main_windows::lifecycle::open(app, cx);
+                // After the first listing, which has the disk to itself until then.
+                let executor = cx.background_executor().clone();
+                cx.background_executor()
+                    .spawn(async move {
+                        executor.timer(std::time::Duration::from_secs(1)).await;
+                        native::platform().warm_thumbnails();
+                    })
+                    .detach();
                 if let Ok(mut unopened) = UNOPENED.lock() {
                     *unopened = None;
                 }

@@ -72,6 +72,9 @@ impl Platform for WindowsPlatform {
     fn run_viewer_media_worker(&self, path: &std::path::Path) -> std::io::Result<()> {
         super::windows_viewer_media::run(path)
     }
+    fn warm_thumbnails(&self) {
+        super::windows_preview_worker::warm_thumbnails()
+    }
     fn warm_viewer_images(&self) {
         super::windows_preview_worker::warm_viewer_images()
     }
@@ -84,6 +87,9 @@ impl Platform for WindowsPlatform {
     }
     fn run_pdf_preview_session_worker(&self) -> std::io::Result<()> {
         super::windows_pdf_session::run_previews()
+    }
+    fn run_video_thumbnail_session_worker(&self) -> std::io::Result<()> {
+        super::windows_pdf_session::run_video_thumbnails()
     }
     fn file_kind_for_extension(
         &self,
