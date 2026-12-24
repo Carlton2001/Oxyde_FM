@@ -195,3 +195,21 @@ fn helpers_share_the_scopes_of_their_thread_and_leave_them_with_their_guard() {
     // Outside any scope, nothing is watched.
     drop(share().enter().unwrap());
 }
+
+/// Each preview opens its source in a scope of its own.
+#[test]
+fn a_finished_scope_does_not_wait_for_its_monitor() {
+    let started = Instant::now();
+    for _ in 0..50 {
+        drop(
+            watch(
+                Duration::from_secs(10),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap(),
+        );
+    }
+    // Waiting for the end of each pause took over 500 ms.
+    assert!(started.elapsed() < Duration::from_millis(300));
+}

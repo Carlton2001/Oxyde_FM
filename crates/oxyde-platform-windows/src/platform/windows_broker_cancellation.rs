@@ -58,6 +58,8 @@ impl Drop for Monitor {
     fn drop(&mut self) {
         self.state.done.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
+            // Joined at once: every preview waited for the end of the monitor's pause.
+            thread.thread().unpark();
             let _ = thread.join();
         }
     }
@@ -159,7 +161,7 @@ fn create(remaining: Duration, cancel: &AtomicBool) -> io::Result<Arc<Monitor>> 
                     }
                 }
                 drop(scopes);
-                std::thread::sleep(Duration::from_millis(10));
+                std::thread::park_timeout(Duration::from_millis(10));
             }
         })?;
     Ok(Arc::new(Monitor {
