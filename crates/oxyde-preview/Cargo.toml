@@ -13,6 +13,7 @@ oxyde-core = { path = "../oxyde-core" }
 oxyde-preview-protocol = { path = "../oxyde-preview-protocol" }
 blake3.workspace = true
 chrono = { workspace = true, features = ["serde"] }
+fast_image_resize.workspace = true
 flate2.workspace = true
 # Keep current image decoders and rayon, without the unused AVIF encoder.
 # `avif` enables ravif/rav1e, not AVIF decoding (`avif-native` is separate).

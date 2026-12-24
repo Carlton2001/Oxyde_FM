@@ -115,14 +115,32 @@ fn classify_decode(error: image::ImageError) -> PreviewError {
     }
 }
 
+/// Reduces a large source to a grid thumbnail, on several pixels at once: a 12-megapixel
+/// photo took longer to reduce than to decode.
+fn thumbnail(image: DynamicImage, side: u32) -> DynamicImage {
+    use fast_image_resize::{FilterType, ResizeAlg, ResizeOptions, Resizer};
+    let (width, height) = (image.width(), image.height());
+    let ratio = f64::from(side) / f64::from(width.max(height));
+    let fitted = |length: u32| ((f64::from(length) * ratio).round() as u32).max(1);
+    let mut reduced = DynamicImage::new(fitted(width), fitted(height), image.color());
+    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear));
+    match Resizer::new().resize(&image, &mut reduced, &options) {
+        Ok(()) => reduced,
+        Err(error) => {
+            log::debug!("Thumbnail reduced without SIMD: {error}");
+            image.resize(side, side, image::imageops::FilterType::Triangle)
+        }
+    }
+}
+
 fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {
     let image = if image.width() > policy.output_side || image.height() > policy.output_side {
-        let filter = if policy.output_side <= 128 {
-            image::imageops::FilterType::Triangle
+        if policy.output_side <= 128 {
+            thumbnail(image, policy.output_side)
         } else {
-            image::imageops::FilterType::Gaussian
-        };
-        image.resize(policy.output_side, policy.output_side, filter)
+            let filter = image::imageops::FilterType::Gaussian;
+            image.resize(policy.output_side, policy.output_side, filter)
+        }
     } else {
         image
     };

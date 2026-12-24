@@ -39,6 +39,14 @@ fn isolated_thumbnail_worker_outputs_128_pixels_directly() {
     };
     assert_eq!(frames.len(), 1);
     assert_eq!(frames[0].buffer().dimensions(), (128, 72));
-    assert_eq!(frames[0].buffer().get_pixel(0, 0).0, [10, 30, 200, 128]);
+    // Colors are weighted by their opacity while reducing, then restored to a level or so.
+    let pixel = frames[0].buffer().get_pixel(0, 0).0;
+    assert!(
+        pixel
+            .iter()
+            .zip([10u8, 30, 200, 128])
+            .all(|(value, expected)| value.abs_diff(expected) <= 1),
+        "{pixel:?}"
+    );
     assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 1);
 }
