@@ -44,6 +44,8 @@ Run a correctness trial first, on a small sample:
 - `source_hash_s`: source hashing, `native_source_blake3` only. It overlaps the native copy: do not add it to `transfer_s`.
 - `hash_wait_s`: remaining wait for the source reader after the native copy, thread join included.
 
-The native hash re-reads the destination; the inline hash covers the blocks transferred; the fifth mode hashes the source with an independent reader, holding the Windows read lock through transfer, hashing and publication. A copy or hash error prevents publication. Because it reads the source twice, that mode can compete with the transfer or benefit from the cache: use `--validate` on a sample, then compare timings without it, across and within disks.
+The native hash re-reads the destination; the inline hash covers the blocks transferred; the fifth mode hashes the source with an independent reader, holding the Windows read lock through transfer, hashing and publication.
+
+A copy or hash error prevents publication. Because it reads the source twice, that mode can compete with the transfer or benefit from the cache: use `--validate` on a sample, then compare timings without it, across and within disks.
 
 Mode order rotates each repetition (five repetitions balance positions). The Windows cache is not purged. Compare several runs, look at spread, test large files, small files and each disk pairing separately, and close other I/O. The figures do not measure the interface, conflicts, history or concurrent copy.

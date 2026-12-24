@@ -48,7 +48,7 @@ The script checks the release signature with `gpgv` (or the checksums alone when
 
 **Update or uninstall**: run the same command again. A menu, driven with the arrow keys, says which version is installed and offers to update, reinstall or uninstall it; uninstalling asks whether to keep your settings.
 
-**Preferences › System integration** makes Oxyde the default file manager and the Open and Save dialogs of other applications (see [system integration](../architecture/system-integration.md)). The dock's Files icon stays the desktop's.
+**Preferences › System integration** makes Oxyde the default file manager and the Open and Save dialogs of other applications (see [system integration](../architecture/system/integration.md)). The dock's Files icon stays the desktop's.
 
 Options, for scripts (with an option, no menu is shown):
 

@@ -10,20 +10,24 @@ bash scripts/build-linux-packages.sh --deb   # anywhere: podman outside Ubuntu 2
 bash scripts/build-linux-packages.sh --tar   # per-user archive, same image as the DEB
 ```
 
-Files and their SHA-256 land in `target/linux-packages/output`. Beyond the [development dependencies](linux-development.md#setup-on-fedora-workstation), Fedora needs `rpm-build`, `desktop-file-utils`, `appstream`, `python3` and `cargo-about` 0.9.2 (`cargo install --locked cargo-about --version 0.9.2 --features cli`: without `cli`, no command is installed). The DEB and the archive build in the image from `packaging/linux/debian/Containerfile`, with its own `target/ubuntu-24.04` folder; `lintian` stops the build on an error, `rpmlint` is informational. `--skip-build` reuses existing release executables. `--offline` keeps the previous build's notices: `cargo-about` reads crates for every target, macOS included, which a Linux cache does not hold.
+Files and their SHA-256 land in `target/linux-packages/output`.
 
-A package installs only on a system at least as recent as the one that built it (glibc): Fedora 44+ for the RPM, Ubuntu 24.04+ and Debian 13+ for the DEB, glibc 2.39+ for the archive. x86-64 only, with no repository, by choice: a release publishes the archive, the DEB, the RPM and `install.sh`.
+- Beyond the [development dependencies](linux-development.md#setup-on-fedora-workstation), Fedora needs `rpm-build`, `desktop-file-utils`, `appstream`, `python3` and `cargo-about` 0.9.2 (`--features cli`).
+- The DEB and archive build in `packaging/linux/debian/Containerfile` (`target/ubuntu-24.04`). `lintian` errors stop the build.
+- `--skip-build` reuses executables; `--offline` keeps previous notices, as a Linux cache lacks other targets' crates.
+- Packages need a system at least as recent as the builder: Fedora 44+ (RPM), Ubuntu 24.04+ and Debian 13+ (DEB), glibc 2.39+ (archive).
+- x86-64 only, no repository, by choice.
 
 ## Signatures
 
-Linux files are signed with Oxyde's own GPG key, distinct from the Windows updater's minisign key and from Soliton's: `Oxyde (package signing) <carlton2001@gmail.com>`, Ed25519, fingerprint `F9D7 6B9E 3BED D5EA CC9C  FE7D AC2E 961F 3202 9706`, public key in `packaging/linux/signing/oxyde-packages.asc`. `scripts/sign-linux-release.sh`, run by the release job with the secrets `OXYDE_GPG_PRIVATE_KEY` (armored secret key) and `OXYDE_GPG_PASSPHRASE`:
+Linux files are signed with Oxyde's own GPG key: `Oxyde (package signing) <carlton2001@gmail.com>`, Ed25519, fingerprint `F9D7 6B9E 3BED D5EA CC9C  FE7D AC2E 961F 3202 9706`, public key in `packaging/linux/signing/oxyde-packages.asc`. The release job runs `scripts/sign-linux-release.sh` (`OXYDE_GPG_PRIVATE_KEY`, `OXYDE_GPG_PASSPHRASE`):
 
-- signs the RPM's header (`rpmsign`), checked by `rpm -K` once the key is imported with `rpm --import`;
-- writes a detached armored `.asc` for the archive, the DEB and the RPM, which `latest.json` carries;
-- replaces the per-file `.sha256` with one `SHA256SUMS` listing every release file, Windows included, and signs it into `SHA256SUMS.asc`;
-- checks every signature against the committed public key before the release is created.
+- signs the RPM header;
+- writes detached `.asc` files for the archive, DEB and RPM, carried by `latest.json`;
+- writes one `SHA256SUMS` of all release files and signs it, which covers the DEB;
+- checks every signature before the release is created.
 
-A DEB carries no signature of its own, which `apt` would not check: `SHA256SUMS.asc` covers it. By hand:
+To verify by hand:
 
 ```bash
 gpg --import oxyde-packages.asc
@@ -40,16 +44,37 @@ The key is also compiled into Oxyde (`crates/oxyde-platform-linux/src/platform/l
 curl -fsSL https://github.com/Carlton2001/Oxyde_FM/releases/latest/download/install.sh | bash
 ```
 
-The build writes the release version into the copy it publishes; run from a checkout, the script asks GitHub for the latest release. It downloads `SHA256SUMS` and `SHA256SUMS.asc`, checks their signature with `gpgv` and the key it embeds, then checks each download against its line. Without `gpgv` it says so and relies on the checksums alone. Then:
+The script downloads and checks `SHA256SUMS` and its signature with `gpgv` (checksums alone without it), then each file.
 
-- **Debian and Ubuntu**: installs the DEB with `apt`, because only `/usr/bin/oxyde` gets the AppArmor profile that lets bubblewrap confine decoders.
-- **Everything else**, Fedora Silverblue and other image-based systems included: places `oxyde-<version>-x86_64-linux` in `~/.local/lib/oxyde/<version>` (executable and workers in `bin/`), switches the `current` link atomically, links `~/.local/bin/oxyde`, and writes the desktop entry (marked `X-Oxyde-Install=user` in its `[Desktop Entry]` group, every `Exec` rewritten to the installed executable, `%U` only in that group), icons and AppStream metadata under `~/.local/share`. Nothing needs root or a reboot. The replaced version is kept, as is any version an Oxyde of the user still runs from (`/proc/<pid>/exe`); older ones are removed. Reinstalling the version in place moves it aside as `.retired-*` rather than deleting it: a running Oxyde finds its workers at the new path, and the next installation removes that folder once nothing runs from it. No `data` folder is created next to the executable, which would make Oxyde portable.
+| System | What it installs |
+| --- | --- |
+| Debian, Ubuntu | The DEB through `apt`, which alone gets the AppArmor profile |
+| Others, image-based included | `~/.local/lib/oxyde/<version>`, `current` link, `~/.local/bin/oxyde`, desktop entry (`X-Oxyde-Install=user`), icons, metadata; no root |
 
-It then probes the runtime dependencies listed below and, when some are missing, prints the feature each one carries and the exact `dnf`, `rpm-ostree`, `pacman`, `zypper` or `apt-get` command, and offers to run it. Codecs are left to the user.
+Per-user rules:
 
-Before any question it checks what would stop an installation: the platform, `curl` or `wget`, the release, the signature of its `SHA256SUMS` and the file it needs there; only the download itself can still fail. On a failure it stops, unless Oxyde is already installed: the menu then offers only uninstalling. On a terminal, it says what is installed and shows a menu driven by the arrow keys (or numbers, Enter, Esc): install; once installed, update (or reinstall, or go back to the release offered), uninstall (`apt-get remove` for the DEB), quit. Its questions (missing components, settings on uninstall) are menus too; the last option is always the harmless one. On Ubuntu, an archive (`--archive` or an extracted archive's `install.sh`) first explains that only the DEB's AppArmor profile lets bubblewrap confine decoders, then offers to download and install the DEB instead (first, recommended) or to install the archive for the user alone. On an image-based system it says that Oxyde itself needs nothing more and that `rpm-ostree` only layers the missing components, available after a restart. The default file manager is not offered: the closing message points to its option in Preferences, which also records the application it replaces. `--set-default` remains for scripts. Output has colors on a terminal only, never with `NO_COLOR`. `--yes`, `--set-default`, `--update` and `--uninstall` act directly, without the menu, as scripts expect; `--version` and `--archive` only choose what the menu offers. Without a terminal there is no menu either, and every question is answered no unless `--yes` is given.
+- The replaced version and any version still running are kept. Reinstalling moves the old one to `.retired-*`, removed once unused.
+- No `data` folder, which would make Oxyde portable.
+- It then lists missing dependencies with their feature and command, and offers to run it. Codecs are left to the user.
+- Blocking problems (platform, download tool, release, signature) are checked before any question.
 
-Options: `--version X.Y.Z`, `--archive FILE|FOLDER` (offline, or `./install.sh` from an extracted archive), `--set-default` (default application for folders through `xdg-mime`), `--yes`, `--uninstall` (also removes `~/.cache/Oxyde`, and Oxyde from every `mimeapps.list` and from the portal's file chooser unless a system package still provides its entry; then asks, keeping them by default, whether to delete `~/.config/Oxyde`, which `--purge` does without asking; never while a system package shares the settings), `--update` (what Oxyde runs, below). Uninstalling, from the option or the menu, the DEB included, first waits until no Oxyde of the user runs: one left running would lose its previews and archive workers with its files, and write its cache and settings again as it quits. The user closes it, so that it saves its session and finishes its operations; `q` cancels without changing anything. After 15 seconds the script names the processes and suggests `pkill -x oxyde`, for an Oxyde that no longer responds, runs in another session or left a worker behind. It then takes the installation lock, which waits for an update in progress, and checks again, a second after Oxyde quits, since an update starts the new version as the old one ends. Without a terminal the script stops with an error. Processes are found in `/proc` (name `oxyde`, owned by the user), without `pgrep`. Running it again also updates. Concurrent runs wait on a `flock` of `~/.local/lib/oxyde/.lock`. Before publishing a change to the script, run its simulation, `scripts/tests/install-sim/` (distributions, missing dependencies, failures, menus; see its README).
+### Menu and options
+
+On a terminal, an arrow-key menu offers install, update, reinstall, uninstall or quit; the last choice of each question is harmless. `--yes`, `--set-default`, `--update`, `--uninstall` act without menu. Without a terminal, questions are answered no unless `--yes`. Colors never with `NO_COLOR`.
+
+On Ubuntu, an archive install first proposes the DEB instead (AppArmor).
+
+| Option | Effect |
+| --- | --- |
+| `--version X.Y.Z` | Version offered |
+| `--archive FILE` or folder | Offline install |
+| `--set-default` | Default application for folders |
+| `--uninstall` | Also removes cache and associations; asks about `~/.config/Oxyde` (`--purge` deletes it), never while a system package shares it |
+| `--update` | Used by Oxyde |
+
+Uninstalling waits until no Oxyde of the user runs (after 15 s it names processes; `q` cancels), then takes the lock `~/.local/lib/oxyde/.lock` and checks again, since an update restarts Oxyde.
+
+Before publishing a change to the script, run `scripts/tests/install-sim/`.
 
 ## Updates
 
@@ -64,7 +89,12 @@ The flow is Windows' ([in-app updates](distribution.md#in-app-updates)); `crates
 
 `latest.json` carries the three Linux entries with the base64 of each file's `.asc`; Tauri clients ignore them. A release without a Linux entry is no update for a per-user installation, and a package without its entry gets the release page.
 
-Installing downloads the archive with `curl`, or `wget`, the tools `install.sh` already needs (`crates/oxyde-platform-linux/src/platform/linux_download.rs`: HTTPS only, redirects included, `~/.curlrc` ignored, bounded size). Oxyde writes it to a temporary folder and checks its GPG signature there with `gpgv`, a private keyring holding only the compiled-in key and an empty home; the signing key's fingerprint must match too. Without `gpgv` (package `gnupg2` on Fedora, `gpgv` on Debian) the update fails, and `install.sh` lists it among recommended packages. Once the signature is verified, Oxyde copies the archive's own `install.sh` out of it and runs `install.sh --archive <file> --update` with `HOME` set to the home holding the running copy: no dependency check, no question. The new version's script thus places the new version, and those two options are a contract between releases. A detached `sh` then waits for Oxyde's process to end before starting `current/bin/oxyde`, so the new version reads the session saved on close. Oxyde closes as on Windows. The version it ran from stays on disk until the next update.
+Installing:
+
+1. Downloads the archive with `curl` or `wget` (`linux_download.rs`: HTTPS only, `~/.curlrc` ignored, bounded).
+2. Verifies the GPG signature and fingerprint with `gpgv` and a private keyring; without `gpgv`, the update fails.
+3. Extracts the new `install.sh` and runs `install.sh --archive <file> --update` with `HOME` of the running copy. These two options are a contract between releases.
+4. A detached `sh` waits for Oxyde to exit, then starts `current/bin/oxyde`.
 
 ## Package contents
 
@@ -95,7 +125,9 @@ Confinement is required because Oxyde otherwise decodes without it, with only a 
 
 ## Ubuntu and AppArmor
 
-Ubuntu 23.10+ denies user namespaces to programs without an AppArmor profile allowing them: bubblewrap fails and decoders would run unconfined. As Ubuntu does for Nautilus, the DEB installs `/etc/apparmor.d/io.github.Carlton2001.Oxyde`, an `unconfined` profile attached to `/usr/bin/oxyde` that only adds `userns`. It applies to that path only: an Oxyde run from elsewhere stays unconfined on Ubuntu. The profile is unloaded on removal and the file deleted on purge. A system without the restriction (Debian) does not need it.
+Ubuntu 23.10+ denies user namespaces to programs without an AppArmor profile allowing them: bubblewrap fails and decoders would run unconfined. As Ubuntu does for Nautilus, the DEB installs `/etc/apparmor.d/io.github.Carlton2001.Oxyde`, an `unconfined` profile attached to `/usr/bin/oxyde` that only adds `userns`.
+
+It applies to that path only: an Oxyde run from elsewhere stays unconfined on Ubuntu. The profile is unloaded on removal and the file deleted on purge. A system without the restriction (Debian) does not need it.
 
 Without the profile the log shows `bwrap: loopback: Failed RTM_NEWADDR` and "Preview workers run without a sandbox".
 
@@ -103,7 +135,7 @@ Without the profile the log shows `bwrap: loopback: Failed RTM_NEWADDR` and "Pre
 
 `Exec=oxyde %U` and `MimeType=inode/directory` put Oxyde in "Open With" without making it the default handler. Received locations are parsed in `crates/oxyde-platform-linux/src/platform/linux_startup.rs`: a file stands for its folder, `file://` URIs are decoded, other schemes stay URIs for GIO.
 
-The single instance, the default file manager (`org.freedesktop.FileManager1`) and the portal's file chooser: [system integration](../architecture/system-integration.md). `install.sh --uninstall`, and removing the DEB from its menu, give folders and dialogs back as unchecking the options does.
+The single instance, the default file manager (`org.freedesktop.FileManager1`) and the portal's file chooser: [system integration](../architecture/system/integration.md). `install.sh --uninstall`, and removing the DEB from its menu, give folders and dialogs back as unchecking the options does.
 
 ## Continuous integration
 

@@ -16,7 +16,7 @@ Oxyde does not consider an operation done because the system accepted it: each s
 - **Interruptions are cleaned up**: a cancel or a failure removes the partial file, and after a crash or a power cut the next start removes what was left and says where.
 - **Undo checks before acting**, and deletions name the items the system refused.
 
-The guarantees and their limits: [file operations](docs/architecture/operations.md), [copies](docs/architecture/copies.md), [Undo](docs/architecture/undo.md), [security](docs/security/status.md).
+The guarantees and their limits: [file operations](docs/architecture/files/operations.md), [copies](docs/architecture/files/copies.md), [Undo](docs/architecture/files/undo.md), [security](docs/security/status.md).
 
 ## Features
 

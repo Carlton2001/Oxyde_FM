@@ -1,0 +1,48 @@
+# File drag and drop
+
+The ghost shows the name, then the actions, the current one highlighted. The cursor stays unchanged.
+
+## Targets
+
+Folders, lists, sidebar entries and tabs share the targets of `app/drag/external.rs`. A drop on empty tab space opens folders. A collapsed tree folder opens when a drag rests on it (`DRAG_TAB_SWITCH_DELAY`, `drag/tree.rs`).
+
+## Windows
+
+`Platform::install_file_drop_target` replaces GPUI's receiver to pass modifiers and effects.
+
+### Ghost
+
+- An owned click-through window; layered and transparent once placed, or the taskbar refuses the drop.
+- Hidden over the Windows 11 taskbar, which labels the action itself; visible over Windows 10's.
+- Temporarily topmost, destroyed at drop or cancel; hidden before calling the foreign `Drop`.
+- A move renders neither the main window nor the ghost.
+
+### Outgoing
+
+Internal drags stay in GPUI. Leaving the window, verified real paths go to an OLE session; archive members are not exported.
+
+- One object carries `CF_HDROP` and `Shell IDList Array`, needed by the taskbar to pin.
+- Copy, move and link are offered. Sources are removed only on explicit confirmation of a non-optimized move.
+
+### Incoming
+
+Oxyde performs moves itself and returns `NONE`, so the source does not delete again.
+
+Stream-only files (ZIP folders, Outlook: `FileGroupDescriptorW`) are copy only (`windows_file_drag/streams.rs`):
+
+- A name that is absolute, climbs out or is misread by Windows refuses the whole drop.
+- A worker thread writes them to a staging folder, then the usual copy runs; staging is removed after, or a day later.
+- Writing shows no progress and is not synced. Outlook from a source without async support is not yet validated.
+
+### Secondary button
+
+The right button drags too (`SECONDARY_DRAG`): items select on press and open their menu on release. The drop opens Copy here, Move here, Extract here (all archives into a real folder), Cancel (`app/drag/menu.rs`). Inside Oxyde the other button cancels.
+
+## Linux
+
+GPUI keeps incoming events and targets.
+
+- On Wayland, leaving the window hands the gesture to the compositor (`app/drag/outgoing.rs`), offering `text/uri-list`; the receiver copies or moves.
+- The ghost is the drag icon (`app/drag/icon.rs`, `drag_icon` patch), opened at the lift, so it never cuts at window edges.
+- Only the window holding a drag draws drop zones (`tab_drag_left_window`).
+- Archive members, non-UTF-8 names and trash items keep the drag internal. On X11 it is always internal.

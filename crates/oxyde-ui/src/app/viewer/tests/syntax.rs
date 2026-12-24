@@ -51,7 +51,11 @@ fn syntax_grammar_costs() {
         ("TOML", "x.toml", read("Cargo.toml")),
         ("C++", "x.cpp", CPP_SAMPLE.to_owned()),
         ("HTML", "x.html", HTML_SAMPLE.to_owned()),
-        ("Markdown", "x.md", read("docs/architecture/previews.md")),
+        (
+            "Markdown",
+            "x.md",
+            read("docs/architecture/content/previews.md"),
+        ),
         ("README.md", "x.md", read("README.md")),
         // Single lines just under MAX_LINE_BYTES, as in minified files.
         (
@@ -62,7 +66,7 @@ fn syntax_grammar_costs() {
         (
             "MD line",
             "x.md",
-            one_line(&read("docs/architecture/previews.md"), "#"),
+            one_line(&read("docs/architecture/content/previews.md"), "#"),
         ),
         ("Svelte", "x.svelte", SVELTE_SAMPLE.to_owned()),
         ("TypeScript", "x.ts", TYPESCRIPT_SAMPLE.to_owned()),

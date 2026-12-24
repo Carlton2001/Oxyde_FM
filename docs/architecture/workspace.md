@@ -51,7 +51,9 @@ Three services are installed once, before anything uses them. `install` in `crat
 2. the thumbnail readers (`oxyde_ui::thumbnail_readers::install()`);
 3. the archive operations (`oxyde_archive::systems::archive_operations::install()`), read through `archive_operations()`.
 
-A missing service stops the process rather than choosing a fallback. A test, a benchmark or a probe installs what it uses in the same order, then calls `app_paths::initialize()` if it needs folders, on a disposable profile. Code that runs file operations without archives installs `WithoutArchives`, which refuses them. The confined workers install nothing, except the Linux listing worker, which opens the archive itself and installs the platform.
+A missing service stops the process rather than choosing a fallback. A test, a benchmark or a probe installs what it uses in the same order, then calls `app_paths::initialize()` if it needs folders, on a disposable profile.
+
+Code that runs file operations without archives installs `WithoutArchives`, which refuses them. The confined workers install nothing, except the Linux listing worker, which opens the archive itself and installs the platform.
 
 The interface receives the rest when it is built: `Services` carries the operation manager, updates and the shutdown trace (`crates/oxyde/src/services.rs`).
 

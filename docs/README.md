@@ -17,36 +17,60 @@ Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `c
 
 ## Architecture
 
-Shared:
-[workspace and crates](architecture/workspace.md),
-[interface](architecture/interface.md),
-[windows and menus](architecture/windows.md),
-[previews](architecture/previews.md),
-[archives](architecture/archives.md),
-[operations and Turbo](architecture/operations.md),
-[Undo and Redo](architecture/undo.md),
-[batch rename](architecture/batch-rename.md),
-[trash](architecture/trash.md),
-[navigation and search](architecture/search.md),
-[volumes](architecture/volumes.md),
-[file clipboard](architecture/clipboard.md),
-[folder watching](architecture/watchers.md),
-[quick access](architecture/quick-access.md),
-[system integration](architecture/system-integration.md): default file manager, Open and Save dialogs, single instance, New submenu (Windows Shell, Linux templates folder), More options (Windows).
+[Workspace and crates](architecture/workspace.md)
+
+### Interface
+
+- [Interface conventions](architecture/interface/conventions.md)
+- [Keyboard](architecture/interface/keyboard.md)
+- [File views](architecture/interface/file-views.md)
+- [Menus, tooltips and prompts](architecture/interface/windows.md)
+- [Main windows and tabs](architecture/interface/main-windows.md)
+- [Drag and drop](architecture/interface/drag-and-drop.md)
+- [Navigation and search](architecture/interface/search.md)
+- [Folder sizes](architecture/interface/folder-sizes.md)
+- [Content search](architecture/interface/content-search.md)
+- [Quick access](architecture/interface/quick-access.md)
+
+### Files
+
+- [Operations and Turbo](architecture/files/operations.md)
+- [Undo and Redo](architecture/files/undo.md)
+- [Batch rename](architecture/files/batch-rename.md)
+- [Trash](architecture/files/trash.md)
+- [File clipboard](architecture/files/clipboard.md)
+- [Folder watching](architecture/files/watchers.md)
 
 Linux:
-[previews and sandbox](architecture/linux-previews.md),
-[copies](architecture/copies.md),
-[moves](architecture/moves.md),
-[symbolic links](architecture/links.md),
-[held-directory effects](architecture/linux-held-effects.md),
-[access and deletion](architecture/linux-access.md),
-[names and paths](architecture/linux-names.md),
-[names that are not valid Unicode](architecture/non-utf8-names.md),
-[archive open cache](architecture/linux-open-cache.md),
-[properties](architecture/linux-properties.md),
-[network](architecture/linux-network.md),
-[desktop identity](architecture/desktop-identity.md).
+
+- [Copies](architecture/files/copies.md)
+- [Moves](architecture/files/moves.md)
+- [Symbolic links](architecture/files/links.md)
+- [Held-directory effects](architecture/files/held-effects.md)
+- [Access and deletion](architecture/files/access.md)
+- [Names and paths](architecture/files/names.md)
+- [Names that are not valid Unicode](architecture/files/non-unicode-names.md)
+- [Properties](architecture/files/properties.md)
+
+### Content
+
+- [Previews](architecture/content/previews.md)
+- [Viewer](architecture/content/viewer.md)
+- [Windows preview sessions](architecture/content/preview-sessions.md)
+- [Linux previews and sandbox](architecture/content/linux-sandbox.md)
+- [Archives](architecture/content/archives.md)
+- [Archive performance and limits](architecture/content/archive-performance.md)
+- [Linux archive open cache](architecture/content/archive-open-cache.md)
+
+### System
+
+- [System integration](architecture/system/integration.md)
+- [Open and Save dialogs](architecture/system/file-dialogs.md)
+- [System menus](architecture/system/menus.md)
+- [Volumes](architecture/system/volumes.md)
+- [Format window](architecture/system/format.md)
+- [Linux network](architecture/system/network.md)
+- [Linux desktop identity](architecture/system/desktop-identity.md)
 
 ## Diagnostics
 
@@ -64,6 +88,4 @@ Linux:
 
 ## Maintaining these docs
 
-- English, `kebab-case` file names. `guides/` holds procedures, `architecture/` current contracts, `diagnostics/` problem-solving, `security/` guarantees and decisions.
-- State the current behavior, with useful exceptions and code entry points. No work logs, dated results or exhaustive test lists; Git keeps the history. Dated reports and work logs were removed after commit `6d5d720c`, where they can still be read.
-- One rule, one reference; other documents link to it. Update this index when adding, moving or removing a page.
+[Documentation rules](STYLE.md): folders, names, page structure and writing.

@@ -1,0 +1,137 @@
+# File operations
+
+[`FileOperationManager`](../../../crates/oxyde-fs/src/systems/file_ops.rs) schedules operations in the background, tracks progress, publishes results and records [history](undo.md).
+
+- `services.rs` of the binary creates one manager after registering the archive service and passes it to `OxydeApp` (`oxyde_ui::services`). Views share it and its queue.
+- `components/operations/` holds the compact notifications (`compact`), the window's list (`list`), the selected operation (`detail`) and its items (`items`).
+- The list lives in memory for the session. No operation history is written or restored; old `operation_history.json` files are ignored.
+
+## Presentation
+
+- Each active operation has a compact notification; a click opens the single operations window on it. The toolbar button opens it on the current selection. It never opens by itself.
+- Closing the window keeps operations; closing the last main window removes it.
+- While operations run or are paused, the title bar button takes the accent and a count badge (`footer`). It is static: an animation would redraw the whole window every frame.
+- Taskbar entries show the average progress, paused or indeterminate (`taskbar`, `Platform::set_taskbar_progress`; Windows only).
+
+### Operations window
+
+Master-detail, with the Duplicates window's layout and a `tool_window::footer`.
+
+- Left: running then finished operations. The list is resizable (width saved as `operations_list_width`, double click restores) and reads `list_summaries()`, which clones no sources.
+- It opens on the operation asked for, else the newest running one.
+- Right: kind, sources, state badge, volume, shared source folder and destination (a click opens them in the main window), then the items.
+- Items are sortable and filterable. Metadata, sorting (`file_ops::compare_names`) and filtering run off the UI thread. A double click shows the item in the main window (`show_in_main_window`).
+- Footer: Remove finished, pause or resume, Turbo, cancel, remove, Close.
+- State badges also differ by lightness.
+
+### Progress
+
+`elements::progress_bar` serves the detail, the list and the notifications; the sweep during finalization is off with reduced motion.
+
+- Copies and moves also show verified bytes, and past the last byte the stage of the least advanced worker (writing to the device, verifying the copy, verifying the source, removing the source). Workers report through `copy_stages`.
+- A pause dims the bar and graph and shows "Paused" instead of speed and remaining time.
+- The graph shows only during active operations with throughput measures. Final duration and average throughput exclude paused time (`active_duration`).
+- For counters and hovers use `operation_counts()`, `list_active_progress()` and `operation_state()`; do not clone sources and results.
+
+## Writing files
+
+Copies, compressions and undone moves write each file under its final name, created exclusively (`systems::copy_output`), as Explorer, Nautilus and `cp` do. A replacement writes to `.<name>.oxyde-<6 hex>` beside the target and renames over it once verified.
+
+- A file is complete only after its BLAKE3 re-read; until then it is visible but partial.
+- On failure or cancel it is emptied through its creation handle, then removed if still the same object. If removal is refused (create-only drop folder), the empty file stays and the notice names it.
+- Folders are created directly and kept, like finished files; Undo removes them.
+
+### Verification performance
+
+- Past 8 MiB, a helper thread reads ahead while the worker hashes (`systems::copy_hash`).
+- Windows re-reads through the handle `CopyFileEx` created (`Platform::copy_writer_verifies`): reopening waits for the antivirus scan. Archive moves and volumes identified by path (WebDAV) reopen.
+- The re-read follows the copy only if it runs above 1.5 GiB/s over its first 32 MiB (system cache); otherwise it starts after the main stream, to avoid contention on write-through devices.
+- A main stream of 64 MiB or more is flushed in 32 MiB windows (`windows_copy_flush`), so progress follows the device. The final flush stays complete.
+
+## Interrupted operations
+
+A crash, kill or power loss leaves partial files. `systems::staging_journal` notes each file at creation, with its identity and creation date, in `interrupted/` beside `config.json`.
+
+- The date is taken again once verified, as a native copy applies the source's date. A move removes its source only after that.
+- The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes.
+- At start, a lockable note belongs to a dead process. If the file is still the one created, it is removed and a notification names the folders; otherwise it is left and logged. Empty notes are removed silently.
+- Staging folders of earlier versions (`.oxyde-copy-`…) are recovered the same way. Only the application and its workers write notes. Nothing is resumed.
+
+Limits:
+
+- A death between creation and note leaves an unnoted empty file.
+- A death after verification but before the note is emptied removes a complete copy at the next start: it was never recorded.
+- File systems without creation dates (ntfs-3g) keep partial files: an identifier alone can be reused.
+
+## Closing during an operation
+
+Closing Oxyde while an operation or batch rename is running or paused opens the `QuitConfirmation` dialog (`app/quit.rs`, `components/quit_confirmation.rs`).
+
+- Keeping Oxyde open is focused first; Escape and the dialog's close do the same.
+- Cancel-and-quit cancels everything, waits up to 15 s for cleanup, then closes. The dialog says it is waiting after 800 ms.
+- Installing an update is refused while operations are active.
+
+## Per-item results
+
+| State | Meaning |
+| --- | --- |
+| Processed | Confirmed kept result |
+| Not processed / skipped | No processing, or a decision to skip |
+| Failed | Refused by the system (in use, access denied) while the others went on |
+| Interrupted | Started, no confirmed kept effect |
+| Partially processed | Confirmed published file or created folder |
+| Unknown | Insufficient proof, old result or uncovered virtual path |
+
+- Real receipts take priority over progress, and a final error removes none. Transfers track descendants and removal of the moved root; deletions track actual confirmation.
+- A permanent deletion or move to the trash goes on after a refused item. `DeleteBatchFailure` then lists counts, cause and paths, with Retry on the items still on disk (`app/dialog_windows/fixed/notice.rs`).
+
+## Turbo
+
+The preference sets the initial mode of the six operation types; the button changes one operation. The preference also drives folder size calculations, running ones included. Turbo does not affect navigation, search or previews, and is never slower than normal mode.
+
+### Priorities
+
+Normal mode is discreet through low concurrency only. CPU priority stays normal: Windows background mode, or any lower priority, can stall a thread for a long time on a busy machine; low Windows I/O priority did too.
+
+- All priorities go through `apply_thread_priority` / `follow_turbo_priority` (`crates/oxyde-platform-api/src/platform/thread_priority.rs`). Reused threads are restored (`RestoreNormalPriority`).
+- Linux changes only the I/O priority (`linux_io_priority`): lowest best-effort without Turbo, highest for `High`. `none` and `mq-deadline` ignore it. CPU priority is never lowered, as raising it needs a privilege.
+
+### Concurrency
+
+| Operation | Turbo priority | Turbo concurrency | When applied |
+| --- | --- | --- | --- |
+| Copy, cross-volume move | Normal | Up to 4 files, see below | Priority: during copy. Concurrency: at file boundaries |
+| Same-volume rename | Normal | None | At start |
+| Permanent deletion | High | Up to 4 selected items, or 4 first-level subfolders of a single folder; [one worker on Linux Btrfs](access.md#turbo-and-parallelism) | Priority: during traversal. Workers: at each item's start |
+| Trash | Normal | None | Before each batch and at Shell checkpoints |
+| Compression | Normal | [Format limits](../content/archive-performance.md#compression-and-turbo-on-windows) | At file or block boundaries; TAR.ZST and TAR.XZ at stream start |
+| Extraction | Normal | [ZIP decoding](../content/archive-performance.md#parallel-zip-extraction); on Windows, waiting for the devices of several files | At file boundaries |
+| Folder sizes | Normal | 2 traversals; on SSD, up to 2 workers each without Turbo and 8 with it; elsewhere 1 | Priority: during traversal. Workers: at start |
+
+Copy workers (`copy/concurrency.rs`) are one per logical processor, between 2 and 4:
+
+| Least fit storage of sources and destination | Parallel when |
+| --- | --- |
+| SSD | 2 files or more |
+| Network share | 8 files or more, averaging under 32 MiB |
+| Rotating, USB or unknown (including GVfs shares) | 8 files or more, averaging under 1 MiB |
+
+Storage type comes from `Platform::is_ssd`, queried once per drive.
+
+### Limits
+
+- The Shell trashes sequentially, TAR has nothing to compress, a rename transfers nothing and a ZIP member is one DEFLATE stream.
+- Turbo folder deletion parallelizes first-level subfolders only; files directly in the folder are deleted one by one, so a flat folder gains nothing. `Platform::remove_operation_tree` checkpoints apply pause, cancel and priority in every worker.
+- Multithreaded 7z decoding (lzma-rust2) stays disabled: it buffers segments without bound.
+
+## Conflicts and integrity
+
+- Shared contracts and held-parent checks live in `oxyde-platform-api`; native libraries own identities, open resources, primitives and watchers. Callers keep guards through the final effect.
+- [`commands/io.rs`](../../../crates/oxyde-fs/src/commands/io.rs) handles native entries; the [combined namespace](../../../crates/oxyde-archive/src/commands/io.rs) routes listing and renaming to native or archive paths.
+- Archive paths reach the engine through the [archive contract](../content/archives.md#paths-and-responsibilities), which reports progress and outcomes in the same operation.
+- All destinations are reserved before the first effect. Permission to replace never allows overwriting another source of the batch. A move onto itself is skipped; a copy onto itself takes a free translated name.
+- The conflict dialog keeps per-path decisions; in advanced mode, folder decisions are inherited, explicit exceptions first. At the first individual choice, undecided items get the opposite one. Nothing starts before full validation; Esc cancels.
+- Copy and cut from the trash keep physical paths as identity. Direct restore never overwrites or creates a missing parent, and one failure does not stop the others.
+- Shell deletion keeps its path race limits ([security R2](../../security/status.md)).
+
+Engine tests against the real platform: `crates/oxyde-fs/src/tests/`. Measuring: [copy](../../diagnostics/copy.md), [deletion](../../diagnostics/delete.md).

@@ -1,0 +1,42 @@
+# File clipboard
+
+Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button). Copied text (paths, names) stays with GPUI.
+
+## Paste targets
+
+- The background menu and the bar paste into the folder shown.
+- A writable single folder's menu offers Paste Into Folder, as Nautilus. A file's menu offers no Paste.
+
+## Interface
+
+`Platform::file_clipboard` returns a `FileClipboard` (`crates/oxyde-platform-api/src/platform/file_clipboard.rs`). Calls may block: run them on a background worker.
+
+| Method | Role |
+| --- | --- |
+| `set_files` | Transfers paths with their cut intent; says whether the interface must write them as text |
+| `interface_offers_files` | Whether that text also carries the files for other applications |
+| `get_files` | Returns paths and intent; files offered as text give way to newer text |
+| `has_file_format` | Whether files are offered, without reading |
+| `external_files_types` | Types under which other applications offer files |
+| `paste_with_system` | Hands to the system a paste Oxyde cannot do itself |
+
+## Windows
+
+`windows_file_clipboard.rs` delegates to `clipboard.rs` (`CF_HDROP`, `Preferred DropEffect`).
+
+The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.rs`) when the clipboard holds only virtual files (`FileGroupDescriptorW`) or `CF_HDROP` paths none of which exists yet.
+
+- VMware Tools needs this: a host folder arrives as a staging path filled only when the shell pastes.
+- A selection only partly missing stays Oxyde's paste, which reports it. Items copied inside an archive do too.
+
+## Linux
+
+Under Wayland only the focused application reads or fills the clipboard, through its own connection, here GPUI's. Oxyde keeps the selection in memory for all its windows (`linux_file_clipboard.rs`).
+
+- Copy and cut write the paths as text. Under Wayland, the patched GPUI also offers them as `text/uri-list`, `x-special/gnome-copied-files` and `application/x-kde-cutselection`.
+- Paste takes, in order: files GPUI provides from another application (copy), Oxyde's selection while the clipboard text is still its own, then files read by `wl-paste`, if installed (`linux_file_clipboard/wayland.rs`).
+- `wl-paste` is killed after 3 s if the owner does not answer. It replaces GPUI's synchronous Wayland read, which would block the interface.
+- A cut selection pastes once.
+- After text is copied elsewhere, Paste stays active until the first paste. It also activates for Nautilus-format files offered elsewhere (`App::clipboard_offers`), which Wayland reports only while an Oxyde window has the keyboard.
+
+Test on an NTFS volume too, not only Btrfs: some copy defects appear only with FUSE.

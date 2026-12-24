@@ -1,0 +1,120 @@
+# Interface conventions
+
+Business state and actions live in `crates/oxyde-ui/src/app/`. Components receive data and callbacks and own only local focus, scroll or expansion state; `elements/` provides primitives. See also [keyboard](keyboard.md), [file views](file-views.md), [windows](windows.md) and the [development guide](../../guides/development.md).
+
+## Themes
+
+- Read the theme through `cx.theme()` and `OxydeTheme` tokens. A missing shared role gets a token in every palette.
+- The thirteen built-in themes (`ThemeId::ALL`) each derive from six seed colors (`theme/seed.rs`). User themes store the same seeds in `themes.json` (`models/custom_theme.rs` in `oxyde-config`), kept by a preferences reset.
+- `app/theme_window` applies, previews (`preview_theme`) and edits them; the picker is `elements::color_picker`.
+- File icon colors are computed from seeds (`theme/file_colors.rs`, 3:1 contrast). The color vision setting swaps the category table and moves success off green for red-green.
+- `theme/legibility.rs` enforces minimum contrasts on borders, outlines, fills and hovers: raise the floor rather than tune a theme.
+- `theme/states.rs` derives hover, size bar and selection fills from Oklab distances.
+
+## Dimensions and text
+
+- Express dimensions in `rems()` (16 px reference). Use `scale::rem_pixels` or `logical` for `Pixels` APIs, on the UI thread. GPUI coordinates are already pixels.
+- Default weight is 400 (`style.rs`). Linux embeds static Inter weights, as GPUI ignores the variable weight axis.
+- Figures are proportional. `tabular_figures` only for numbers aligned in columns or changing in place.
+
+### Languages
+
+Add keys with their translations in `locales/{fr,en,de,es,it}.ftl` for any user text, then check catalogs and parameters.
+
+- Keep whole sentences in Fluent, with numeric parameters for plurals. Paths and names stay literal.
+- Persistent errors keep their key, to follow a language change. Technical details go to logs.
+- `format.rs` formats numbers, sizes and dates. Messages fall back to French.
+
+## Chrome and heights
+
+| Element | Height |
+| --- | --- |
+| Title, tab, navigation and status bars, collapsed sidebar, settings rows, menu entries (`MENU_ITEM_HEIGHT`), segmented control, sidebar places and drives | 2.25 rem |
+| File rows, column headers, folder tree (`ROW_HEIGHT`, `COLUMN_HEADER_HEIGHT`, `SIDEBAR_ROW_H`), fields in bars | 1.75 rem |
+| Separator between groups, line centered (`elements::separator`, `MENU_SEPARATOR_HEIGHT`) | 0.5 rem |
+
+Borders are not separators and take no such space.
+
+### Window buttons
+
+`components/window_controls.rs` draws them in the style of `Platform::window_control_style`: Windows captions, Adwaita discs, Breeze glyphs on KDE. `cx.button_layout()` decides which show, in what order and side. The title bar logo belongs to the drag area.
+
+## Components
+
+| Need | Use |
+| --- | --- |
+| Button | `elements/button/style.rs` (`button_style`, `ButtonVariant`), `elements/button.rs` (`action`) |
+| Bar button | `elements/bar_button.rs` |
+| Menu or list of choices | `components/dropdown.rs` (`GenericDropdown`), `components/select_menu.rs` (`trigger`, `surface`, `row`, `choice`) |
+| Few short exclusive options | `elements/segmented.rs` |
+| Number | `elements::stepper` |
+| Checkbox, toggle | `elements::checkbox::checkbox`, `elements::toggle::toggle` |
+| Form or modal | `components/modal.rs` (`Modal`, `form_row`, `field_error`) |
+| Prompt button and keyboard | `components/dialog.rs` (`button`, `cycle`) |
+| Failure notice | `app/dialog_windows/fixed/notice.rs` |
+| Confirmation | `components/confirmation.rs` (`body`, `Tone::Danger`) |
+| Secondary window | `components/tool_window` |
+| Text field | `TextInput::new`; `input::field_frame` with `InputAppearance::Embedded` when composite |
+
+Views keep dimensions, identifiers and callbacks. A disabled button also needs its callback removed or guarded.
+
+- **Bar buttons** fill the bar height, the whole cell clickable; active toggles use `selected`. `SQUARE_FILL` switches to an inset rounded fill.
+- **Segmented**: one frame shared with the stepper; the focus ring shows only when reached by keyboard. Longer lists stay in menus. A held stepper repeats after 400 ms, then every 80 ms.
+- **Menus** share surface, entries and shadow. A list opens 0.25 rem under its button, at least 10 rem wide.
+- **Checkbox**: 1 rem; partial state shows a dash on a faint accent.
+
+## Prompts
+
+Prompts are windows (`Modal`, see [windows](windows.md)): forms 30 rem, confirmations 27.5 rem.
+
+- Buttons are `dialog::button`, Cancel before the action: `Secondary`, `Primary` or `Danger`.
+- The keyboard starts on Cancel for irreversible or destructive choices, on the action otherwise.
+- Escape cancels, Enter presses the default. In a path field (`with_path_submit`), Enter takes the suggestion and checks the path off the UI thread.
+- A date field opens its picker as a popup (`advanced_search/calendar.rs`).
+- Window footers may wrap; `modal::responsive_form_row` stacks label and value. Zoom never widens the native window.
+
+## Text fields
+
+Standard field: 2.25 rem, text 0.8125 rem, radius `FIELD_RADIUS`, margins 0.75 rem, accent border on focus. Do not redraw the frame. `clearable: true` adds Clear.
+
+| Appearance | Use |
+| --- | --- |
+| `Bare` | Parent gives margins (`FIELD_PADDING`); the quick search |
+| `Inline` | Frame at the parent's height, for rename and path editing |
+| `Embedded` | Editor inside a composite frame, no second border |
+
+- Icons are 1 rem. In-field buttons are `input::field_button`: full-height 2 rem cells against the frame edge. Lasting options (regex, show password) are `input::field_option`.
+- Regex fields use `components/regex_field.rs`; passwords `input::password_field`.
+- A refused text (`mark_invalid`) stays in error until edited.
+- Search and filter fields empty on Escape, then let Escape through.
+- Editing (`input/`): selection with auto-scroll, word moves (end of word on Linux, next start on Windows), Ctrl+Z / Ctrl+Y history (none for passwords), input method composition.
+- Do not hide suggestions with `overflow_hidden` in the integrated fallback.
+
+## Scrollbars
+
+`components/scrollbar.rs` draws all of them: permanent track, pill thumb widening on hover. Do not hide the track or add per-list looks.
+
+- Drags go through `Thumb` and `drag_scrolled`; wheel over a rail scrolls its content (`WheelTarget`); a click beside the thumb centers it there.
+- Forms and modals use `components/scroll_area.rs`, with room reserved only on overflow.
+- A keyboard-focused control scrolls into view (GPUI patch, `gpui::reveal_offset`). Lists with their own cursor use `popup::keyboard::reveal`.
+
+## Animations
+
+An animation never delays an action. Animate only elements appearing at the margin, in 150 ms at most, exit shorter than entry, no bounce. Never list content, selection, row hover, tab changes, resizing or owned windows appearing.
+
+- Springs: `elements/motion.rs` (`presence`, `glide`, `slide`). Remove a repeating animation once useless.
+- Resize separators are `elements::resize_separator`: 1 px line, 7 px hit area, accent after 250 ms. Double click equalizes panes or fits the widest row.
+- Linux: an inactive window fades its title bar to half opacity (`components/backdrop.rs`); its menus and prompts keep it active.
+
+| Exception | Effect |
+| --- | --- |
+| Folder size that changes | Accent fade over 300 ms |
+| New tab | Accent flash over 700 ms (`TabState::opened_at`) |
+
+## Preferences and responsiveness
+
+- `AppConfig` holds settings, saved in order in the background. Old files stay readable through defaults; an unreadable one is not overwritten. Reset keeps session, geometry and duplicate preferences.
+- The settings tab (`settings://`, `workspace/settings.rs`) is one per window, in its own left pane that never becomes active. Width follows its widest row (`settings/measure.rs`); one row unfolds at a time.
+- No I/O or heavy computation at render. Asynchronous answers check owner and revision before publishing.
+
+Check the result with [visual checks](../../guides/visual-checks.md).

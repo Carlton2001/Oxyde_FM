@@ -17,6 +17,7 @@
 | `check-mden-syntax.py` | Compare `vendor/mden-syntax` with its commit of MDen on GitHub and announce a newer crate; both full suites start with it |
 | `sync-mden-syntax.ps1` | Copy MDen's `mden-syntax` crate into `vendor/mden-syntax` |
 | `install-cargo-about.ps1`, `update-third-party-licenses.ps1`, `third-party-notices.hbs` | License notices |
+| `check-docs.py` | Links, anchors and paragraph length of the documentation ([rules](../docs/STYLE.md)) |
 | `audit-security.ps1`, `install-cargo-audit.ps1` | RustSec audit |
 | `workspace/crate_graph.py`, `workspace/worker_graph.py`, `workspace/crate-map.toml` | Check the references of the code and the packages Cargo resolves against the [workspace boundaries](../docs/architecture/workspace.md) |
 

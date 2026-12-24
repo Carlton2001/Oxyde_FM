@@ -1,0 +1,27 @@
+# Folder sizes
+
+An indicative size of accessible items, turned on by the status bar button until the tab's next navigation. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
+
+Symbolic links, junctions, virtual views and archives are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
+
+## Refresh and watching
+
+- Watching is recursive in this mode; a deep change recalculates only its immediate subfolder.
+- Events group over 500 ms; overflow or lost events invalidate everything.
+- A refresh keeps valid sizes if a native recursive watcher runs without error; otherwise, and with polling, it recalculates all.
+- At most one pending request per folder. A change during a traversal keeps the shown value and adds one pass.
+- Folders never measured go first. An automatic recalculation waits 5 s after the last traversal and 5 s without events, so an active tree is not rescanned in a loop.
+- Refresh or clicking the button again forces the needed requests at once.
+- Polled media list every 2 s, but walk recursive snapshots every 30 s.
+
+## Display
+
+A value to refresh takes the `accent` color (also the type label in the grid). The tooltip says a refresh is pending, which may be precautionary, without claiming a change.
+
+## Scheduling
+
+- Two physical traversals at most, even after a cancel.
+- On SSD, up to 2 workers per traversal without Turbo and 8 with it, capped by logical processors; HDD, network or unknown: 1. The budget applies to the next traversal.
+- Priority stays normal without Turbo ([Turbo](../files/operations.md#turbo)). The preference also applies to Properties.
+- Results publish in batches of at most 128, grouped over 50 ms, after checking tab, path, mode generation and folder revision. Stale ones are retried on the valid subset.
+- Navigation cancels the traversal and empties the queue.

@@ -8,7 +8,9 @@ After [building](../guides/development.md), copy a sample from the interface, wa
 Get-Content "$env:APPDATA\oxyde\oxyde.log" | Select-String 'copy_timing'
 ```
 
-The `copy_concurrency_benchmark DESTINATION...` example times normal mode, then Turbo with the production policy (`workers` 0) and with 1, 2 and 4 workers, on generated files (large, medium, small); `COPY_BENCH_SET` limits the set. Compare several normal/Turbo runs in alternating order, with the same files, destination and media. The Windows cache stays active. A small batch and a batch of large files are enough for a first diagnosis.
+The `copy_concurrency_benchmark DESTINATION...` example times normal mode, then Turbo with the production policy (`workers` 0) and with 1, 2 and 4 workers, on generated files; `COPY_BENCH_SET` limits the set.
+
+Compare several runs in alternating order, on the same files and media. The Windows cache stays active.
 
 Per-file lines (`copy_file`, `copy_prepare`) are written at debug level, so that a copy of tens of thousands of files does not fill the log: start Oxyde with `RUST_LOG=oxyde::copy_timing=debug` to get them.
 

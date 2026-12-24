@@ -1,0 +1,48 @@
+# Undo and Redo
+
+Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The top bar (hidden in the trash) and the list's context menu offer both, labelled with the operation (`components/history_actions.rs`).
+
+[`HistoryManager`](../../../crates/oxyde-fs/src/models/history.rs) keeps [transactions](../../../crates/oxyde-fs/src/models/transaction.rs) in memory only: closing Oxyde forgets them. At most 100 entries; a new operation clears Redo.
+
+## What is recorded
+
+| Operation | Recorded by | Undo |
+| --- | --- | --- |
+| Copy | `systems/file_ops/execution.rs` (`oxyde-fs`) | Removes what the copy created, each file checked against its hash and identity |
+| Copy out of an archive into a folder | same | As a copy, then the entry goes with no Redo: its sources were a temporary view |
+| Move | same | Moves items back, folders and links included |
+| Move to the trash | same, and `history_delete.rs` on Windows | [Restores](trash.md#restoring) the items |
+| Rename | `app/rename.rs`, `commands::io::record_captured_rename` | Restores the old name, checked against the identity captured on its handle |
+| [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Restores every name in reverse order, one entry per batch |
+| New folder | `app/rename.rs` | Removes the folder while empty; its first naming belongs to the creation |
+
+Not recorded: permanent deletions, renames inside archives, compression, extraction, permission and property changes.
+
+### Reach of an entry
+
+The engine picks `HistoryReach` from the archive contract's virtual path checks.
+
+| Reach | Used for |
+| --- | --- |
+| `UndoAndRedo` | Ordinary reversible actions |
+| `UndoOnly` | Copies from an archive into a real folder |
+| `Barrier` | Other transfers touching an archive (into it, inside it, a move out): Undo stops there, disabled with its reason (`UndoArchiveUnavailable`), rather than undoing an older action |
+
+The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_operations/transfer.rs) forgets effects recorded at temporary view paths and keeps those written into real folders.
+
+## Guarantees
+
+The journal records what each operation did (items created, moved or copied, with identities and hashes), not its request.
+
+- Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
+- A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
+- Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
+- Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low.
+- One Undo or Redo runs at a time; further presses are ignored.
+- A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`, Linux only).
+
+### Redo of a copy
+
+It copies the files again as a panel operation (`systems/file_ops/history_redo.rs`): queued, with progress, pause and cancel. Cancelled, it removes what it made and the entry stays redoable. It records no new entry.
+
+Platform details: [copies](copies.md), [moves](moves.md), [links](links.md), [deletion](../../diagnostics/delete.md).

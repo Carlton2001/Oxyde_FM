@@ -1,50 +1,100 @@
 # Security: protections and limits
 
-This summarizes shipped protections and open points. It is neither an expert assessment nor a certification.
+Shipped protections and open points. This is neither an expert assessment nor a certification.
 
 ## Windows trust model
 
-The parent is trusted; a worker may be compromised by a codec. Kernel, launch and runtime are part of the trust base; a hostile administrator or compromised parent is out of contract.
+The parent is trusted; a worker may be compromised by a codec. Kernel, launch and runtime are trusted; a hostile administrator or compromised parent is out of scope.
 
-Archive Decode/Encode, listing/index, images/SVG, Office text, audio tags/covers and batch rename fields use capability-less LPAC workers, with no permissive local fallback. The parent keeps sources, checks and writes. Suspended launch attaches jobs before resuming; only explicitly allowed IPC and source handles are passed.
+| Code | Confinement |
+| --- | --- |
+| Archive decode, encode, listing and index; images, SVG; Office text and search; audio tags and covers; batch rename fields | Capability-less LPAC, no permissive fallback |
+| PDF, video, Viewer player, Shell thumbnails and icons | Outside LPAC: jobs and timeouts, ordinary permissions kept |
 
-Archive search uses the listing worker and the I/O broker for split RAR sets. Only native test fixtures can override the listing executable. The application never reads `OXYDE_TEST_*` to select a worker.
+- The parent keeps sources, checks and writes. Launch is suspended until the job is attached; only allowed IPC and source handles are passed.
+- A worker starts from a private checked copy of its executable, held without write sharing and remade when the installed file changes. AppContainers may only read and execute it.
+- Accepted ACL exception: access granted to the worker's exact SID or to `ALL RESTRICTED APPLICATION PACKAGES` may remain possible.
+- The application never reads `OXYDE_TEST_*` to select a worker.
+- Office search results are bounded text; a limit or failure is reported as unverified content ([details](../architecture/interface/content-search.md#office-documents)).
 
-This includes Office content search: decompression and extraction stay in a dedicated worker, with a cumulative XML and response cap; a limit or failure is reported as unverified content. The parent receives only bounded text. Details: [Office search](../architecture/search.md#office-content-search).
+### Outside LPAC
 
-On Windows, a confined worker starts from a private copy of its executable, checked once then shared by the next workers until Oxyde exits. The copy is held without write or delete sharing, and made again when the installed file changes (identity, length or date). Its ACL lets AppContainers read and execute it, as it does for installed programs, and nothing else; each worker keeps an LPAC identity of its own.
-
-ACL exceptions were accepted by the user: explicit access to the worker's exact SID or to `ALL RESTRICTED APPLICATION PACKAGES` may remain possible. Confinement is not independent of ACLs.
-
-PDF workers (Viewer, thumbnails, previews) render with PDFium, loaded from `pdfium.dll` next to the executable only (System32 for its imports), and fetched against pinned hashes; its fixes ship with Oxyde's releases, not Windows Update. PDF thumbnails and previews reuse a native session outside LPAC, separate from the Viewer and icons. The parent holds the source during each render and validates bounded responses. Recycling after 32 requests/60 s shortens engine retention (240 requests/60 s for the confined grid image workers), without restoring per-document isolation or removing its ordinary rights.
-
-PDF, video, the Viewer's audio/video player and native Shell/thumbnail/icon services stay outside LPAC. Their jobs and timeouts do not remove ordinary permissions. The Viewer uses system codecs in a separate self-worker, with no media decoding in the parent; its heartbeat watches the IPC response, not codec progress. Reusable image and audio cover sessions may keep a compromised decoder's state between requests; their sessions are distinct: [previews](../architecture/previews.md).
+- PDFium is loaded from `pdfium.dll` next to the executable and fetched against pinned hashes; fixes ship with Oxyde releases, not Windows Update.
+- Reused sessions may keep a compromised decoder's state between files; recycling only shortens it ([sessions](../architecture/content/preview-sessions.md)).
+- The Viewer player heartbeat watches IPC, not codec progress.
 
 ## Answering other applications' dialogs (optional)
 
-The experimental **Open and Save dialogs** option registers `oxyde_file_dialog.dll` for the user in place of the system's dialog classes: the library then runs inside every application of the user that shows a dialog, outside any confinement, with that application's rights. It is off by default and only wraps the system's dialog, asking Oxyde through its launcher. This is the registration security products know as COM hijacking; consequences, limits and how to undo it by hand: [system integration](../architecture/system-integration.md#windows-dialogs-experimental).
+Both options are off by default.
 
-On Linux, the **Open and Save dialogs** option makes Oxyde the file chooser of the desktop portal: what Oxyde answers is what the portal grants a sandboxed application, which only reaches the files the user chose in Oxyde's window. Nothing is loaded into other applications; contract: [system integration](../architecture/system-integration.md#the-linux-portal).
+| Platform | Exposure | Contract |
+| --- | --- | --- |
+| Windows (experimental) | `oxyde_file_dialog.dll` runs inside every application of the user that shows a dialog, unconfined, with its rights. This is COM hijacking to security products | [Windows dialogs](../architecture/system/file-dialogs.md#windows-dialogs-experimental) |
+| Linux | Oxyde answers the portal; a sandboxed application only gets what the user chose. Nothing is loaded into applications | [Portal](../architecture/system/file-dialogs.md#linux-portal) |
 
 ## Tracking R1–R9
 
-| ID | Shipped protection | Remaining limit |
-| --- | --- | --- |
-| R1 permissions | LPAC for pure codecs, private runtime, explicit inheritance, native checks | Native services outside LPAC; production network and universal inheritance unproven. COM/registry permissions studied in tests are not enabled. |
-| R2 deletions | Descendant receipts, partial effects, restoration and resume after conflict | Windows Trash kept by user choice; path races, no atomicity on the initial object, providers not validated. |
-| R3 resources | Aggregate job 2.5 GiB / 7 processes / CPU 70%, shared admission; from 15 GiB of memory, grid thumbnails and icons have their own job of 1.5 to 3.5 GiB / 8 processes, by number of thumbnail workers, outside these 2.5 GiB ([sessions](../architecture/previews.md#windows-sessions)); from 15 GiB of memory, one archive encoder, which parses nothing, has its own job of 2 to 6 GiB (an eighth of the memory) outside these 2.5 GiB ([limits](../architecture/archives.md#compression-and-turbo-on-windows)), retained pixels 256 MiB / 256 images, pressure monitoring | No universal instantaneous cap on the parent, global RSS/GPU, external COM or physical disk. Cache unknown after a crash is not automatically included. |
-| R4 identity/provenance | Rejection of null identity/foreign object (except a network volume giving neither file IDs nor a serial, such as WebDAV/SharePoint: there an object is identified by its exact path, without creation date, so a file replaced under the same name is not detected, as in Explorer, and, the path's case being kept because a server may tell `a` from `A`, one file reached through two spellings of its folder (`Docs`, `docs`) counts as two objects on a server that ignores case, such as SharePoint; a staged Undo output is then checked by its content hash only), held handles, BLAKE3 check and `Zone.Identifier` | Native matrix on local fixed C: NTFS. A volume without alternate streams (FAT, exFAT, WSL share, some SMB servers) carries no mark: it is neither read nor written there, as Windows does; tested on the WSL share. Other volumes, cloud/SMB, all ADS and immutable snapshots unproven. Another hard link can be renamed. On a network volume, a parent folder the user may traverse but not list cannot be opened at all: it is not held, nothing blocks its renaming during the operation, and the lookup below it is resolved by the server; the object reached is still refused if it is a reparse point. A local volume keeps refusing such a folder. |
-| R5 Linux | [All decoders in workers](../architecture/linux-previews.md) confined by bubblewrap and seccomp, parent owns files; freedesktop trash without overwrite, transfers through the shared engine | [Confinement](../architecture/linux-previews.md#confinement-bubblewrap) less strict than LPAC, reduced to Landlock and seccomp if bubblewrap is unusable; no archive group publication; file operations do not freeze names, Linux only guarantees acting on the verified object ([contract](../architecture/linux-held-effects.md)). Windows guarantees do not carry over. |
-| R6 cancellation | `Platform::watch_broker_io`, `CancelSynchronousIo` attempt, preparation and broker scopes | Cooperative: a driver may refuse. No parent thread is killed and no guard abandoned during I/O. Cleanup of owned outputs (`Platform::suspend_broker_io_cancellation`) is neither cancelled nor bounded by the scope's deadline, so the operation's own leftovers are removed rather than reported; on a stalled share it waits for the protocol's own timeout. |
-| R7 recovery | Windows cache v2, owner v4, DPAPI/MAC authenticated journal, crash recovery; Linux cache v1 in the user's folder, eviction under a write lease ([contract](../architecture/linux-open-cache.md)) | v1 cache/v3 preparations without proof kept, outside the new storage quota. Lost key, foreign/modified objects and insufficient proof forbid adoption/global purge. |
-| R8 archive groups | All archives prepared, originals held then group restored on failure | No atomic visibility or durable multi-file transaction after a crash; unrestorable backups kept and reported. |
-| R9 fidelity | Independent check of content/inventory/defined metadata for uncompressed TAR | Other formats, listing/index and pixels/text have no general independent reference. Features kept; this risk is neither accepted nor closed by a user's silence. |
+### R1 Permissions
+
+- **Protection**: LPAC for pure codecs, private runtime, explicit inheritance, native checks.
+- **Limit**: native services outside LPAC; production network and universal inheritance unproven. COM and registry permissions studied in tests are not enabled.
+
+### R2 Deletions
+
+- **Protection**: descendant receipts, partial effects, restoration, resume after conflict.
+- **Limit**: the Windows Trash is kept by user choice, with path races, no atomicity on the initial object and unvalidated providers.
+
+### R3 Resources
+
+| Job | Limit |
+| --- | --- |
+| Shared workers | 2.5 GiB, 7 processes, 70 % CPU |
+| Grid thumbnails and icons, from 15 GiB of memory | Own job of 1.5 to 3.5 GiB, 8 processes ([sessions](../architecture/content/preview-sessions.md#grid-thumbnails)) |
+| Archive encoder, from 15 GiB | Own job of 2 to 6 GiB ([limits](../architecture/content/archive-performance.md#memory)) |
+| Retained pixels | 256 MiB, 256 images |
+
+- **Limit**: no instantaneous cap on the parent, global memory, GPU, external COM or disk. A cache unknown after a crash is not counted.
+
+### R4 Identity and provenance
+
+- **Protection**: rejection of null identity or foreign objects, held handles, BLAKE3 check, `Zone.Identifier`.
+- **Validated on**: local fixed NTFS `C:`. Other volumes, cloud, SMB, all alternate streams and immutable snapshots are unproven; another hard link can be renamed.
+- **No mark** on volumes without alternate streams (FAT, exFAT, WSL, some SMB), as Windows.
+- **Volumes without file IDs or serial** (WebDAV, SharePoint): an object is identified by its exact path, without creation date. A file replaced under the same name goes unnoticed, as in Explorer. Two spellings of a folder count as two objects. A staged Undo output is then checked by hash only.
+- **Unlistable network parents** cannot be held: nothing blocks their renaming, and the object reached is only refused if it is a reparse point. Local volumes refuse such a folder.
+
+### R5 Linux
+
+- **Protection**: [decoders in workers](../architecture/content/linux-sandbox.md) under bubblewrap and seccomp; the parent owns files; trash without overwrite.
+- **Limit**: [confinement](../architecture/content/linux-sandbox.md#confinement) is weaker than LPAC, more so without bubblewrap; no archive group publication; names are not frozen ([held effects](../architecture/files/held-effects.md)). Windows guarantees do not carry over.
+
+### R6 Cancellation
+
+- **Protection**: `Platform::watch_broker_io`, `CancelSynchronousIo`, preparation and broker scopes.
+- **Limit**: cooperative, a driver may refuse. No parent thread is killed. Cleanup of owned outputs is not cancelled (`suspend_broker_io_cancellation`), so on a stalled share it waits for the protocol timeout.
+
+### R7 Recovery
+
+- **Protection**: Windows cache with a DPAPI/MAC authenticated journal; Linux cache with [write-lease eviction](../architecture/content/archive-open-cache.md).
+- **Limit**: old cache entries without proof are kept, outside the quota. A lost key or insufficient proof forbids adoption or purge.
+
+### R8 Archive groups
+
+- **Protection**: all archives prepared, originals held, group restored on failure.
+- **Limit**: no atomic visibility or durable transaction after a crash; unrestorable backups are kept and reported.
+
+### R9 Fidelity
+
+- **Protection**: independent check of content, inventory and metadata for uncompressed TAR.
+- **Limit**: other formats, listings, pixels and text have no independent reference. This risk is neither accepted nor closed.
 
 ## Where to work
 
-- Confinement/launch: `crates/oxyde-platform-windows/src/platform/windows_worker_sandbox.rs`, `windows_process_launch.rs`, `crates/oxyde-archive-io-worker/`, `crates/oxyde-archive-list-worker/`, `crates/oxyde-image-worker/`, `crates/oxyde-folder-launcher/`.
-- Budgets/pressure: `crates/oxyde-platform-windows/src/platform/windows_worker_budget.rs`, `windows_resource_pressure.rs`, `crates/oxyde-ui/src/preview_budget.rs`.
-- Deletions: `crates/oxyde-platform-windows/src/platform/windows_shell_delete*`, `crates/oxyde-fs/src/systems/file_ops/delete.rs`, `crates/oxyde-fs/src/systems/file_ops/execution.rs`.
-- Archives/recovery in [`oxyde-archive`](../../crates/oxyde-archive/src/): `systems/archive_io.rs`, `systems/archive_encode.rs`, `systems/archive_workspace/native_commit.rs`, `systems/archive_open_cache/recovery.rs`, `utils/tar_fidelity.rs`.
+| Area | Code |
+| --- | --- |
+| Confinement, launch | `windows_worker_sandbox.rs`, `windows_process_launch.rs`, the worker crates |
+| Budgets, pressure | `windows_worker_budget.rs`, `windows_resource_pressure.rs`, `crates/oxyde-ui/src/preview_budget.rs` |
+| Deletions | `windows_shell_delete*`, `file_ops/delete.rs`, `file_ops/execution.rs` |
+| Archives, recovery | `oxyde-archive`: `archive_io.rs`, `archive_encode.rs`, `native_commit.rs`, `archive_open_cache/recovery.rs`, `tar_fidelity.rs` |
 
-Before resuming a point, pick its ID and define the expected proof. A refactor or visual check does not close a security limit. Any new validation states revision, target and scope. See also the [dependency decision](dependencies.md) and [shutdown contract](../diagnostics/shutdown.md).
+Before resuming a point, pick its ID and define the expected proof; a refactor or visual check closes nothing. A validation states revision, target and scope. See [dependencies](dependencies.md) and [shutdown](../diagnostics/shutdown.md).

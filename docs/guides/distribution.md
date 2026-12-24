@@ -42,13 +42,26 @@ Then build:
 ./scripts/build-distribution.ps1 -PortableOnly
 ```
 
-The script also builds the dialog library (`shell/oxyde-file-dialog`), which goes into the installer only. Without `-PortableOnly` it builds the installer with Inno Setup 6.3+, from [`packaging/windows/oxyde.iss`](../../packaging/README.md). `-SkipBuild` reuses existing release executables; `-IsccPath` locates Inno Setup. The C runtime is statically linked (`.cargo/config.toml`): no Microsoft DLL ships, and the script refuses an executable that still imports one. Executables are not signed.
+The script:
 
-The script fetches PDFium (`fetch-pdfium.ps1`) before compiling, and ships `pdfium.dll` with its notices in `licenses/pdfium`. Each run regenerates crate licenses from `Cargo.lock` before compiling, even with `-SkipBuild`, and includes the report in both packages; a generation failure stops the build, and network access is needed for missing upstream notices. To generate them separately: [notices guide](../../licenses/dependencies/README.md). The script prints separate timings for licenses, Rust, Inno Setup and ZIP, and verifies required files in the ZIP.
+- fetches PDFium and regenerates crate licenses from `Cargo.lock` before compiling, even with `-SkipBuild` ([notices](../../licenses/dependencies/README.md); needs network for missing upstream notices);
+- builds the dialog library, shipped in the installer only;
+- links the C runtime statically and refuses an executable importing a Microsoft DLL;
+- prints timings and checks the ZIP's required files.
+
+| Option | Effect |
+| --- | --- |
+| `-PortableOnly` | ZIP only; otherwise Inno Setup 6.3+ builds the installer from [`oxyde.iss`](../../packaging/README.md) |
+| `-SkipBuild` | Reuses release executables |
+| `-IsccPath` | Locates Inno Setup |
+
+Executables are not signed.
 
 ## Portable version
 
-Extract `target/distribution/output/Oxyde_FM-<version>-x64-portable.zip`, then run `Oxyde_FM/Oxyde_FM.exe`. Keep the three workers, `oxyde-folder-launcher.exe` and `pdfium.dll` next to the executable. The archive has no `oxyde_file_dialog.dll`: only an installed copy answers the dialogs of other applications. `licenses/syntaxes`, `licenses/dependencies` and `licenses/pdfium` hold grammar, crate, GPUI/Zed, Lucide and PDFium notices, in both distribution formats.
+Extract `target/distribution/output/Oxyde_FM-<version>-x64-portable.zip`, then run `Oxyde_FM/Oxyde_FM.exe`. Keep the three workers, `oxyde-folder-launcher.exe` and `pdfium.dll` next to the executable.
+
+The archive has no `oxyde_file_dialog.dll`: only an installed copy answers the dialogs of other applications. `licenses/syntaxes`, `licenses/dependencies` and `licenses/pdfium` hold grammar, crate, GPUI/Zed, Lucide and PDFium notices, in both distribution formats.
 
 A `data` folder next to the executable turns on portable mode, whatever the working directory. It ships in the ZIP and holds:
 
@@ -59,33 +72,34 @@ A `data` folder next to the executable turns on portable mode, whatever the work
 - `cache/icons`, `cache/thumbnails`: generated caches and their control files
 - `temp`: temporary files and archive/worker workspaces
 
-TEMP, TMP and TMPDIR are redirected to `data/temp` before threads start, and children inherit them. Installed configuration and Tauri data are neither imported nor modified. If `data` is unusable an error is shown: there is no silent fallback to AppData, so writable media is required.
-
-To move the application, move the whole `Oxyde_FM` folder, `data` included; stored paths to user files are not rewritten. Removing `data` turns portable mode off at next start. A `data` link or junction whose target is missing (unplugged drive, moved folder) still selects portable mode: Oxyde shows an error and does not start, rather than using the installed profile. Restore the target, or remove the link. Clearing the cache in settings keeps configuration, logs and session. No shortcut or uninstall entry is created.
-
-This isolation covers files Oxyde manages, not traces left by Windows, external tools or file operations the user requests. Ephemeral AppContainer profiles are still used and removed as usual; protections are not reduced in portable mode. On a medium without access rights (FAT32, exFAT), the worker sandbox and the cache of files opened from archives cannot protect their files in `data/temp`: they use the system temporary folder instead, for transient files only.
+- `TEMP`, `TMP`, `TMPDIR` point to `data/temp`, children included.
+- Installed and Tauri data are neither imported nor modified. An unusable `data` shows an error, with no fallback to AppData.
+- Move the whole `Oxyde_FM` folder; stored paths to user files are not rewritten. Removing `data` leaves portable mode.
+- A `data` link to a missing target still selects portable mode and refuses to start.
+- On FAT32 or exFAT, the sandbox and the archive open cache use the system temporary folder.
+- Windows, external tools and requested operations may still leave traces.
 
 ## Installer
 
-`Oxyde_FM_<version>_x64-setup.exe` installs per user into `%LOCALAPPDATA%\Programs\Oxyde_FM`, with a Start shortcut, an optional desktop shortcut and its own uninstall entry. Identity: `Oxyde.GPUI.Windows`. It deploys no `data` folder. Uninstalling removes `%LOCALAPPDATA%\Oxyde` (caches) and offers, except in silent mode, to remove `%APPDATA%\Oxyde` (preferences, session, logs). No file association or PATH change. Before removing files, it runs `Oxyde_FM.exe --restore-folder-handler`, which removes Oxyde from the menus of folders, gives folders back when this copy is their default and gives the Open and Save dialogs back to Windows ([system integration](../architecture/system-integration.md)).
+`Oxyde_FM_<version>_x64-setup.exe` installs per user into `%LOCALAPPDATA%\Programs\Oxyde_FM`, with a Start shortcut, an optional desktop one and an uninstall entry. Identity `Oxyde.GPUI.Windows`; no `data` folder, file association or PATH change.
 
-Run with `/UPDATE` (by the Tauri or GPUI updater), it skips its pages then restarts Oxyde. NSIS options added by the Tauri updater (`/P /R /ARGS`) are ignored.
-
-Transition from the Tauri edition: after installing, the Setup uninstalls any `Oxyde_FM` entry from publisher `Oxyde` (per-machine MSI with elevation, or per-user NSIS), then removes `%APPDATA%\com.oxyde.desktop` and `%LOCALAPPDATA%\com.oxyde.desktop`. This section of `oxyde.iss` is temporary.
+- Uninstall removes `%LOCALAPPDATA%\Oxyde`, offers to remove `%APPDATA%\Oxyde` (not when silent), and first runs `--restore-folder-handler` to give back folders, menus and dialogs.
+- `/UPDATE` skips the pages and restarts Oxyde.
+- Temporary: after installing, the Setup removes the Tauri edition and its `com.oxyde.desktop` folders.
 
 ## System integration
 
-The default file manager, the Open and Save dialogs and the menus of folders and of the taskbar: [system integration](../architecture/system-integration.md). For packaging: `oxyde-folder-launcher.exe` ships next to the executable in both formats, `oxyde_file_dialog.dll` in the installer only, so a portable copy offers neither option unless it already is the default.
+The default file manager, the Open and Save dialogs and the menus of folders and of the taskbar: [system integration](../architecture/system/integration.md). For packaging: `oxyde-folder-launcher.exe` ships next to the executable in both formats, `oxyde_file_dialog.dll` in the installer only, so a portable copy offers neither option unless it already is the default.
 
-**Updating the dialog library.** A library loaded by a running application cannot be replaced, but it can be renamed: the Setup sets the old copy aside as `oxyde_file_dialog.dll.old<date>`, puts a copy of it back at the registered path at once, so that a setup that stops leaves applications a library, then installs the new one; later setups, and the uninstaller, delete the copies no application holds any more. An uninstall while an application holds the library leaves that one file behind.
+**Updating the dialog library.** A loaded library cannot be replaced but can be renamed: the Setup renames it `.old<date>`, puts a copy back at once, installs the new one, and later setups delete unused copies. Uninstalling while it is loaded leaves one file.
 
 ## In-app updates
 
-`crates/oxyde/src/updates.rs` reads `latest.json` from the latest published release, compares it with `CARGO_PKG_VERSION`, and verifies the Setup's minisign signature with the updater's public key before writing it to a temporary folder. The download goes through `Platform::download` (WinHTTP, system proxy, HTTPS only, bounded size). `Platform::installation` names the manifest entry each copy reads: `windows-x86_64` here.
+`crates/oxyde/src/updates.rs` reads `latest.json` of the latest release and verifies the Setup's minisign signature before writing it. Downloads use `Platform::download` (WinHTTP, HTTPS only, bounded). `Platform::installation` names the manifest entry (`windows-x86_64`).
 
-An automatic check runs 30 s after start. A release found is announced at every start until installed, never in portable mode, by a notification that stays until closed and carries the install button (Download for system packages). Preferences › About also checks and installs: it runs the Setup with `/UPDATE /WAITPID=<pid>` then closes Oxyde normally; the Setup waits for exit (60 s at most), replaces files and restarts Oxyde. In portable mode the button opens the releases page.
-
-Linux follows the same flow for its per-user installation and only announces releases to system packages: see [Linux updates](linux-distribution.md#updates).
+- A check runs 30 s after start; a release is announced at each start until installed, never in portable mode.
+- Preferences › About installs: the Setup runs with `/UPDATE /WAITPID=<pid>`, waits up to 60 s for Oxyde to close, then restarts it.
+- Portable mode opens the releases page. Linux: [updates](linux-distribution.md#updates).
 
 ## Version and tag
 
@@ -93,27 +107,43 @@ Linux follows the same flow for its per-user installation and only announces rel
 ./scripts/bump-version.ps1 -Version <x.y.z>
 ```
 
-Bump PDFium first ([Building](#building)), in its own commit. From a clean `main`, the script checks that the version exceeds the current one and that tag `v<x.y.z>` exists neither locally nor on `origin`. It updates `Cargo.toml` and `Cargo.lock`, commits `Release v<x.y.z>` and creates the annotated tag, without pushing. Publish by hand: `git push origin main v<x.y.z>`. Existing `v1.x` tags belong to the Tauri edition.
+Bump PDFium first ([Building](#building)), in its own commit. From a clean `main`, the script checks that the version exceeds the current one and that tag `v<x.y.z>` exists neither locally nor on `origin`.
+
+It updates `Cargo.toml` and `Cargo.lock`, commits `Release v<x.y.z>` and creates the annotated tag, without pushing. Publish by hand: `git push origin main v<x.y.z>`. Existing `v1.x` tags belong to the Tauri edition.
 
 ## winget
 
-The package `Oxyde.Oxyde` lives in [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oxyde/Oxyde) (`manifests/o/Oxyde/Oxyde/<version>/`). Its manifests point to the Inno Setup installer of the GitHub release (`Scope: user`, `ProductCode: Oxyde.GPUI.Windows_is1`) and the locale manifest carries `PrivacyUrl` ([PRIVACY.md](../../PRIVACY.md)). winget does not follow GitHub releases: each version needs a pull request adding its manifests to winget-pkgs.
+The package `Oxyde.Oxyde` lives in [winget-pkgs](https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/Oxyde/Oxyde). Manifests point to the release Setup (`Scope: user`, `ProductCode: Oxyde.GPUI.Windows_is1`, `PrivacyUrl`: [PRIVACY.md](../../PRIVACY.md)). Each version needs a pull request.
 
-Publishing a release by hand starts `.github/workflows/winget.yml` (prereleases excepted). It cannot run from `release.yml`, whose draft files are not public yet. It installs [Komac](https://github.com/russellbanks/Komac) at a pinned version, checked against its SHA-256, and runs `komac update Oxyde.Oxyde` with the new Setup's URL: Komac keeps the previous version's fields (`PrivacyUrl` included), reads the Setup again and takes the release notes from the GitHub release. The pull request comes from the fork of winget-pkgs owned by the account of secret `WINGET_TOKEN` (GitHub `release` environment), a classic token with the `public_repo` and `workflow` scopes: Komac branches the fork from upstream, and GitHub refuses that branch without `workflow` when the fork lags behind upstream workflow changes. To retry, run the workflow by hand with the tag. Moderators usually merge an update without intervention once validation passes.
+Publishing a release by hand runs `.github/workflows/winget.yml` (not prereleases; `release.yml` cannot, as draft files are not public):
+
+- It runs `komac update Oxyde.Oxyde` with a pinned, hash-checked [Komac](https://github.com/russellbanks/Komac).
+- The PR comes from the fork of the `WINGET_TOKEN` account (`release` environment), a classic token with `public_repo` and `workflow`: without `workflow`, GitHub refuses the branch when the fork lags upstream.
+- To retry, run the workflow by hand with the tag.
 
 ## Automation
 
-Checks are defined once in reusable workflows: `_tests.yml` (native suite), `_audit.yml` (RustSec audit) and `_distribution.yml` (portable tests, Setup, ZIP). The last publishes `Oxyde_FM-portable-x64` (ZIP and SHA-256) and `Oxyde_FM-setup-x64` (unsigned Setup), downloadable for 90 days from the run page.
+| Reusable workflow | Content |
+| --- | --- |
+| `_tests.yml` | Native suite |
+| `_audit.yml` | RustSec audit |
+| `_distribution.yml` | Portable tests, Setup, ZIP (artifacts kept 90 days) |
 
-On `main`, `tests.yml`, `security.yml` and `distribution.yml` call them according to changed files. `distribution.yml` runs automatically only when `Cargo.toml`, `Cargo.lock`, `.cargo/` or the distribution action change, that is when the dependency cache may be invalidated; it stays available manually. The audit also runs weekly. The commit created by `bump-version.ps1` (detected by `scripts/detect-release-commit.ps1`) triggers nothing on `main`: its tag runs every check. A manual run is never skipped.
+- On `main`, `tests.yml`, `security.yml` (also weekly) and `distribution.yml` call them by changed files. `distribution.yml` runs automatically only on manifest, lockfile, `.cargo/` or distribution action changes.
+- The `bump-version.ps1` commit triggers nothing on `main`; its tag runs everything.
+- `.github/actions/setup-distribution` pins Rust **1.100.0** and `cargo-about` **0.9.2**, in a dedicated `RUSTUP_HOME`. Update the toolchain there after validating it, and `cargo-about` in its script and the cache key.
+- The cache is saved only on the default branch; the release uses none.
 
-The distribution workflow uses `.github/actions/setup-distribution/action.yml`: Rust **1.100.0** (pinned for this workflow only), a shared cache of compiled dependencies, and `cargo-about` **0.9.2**. Update the toolchain in that action after validating a new Rust version. The action uses a dedicated `RUSTUP_HOME` under `RUNNER_TOOL_CACHE` holding only the chosen toolchain, because `rust-cache` includes every installed toolchain in its key. When updating `cargo-about`, change the version and hashes in its install script, then the version in the shared cache key. Portable tests use `--release --target x86_64-pc-windows-msvc`, like the shipped executables, to share dependency builds.
+### Release
 
-The cache is saved only on the default branch; the release neither compiles nor restores a cache. A toolchain or dependency change or an eviction may force a rebuild on `main`. Distribution builds select only the application, its three workers, the folder launcher and the dialog library.
+Pushing `v<x.y.z>` starts `release.yml`:
 
-Pushing a `v<x.y.z>` tag starts `.github/workflows/release.yml`. A single run checks the tag against `Cargo.toml`, then runs native tests, audit and distribution in parallel on the tagged commit. The `release` job needs all of them: a failure or cancellation prevents signing. It downloads the files built **by that same run**, signs the Setup with the updater's minisign key (secrets `TAURI_SIGNING_PRIVATE_KEY` and `_PASSWORD`, through the GitHub `release` environment) and checks that signature against the public key compiled into Oxyde (`scripts/check-updater-signature.sh`), so that a secret holding another key stops the release instead of publishing a Setup every updater refuses, signs the Linux files and `SHA256SUMS` with Oxyde's GPG key (secrets `OXYDE_GPG_PRIVATE_KEY` and `OXYDE_GPG_PASSPHRASE`, see [Linux signatures](linux-distribution.md#signatures)), then generates `latest.json` with `scripts/write-update-manifest.ps1`. All three Windows manifest keys point to the Inno Setup installer. Checksums of every file, Windows included, are in the release's single `SHA256SUMS`. The workflow creates a draft release; publishing it by hand makes it visible to updaters. If a check fails, re-run the failed jobs from the tag's run.
+1. Checks the tag against `Cargo.toml`, then runs tests, audit and distribution in parallel.
+2. Signs the Setup with minisign (`TAURI_SIGNING_PRIVATE_KEY`, `_PASSWORD`) and verifies it against the compiled-in public key.
+3. Signs Linux files and `SHA256SUMS` with GPG ([signatures](linux-distribution.md#signatures)).
+4. Writes `latest.json` (the three Windows keys point to the Setup) and creates a **draft** release.
 
-Artifacts are uploaded with `actions/upload-artifact` 7.0.2, pinned to an immutable commit.
+Publishing the draft by hand makes it visible to updaters. If a check fails, re-run the failed jobs of that run.
 
 ## Tests
 

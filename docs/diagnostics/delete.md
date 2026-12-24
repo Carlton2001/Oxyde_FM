@@ -35,6 +35,6 @@ Build the [binaries and workers](../guides/development.md) first. Only 64 and 25
 
 ## Smoothness and partial effects
 
-Start with about 500 small files. For an idle slowdown, keep the existing history and hover with the manager closed: no need to recreate a large transfer. UI summaries and persistence should avoid periodically recopying every selection: see [operations](../architecture/operations.md).
+Start with about 500 small files. For an idle slowdown, keep finished operations in the list and hover with the window closed: no need to recreate a large transfer. UI summaries should avoid periodically recopying every selection: see [operations](../architecture/files/operations.md).
 
 Direct restore handles items independently, without overwriting or creating a missing parent folder. An error does not stop the next ones; the result holds successes, failures and the first failing path. The Undo journal keeps its own proof protocol. Tests must not empty the user's real Trash.

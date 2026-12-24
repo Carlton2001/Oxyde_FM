@@ -20,11 +20,11 @@ Native file explorer in Rust, GPUI and Tokio. Documentation: [index](docs/README
 
 | Area | Reference |
 | --- | --- |
-| Interface | [UI conventions](docs/architecture/interface.md) |
-| Menus, tooltips, secondary windows | [Windows](docs/architecture/windows.md) |
-| Previews, thumbnails, sessions | [Previews](docs/architecture/previews.md) |
-| Archives, confinement, guarantees | [Archives](docs/architecture/archives.md), [security limits](docs/security/status.md) |
-| Default file manager, Open and Save dialogs, single instance, New submenu, More options | [System integration](docs/architecture/system-integration.md) |
+| Interface | [UI conventions](docs/architecture/interface/conventions.md), [keyboard](docs/architecture/interface/keyboard.md), [file views](docs/architecture/interface/file-views.md) |
+| Menus, tooltips, secondary windows | [Menus and prompts](docs/architecture/interface/windows.md), [main windows](docs/architecture/interface/main-windows.md), [drag and drop](docs/architecture/interface/drag-and-drop.md) |
+| Previews, thumbnails, sessions | [Previews](docs/architecture/content/previews.md), [Viewer](docs/architecture/content/viewer.md), [sessions](docs/architecture/content/preview-sessions.md) |
+| Archives, confinement, guarantees | [Archives](docs/architecture/content/archives.md), [security limits](docs/security/status.md) |
+| Default file manager, Open and Save dialogs, single instance, New submenu, More options | [System integration](docs/architecture/system/integration.md), [dialogs](docs/architecture/system/file-dialogs.md), [menus](docs/architecture/system/menus.md) |
 | Final process exit | [Shutdown](docs/diagnostics/shutdown.md) |
 | Crates, dependencies between them, installed services | [Workspace](docs/architecture/workspace.md) |
 | Module splitting and tests | [Development](docs/guides/development.md) |

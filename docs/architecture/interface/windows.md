@@ -1,0 +1,90 @@
+# Menus, tooltips and prompts
+
+| Platform | Menus and tooltips |
+| --- | --- |
+| Windows | Owned GPUI windows; a native failure falls back to in-window rendering without losing state |
+| Wayland | Separate anchored windows |
+| X11 | Drawn inside the window |
+
+See also [main windows](main-windows.md) and [drag and drop](drag-and-drop.md).
+
+## Entry points
+
+| Surface | API |
+| --- | --- |
+| Ordinary tooltip | `NativeTooltipExt::native_tooltip`, never `.tooltip(...)` |
+| File or tree hover | `components::tooltip::hover` ([previews](../content/previews.md)) |
+| Interactive menu | `components::popup`, with factory, validity condition and close callback |
+| Path suggestions | `popup::show_passive`: the field keeps focus |
+| Secondary window | `components::tool_window` |
+| Modal prompt | Fixed `DialogKind` of `app/dialog_windows`; never an overlay in the main window |
+
+An identifier reuses its window; the factory rebuilds current state, and close reads the current spec.
+
+## Placement and events
+
+- `PopupAnchor::point`, `element`, `beside`. Measure at render; menus do not follow the cursor. Submenus touch the real row bounds and belong to the parent menu.
+- Route actions with `popup::with_owner`; convert coordinates with `owner_point`, `owner_bounds`.
+- Never forward the pointer with `Window::dispatch_event`, nor call it in `open_window`'s constructor.
+- Win32 calls go through `Platform`, deferred, never during render or `Window::update`.
+- Window menus of pinned folders and favorites share one popup (`PLACE_MENU_ID`), open on click or after a 250 ms rest (`popup::hover`) and only in an active window. A click keeps a hovered menu, a second closes it.
+
+### Ownership
+
+On Windows, Properties and dialogs stay above the main window without a taskbar entry; Advanced Search, Duplicates, Operations, their file list and the detached Viewer are independent. Linux does the same with `WindowKind::Floating`; Wayland cannot hide a taskbar entry. A window opened from a menu takes that menu's window as parent.
+
+### Kept menus on Windows
+
+Creating a popup costs about 200 ms, so `show_kept` hides instead of destroying the place and context menus (one window per submenu depth, `popup/window/parking.rs`); `prepare_kept` creates the first ones ahead. A kept window is shown cloaked, measured, then revealed. Elsewhere `show_kept` is `show`.
+
+## Modal prompts
+
+Real owned windows, fixed width, fitted height.
+
+- Windows: `configure_fixed_dialog` disables the owner and centers without move or resize; `follow_fixed_dialog_owner` recenters. Closing goes through `request_fixed_close`.
+- Linux: `WindowKind::Dialog` with `xdg_dialog_v1`; GPUI ignores the parent's input while the prompt exists.
+
+## Focus and closing
+
+- Register rows with `popup::keyboard::item`, same callback as the click. Arrows, Home, End, Enter, Space, Tab and Esc work.
+- A keyboard-opened menu starts on its first row, a single-choice list on its checked one, a pointer-opened one on none.
+- In-window menus take keys through `popup::keyboard::integrated`, and close when their window loses activation.
+- Context menus show shortcuts only where the key does the same on the same target.
+- Windows keeps activation in the owning form: a `WH_GETMESSAGE` hook redirects keys and wheel to the last menu. Closing the last menu frees it.
+- An owner click closes descendants first. On Windows a left, middle or side press that closes a menu goes no further; a right press opens the next menu.
+- Before destroying an owner, call `tool_window::close_transients`. Return focus only if the family stays active.
+
+## Tooltips
+
+- Passive transparent popups, without activation; clicks pass through; one GPUI shadow.
+- Pointer tooltips follow at 12 px, flipped into the work area. Control tooltips sit 4 px under their element, as GTK.
+- All use the menus' frame; a lone label wraps past 24 rem.
+- No tooltip while its window has a menu open (`popup::covers_tooltips`); tooltips inside menus still show.
+- Controls wait 500 ms, file and sidebar sessions 750 ms. The rail shares one session.
+- Windows: a hidden surface is measured (`measure_hidden`), shown cloaked, then uncloaked. Hide by cloaking, never `SW_HIDE`.
+
+### Geometry
+
+`window_geometry.rs` remembers main windows, `app/tool_geometry.rs` secondary ones (`tool_window_placements`). Negative positions are kept, invalid ones bounded to screens, writes deferred 350 ms. Reset keeps them.
+
+## Wayland
+
+### Menus on Wayland
+
+`popup/wayland.rs` translates placement into `xdg_positioner`.
+
+- Compositors flip anchor and gravity, not offset (`flip_axis`); the anchor must stay in the parent.
+- Changing side replaces the surface.
+- The grab gives the keyboard; the compositor closes on outside click or app change.
+- A grab leaves own surfaces clickable: the GPUI copy closes menus outside the target after the press.
+- Only the last menu may grab, else fatal protocol error.
+- Sway leaves the keyboard underneath: an interceptor forwards keys (`popup/window/forward.rs`).
+
+### Tooltips
+
+`hover/anchored.rs` opens an input-less `AnchoredPopup`, kept empty between items and closed with the session.
+
+- The bubble empties after 80 ms without item, to avoid flicker.
+- `Window::reposition_popup` (GPUI patch, [README](../../../vendor/gpui_linux/README.oxyde.md)) moves without redraw: redrawing limited Mutter to 20 fps.
+- On a size change the old image stays until the compositor answers.
+- Mutter closes a popup no longer touching its parent: shadow margins keep contact, and `native_window::sync` reopens.
