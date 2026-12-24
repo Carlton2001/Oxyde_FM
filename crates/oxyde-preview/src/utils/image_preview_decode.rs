@@ -115,10 +115,16 @@ fn classify_decode(error: image::ImageError) -> PreviewError {
     }
 }
 
-/// Reduces a large source to a grid thumbnail, on several pixels at once: a 12-megapixel
-/// photo took longer to reduce than to decode.
-fn thumbnail(mut image: DynamicImage, side: u32) -> DynamicImage {
+/// Reduces a large source on several pixels at once: a 12-megapixel photo took longer to
+/// reduce than to decode.
+fn reduce(mut image: DynamicImage, side: u32) -> DynamicImage {
     use fast_image_resize::{FilterType, MulDiv, ResizeAlg, ResizeOptions, Resizer};
+    // A grid thumbnail is small enough for the quicker filter.
+    let (filter, fallback) = if side <= 128 {
+        (FilterType::Bilinear, image::imageops::FilterType::Triangle)
+    } else {
+        (FilterType::Gaussian, image::imageops::FilterType::Gaussian)
+    };
     let (width, height) = (image.width(), image.height());
     let ratio = f64::from(side) / f64::from(width.max(height));
     let fitted = |length: u32| ((f64::from(length) * ratio).round() as u32).max(1);
@@ -128,13 +134,13 @@ fn thumbnail(mut image: DynamicImage, side: u32) -> DynamicImage {
     let alpha = MulDiv::new();
     let weighted = image.color().has_alpha() && alpha.multiply_alpha_inplace(&mut image).is_ok();
     let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+        .resize_alg(ResizeAlg::Convolution(filter))
         .use_alpha(false);
     let mut reduced = match Resizer::new().resize(&image, &mut reduced, &options) {
         Ok(()) => reduced,
         Err(error) => {
-            log::debug!("Thumbnail reduced without SIMD: {error}");
-            image.resize(side, side, image::imageops::FilterType::Triangle)
+            log::debug!("Image reduced without SIMD: {error}");
+            image.resize(side, side, fallback)
         }
     };
     if weighted {
@@ -145,12 +151,7 @@ fn thumbnail(mut image: DynamicImage, side: u32) -> DynamicImage {
 
 fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {
     let image = if image.width() > policy.output_side || image.height() > policy.output_side {
-        if policy.output_side <= 128 {
-            thumbnail(image, policy.output_side)
-        } else {
-            let filter = image::imageops::FilterType::Gaussian;
-            image.resize(policy.output_side, policy.output_side, filter)
-        }
+        reduce(image, policy.output_side)
     } else {
         image
     };

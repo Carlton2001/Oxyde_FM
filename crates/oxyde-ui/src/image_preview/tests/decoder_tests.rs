@@ -62,7 +62,15 @@ fn tooltip_reduction_uses_gaussian_without_jpeg_roundtrip() {
     for pixel in expected.pixels_mut() {
         pixel.0.swap(0, 2);
     }
-    assert_eq!(bytes(&decoded, 0), expected.as_raw().as_slice());
+    // Colors weighted by an opacity of one half lose one bit.
+    let actual = bytes(&decoded, 0);
+    assert_eq!(actual.len(), expected.as_raw().len());
+    let difference = actual
+        .iter()
+        .zip(expected.as_raw())
+        .map(|(value, expected)| value.abs_diff(*expected))
+        .max();
+    assert!(difference <= Some(2), "{difference:?}");
 }
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut data = Cursor::new(Vec::new());

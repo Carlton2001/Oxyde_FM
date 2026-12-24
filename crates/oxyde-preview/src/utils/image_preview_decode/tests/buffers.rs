@@ -42,7 +42,7 @@ fn a_damaged_animation_keeps_the_frames_read_before_the_damage() {
 
 /// Each kind of pixel a decoder returns, reduced as `image` does it when opaque.
 #[test]
-fn thumbnails_match_the_reference_reduction() {
+fn reductions_match_the_reference() {
     let source = RgbaImage::from_fn(1200, 701, |x, y| {
         let wave = ((x as f32 / 37.0).sin() * (y as f32 / 23.0).cos() * 120.0 + 128.0) as u8;
         image::Rgba([wave, (x / 5) as u8, (y / 3) as u8, 255])
@@ -59,25 +59,28 @@ fn thumbnails_match_the_reference_reduction() {
         DynamicImage::ImageRgba32F(source.to_rgba32f()),
     ] {
         let color = image.color();
-        let expected = image
-            .resize(128, 128, image::imageops::FilterType::Triangle)
-            .to_rgba8();
-        let reduced = thumbnail(image, 128).to_rgba8();
-        assert_eq!(reduced.dimensions(), expected.dimensions(), "{color:?}");
-        let difference = reduced
-            .as_raw()
-            .iter()
-            .zip(expected.as_raw())
-            .map(|(left, right)| left.abs_diff(*right))
-            .max();
-        assert!(difference <= Some(1), "{color:?}: {difference:?}");
+        for (side, filter) in [
+            (128, image::imageops::FilterType::Triangle),
+            (1024, image::imageops::FilterType::Gaussian),
+        ] {
+            let expected = image.resize(side, side, filter).to_rgba8();
+            let reduced = reduce(image.clone(), side).to_rgba8();
+            assert_eq!(reduced.dimensions(), expected.dimensions(), "{color:?}");
+            let difference = reduced
+                .as_raw()
+                .iter()
+                .zip(expected.as_raw())
+                .map(|(left, right)| left.abs_diff(*right))
+                .max();
+            assert!(difference <= Some(1), "{color:?} {side}: {difference:?}");
+        }
     }
 }
 
 #[test]
 fn a_thin_source_keeps_at_least_one_pixel_and_transparency_does_not_darken_colors() {
     let line = DynamicImage::new_rgb8(5000, 3);
-    let reduced = thumbnail(line, 128);
+    let reduced = reduce(line, 128);
     assert_eq!((reduced.width(), reduced.height()), (128, 1));
     // Transparent black beside opaque red: the edge stays red, only less opaque.
     let edge = RgbaImage::from_fn(1280, 1280, |x, _| {
@@ -87,10 +90,12 @@ fn a_thin_source_keeps_at_least_one_pixel_and_transparency_does_not_darken_color
             image::Rgba([0, 0, 0, 0])
         }
     });
-    for pixel in thumbnail(DynamicImage::ImageRgba8(edge), 128)
-        .to_rgba8()
-        .pixels()
-    {
-        assert!(pixel.0[3] == 0 || pixel.0[0] >= 250, "{pixel:?}");
+    for side in [128, 1024] {
+        for pixel in reduce(DynamicImage::ImageRgba8(edge.clone()), side)
+            .to_rgba8()
+            .pixels()
+        {
+            assert!(pixel.0[3] == 0 || pixel.0[0] >= 250, "{side}: {pixel:?}");
+        }
     }
 }
