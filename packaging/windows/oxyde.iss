@@ -137,7 +137,7 @@ begin
 end;
 
 // Transitional: remove the Tauri edition (Oxyde_FM 1.x) and its data.
-// Drop this section once Tauri installs no longer need migrating.
+// Drop this section in 3.0.
 procedure RemoveTauriInstall(RootKey: Integer; const SubKey: String);
 var
   Uninstall: String;
