@@ -834,7 +834,7 @@ impl Platform for WindowsPlatform {
         super::windows_preview_worker::shutdown_icon_session();
         super::windows_icon_persistence::shutdown();
         super::windows_worker_sandbox::release_shared_runtimes();
-        oxyde_worker_runtime::finish_process_shutdown()
+        Ok(())
     }
 
     fn install_disk_image_autoplay_handler(

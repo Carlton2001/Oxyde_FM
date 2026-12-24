@@ -1381,8 +1381,8 @@ pub trait Platform: Send + Sync {
     #[cfg(not(target_os = "windows"))]
     fn set_trash_retention(&self, retention: &TrashRetention) -> Result<(), String>;
 
-    /// Final process exit, called only after application cleanup and runtime shutdown.
-    /// Windows bypasses DLL detach callbacks that can hang in native graphics drivers.
+    /// Last native cleanup, called only after application cleanup and runtime shutdown,
+    /// just before the process exits.
     fn finish_process_shutdown(&self) -> Result<(), String>;
 
     /// Resolve a cache source without I/O; identify directories and preserve special entries.

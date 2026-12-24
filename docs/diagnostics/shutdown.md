@@ -1,31 +1,47 @@
-# Shutdown hang after a PDF preview
+# Shutdown
 
-Reference: `SHUTDOWN-PDF-INTEL-2026-10-04`. The Windows workaround was manually validated by the user. An old mention of the hang does not prove a current regression.
+How Oxyde ends, and what to do if a process stays after its windows are gone.
 
 ## Contract to preserve
 
-1. Close windows and finish application cleanup. The secondary windows (operations, duplicates, search, theme, viewer, properties) close first and the main windows 200 ms later (`main_windows::lifecycle::close_all`, `close_secondary_windows`, `remove_main_window`), so the compositor's close fade of a main window does not show them through it. Closing a main window while others stay is no shutdown: operations go on. Then finish the cleanup: history, temporary files and last preferences, including the geometry debounce.
-2. Leave GPUI, then stop Tokio with a bound and flush logs.
-3. Call `Platform::finish_process_shutdown` at the very end.
-4. On Windows, stop the image then icon supervisors, then the icon persistence queue (bounded waits of two seconds each), delete the shared copies of the confined workers' executables, then `TerminateProcess(GetCurrentProcess(), 0)`. The queue abandons pending requests; the active write can finish in that time. Linux waits up to two seconds for the file chooser portal's last replies, then returns normally.
+1. Close windows: secondary ones first, main ones 200 ms later (`main_windows::lifecycle::close_all`), so the close fade does not show them through. Closing one of several main windows is no shutdown.
+2. Finish cleanup: history, temporary files, last preferences and geometry.
+3. Leave GPUI, stop Tokio with a bound, flush logs.
+4. Call `Platform::finish_process_shutdown` last, then return from `main`.
 
-`TerminateProcess` avoids final DLL detach callbacks; `std::process::exit` is not equivalent. This workaround replaces no save or shutdown hook. Stateless workers serialize and flush their response before exiting.
+| Platform | Final step |
+| --- | --- |
+| Windows | Stop the image, icon and native preview supervisors and the icon persistence queue (2 s bounds), delete the workers' shared copies |
+| Linux | Wait up to 2 s for the portal's last replies |
 
-The GPUI hook schedules history cleanup on Tokio's blocking pool, waiting first for preferences and then for that cleanup. During this wait GPUI only polls the hook's future and runs no foreground task, so the `save_preferences` chain would never reach its write (`preferences save queued` without `write started`, then `timed out waiting on app_will_quit`). The hook therefore cancels that chain and writes the last snapshot on the blocking pool; a generation number stops an older write still in progress from replacing it. Identity/hash checks and backup removal thus no longer block the UI callback. GPUI gives hooks only 200 ms: independent references keep these writes alive and `main` waits for them after GPUI returns, before stopping Tokio and the native exit. Blocked hardware I/O can still delay this last wait.
+`shutdown_returns_while_a_blocking_worker_is_still_running` checks Tokio's bounded stop.
 
-The image supervisor also stops the audio cover session, and the grid's thumbnail sessions, within the same two seconds for all; that cache holds only regenerable data. The native session supervisor stops the Shell icon, video thumbnail and PDF preview sessions, at most two seconds for all. The Viewer's PDF keeps its per-document session and existing owner.
+### Preferences at quit
 
-The native implementation performs application cleanup before delegating the final exit to `oxyde-worker-runtime`. Stateless workers call the runtime directly. They own no application services or portal replies. A failed Windows handle request exits with code 1. Linux workers return normally while the parent holds the input pipe open. A separate thread watches for pipe closure and sends SIGKILL even if the decoder is blocked.
+While GPUI's quit hook waits, it runs no foreground task, so the queued preference save would never write. The hook cancels that chain and writes the last snapshot on the blocking pool; a generation number stops an older write from replacing it. `main` waits for these writes after GPUI returns.
 
-Entry points include `crates/oxyde/src/main.rs`, `crates/oxyde-platform-windows/src/platform/windows_impl.rs`, `crates/oxyde-platform-linux/src/platform/linux_impl.rs`, `crates/oxyde-platform-windows/src/platform/windows_preview_worker/` and `crates/oxyde-worker-runtime/src/`. See [preview sessions](../architecture/previews.md).
+### Workers
 
-## If the problem returns
+Stateless workers flush their response and exit through `oxyde-worker-runtime`, which on Windows uses `TerminateProcess`: they load decoders and Shell handlers, whose DLLs then run no detach code. Linux workers are killed by a watcher thread when the parent's pipe closes.
+
+Entry points: `crates/oxyde/src/main.rs`, `windows_impl.rs`, `linux_impl.rs`, `windows_preview_worker/`, `crates/oxyde-worker-runtime/src/`.
+
+## Hang at exit in a graphics driver
+
+The application also ended with `TerminateProcess` until 2026-12-24, because of this hang, seen on an Intel GPU after a PDF preview rendered by `Windows.Data.Pdf` in the application:
+
+1. `ExitProcess` ends every other thread, then detaches the DLLs.
+2. A static destructor of `Windows.Data.Pdf.dll` (`s_pdfStaticsInstance`) releases its D3D11 device.
+3. The Intel driver (`igd10um64xe.DLL`), destroying the device's state, busy-waits for a completion counter to reach a value one above the current one.
+4. Nothing advances it: presumably one of the threads already ended.
+
+Retested on the same machine with driver 32.0.101.7095: the code of that time hung 2 times out of 2. The application without `TerminateProcess`, which no longer loads that library, exited 300 times out of 300 after PDF thumbnails and the Viewer. Shell extensions, hover previews and media playback were not exercised.
+
+A library loaded into the application that releases a graphics device at detach would bring the hang back.
+
+## If a process stays
 
 1. Read the end of `oxyde.log` next to `config.json` (usually `%APPDATA%\Oxyde`, `data` when portable) and note the session PID.
-2. Look for `application cleanup complete; final process exit`. If this step is missing, investigate the last step reached: the final workaround does not handle an earlier hang.
+2. Look for `application cleanup complete; final process exit`. If this step is missing, investigate the last step reached; if present, the hang is in the native exit.
 3. Also check WMI and `tasklist`. Absence from `Get-Process` is not enough to conclude the process ended.
-4. If possible capture a dump before killing the process, then check the binary and reproduce with several PDF previews and closings.
-
-## Original evidence
-
-The window had disappeared and the log reached `main returning`, but a thread continued in the Intel driver `igd10um64xe.DLL` (offset `0x71398`), with D3D11 and `Windows.Data.Pdf.dll` on the stack. This locates the hang in the final native exit; without a fully symbolized stack, the exact driver defect is not established. `shutdown_returns_while_a_blocking_worker_is_still_running` checks Tokio's bounded stop, not the PDF/Intel defect.
+4. Capture the stack or a dump before killing the process.

@@ -28,11 +28,10 @@ pub fn finish_failed_worker_shutdown() -> Result<(), String> {
 }
 
 fn shutdown_with(code: u32) -> Result<(), String> {
-    // A captured shutdown dump showed the final thread spinning in Intel's
-    // igd10um64xe through d3d11 / Windows.Data.Pdf during process detach,
-    // after main, GPUI and Tokio had finished. ExitProcess (including
-    // std::process::exit) still invokes those DLL callbacks.
-    // All application cleanup must have completed before reaching this API.
+    // Skips the DLL detach callbacks, which ExitProcess and std::process::exit
+    // run after the other threads are gone: a destructor releasing a graphics
+    // device there can spin in the driver forever (docs/diagnostics/shutdown.md).
+    // The reply must be flushed before reaching this call.
     unsafe {
         windows::Win32::System::Threading::TerminateProcess(
             windows::Win32::System::Threading::GetCurrentProcess(),
