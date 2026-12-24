@@ -1,5 +1,6 @@
 //! Bounded native path sessions. Shell icons and PDF previews use separate processes.
-use super::{native, Worker, DEADLINE};
+use super::{lanes::Lanes, native, Worker, DEADLINE};
+use crate::platform::windows_worker_budget::{Pool, ICON_SESSIONS, ICON_SESSION_BYTES};
 use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
 use std::{
     io::{self, Read, Write},
@@ -16,10 +17,13 @@ use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
 static REVISION: AtomicU64 = AtomicU64::new(0);
-static SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
+/// Several Shell processes: one waiting for an unreachable share or a slow handler does
+/// not hold the other icons.
+static ICON_SERVICES: [OnceLock<Result<Service, String>>; ICON_SESSIONS] =
+    [const { OnceLock::new() }; ICON_SESSIONS];
+static ICON_LANES: Lanes = Lanes::new();
 static PDF_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 const IDLE: Duration = Duration::from_secs(15);
-const MEMORY: usize = 256 * 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -65,16 +69,23 @@ struct Service {
 }
 
 pub(super) fn run(path: &Path, large: bool) -> io::Result<Vec<u8>> {
-    run_kind(path, large, Kind::Icons)
+    let lane = ICON_LANES.take(ICON_SESSIONS, &checkpoint)?;
+    match run_kind(path, large, Kind::Icons, lane.index) {
+        // No memory to spare for another process: the first one takes the request.
+        Err(error) if error.kind() == io::ErrorKind::ResourceBusy => {
+            run_kind(path, large, Kind::Icons, 0)
+        }
+        result => result,
+    }
 }
 
 pub(super) fn run_pdf(path: &Path, thumbnail: bool) -> io::Result<Vec<u8>> {
     // Retain a read-only source while the native renderer opens its path.
     let _source = crate::platform::platform().retain_archive_source(path)?;
-    run_kind(path, !thumbnail, Kind::Pdf)
+    run_kind(path, !thumbnail, Kind::Pdf, 0)
 }
 
-fn run_kind(path: &Path, large: bool, kind: Kind) -> io::Result<Vec<u8>> {
+fn run_kind(path: &Path, large: bool, kind: Kind, lane: usize) -> io::Result<Vec<u8>> {
     checkpoint()?;
     // A name with a lone surrogate goes on as `path_text` writes it.
     let path = crate::utils::path_text::encode(path);
@@ -86,7 +97,7 @@ fn run_kind(path: &Path, large: bool, kind: Kind) -> io::Result<Vec<u8>> {
     let cell = if kind == Kind::Pdf {
         &PDF_SERVICE
     } else {
-        &SERVICE
+        &ICON_SERVICES[lane]
     };
     let service = cell
         .get_or_init(|| {
@@ -102,7 +113,11 @@ fn run_kind(path: &Path, large: bool, kind: Kind) -> io::Result<Vec<u8>> {
                     .into(),
                 )
                 .spawn(move || {
-                    serve_kind(requests, kind);
+                    serve_kind(
+                        requests,
+                        kind,
+                        if lane == 0 { Pool::Common } else { Pool::Grid },
+                    );
                     let _ = done.send(());
                 })
                 .map_err(|error| error.to_string())?;
@@ -133,7 +148,7 @@ fn checkpoint() -> io::Result<()> {
     super::super::windows_resource_pressure::check()
 }
 
-fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind) {
+fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
     let mut session: Option<Session> = None;
     while !STOPPING.load(Ordering::Acquire) {
         match requests.recv_timeout(Duration::from_millis(100)) {
@@ -153,6 +168,7 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind) {
                             &std::env::current_exe()?,
                             started,
                             kind,
+                            pool,
                         )?);
                     }
                     session
@@ -177,10 +193,12 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind) {
 
 pub(super) fn shutdown() {
     STOPPING.store(true, Ordering::Release);
-    for cell in [&SERVICE, &PDF_SERVICE] {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    for cell in ICON_SERVICES.iter().chain([&PDF_SERVICE]) {
         if let Some(Ok(service)) = cell.get() {
             if let Ok(done) = service.done.lock() {
-                if done.recv_timeout(Duration::from_secs(2)).is_err() {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if done.recv_timeout(left).is_err() {
                     log::warn!(
                     "Native preview session shutdown exceeded deadline; resource job closes on process exit"
                 );
@@ -204,9 +222,9 @@ struct Session {
 impl Session {
     #[cfg(test)]
     fn start_in(executable: &Path, started: Instant) -> io::Result<Self> {
-        Self::start_kind(executable, started, Kind::Icons)
+        Self::start_kind(executable, started, Kind::Icons, Pool::Common)
     }
-    fn start_kind(executable: &Path, started: Instant, kind: Kind) -> io::Result<Self> {
+    fn start_kind(executable: &Path, started: Instant, kind: Kind, pool: Pool) -> io::Result<Self> {
         let mut command = Command::new(executable);
         if kind == Kind::Pdf {
             command.args([oxyde_preview_protocol::modes::PREVIEW_FLAG, "pdf-previews"]);
@@ -216,10 +234,10 @@ impl Session {
         let memory = if kind == Kind::Pdf {
             512 * 1024 * 1024
         } else {
-            MEMORY
+            ICON_SESSION_BYTES
         };
         let (worker, output, input) =
-            Worker::start_duplex_checked(command, memory, &|| checked(started))?;
+            Worker::start_duplex_in(command, pool, memory, &|| checked(started))?;
         Ok(Self {
             worker,
             output,

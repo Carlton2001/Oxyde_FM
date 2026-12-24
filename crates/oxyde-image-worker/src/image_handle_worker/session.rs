@@ -13,16 +13,15 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
         return Err(io::Error::other("Invalid image start gate"));
     }
     let mut covers = oxyde_preview::utils::audio_metadata::CoverReader::default();
-    for expected in 1..=FIELDS_REQUESTS {
+    for expected in 1..=FIELDS_REQUESTS.max(THUMBNAIL_REQUESTS) {
         let mut request = [0; 17];
         input.read_exact(&mut request)?;
         let id = u64::from_le_bytes(request[..8].try_into().unwrap());
         let handle = usize::try_from(u64::from_le_bytes(request[8..16].try_into().unwrap()))
             .map_err(io::Error::other)?;
         let allowed = match request[16] {
-            IMAGE_KIND | THUMBNAIL_KIND | VIEWER_KIND | AUDIO_KIND | AUDIO_THUMBNAIL_KIND => {
-                SESSION_REQUESTS
-            }
+            IMAGE_KIND | VIEWER_KIND | AUDIO_KIND | AUDIO_THUMBNAIL_KIND => SESSION_REQUESTS,
+            THUMBNAIL_KIND => THUMBNAIL_REQUESTS,
             FIELDS_KIND => FIELDS_REQUESTS,
             _ => 0,
         };

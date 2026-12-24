@@ -13,6 +13,8 @@ pub mod image {
     pub const VIEWER_FLAG: &str = "--oxyde-viewer-image-handle-worker-v1";
     pub const SESSION_FLAG: &str = "--oxyde-image-session-worker-v1";
     pub const SESSION_REQUESTS: u64 = 32;
+    /// Thumbnails go through whole folders, at a few tens of milliseconds each.
+    pub const THUMBNAIL_REQUESTS: u64 = 240;
     /// The descriptive fields of a file, for batch renaming: short texts, no pixels.
     pub const FIELDS_KIND: u8 = 5;
     /// A batch reads hundreds of files: starting a process for every 32 would take most of

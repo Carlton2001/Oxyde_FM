@@ -161,11 +161,17 @@ fn concurrent_mixed_envelopes_never_exceed_the_common_limits() {
 #[test]
 fn shared_job_has_native_aggregate_limits_without_breakaway() {
     let encoder = 2 * GIB as usize;
-    let jobs = create_jobs(encoder).unwrap();
-    for (job, bytes) in [
-        (&jobs.root, MEMORY_BYTES + encoder),
+    let grid = 3 * GIB as usize;
+    let jobs = create_jobs(encoder, grid).unwrap();
+    for (job, bytes, workers) in [
+        (
+            &jobs.root,
+            MEMORY_BYTES + encoder + grid,
+            MAX_WORKERS + GRID_WORKERS,
+        ),
+        (jobs.grid.as_ref().unwrap(), grid, GRID_WORKERS),
         // An encoder's share stays closed to the workers that parse files.
-        (&jobs.common, MEMORY_BYTES),
+        (&jobs.common, MEMORY_BYTES, MAX_WORKERS),
     ] {
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         unsafe {
@@ -181,7 +187,7 @@ fn shared_job_has_native_aggregate_limits_without_breakaway() {
         assert_eq!(info.JobMemoryLimit, bytes);
         assert_eq!(
             info.BasicLimitInformation.ActiveProcessLimit,
-            MAX_WORKERS as u32
+            workers as u32
         );
         assert_eq!(
             (info.BasicLimitInformation.LimitFlags
@@ -220,10 +226,12 @@ fn only_an_encoder_reaches_past_the_common_total() {
     let jobs = Jobs {
         root,
         common: create_job_with_limits(64 * MIB, 4).unwrap(),
+        grid: Some(create_job_with_limits(64 * MIB, 4).unwrap()),
     };
     for (pool, expected) in [
         (Pool::Common, false),
         (Pool::Encoder, true),
+        (Pool::Grid, false),
         (Pool::Common, false),
     ] {
         let own = super::super::windows_preview_worker::job(200 * MIB).unwrap();
@@ -316,4 +324,43 @@ fn delayed_exit_retains_admission_until_native_exit_is_confirmed() {
     drop(replacement);
     assert_eq!(cleaned.load(Ordering::SeqCst), 1);
     assert_eq!(budget.usage.lock().unwrap().workers, 0);
+}
+
+#[test]
+fn thumbnail_sessions_follow_the_computer_within_their_bounds() {
+    // Two cores, or a 4 GiB computer: nothing beyond what it had.
+    assert_eq!(thumbnail_sessions_for(4 * GIB, 2), 1);
+    assert_eq!(grid_ceiling(8 * GIB, 2), 0);
+    assert_eq!(thumbnail_sessions_for(8 * GIB, 16), 2);
+    // 16 GiB, less what the hardware keeps.
+    let sixteen = 16 * GIB - GIB / 2;
+    assert_eq!(thumbnail_sessions_for(sixteen, 4), 2);
+    assert_eq!(thumbnail_sessions_for(sixteen, 16), 3);
+    assert_eq!(grid_ceiling(sixteen, 3), 2 * GIB as usize);
+    assert_eq!(thumbnail_sessions_for(32 * GIB, 32), MAX_THUMBNAIL_SESSIONS);
+    assert_eq!(
+        thumbnail_sessions_for(1024 * GIB, 256),
+        MAX_THUMBNAIL_SESSIONS
+    );
+}
+
+#[test]
+fn a_borrowed_session_never_waits_and_leaves_room_for_a_document_and_a_video() {
+    let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE, 0);
+    let hover = budget
+        .acquire(THUMBNAIL_SESSION_BYTES, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    let thumbnails = budget.borrow(THUMBNAIL_SESSION_BYTES).unwrap();
+    let icons = budget.borrow(ICON_SESSION_BYTES).unwrap();
+    let refused = budget.borrow(THUMBNAIL_SESSION_BYTES).err().unwrap();
+    assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
+    let document = budget
+        .acquire(THUMBNAIL_SESSION_BYTES, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    let video = budget
+        .acquire(THUMBNAIL_SESSION_BYTES, &|| Ok(()), Duration::ZERO)
+        .unwrap();
+    drop((hover, thumbnails, icons, document, video));
+    let usage = budget.usage.lock().unwrap();
+    assert_eq!((usage.bytes, usage.workers), (0, 0));
 }

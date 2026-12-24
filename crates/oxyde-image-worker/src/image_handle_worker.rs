@@ -2,7 +2,8 @@
 use crate::preview_protocol::{self, Reply};
 use oxyde_preview::utils::image_preview_decode::{self, POLICY};
 use oxyde_preview_protocol::modes::image::{
-    FIELDS_KIND, FIELDS_REQUESTS, FLAG, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_FLAG, VIEWER_FLAG,
+    FIELDS_KIND, FIELDS_REQUESTS, FLAG, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_FLAG,
+    THUMBNAIL_REQUESTS, VIEWER_FLAG,
 };
 use std::{
     fs::File,

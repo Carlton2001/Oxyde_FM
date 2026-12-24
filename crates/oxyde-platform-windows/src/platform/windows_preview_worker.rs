@@ -23,6 +23,7 @@ const VIDEO_MEMORY_BYTES: usize = 1024 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(15);
 mod icon_session;
 mod image_session;
+mod lanes;
 pub(super) fn shutdown_image_session() {
     image_session::shutdown();
 }
@@ -63,11 +64,19 @@ impl Worker {
         Ok((worker, output))
     }
     pub(super) fn start_duplex_checked(
-        mut command: Command,
+        command: Command,
         memory_bytes: usize,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<(Self, std::fs::File, std::process::ChildStdin)> {
-        let budget = super::windows_worker_budget::acquire(Pool::Common, memory_bytes, checkpoint)?;
+        Self::start_duplex_in(command, Pool::Common, memory_bytes, checkpoint)
+    }
+    fn start_duplex_in(
+        mut command: Command,
+        pool: Pool,
+        memory_bytes: usize,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<(Self, std::fs::File, std::process::ChildStdin)> {
+        let budget = super::windows_worker_budget::acquire(pool, memory_bytes, checkpoint)?;
         let job = job(memory_bytes)?;
         // Suggest enough capacity for one bounded video packet to reduce small
         // transfers through the polled pipe. Windows may choose another size.
@@ -87,7 +96,7 @@ impl Worker {
             _job: job,
             budget: Some(budget),
         };
-        super::windows_worker_budget::attach(Pool::Common, HANDLE(worker.child.as_raw_handle()))?;
+        super::windows_worker_budget::attach(pool, HANDLE(worker.child.as_raw_handle()))?;
         unsafe {
             AssignProcessToJobObject(
                 HANDLE(worker._job.as_raw_handle()),

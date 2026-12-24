@@ -25,7 +25,60 @@ pub(super) enum Pool {
     /// An archive encoder, on a computer with memory to spare. It parses nothing, only
     /// compresses bytes its parent reads, and takes nothing from the others' total.
     Encoder,
+    /// A session beyond the first for a folder's thumbnails or icons. It has a total of
+    /// its own on a computer with memory to spare; elsewhere it borrows from the common
+    /// one, and only what leaves room for everything else.
+    Grid,
 }
+
+/// The most sessions decoding thumbnails at once.
+pub(super) const MAX_THUMBNAIL_SESSIONS: usize = 4;
+pub(super) const THUMBNAIL_SESSION_BYTES: usize = 512 * 1024 * 1024;
+/// Shell icon sessions, one of which counts in the common total.
+pub(super) const ICON_SESSIONS: usize = 3;
+pub(super) const ICON_SESSION_BYTES: usize = 256 * 1024 * 1024;
+/// What a borrowed session leaves free: a document, a video or an archive starts at once.
+const SPARE_BYTES: usize = 1024 * 1024 * 1024;
+const SPARE_WORKERS: usize = 2;
+
+fn thumbnail_sessions_for(total_physical: u64, processors: usize) -> usize {
+    // A computer sold with 16 or 32 GiB reports a little less.
+    match (total_physical / GIB, processors) {
+        (30.., 12..) => MAX_THUMBNAIL_SESSIONS,
+        (15.., 8..) => 3,
+        (_, 4..) => 2,
+        _ => 1,
+    }
+}
+pub(super) fn thumbnail_sessions() -> usize {
+    static SESSIONS: OnceLock<usize> = OnceLock::new();
+    *SESSIONS.get_or_init(|| {
+        let processors = std::thread::available_parallelism().map_or(1, |count| count.get());
+        super::windows_resource_pressure::memory().map_or(1, |memory| {
+            thumbnail_sessions_for(memory.total_physical, processors)
+        })
+    })
+}
+fn grid_ceiling(total_physical: u64, thumbnail_sessions: usize) -> usize {
+    if total_physical < 15 * GIB {
+        0
+    } else {
+        thumbnail_sessions * THUMBNAIL_SESSION_BYTES + (ICON_SESSIONS - 1) * ICON_SESSION_BYTES
+    }
+}
+fn installed_grid_ceiling() -> usize {
+    static CEILING: OnceLock<usize> = OnceLock::new();
+    *CEILING.get_or_init(|| {
+        super::windows_resource_pressure::memory().map_or(0, |memory| {
+            grid_ceiling(memory.total_physical, thumbnail_sessions())
+        })
+    })
+}
+/// Whether the grid's sessions have their own total, apart from the common one.
+pub(super) fn grid_has_own_memory() -> bool {
+    installed_grid_ceiling() != 0
+}
+const GRID_WORKERS: usize = MAX_THUMBNAIL_SESSIONS + ICON_SESSIONS - 1;
 
 /// The most the encoder pool may hold, or 0 where encoders share the common pool.
 fn encoder_ceiling(total_physical: u64) -> u64 {
@@ -188,6 +241,31 @@ impl Budget {
         }
     }
 }
+impl Budget {
+    /// Takes `bytes` only when much more stays free, without waiting.
+    fn borrow(self: &Arc<Self>, bytes: usize) -> io::Result<Permit> {
+        let mut usage = self
+            .usage
+            .lock()
+            .map_err(|_| io::Error::other("Worker budget poisoned"))?;
+        if usage.workers + 1 + SPARE_WORKERS > self.workers
+            || usage.bytes + bytes + SPARE_BYTES > self.bytes
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::ResourceBusy,
+                "No memory to spare for another session",
+            ));
+        }
+        usage.workers += 1;
+        usage.bytes += bytes;
+        Ok(Permit {
+            budget: self.clone(),
+            pool: Pool::Common,
+            bytes,
+            large: false,
+        })
+    }
+}
 pub(super) struct Permit {
     budget: Arc<Budget>,
     pool: Pool,
@@ -219,38 +297,52 @@ pub(super) fn acquire(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> io::Result<Permit> {
     static BUDGET: OnceLock<Arc<Budget>> = OnceLock::new();
-    BUDGET
-        .get_or_init(|| {
-            Budget::with_reserve(
-                MEMORY_BYTES,
-                MAX_WORKERS,
-                INTERACTIVE_RESERVE,
-                installed_encoder_ceiling(),
-            )
-        })
-        .acquire_in(
-            pool,
-            bytes,
-            &|| {
-                checkpoint()?;
-                super::windows_resource_pressure::check()
-            },
-            ADMISSION_TIME,
+    static GRID: OnceLock<Arc<Budget>> = OnceLock::new();
+    let checkpoint = || {
+        checkpoint()?;
+        super::windows_resource_pressure::check()
+    };
+    if pool == Pool::Grid && grid_has_own_memory() {
+        return GRID
+            .get_or_init(|| Budget::with_reserve(installed_grid_ceiling(), GRID_WORKERS, 0, 0))
+            .acquire_in(Pool::Common, bytes, &checkpoint, ADMISSION_TIME);
+    }
+    let budget = BUDGET.get_or_init(|| {
+        Budget::with_reserve(
+            MEMORY_BYTES,
+            MAX_WORKERS,
+            INTERACTIVE_RESERVE,
+            installed_encoder_ceiling(),
         )
+    });
+    if pool == Pool::Grid {
+        checkpoint()?;
+        return budget.borrow(bytes);
+    }
+    budget.acquire_in(pool, bytes, &checkpoint, ADMISSION_TIME)
 }
 
-/// Every worker is in `root`; all but an encoder with its own pool are also in `common`,
-/// nested in it, so that memory an encoder may use is never open to a parser.
+/// Every worker is in `root`; all but an encoder with its own pool are also in `common`
+/// or `grid`, nested in it, so that memory an encoder may use is never open to a parser.
 struct Jobs {
     root: OwnedHandle,
     common: OwnedHandle,
+    /// Absent where the grid's sessions borrow from the common total.
+    grid: Option<OwnedHandle>,
 }
-fn create_jobs(encoder_bytes: usize) -> io::Result<Jobs> {
-    let root = create_job_with_limits(MEMORY_BYTES + encoder_bytes, MAX_WORKERS)?;
+fn create_jobs(encoder_bytes: usize, grid_bytes: usize) -> io::Result<Jobs> {
+    let grid_workers = if grid_bytes == 0 { 0 } else { GRID_WORKERS };
+    let root = create_job_with_limits(
+        MEMORY_BYTES + encoder_bytes + grid_bytes,
+        MAX_WORKERS + grid_workers,
+    )?;
     limit_processor(&root)?;
     Ok(Jobs {
         root,
         common: create_job_with_limits(MEMORY_BYTES, MAX_WORKERS)?,
+        grid: (grid_bytes != 0)
+            .then(|| create_job_with_limits(grid_bytes, GRID_WORKERS))
+            .transpose()?,
     })
 }
 impl Jobs {
@@ -262,6 +354,7 @@ impl Jobs {
         assign(&self.root)?;
         match pool {
             Pool::Common => assign(&self.common),
+            Pool::Grid => assign(self.grid.as_ref().unwrap_or(&self.common)),
             Pool::Encoder => Ok(()),
         }
     }
@@ -309,13 +402,16 @@ fn native(error: windows::core::Error) -> io::Error {
 /// The caller must still hold its start gate (or suspended initial thread).
 pub(super) fn attach(pool: Pool, process: HANDLE) -> io::Result<()> {
     static JOBS: OnceLock<Result<Jobs, String>> = OnceLock::new();
-    JOBS.get_or_init(|| create_jobs(installed_encoder_ceiling()).map_err(|error| error.to_string()))
-        .as_ref()
-        .map_err(|error| io::Error::other(error.clone()))?
-        .attach(pool, process)
+    JOBS.get_or_init(|| {
+        create_jobs(installed_encoder_ceiling(), installed_grid_ceiling())
+            .map_err(|error| error.to_string())
+    })
+    .as_ref()
+    .map_err(|error| io::Error::other(error.clone()))?
+    .attach(pool, process)
 }
 
-/// At most MAX_WORKERS reapers can exist: each retains its admission slot until
+/// At most one reaper per worker can exist: each retains its admission slot until
 /// Windows confirms exit. Failure to start a reaper conserves the reservation.
 pub(super) fn retain_until_exit(
     process: HANDLE,

@@ -55,7 +55,7 @@ fn pdf_preview_session_reuses_pid_across_files_and_renders_grid_directly_at_128p
     pdf(&first, 200, 100);
     pdf(&second, 100, 200);
     let cold = Instant::now();
-    let mut session = Session::start_kind(&executable(), cold, Kind::Pdf).unwrap();
+    let mut session = Session::start_kind(&executable(), cold, Kind::Pdf, Pool::Common).unwrap();
     let pid = session.worker.child.id();
     let grid = session
         .request(first.to_str().unwrap(), false, Instant::now())
@@ -96,7 +96,8 @@ fn pdf_preview_session_bounds_reuse_deadlines_and_reaps_its_process() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("a.pdf");
     pdf(&path, 100, 100);
-    let mut session = Session::start_kind(&executable(), Instant::now(), Kind::Pdf).unwrap();
+    let mut session =
+        Session::start_kind(&executable(), Instant::now(), Kind::Pdf, Pool::Common).unwrap();
     assert!(!session.reusable(MAX_INPUT + 1));
     assert!(session
         .request(path.to_str().unwrap(), false, Instant::now() - DEADLINE)
@@ -144,12 +145,14 @@ fn pdf_preview_session_rejects_invalid_documents_and_malformed_request_lengths()
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("invalid.pdf");
     std::fs::write(&path, b"not a PDF").unwrap();
-    let mut session = Session::start_kind(&executable(), Instant::now(), Kind::Pdf).unwrap();
+    let mut session =
+        Session::start_kind(&executable(), Instant::now(), Kind::Pdf, Pool::Common).unwrap();
     assert!(session
         .request(path.to_str().unwrap(), false, Instant::now())
         .is_err());
     drop(session);
-    let mut session = Session::start_kind(&executable(), Instant::now(), Kind::Pdf).unwrap();
+    let mut session =
+        Session::start_kind(&executable(), Instant::now(), Kind::Pdf, Pool::Common).unwrap();
     let mut packet = [0u8; 5];
     packet[1..].copy_from_slice(&(MAX_INPUT as u32 + 1).to_le_bytes());
     session.input.write_all(&packet).unwrap();

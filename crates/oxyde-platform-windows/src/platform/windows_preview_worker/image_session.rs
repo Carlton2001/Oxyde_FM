@@ -4,10 +4,11 @@
 //! waits for another.
 //! A compromised decoder can retain earlier images until recycling; it gains no
 //! path access. Never reuse this session for Office, archives, PDF or video.
-use super::{native, DEADLINE, MEMORY_BYTES};
+use super::{lanes::Lanes, native, DEADLINE, MEMORY_BYTES};
+use crate::platform::windows_worker_budget::{self, Pool, MAX_THUMBNAIL_SESSIONS};
 use crate::utils::preview_protocol::{self, ReplyKind};
 use oxyde_preview_protocol::modes::image::{
-    FIELDS_KIND, FIELDS_REQUESTS, SESSION_FLAG, SESSION_REQUESTS,
+    FIELDS_KIND, FIELDS_REQUESTS, SESSION_FLAG, SESSION_REQUESTS, THUMBNAIL_REQUESTS,
 };
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -30,6 +31,11 @@ static SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static VIEWER_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static AUDIO_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
 static FIELDS_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
+/// The grid's sessions, apart from the tooltips': a hovered image never waits for a folder.
+/// Without memory of their own, the first is the tooltips' session.
+static THUMBNAIL_SERVICES: [OnceLock<Result<Service, String>>; MAX_THUMBNAIL_SESSIONS] =
+    [const { OnceLock::new() }; MAX_THUMBNAIL_SESSIONS];
+static THUMBNAIL_LANES: Lanes = Lanes::new();
 /// Set by `release_viewer`: its message can find the queue full behind a request.
 static VIEWER_RELEASE: AtomicBool = AtomicBool::new(false);
 /// The other sessions are only released by their own recycling.
@@ -48,6 +54,7 @@ struct Envelope {
     idle: Duration,
     max_age: Duration,
     requests: u64,
+    pool: Pool,
 }
 
 const PREVIEW: Envelope = Envelope {
@@ -58,6 +65,13 @@ const PREVIEW: Envelope = Envelope {
     idle: Duration::from_secs(15),
     max_age: Duration::from_secs(60),
     requests: SESSION_REQUESTS,
+    pool: Pool::Common,
+};
+const THUMBNAILS: Envelope = Envelope {
+    memory: windows_worker_budget::THUMBNAIL_SESSION_BYTES,
+    requests: THUMBNAIL_REQUESTS,
+    pool: Pool::Grid,
+    ..PREVIEW
 };
 /// Holds the encoded source, decoded pixels and their BGRA copy at once
 /// (128 + 256 + 256 MiB). A Viewer is browsed for longer stretches, so its
@@ -71,6 +85,7 @@ const VIEWER: Envelope = Envelope {
     idle: Duration::from_secs(60),
     max_age: Duration::from_secs(300),
     requests: SESSION_REQUESTS,
+    pool: Pool::Common,
 };
 
 const AUDIO: Envelope = Envelope {
@@ -128,7 +143,23 @@ fn service(kind: u8) -> io::Result<&'static Service> {
     } else {
         (&SERVICE, "image-preview-session", &NO_RELEASE)
     };
-    let envelope = envelope(kind);
+    start_service(cell, name.into(), envelope(kind), release)
+}
+
+fn thumbnail_service(lane: usize) -> io::Result<&'static Service> {
+    if lane == 0 && !windows_worker_budget::grid_has_own_memory() {
+        return service(THUMBNAIL_KIND);
+    }
+    let name = format!("thumbnail-session-{lane}");
+    start_service(&THUMBNAIL_SERVICES[lane], name, THUMBNAILS, &NO_RELEASE)
+}
+
+fn start_service(
+    cell: &'static OnceLock<Result<Service, String>>,
+    name: String,
+    envelope: Envelope,
+    release: &'static AtomicBool,
+) -> io::Result<&'static Service> {
     cell.get_or_init(|| {
         let executable = std::env::current_exe()
             .map_err(|error| error.to_string())?
@@ -136,7 +167,7 @@ fn service(kind: u8) -> io::Result<&'static Service> {
         let (sender, requests) = mpsc::sync_channel(1);
         let (done, completion) = mpsc::channel();
         std::thread::Builder::new()
-            .name(name.into())
+            .name(name)
             .spawn(move || {
                 serve_with(requests, &executable, envelope, release);
                 let _ = done.send(());
@@ -192,19 +223,38 @@ pub(super) fn run(path: &Path, kind: u8) -> io::Result<Vec<u8>> {
             "Image source exceeds its limit",
         ));
     }
-    let service = service(kind)?;
-    let (reply, response) = mpsc::channel();
-    service
-        .sender
-        .send(Message::Request(Request {
-            source,
-            kind,
-            reply,
-        }))
-        .map_err(|_| io::Error::other("Image session stopped"))?;
-    response
-        .recv()
-        .map_err(|_| io::Error::other("Image session stopped"))?
+    if kind != THUMBNAIL_KIND {
+        return service(kind)?.request(source, kind);
+    }
+    let lane = THUMBNAIL_LANES.take(windows_worker_budget::thumbnail_sessions(), &checkpoint)?;
+    match thumbnail_service(lane.index)?.request(source, kind) {
+        // No memory to spare for another session: the first one takes the file.
+        Err(error) if error.kind() == io::ErrorKind::ResourceBusy => {
+            let source = crate::platform::platform().retain_archive_source(path)?;
+            thumbnail_service(0)?.request(source, kind)
+        }
+        result => result,
+    }
+}
+
+impl Service {
+    fn request(
+        &self,
+        source: super::super::RetainedArchiveSource,
+        kind: u8,
+    ) -> io::Result<Vec<u8>> {
+        let (reply, response) = mpsc::channel();
+        self.sender
+            .send(Message::Request(Request {
+                source,
+                kind,
+                reply,
+            }))
+            .map_err(|_| io::Error::other("Image session stopped"))?;
+        response
+            .recv()
+            .map_err(|_| io::Error::other("Image session stopped"))?
+    }
 }
 
 fn checkpoint() -> io::Result<()> {
@@ -291,13 +341,21 @@ fn serve_with(
 
 pub(super) fn shutdown() {
     STOPPING.store(true, Ordering::Release);
-    for cell in [&SERVICE, &VIEWER_SERVICE, &AUDIO_SERVICE, &FIELDS_SERVICE] {
-        if let Some(Ok(service)) = cell.get() {
-            let _ = service.sender.try_send(Message::Stop);
-            if let Ok(done) = service.done.lock() {
-                if done.recv_timeout(Duration::from_secs(2)).is_err() {
-                    log::warn!("Image session cleanup exceeded shutdown deadline; resource job closes on process exit");
-                }
+    let services: Vec<_> = [&SERVICE, &VIEWER_SERVICE, &AUDIO_SERVICE, &FIELDS_SERVICE]
+        .into_iter()
+        .chain(&THUMBNAIL_SERVICES)
+        .filter_map(|cell| cell.get()?.as_ref().ok())
+        .collect();
+    for service in &services {
+        let _ = service.sender.try_send(Message::Stop);
+    }
+    // One deadline for all: they stop together.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    for service in services {
+        if let Ok(done) = service.done.lock() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if done.recv_timeout(left).is_err() {
+                log::warn!("Image session cleanup exceeded shutdown deadline; resource job closes on process exit");
             }
         }
     }
@@ -330,8 +388,9 @@ impl Session {
         command.arg(SESSION_FLAG);
         let checked = || check_deadline(started, envelope.deadline);
         let (worker, output, input) =
-            super::super::windows_worker_sandbox::Worker::start_duplex_checked(
+            super::super::windows_worker_sandbox::Worker::start_duplex_in(
                 command,
+                envelope.pool,
                 envelope.memory,
                 &checked,
             )?;
