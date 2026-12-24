@@ -66,6 +66,7 @@ fn reads_bounded_commands_in_order_and_detects_eof() {
         paused: false,
         seek_id: 3,
         seek_ms: 12_345,
+        seek_exact: true,
         volume: 35,
     };
     let mut bytes = serde_json::to_vec(&command).unwrap();

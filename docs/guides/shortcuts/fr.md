@@ -113,7 +113,7 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 | Faire défiler | `↑` `↓` · `Pg préc` `Pg suiv` · `Début` `Fin` |
 | Agrandir, réduire, ajuster une image | `+` · `-` · `0` |
 | Lire ou mettre en pause | `Espace` |
-| Reculer ou avancer de 5 s | `Maj+←` · `Maj+→` |
+| Reculer ou avancer de 10 s | `Maj+←` · `Maj+→` |
 | Revenir au début | `Début` |
 | Monter ou baisser le volume | `↑` · `↓` |
 | Couper le son | `M` |

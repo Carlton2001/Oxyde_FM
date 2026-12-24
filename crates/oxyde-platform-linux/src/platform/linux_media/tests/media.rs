@@ -75,6 +75,7 @@ fn commands_survive_the_pipe_and_sizes_stay_bounded() {
         paused: true,
         seek_id: 7,
         seek_ms: 90_000,
+        seek_exact: true,
         width: 800,
         height: 450,
         volume: 35,
@@ -145,6 +146,70 @@ fn video_plays_at_the_viewer_size_then_pauses_seeks_and_ends() {
     });
     assert_eq!(control.position_ms(), 2000);
 
+    control.cancel();
+    session.join().unwrap().unwrap();
+}
+
+/// Steps of a few seconds between distant key frames: the nearest one is often the frame
+/// playback came from.
+#[test]
+fn exact_seeks_land_between_distant_key_frames() {
+    let directory = tempfile::tempdir().unwrap();
+    // Thirty seconds whose only key frame is the first.
+    let Some(path) = encode(
+        directory.path(),
+        "distant.mp4",
+        "videotestsrc num-buffers=300 ! video/x-raw,width=320,height=180,framerate=10/1 \
+        ! videoconvert ! openh264enc gop-size=1000 scene-change-detection=false ! h264parse \
+        ! mp4mux ! filesink location={out}",
+    ) else {
+        return;
+    };
+    let (control, session) = play(
+        path,
+        ViewerMediaCommand {
+            paused: true,
+            rect: [0, 0, 320, 320],
+            ..Default::default()
+        },
+    );
+    wait_for(&control, "paused", |control| {
+        control.status() == MEDIA_PAUSED && control.duration_ms() == 30_000
+    });
+    // The position `seek` stores at once would hide where the player really lands.
+    let settle = || std::thread::sleep(Duration::from_millis(1500));
+    control.seek(10_000);
+    settle();
+    assert!(control.position_ms() < 1000, "The nearest key frame");
+    for target in [10_000, 20_000, 10_000] {
+        control.seek_exact(target);
+        settle();
+        assert!(
+            control.position_ms().abs_diff(target) <= 100,
+            "{} ms instead of {target}",
+            control.position_ms()
+        );
+    }
+    // A held key: only the last step counts, and playback goes on from it.
+    for step in 1..=10 {
+        control.seek_exact(10_000 + step * 1000);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    settle();
+    assert!(control.position_ms().abs_diff(20_000) <= 100);
+    control.command.lock().unwrap().paused = false;
+    wait_for(&control, "playback from the last step", |control| {
+        (20_300..25_000).contains(&control.position_ms())
+    });
+    // A step past the end stops there; one back plays again.
+    control.seek_exact(30_000);
+    wait_for(&control, "the end", |control| {
+        control.status() == MEDIA_ENDED
+    });
+    control.seek_exact(20_000);
+    wait_for(&control, "playback after the end", |control| {
+        control.status() == MEDIA_PLAYING && (20_300..25_000).contains(&control.position_ms())
+    });
     control.cancel();
     session.join().unwrap().unwrap();
 }

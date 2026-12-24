@@ -113,7 +113,7 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Scorrere | `↑` `↓` · `PagSu` `PagGiù` · `Home` `Fine` |
 | Ingrandire, ridurre, adattare un'immagine | `+` · `-` · `0` |
 | Riprodurre o mettere in pausa | `Spazio` |
-| Indietro o avanti di 5 s | `Maiusc+←` · `Maiusc+→` |
+| Indietro o avanti di 10 s | `Maiusc+←` · `Maiusc+→` |
 | Tornare all'inizio | `Home` |
 | Alzare o abbassare il volume | `↑` · `↓` |
 | Disattivare l'audio | `M` |

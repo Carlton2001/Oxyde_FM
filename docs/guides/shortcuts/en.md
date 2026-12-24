@@ -113,7 +113,7 @@ In the sidebar and the settings, the arrows, `Home`, `End` and the pages move th
 | Scroll | `↑` `↓` · `PgUp` `PgDn` · `Home` `End` |
 | Zoom an image in, out, fit | `+` · `-` · `0` |
 | Play or pause | `Space` |
-| Back or forward 5 s | `Shift+←` · `Shift+→` |
+| Back or forward 10 s | `Shift+←` · `Shift+→` |
 | Back to the start | `Home` |
 | Volume up or down | `↑` · `↓` |
 | Mute | `M` |

@@ -16,6 +16,10 @@ pub struct ViewerMediaCommand {
     /// Each new `seek_id` moves playback to `seek_ms` once the media is loaded.
     pub seek_id: u32,
     pub seek_ms: u64,
+    /// Lands on `seek_ms` itself rather than on the nearest key frame, which can lie many
+    /// seconds away. Windows' media engine always does.
+    #[serde(default)]
+    pub seek_exact: bool,
     /// Linear gain in percent, `0..=MAX_VOLUME`, shared by every sound Oxyde plays.
     #[serde(default = "full_volume")]
     pub volume: u8,
@@ -37,6 +41,7 @@ impl Default for ViewerMediaCommand {
             visible: false,
             seek_id: 0,
             seek_ms: 0,
+            seek_exact: false,
             volume: MAX_VOLUME,
         }
     }
@@ -240,11 +245,20 @@ impl<I> ViewerMediaControl<I> {
     pub fn duration_ms(&self) -> u64 {
         self.duration_ms.load(Ordering::Acquire)
     }
-    /// Requests a seek; the supervisor forwards the changed command.
+    /// Requests a seek, to the nearest key frame where that is faster, as a progress bar
+    /// drag needs; the supervisor forwards the changed command.
     pub fn seek(&self, position_ms: u64) {
+        self.request_seek(position_ms, false);
+    }
+    /// Requests a seek to the position itself, as a step of a few seconds needs.
+    pub fn seek_exact(&self, position_ms: u64) {
+        self.request_seek(position_ms, true);
+    }
+    fn request_seek(&self, position_ms: u64, exact: bool) {
         if let Ok(mut command) = self.command.lock() {
             command.seek_id = command.seek_id.wrapping_add(1).max(1);
             command.seek_ms = position_ms;
+            command.seek_exact = exact;
         }
         self.position_ms.store(position_ms, Ordering::Release);
         self.wake();

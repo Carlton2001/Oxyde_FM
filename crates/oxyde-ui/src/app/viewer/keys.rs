@@ -7,7 +7,7 @@ use gpui::{px, Context, Keystroke, ListOffset, ListState, Pixels};
 /// What an arrow scrolls, about three lines of text.
 const LINE: Pixels = px(48.0);
 /// What Shift+Left and Shift+Right move a sound or a video by.
-const SEEK_MS: u64 = 5_000;
+const SEEK_MS: u64 = 10_000;
 
 impl Viewer {
     /// Plays a sound or a video, whose Space pauses and plays instead of closing.
@@ -60,7 +60,7 @@ impl Viewer {
         }
     }
 
-    /// Shift+Left and Shift+Right seek by five seconds, Home goes back to the start,
+    /// Shift+Left and Shift+Right seek by ten seconds, Home goes back to the start,
     /// Up and Down set the volume, M mutes.
     fn media_key(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) -> bool {
         match (key, shift) {
@@ -84,7 +84,7 @@ impl Viewer {
         let position = media.control.position_ms() as i64 + delta_ms;
         media
             .control
-            .seek(position.clamp(0, duration as i64) as u64);
+            .seek_exact(position.clamp(0, duration as i64) as u64);
         cx.notify();
     }
 }

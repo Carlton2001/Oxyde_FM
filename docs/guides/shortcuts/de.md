@@ -113,7 +113,7 @@ In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und
 | Blättern | `↑` `↓` · `Bild auf` `Bild ab` · `Pos1` `Ende` |
 | Bild vergrößern, verkleinern, einpassen | `+` · `-` · `0` |
 | Abspielen oder anhalten | `Leertaste` |
-| 5 s zurück oder vor | `Umschalt+←` · `Umschalt+→` |
+| 10 s zurück oder vor | `Umschalt+←` · `Umschalt+→` |
 | Zurück zum Anfang | `Pos1` |
 | Lauter oder leiser | `↑` · `↓` |
 | Stummschalten | `M` |

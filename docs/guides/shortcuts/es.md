@@ -113,7 +113,7 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | Desplazar | `↑` `↓` · `RePág` `AvPág` · `Inicio` `Fin` |
 | Ampliar, reducir, ajustar una imagen | `+` · `-` · `0` |
 | Reproducir o pausar | `Espacio` |
-| Retroceder o avanzar 5 s | `Mayús+←` · `Mayús+→` |
+| Retroceder o avanzar 10 s | `Mayús+←` · `Mayús+→` |
 | Volver al principio | `Inicio` |
 | Subir o bajar el volumen | `↑` · `↓` |
 | Silenciar | `M` |

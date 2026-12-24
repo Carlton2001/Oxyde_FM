@@ -31,13 +31,14 @@ struct Command {
     paused: bool,
     seek_id: u32,
     seek_ms: u64,
+    seek_exact: bool,
     width: u32,
     height: u32,
     volume: u8,
 }
 
 impl Command {
-    const BYTES: usize = 22;
+    const BYTES: usize = 23;
 
     fn encode(self) -> [u8; Self::BYTES] {
         let mut bytes = [0; Self::BYTES];
@@ -47,6 +48,7 @@ impl Command {
         bytes[13..17].copy_from_slice(&self.width.to_le_bytes());
         bytes[17..21].copy_from_slice(&self.height.to_le_bytes());
         bytes[21] = self.volume;
+        bytes[22] = u8::from(self.seek_exact);
         bytes
     }
 
@@ -60,6 +62,7 @@ impl Command {
             width: number(13..17).min(MAX_SIDE),
             height: number(17..21).min(MAX_SIDE),
             volume: bytes[21].min(super::viewer_media::MAX_VOLUME),
+            seek_exact: bytes[22] != 0,
         }
     }
 }
@@ -81,6 +84,7 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
                 paused: command.paused,
                 seek_id: command.seek_id,
                 seek_ms: command.seek_ms,
+                seek_exact: command.seek_exact,
                 width: command.rect[2].max(0) as u32,
                 height: command.rect[3].max(0) as u32,
                 volume: command.volume,

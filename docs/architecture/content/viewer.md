@@ -32,7 +32,7 @@ The single view that shows one file in full, docked as a tab or in its own windo
 | --- | --- |
 | Text, Markdown, PDF, Office, tree | Up, Down, Page Up, Page Down, Home, End scroll |
 | Image | `+`, `-` zoom, `0` fits, Ctrl+C copies the image |
-| Sound, video | Shift+Left/Right seek 5 s, Home restarts, Up/Down volume, M mutes |
+| Sound, video | Shift+Left/Right seek 10 s, Home restarts, Up/Down volume, M mutes |
 
 ## Content types
 

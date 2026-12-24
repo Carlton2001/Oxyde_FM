@@ -30,11 +30,12 @@ const MESSAGE_ERROR: u32 = 1 << 1;
 const MESSAGE_ELEMENT: u32 = 1 << 15;
 const MESSAGE_ASYNC_DONE: u32 = 1 << 21;
 const MESSAGE_STREAMS_SELECTED: u32 = (1 << 31) + 5;
-// GstStreamType, GstFormat, GstSeekFlags (flush, key unit, nearest), GstMapFlags.
+// GstStreamType, GstFormat, GstSeekFlags (flush, accurate, key unit, nearest), GstMapFlags.
 const STREAM_AUDIO: u32 = 1 << 1;
 const STREAM_VIDEO: u32 = 1 << 2;
 const TIME: i32 = 3;
 const SEEK: i32 = 1 | 4 | 32 | 64;
+const SEEK_EXACT: i32 = 1 | 2;
 /// Flush, to the key frame at or before the position.
 const SEEK_KEY_BEFORE: i32 = 1 | 4 | 32;
 const MAP_READ: u32 = 1;
@@ -557,11 +558,15 @@ impl Player {
         }
     }
 
-    /// To the nearest key frame, as a progress bar drag needs.
-    pub(super) fn seek(&self, position: Duration) -> bool {
+    /// To the nearest key frame, as a progress bar drag needs, or to the position itself,
+    /// which decodes from the key frame before it.
+    pub(super) fn seek(&self, position: Duration, exact: bool) -> bool {
+        let flags = if exact { SEEK_EXACT } else { SEEK };
         let nanoseconds = i64::try_from(position.as_nanos()).unwrap_or(i64::MAX);
         // SAFETY: a live pipeline.
-        unsafe { (self.gst.gst_element_seek_simple)(self.pipeline.1, TIME, SEEK, nanoseconds) != 0 }
+        unsafe {
+            (self.gst.gst_element_seek_simple)(self.pipeline.1, TIME, flags, nanoseconds) != 0
+        }
     }
 
     /// The decoded picture's display size, square pixels: stable while the output is

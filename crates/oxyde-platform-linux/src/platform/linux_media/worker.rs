@@ -34,6 +34,9 @@ const RESIZE_SETTLE: Duration = Duration::from_millis(150);
 /// A stream still buffering can refuse a seek for a moment. Past this, the seek is given
 /// up and the reports follow the position the player kept.
 const SEEK_RETRY: Duration = Duration::from_secs(2);
+/// A seek under way is left to show its frame before the next one, so that a held key or
+/// a drag keeps the picture moving. Past this, the next one interrupts it.
+const SEEK_SETTLE: Duration = Duration::from_secs(2);
 
 /// Frames scaled to the displayed size, without enlarging; the sink follows the clock,
 /// dropping a frame rather than delaying the sound when Oxyde falls behind.
@@ -123,6 +126,8 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     let mut position = Duration::from_millis(command.seek_ms);
     // The seek the player refused, and since when.
     let mut refused: Option<(u32, Instant)> = None;
+    // When the seek under way started.
+    let mut seeking: Option<Instant> = None;
     // Decoders found missing may follow the stream description: it is sent again.
     let mut info = None;
     let mut missing = MediaInfo::default();
@@ -187,10 +192,17 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         }
         loaded |= events.settled;
         ended |= events.ended;
+        if events.settled
+            || events.ended
+            || seeking.is_some_and(|since| since.elapsed() >= SEEK_SETTLE)
+        {
+            seeking = None;
+        }
         // A seek waits for the media to load; a new one also leaves the end.
-        if loaded && command.seek_id != applied_seek {
+        if loaded && seeking.is_none() && command.seek_id != applied_seek {
             let target = Duration::from_millis(command.seek_ms);
-            if player.seek(target) {
+            if player.seek(target, command.seek_exact) {
+                seeking = Some(Instant::now());
                 applied_seek = command.seek_id;
                 position = target;
                 refused = None;
@@ -250,6 +262,9 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
             let duration = player.duration();
             position = if ended {
                 duration.unwrap_or(position)
+            } else if seeking.is_some() {
+                // The player answers with a position from before the seek, or none.
+                position
             } else {
                 player.position().unwrap_or(position)
             };
