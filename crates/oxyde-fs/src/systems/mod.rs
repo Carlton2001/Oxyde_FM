@@ -3,6 +3,7 @@ pub mod archive_recovery;
 mod copied_source;
 #[doc(hidden)]
 pub mod copy_benchmark;
+mod source_reading;
 pub(crate) use oxyde_platform_api::systems::copy_diagnostics;
 pub(crate) use oxyde_platform_api::systems::copy_durability;
 mod copy_hash;

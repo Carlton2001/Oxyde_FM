@@ -162,6 +162,15 @@ impl MountPlace {
     }
 }
 
+/// How a native copy produced its output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transferred {
+    /// Read from the source and written, as far as the system tells.
+    Bytes,
+    /// The output shares the source's own blocks on the volume: nothing was rewritten.
+    Shared,
+}
+
 type EnterBrokerIo = dyn Fn() -> std::io::Result<IoCancellationGuard> + Send + Sync;
 /// The broker I/O scopes of a thread, for its helpers: what stops its I/O stops theirs.
 #[doc(hidden)]
@@ -1097,6 +1106,20 @@ pub trait Platform: Send + Sync {
     fn copy_writer_verifies(&self, _writer: &std::fs::File) -> bool {
         false
     }
+    /// Whether a copy's output may be read through `writer`, by position, while the native
+    /// copy still writes it.
+    fn output_reads_while_written(&self, writer: &std::fs::File) -> bool {
+        self.copy_writer_verifies(writer)
+    }
+    /// Whether the volume holding `file` is served over the network.
+    fn on_network(&self, _file: &std::fs::File) -> bool {
+        false
+    }
+    /// Whether a program may be writing to `file` right now. False where the system does
+    /// not tell: its change time then does.
+    fn open_for_writing(&self, _file: &std::fs::File) -> bool {
+        false
+    }
     /// Hands what was written to `file` to its device, so that a write the system
     /// deferred and could not finish is reported here, without waiting for the device's
     /// own cache as `sync_all` does: the file may not survive a power cut. For private
@@ -1236,8 +1259,8 @@ pub trait Platform: Send + Sync {
     ) -> std::io::Result<()> {
         Ok(())
     }
-    /// Whether one rename can move an item from the first folder into the second.
-    /// Windows keeps moving folders item by item.
+    /// Whether one rename can be expected to move an item from the first folder into
+    /// the second.
     fn same_mount(&self, _first: &std::fs::File, _second: &std::fs::File) -> std::io::Result<bool> {
         Ok(false)
     }
@@ -1257,7 +1280,8 @@ pub trait Platform: Send + Sync {
     }
     /// Blocking copy with native metadata/streams where supported. The callback
     /// Reports main-stream bytes; only an absent destination is accepted.
-    /// A supplied source handle must already hold the same source path/identity.
+    /// A supplied source handle must already hold the same source path/identity, and
+    /// its caller the folders leading to it.
     /// The destination parent handle must retain the same directory as the path.
     /// The creation observer receives the actual output before progress callbacks.
     /// It may duplicate that handle for ownership tracking.
@@ -1270,11 +1294,22 @@ pub trait Platform: Send + Sync {
         destination_parent: &std::fs::File,
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
-    ) -> std::io::Result<()>;
+    ) -> std::io::Result<()> {
+        self.copy_file_observed(
+            source,
+            destination,
+            held_source,
+            destination_parent,
+            created,
+            &mut |_, _, _| {},
+            progress,
+        )
+        .map(|_| ())
+    }
     /// `copy_file_with_progress`, also telling `written`, with the creation handle,
     /// how many bytes of the main stream are written and its size, after each part:
     /// those bytes may be read back, and the last call, before the final flush,
-    /// reports the whole stream. Windows only; elsewhere `written` is never called.
+    /// reports the whole stream.
     #[allow(clippy::too_many_arguments)]
     fn copy_file_observed(
         &self,
@@ -1285,17 +1320,7 @@ pub trait Platform: Send + Sync {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         written: &mut dyn FnMut(&std::fs::File, u64, u64),
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
-        let _ = written;
-        self.copy_file_with_progress(
-            source,
-            destination,
-            held_source,
-            destination_parent,
-            created,
-            progress,
-        )
-    }
+    ) -> std::io::Result<Transferred>;
     /// Opens a regular file for a history move, keeping its identity stable.
     fn open_file_for_move(&self, path: &std::path::Path) -> std::io::Result<std::fs::File>;
     /// Renames the opened file without replacing an existing destination.
@@ -1312,8 +1337,9 @@ pub trait Platform: Send + Sync {
         source: &std::path::Path,
         destination: &std::path::Path,
     ) -> std::io::Result<()>;
-    /// Writes every pending change of the volume holding `file` to its device, for
-    /// copies that deferred their own flush. Windows copies flush each file.
+    /// Makes the copies that deferred their own flush durable on the volume holding
+    /// `file`, the last of them, through the handle that wrote it. Linux writes every
+    /// pending change of the volume; Windows copies did, and miss the device's cache.
     fn sync_volume(&self, _file: &std::fs::File) -> std::io::Result<()> {
         Ok(())
     }

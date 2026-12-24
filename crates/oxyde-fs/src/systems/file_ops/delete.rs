@@ -69,17 +69,24 @@ impl FileOperationManager {
             };
         }
 
+        // Never sent on: it disconnects when the last worker ends, even by a panic.
+        let (working, ended) = std::sync::mpsc::channel::<()>();
+        let idle = Arc::new(super::idle_workers::IdleWorkers::default());
+
         for thread_idx in 0..concurrency.min(total_items) {
+            let working = working.clone();
             let sources = real_sources_arc.clone();
             let processed_files = processed_files_atomic.clone();
             let cancel = cancel_flag.clone();
             let pause = pause_flag.clone();
             let turbo = turbo_flag.clone();
             let idx = current_index.clone();
+            let idle = idle.clone();
             let failures = failures_captured.clone();
             let operation = op.clone();
 
             let handle = std::thread::spawn(move || {
+                let _working = working;
                 let _priority_guard = RestoreNormalPriority;
 
                 loop {
@@ -91,16 +98,15 @@ impl FileOperationManager {
                     follow_turbo_priority(is_turbo, ThreadPriority::High);
 
                     if !is_turbo && thread_idx > 0 {
-                        if idx.load(Ordering::Relaxed) >= total_items {
+                        if idx.load(Ordering::Relaxed) >= total_items || idle.wait() {
                             break;
                         }
-                        // Short: the deletion ends once every worker has noticed it.
-                        std::thread::sleep(std::time::Duration::from_millis(20));
                         continue;
                     }
 
                     let i = idx.fetch_add(1, Ordering::Relaxed);
                     if i >= total_items {
+                        idle.end();
                         break;
                     }
 
@@ -196,10 +202,12 @@ impl FileOperationManager {
             handles.push(handle);
         }
 
-        // Publish progress every 300 ms, but notice the end within one short poll.
+        // Publish progress every 300 ms, but notice the end at once.
+        drop(working);
         let mut last_progress = std::time::Instant::now();
-        while handles.iter().any(|h| !h.is_finished()) {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        while ended.recv_timeout(std::time::Duration::from_millis(20))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
             if cancel_flag.load(Ordering::Relaxed) || error_captured.lock().unwrap().is_some() {
                 break;
             }

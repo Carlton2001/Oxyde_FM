@@ -1,6 +1,6 @@
 # Linux copies
 
-How a file is copied on Linux, cross-volume moves included. Exclusive creation, the BLAKE3 re-read, cleanup and history are [shared](operations.md#writing-files). Windows copies through `CopyFileEx`.
+How a file is copied on Linux, cross-volume moves included. Exclusive creation, the comparison with the source, cleanup and history are [shared](operations.md#writing-files). Windows copies through `CopyFileEx`.
 
 | Part | Code |
 | --- | --- |
@@ -11,7 +11,9 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 ## Transfer
 
 - Read through the verified descriptor when the caller provides one: a file substituted after the check is never copied.
-- The kernel copies (`copy_file_range`, sharing blocks where possible), with a fallback loop where refused (ntfs-3g, FAT, old kernels). Pause, cancel and progress are checked between chunks.
+- On Btrfs and XFS, the copy first tries to share the source's blocks whole (`FICLONE`): nothing is written. It is still read once, for the hash Undo needs.
+- Otherwise the kernel copies (`copy_file_range`), with a fallback loop where refused (ntfs-3g, FAT, old kernels). Pause, cancel and progress are checked between chunks.
+- `Writeback` sends pages to the device during the copy. An SSD is never waited for: the final flush only finds the last ones. Any other device keeps two windows of pages at most, so progress follows it.
 
 ## Durability
 
@@ -23,7 +25,7 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 
 ## Cross-volume verification
 
-A move reads the source back on its own thread while the copy is re-read (`copied_source.rs`, `Alongside` in `file_copy.rs`). Removal trusts that read only if the source's size, modification and change times are unchanged, else reads again. Windows reads the source again before removal.
+Removal trusts the [comparison](operations.md#comparison-with-the-source) only if the source's size, modification and change times are unchanged, else reads the source again (`copied_source.rs`).
 
 ## Attributes
 

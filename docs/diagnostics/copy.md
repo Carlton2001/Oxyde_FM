@@ -30,8 +30,8 @@ Target: `oxyde::copy_timing`, durations in seconds. For the exact inventory, see
 | `published`, `bytes` | Successful publication and size completed before hashing; zero possible on early failure |
 | `wall_s`, `pause_s`, `active_s` | Real duration, observed pauses and their difference |
 | `native_s` | Platform copy, flush included, observed pauses excluded |
-| `flush_s`, `flush_calls` | Explicit flush calls, and on Windows waits for windowed flushes (64 MiB and more); **time already in `native_s`** |
-| `hash_s` | BLAKE3 re-read of the destination, observed pauses excluded; on Windows past 8 MiB, only the wait left once the native copy returns, the re-read having followed it |
+| `flush_s`, `flush_calls` | Explicit flush calls, and on Windows waits for windowed flushes (64 MiB and more); **time already in `native_s`**. The flush a batch shares is in no file |
+| `hash_s` | Re-read of the destination and comparison with the source, observed pauses excluded; past 8 MiB, only the wait left once the native copy returns, both reads having followed it |
 | `publish_s` | Keeping the output: a replacement's rename over its target, failed attempt included |
 | `parents_s`, `checks_s` | Parent resolution and checks before copy/publication |
 | `output_prepare_s`, `writer_release_s`, `output_open_s` | Output preparation, closing the writer and verified reopening; near zero on Windows, which verifies through the creation handle |

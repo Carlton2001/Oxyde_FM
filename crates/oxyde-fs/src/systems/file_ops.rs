@@ -15,6 +15,7 @@ mod copy;
 mod delete;
 mod execution;
 mod format;
+mod idle_workers;
 mod new_folder;
 mod scheduler;
 mod summaries;

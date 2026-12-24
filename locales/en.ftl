@@ -1257,6 +1257,7 @@ transfer-source-changed = The source was replaced or is no longer a regular file
 transfer-source-special = { $path } is a link or a special file that Oxyde cannot copy or move here (such as a pipe, or a Linux link seen from Windows). The operation stopped; items already transferred were kept. Leave this item out and try again.
 transfer-source-unverified = The source identity cannot be verified at this location. The operation stopped; items already transferred were kept. Try from a compatible local folder.
 transfer-target-not-replaceable = The existing item cannot be replaced because it is not a regular file (for example a link). It was kept; rename or move it and try again.
+transfer-copy-differs = The copy of { $path } does not match the original, which nothing changed meanwhile. Oxyde removed the copy and kept the original. The cause is often a faulty disk, USB drive, cable or memory module: check them before trying again.
 delete-item-unreachable = { $path } is still listed in its folder but cannot be opened, so it was not deleted. Seen from Windows, a Linux link whose target is missing does this: delete it from Linux.
 transfer-identity-unavailable = This location does not identify its files (some third-party or virtual drives, for example), so Oxyde cannot check the operation there and did not perform it. Use a local folder or a regular network share.
 transfer-inside-source = The destination is inside one of the items being transferred. Choose a destination outside them.

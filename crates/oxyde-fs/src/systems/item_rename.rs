@@ -154,9 +154,9 @@ pub(crate) fn rename_from_history(
     source: &Path,
     destination: &Path,
     expected: Option<crate::models::transaction::HistoryFileIdentity>,
-) -> io::Result<()> {
+) -> io::Result<Option<crate::models::transaction::HistoryFileIdentity>> {
     let expected = expected.ok_or_else(|| history_failure(source, false))?;
-    rename_captured_with_checkpoint(source, destination, Some(expected), &mut || Ok(())).map(|_| ())
+    rename_captured_with_checkpoint(source, destination, Some(expected), &mut || Ok(()))
 }
 
 #[cfg(all(test, target_os = "windows"))]

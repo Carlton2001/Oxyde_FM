@@ -479,8 +479,24 @@ impl Platform for WindowsPlatform {
     fn copy_writer_verifies(&self, writer: &std::fs::File) -> bool {
         super::windows_file_copy::writer_verifies(writer)
     }
+    fn on_network(&self, file: &std::fs::File) -> bool {
+        super::windows_copy_flush::on_network(file)
+    }
+    fn open_for_writing(&self, file: &std::fs::File) -> bool {
+        super::windows_file_copy::open_for_writing(file)
+    }
     fn write_back_private_file(&self, file: &std::fs::File) -> std::io::Result<()> {
         super::windows_copy_flush::write_back(file)
+    }
+    fn same_mount(&self, first: &std::fs::File, second: &std::fs::File) -> std::io::Result<bool> {
+        let first = super::windows_archive_source::identity(first)?;
+        let second = super::windows_archive_source::identity(second)?;
+        // Identified by path (WebDAV), a renamed folder could not be proved again.
+        Ok(!first.is_path() && !second.is_path() && first.volume() == second.volume())
+    }
+    fn sync_volume(&self, file: &std::fs::File) -> std::io::Result<()> {
+        // The copies of the batch are on the device: this flushes its cache for all.
+        file.sync_all()
     }
     fn read_output_at(
         &self,
@@ -608,25 +624,6 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<Option<Vec<u8>>> {
         super::windows_archive_security::read_output_provenance(parent, file, path)
     }
-    fn copy_file_with_progress(
-        &self,
-        source: &std::path::Path,
-        destination: &std::path::Path,
-        held_source: Option<&std::fs::File>,
-        destination_parent: &std::fs::File,
-        created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
-        progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
-        super::windows_file_copy::copy(
-            source,
-            destination,
-            held_source,
-            destination_parent,
-            created,
-            &mut |_, _, _| {},
-            progress,
-        )
-    }
     fn copy_file_observed(
         &self,
         source: &std::path::Path,
@@ -636,7 +633,7 @@ impl Platform for WindowsPlatform {
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
         written: &mut dyn FnMut(&std::fs::File, u64, u64),
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
+    ) -> std::io::Result<super::Transferred> {
         super::windows_file_copy::copy(
             source,
             destination,
@@ -646,6 +643,7 @@ impl Platform for WindowsPlatform {
             written,
             progress,
         )
+        .map(|()| super::Transferred::Bytes)
     }
     fn open_file_for_move(&self, path: &std::path::Path) -> std::io::Result<std::fs::File> {
         super::windows_file_moves::open(path)

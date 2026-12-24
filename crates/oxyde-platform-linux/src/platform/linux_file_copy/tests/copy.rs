@@ -10,6 +10,7 @@ fn copy_all(source: &Path, destination: &Path, held: Option<&File>) -> io::Resul
         held,
         &parent,
         &mut |_| Ok(()),
+        &mut |_, _, _| {},
         &mut |copied| {
             steps.push(copied);
             Ok(())
@@ -113,6 +114,7 @@ fn a_progress_refusal_stops_the_copy() {
         None,
         &parent,
         &mut |_| Ok(()),
+        &mut |_, _, _| {},
         &mut |_| {
             calls += 1;
             if calls > 1 {
@@ -214,8 +216,8 @@ fn a_small_file_never_asks_which_device_holds_it() {
     let parent = File::open(root.path()).unwrap();
     let output = File::create(root.path().join("out")).unwrap();
     let mut writeback = Writeback::new(&parent);
-    writeback.advance(&output, WRITEBACK_WINDOW - 1);
-    assert!(writeback.enabled.is_none());
+    writeback.advance(&output, SOLID_WINDOW - 1);
+    assert!(writeback.solid.is_none());
 }
 
 #[test]
@@ -225,7 +227,7 @@ fn writeback_waits_one_window_behind_the_copy() {
     let output = File::create(root.path().join("out")).unwrap();
     output.set_len(3 * WRITEBACK_WINDOW).unwrap();
     let mut writeback = Writeback::new(&parent);
-    writeback.enabled = Some(true);
+    writeback.solid = Some(false);
     writeback.advance(&output, WRITEBACK_WINDOW - 1);
     assert_eq!((writeback.waited, writeback.started), (0, 0));
     writeback.advance(&output, WRITEBACK_WINDOW);
@@ -238,6 +240,22 @@ fn writeback_waits_one_window_behind_the_copy() {
 }
 
 #[test]
+fn a_solid_state_disk_starts_writing_sooner_and_is_never_waited_for() {
+    let root = tempfile::tempdir().unwrap();
+    let parent = File::open(root.path()).unwrap();
+    let output = File::create(root.path().join("out")).unwrap();
+    output.set_len(3 * SOLID_WINDOW).unwrap();
+    let mut writeback = Writeback::new(&parent);
+    writeback.solid = Some(true);
+    writeback.advance(&output, SOLID_WINDOW - 1);
+    assert_eq!(writeback.started, 0);
+    writeback.advance(&output, SOLID_WINDOW);
+    assert_eq!(writeback.started, SOLID_WINDOW);
+    writeback.advance(&output, 2 * SOLID_WINDOW);
+    assert_eq!(writeback.started, 2 * SOLID_WINDOW);
+}
+
+#[test]
 fn a_copy_spanning_several_windows_is_intact() {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source");
@@ -246,4 +264,59 @@ fn a_copy_spanning_several_windows_is_intact() {
     let destination = root.path().join("copy");
     copy_all(&source, &destination, None).unwrap();
     assert!(std::fs::read(&destination).unwrap() == data);
+}
+
+#[test]
+fn what_is_written_is_reported_up_to_the_whole_and_can_be_read_back() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let content = pattern(KERNEL_CHUNK + 12_345);
+    std::fs::write(&source, &content).unwrap();
+    let parent = File::open(root.path()).unwrap();
+    let mut reported = Vec::new();
+    copy(
+        &source,
+        &root.path().join("copy"),
+        None,
+        &parent,
+        &mut |_| Ok(()),
+        &mut |output, bytes, size| {
+            assert_eq!(size, content.len() as u64);
+            let mut last = [0];
+            output.read_exact_at(&mut last, bytes - 1).unwrap();
+            assert_eq!(last[0], content[bytes as usize - 1]);
+            reported.push(bytes);
+        },
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    assert!(reported.is_sorted());
+    assert_eq!(reported.last(), Some(&(content.len() as u64)));
+}
+
+/// `OXYDE_TEST_SHARED_BLOCKS` names a folder of a volume that shares blocks (Btrfs, XFS).
+#[test]
+#[ignore = "requires OXYDE_TEST_SHARED_BLOCKS"]
+fn a_copy_on_a_volume_that_shares_blocks_says_so() {
+    let folder = std::env::var_os("OXYDE_TEST_SHARED_BLOCKS").unwrap();
+    let root = tempfile::tempdir_in(folder).unwrap();
+    let source = root.path().join("source");
+    let content = pattern(3 * BUFFER + 77);
+    std::fs::write(&source, &content).unwrap();
+    let parent = File::open(root.path()).unwrap();
+    let destination = root.path().join("copy");
+    let transferred = copy(
+        &source,
+        &destination,
+        None,
+        &parent,
+        &mut |_| Ok(()),
+        &mut |_, _, _| {},
+        &mut |_| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(transferred, super::super::Transferred::Shared);
+    // Writing to the source later leaves the copy alone.
+    std::fs::write(&source, b"changed").unwrap();
+    assert_eq!(std::fs::read(&destination).unwrap(), content);
 }

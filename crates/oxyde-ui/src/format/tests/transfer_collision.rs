@@ -39,6 +39,22 @@ fn refused_replacement_of_a_link_is_translated_in_every_language() {
 }
 
 #[test]
+fn a_copy_that_differs_from_its_source_is_explained_in_every_language() {
+    use crate::i18n::I18n;
+    let detail = format!(
+        "Cannot copy \"/a/photo\" to \"/b/photo\": {}",
+        oxyde_core::models::error::COPY_DIFFERS_FROM_SOURCE
+    );
+    for language in Language::ALL {
+        let translated = error_detail(&detail, &I18n::for_language(language));
+        assert!(translated.contains("/a/photo"), "{translated}");
+        assert!(translated.contains("/b/photo"), "{translated}");
+        assert!(!translated.contains("differs from its source"));
+        assert!(!translated.starts_with('['));
+    }
+}
+
+#[test]
 fn a_stale_trash_selection_is_translated_in_every_language() {
     use crate::i18n::{FluentArgs, I18n, Message};
     let detail = oxyde_core::models::error::CommandError::TrashError(

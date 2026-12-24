@@ -1,12 +1,14 @@
+use super::super::idle_workers::IdleWorkers;
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
 };
-use crate::platform::{follow_turbo_priority, ThreadPriority};
+use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_durability::Pending;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_copy::CopiedFile;
+use crate::systems::source_reading::Compare;
 use crate::systems::source_selection::SelectedFile;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -23,6 +25,7 @@ pub(super) struct CopyWorkerInputs {
     pub(super) pause: Arc<AtomicBool>,
     pub(super) turbo: Arc<AtomicBool>,
     pub(super) idx: Arc<AtomicUsize>,
+    pub(super) idle: Arc<IdleWorkers>,
     pub(super) error_share: Arc<Mutex<Option<String>>>,
     pub(super) operation: Arc<Mutex<FileOperation>>,
     pub(super) destination_tree: Arc<DestinationTree>,
@@ -78,6 +81,7 @@ impl FileOperationManager {
             pause,
             turbo,
             idx,
+            idle,
             error_share,
             operation,
             destination_tree,
@@ -123,11 +127,9 @@ impl FileOperationManager {
                 // Normal mode keeps one worker active; fast mode can use the
                 // extra workers selected for a large batch of small files.
                 if !is_turbo && thread_idx > 0 {
-                    if idx.load(Ordering::Relaxed) >= num_tasks {
+                    if idx.load(Ordering::Relaxed) >= num_tasks || idle.wait() {
                         break;
                     }
-                    // Short: the copy ends once every worker has noticed it.
-                    std::thread::sleep(std::time::Duration::from_millis(20));
                     continue;
                 }
 
@@ -223,12 +225,18 @@ impl FileOperationManager {
                 let mut copied = 0;
                 // A replacement is flushed before its rename over the file it replaces.
                 let deferral = (!*replace_existing).then(crate::systems::copy_durability::defer);
-                // A move's source is read back from its own device while the copy is.
-                let beside = source_guard
-                    .as_ref()
-                    .filter(|_| deferred_moves.is_none())
-                    .map(|held| move || held.hash_alongside(&mut || checkpoint()));
-                let output = crate::systems::file_copy::copy_with_parents_observed(
+                // A network source would cross the network again; a move accepts it, as it
+                // removes the source.
+                let compare = if deferred_moves.is_some() {
+                    Compare::No
+                } else if source_guard.is_some() {
+                    Compare::Move
+                } else if platform().on_network(source_file) {
+                    Compare::No
+                } else {
+                    Compare::Copy
+                };
+                let mut output = crate::systems::file_copy::copy_with_parents_observed(
                     &resolved_source,
                     dest,
                     *replace_existing,
@@ -281,9 +289,7 @@ impl FileOperationManager {
                     }),
                     // Compressed later into the archive, read in order.
                     deferred_moves.is_some(),
-                    beside
-                        .as_ref()
-                        .map(|run| run as &crate::systems::file_copy::Alongside),
+                    compare,
                 )
                 .map_err(|error| {
                     let message = match error.kind() {
@@ -297,7 +303,7 @@ impl FileOperationManager {
                     }
                     message
                 })?;
-                if deferral.is_some() {
+                if deferral.as_ref().is_some_and(|deferral| deferral.left()) {
                     let volumes = if source_guard.is_some() && deferred_moves.is_none() {
                         &batch.volumes
                     } else {
@@ -366,7 +372,8 @@ impl FileOperationManager {
                         .push((dest.clone(), identity));
                 }
                 drop(journal);
-                if let Some(source) = source_guard {
+                if let Some(mut source) = source_guard {
+                    source.read_beside_copy(output.source.take());
                     if let (Some(moves), Some(kept)) = (&deferred_moves, kept) {
                         moves.lock().unwrap().record(
                             src.to_path_buf(),
@@ -399,6 +406,7 @@ impl FileOperationManager {
             }
             Ok(())
         })();
+        idle.end();
         // Copies already kept still lose their source, stopped or not: once flushed,
         // removing it completes the move as the user asked.
         let finished = Self::finish_moves(&mut batch, &operation, &processed_files, &|| loop {

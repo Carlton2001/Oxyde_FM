@@ -1,19 +1,21 @@
-# Linux moves
+# Moves
 
-Moves and renames on Linux behave as in Nautilus. A cross-volume move [copies](copies.md) then deletes. Windows moves folders item by item (`Platform::same_mount` is `false`).
+Moves behave as in Explorer and Nautilus: a rename on the same volume, else a [copy](operations.md#writing-files) then a deletion.
 
 Code: [`whole_moves.rs`](../../../crates/oxyde-fs/src/systems/file_ops/copy/whole_moves.rs) (planner), [`history_renamed_dirs.rs`](../../../crates/oxyde-fs/src/systems/history_renamed_dirs.rs) (replay), `linux_rename.rs` (also item rename, trash restore and links).
 
 ## Whole-folder moves
 
-A selected folder is renamed whole when its name is free in the destination and both share mount and device (`statx`).
+A selected folder is renamed whole when its name is free in the destination and both are on the same volume (`Platform::same_mount`; on Linux, same mount and device by `statx`).
 
 - Item by item otherwise: merge into an existing folder, two selected folders of the same name, another volume, trash and archives.
 - The rename waits until all destinations validate, like other effects.
-- The folder's identity is the one the selection verified, checked before and tracked after.
+- Windows refuses to rename a folder while a program holds an item below it, or without the right to delete it. The folder then moves item by item, as far as the items allow.
+- On Windows, a folder renamed whole keeps its permissions, as in Explorer; moved item by item, its folders take the destination's.
+- The folder's identity is the one the selection verified, checked before and taken again after each rename: exFAT identifies a folder by its entry in its parent.
 - Undo and Redo rename the folder back through the same primitive, never replacing; if the rest fails, renamed folders are put back (journal `renamed_dirs`).
 
-## Volumes without `RENAME_NOREPLACE`
+## Linux volumes without `RENAME_NOREPLACE`
 
 ntfs-3g answers `EINVAL`: the rename checks the name is free, then renames, leaving a race window. Files use a hard-link fallback instead, which has none.
 
@@ -22,4 +24,4 @@ ntfs-3g answers `EINVAL`: the rename checks the name is free, then renames, leav
 - `st_dev` alone does not predict `EXDEV`: Btrfs subvolumes share a mount across devices, bind mounts the reverse.
 - Renaming during planning left a folder moved when another source collided.
 
-NTFS rename tests use `OXYDE_TEST_NTFS`.
+NTFS rename tests on Linux use `OXYDE_TEST_NTFS`; exFAT ones on Windows, `OXYDE_TEST_EXFAT`.

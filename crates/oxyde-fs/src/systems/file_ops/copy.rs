@@ -9,6 +9,7 @@ pub use concurrency::with_copy_workers_for_benchmark;
 
 use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
+use crate::models::transaction::HistoryFileIdentity;
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use crate::systems::kept_handles::HandleRoom;
@@ -196,6 +197,33 @@ impl FileOperationManager {
             Arc<Mutex<crate::systems::archive_move_sources::ArchiveMoveSources>>,
         >,
     ) -> Result<(), String> {
+        Self::transfer_items(
+            op,
+            sources,
+            destination,
+            is_move,
+            resolutions,
+            trash_entries,
+            deferred_moves,
+            &HashMap::new(),
+        )
+    }
+
+    /// `opened` holds the folders a whole rename could not move, with their identity:
+    /// they go item by item.
+    #[allow(clippy::too_many_arguments)]
+    fn transfer_items(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+        destination: Option<PathBuf>,
+        is_move: bool,
+        resolutions: Option<HashMap<String, ConflictAction>>,
+        trash_entries: &[crate::platform::TrashTransferEntry],
+        deferred_moves: Option<
+            Arc<Mutex<crate::systems::archive_move_sources::ArchiveMoveSources>>,
+        >,
+        opened: &HashMap<PathBuf, HistoryFileIdentity>,
+    ) -> Result<(), String> {
         // The first entry wins when a path is listed twice, as a linear search did.
         let originals: std::collections::HashMap<&Path, &Path> = trash_entries
             .iter()
@@ -260,6 +288,13 @@ impl FileOperationManager {
                 &mut selection_parents,
             )
             .map_err(|error| format!("Cannot select source {:?}: {error}", source))?;
+            if let Some(expected) = opened.get(source) {
+                if selected.directory_identity().ok() != Some(*expected) {
+                    return Err(
+                        crate::models::error::SourceSelectionFailure::changed(source).to_string(),
+                    );
+                }
+            }
             let canonical = selected.resolved_path();
             if canonical == target_dir || target_dir.starts_with(&canonical) {
                 return Err(format!(
@@ -355,10 +390,12 @@ impl FileOperationManager {
                     fresh_copy_directories.push(dest_root.clone());
                 }
             }
-            // Nautilus renames a folder whole when its name is free on the same volume;
-            // a merge, another volume, the trash or an archive keep the item-by-item path.
+            // As Explorer and Nautilus, a folder is renamed whole when its name is free on
+            // the same volume; a merge, another volume, the trash or an archive keep the
+            // item-by-item path.
             if is_move
                 && selected.is_dir()
+                && !opened.contains_key(src)
                 && !self_transfer
                 && shared_names.get(&source_name(src)?) == Some(&1)
                 && trash_entries.is_empty()
@@ -376,7 +413,14 @@ impl FileOperationManager {
                 op.lock()
                     .unwrap()
                     .item_plan(src, dest_root.clone(), 1, false, false);
-                whole_folders.push((selected.clone(), dest_root));
+                let identity = selected
+                    .directory_identity()
+                    .map_err(|error| format!("Cannot hold source {:?}: {error}", src))?;
+                whole_folders.push(whole_moves::WholeFolder {
+                    source: src.to_path_buf(),
+                    identity,
+                    destination: dest_root,
+                });
                 continue;
             }
             #[cfg(all(target_os = "windows", not(test)))]
@@ -532,7 +576,7 @@ impl FileOperationManager {
                         .iter()
                         .map(|(_, destination, _)| destination),
                 )
-                .chain(whole_folders.iter().map(|(_, destination)| destination)),
+                .chain(whole_folders.iter().map(|folder| &folder.destination)),
             &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
         )
         .map_err(|error| error.to_string())?;
@@ -600,10 +644,49 @@ impl FileOperationManager {
 
         follow_turbo_priority(turbo_flag.load(Ordering::Relaxed), ThreadPriority::Normal);
 
-        for (folder, destination) in &whole_folders {
+        // Windows renames no folder one of its own handles keeps from being deleted. The
+        // identity taken from that handle still proves the folder when it is renamed.
+        #[cfg(target_os = "windows")]
+        if !whole_folders.is_empty() {
+            let whole: std::collections::HashSet<&Path> = whole_folders
+                .iter()
+                .map(|folder| folder.source.as_path())
+                .collect();
+            selected_sources.retain(|selected| !whole.contains(selected.path()));
+        }
+        let mut opened = HashMap::new();
+        for folder in &whole_folders {
             Self::archive_checkpoint(op)?;
-            Self::move_whole_directory(op, folder, destination)?;
-            processed_files_atomic.fetch_add(1, Ordering::Relaxed);
+            if Self::move_whole_directory(op, folder)? {
+                processed_files_atomic.fetch_add(1, Ordering::Relaxed);
+            } else {
+                opened.insert(folder.source.clone(), folder.identity);
+            }
+        }
+        if !opened.is_empty() {
+            let folders = whole_folders
+                .iter()
+                .filter(|folder| opened.contains_key(&folder.source))
+                .map(|folder| folder.source.clone())
+                .collect::<Vec<_>>();
+            total_files -= folders.len();
+            Self::transfer_items(
+                op,
+                folders,
+                Some(target_dir.clone()),
+                is_move,
+                resolutions,
+                trash_entries,
+                None,
+                &opened,
+            )?;
+            // It planned and counted those folders alone.
+            let mut locked = op.lock().unwrap();
+            processed_bytes_atomic.fetch_add(locked.total_bytes, Ordering::Relaxed);
+            processed_files_atomic.fetch_add(locked.total_files, Ordering::Relaxed);
+            locked.total_bytes += total_bytes;
+            locked.total_files += total_files;
+            locked.verification_total += total_bytes * 2;
         }
         drop(whole_folders);
         for directory in &directories_to_create {
@@ -743,7 +826,12 @@ impl FileOperationManager {
         let error_captured = Arc::new(Mutex::new(None));
         let durability = Arc::new(crate::systems::copy_durability::Pending::default());
 
+        // Never sent on: it disconnects when the last worker ends, even by a panic.
+        let (working, ended) = std::sync::mpsc::channel::<()>();
+        let idle = Arc::new(super::idle_workers::IdleWorkers::default());
+
         for thread_idx in 0..concurrency {
+            let working = working.clone();
             let durability = durability.clone();
             let files = files_to_process_arc.clone();
             let processed_bytes = processed_bytes_atomic.clone();
@@ -752,6 +840,7 @@ impl FileOperationManager {
             let pause = pause_flag.clone();
             let turbo = turbo_flag.clone();
             let idx = current_index.clone();
+            let idle = idle.clone();
             let error_share = error_captured.clone();
             let operation = op.clone();
             let destination_tree = destination_tree.clone();
@@ -762,6 +851,7 @@ impl FileOperationManager {
             let copy_stages = copy_stages.clone();
 
             let handle = std::thread::spawn(move || {
+                let _working = working;
                 crate::systems::archive_recovery::with_context(recovery_context, || {
                     Self::run_copy_worker(worker::CopyWorkerInputs {
                         thread_idx,
@@ -774,6 +864,7 @@ impl FileOperationManager {
                         pause,
                         turbo,
                         idx,
+                        idle,
                         error_share,
                         operation,
                         destination_tree,
@@ -790,10 +881,15 @@ impl FileOperationManager {
             handles.push(handle);
         }
 
-        // Emit progress every 500 ms, but notice the end within one short poll:
-        // a fixed 500 ms sleep delayed every copy's completion by up to that much.
-        while handles.iter().any(|h| !h.is_finished()) {
-            std::thread::sleep(std::time::Duration::from_millis(20));
+        // Emit progress every 500 ms, but notice the end at once.
+        drop(working);
+        while ended.recv_timeout(std::time::Duration::from_millis(20))
+            == Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        {
+            if let Err(error) = durability.flush_aged() {
+                let message = format!("Cannot write the copies to their device: {error}");
+                error_captured.lock().unwrap().get_or_insert(message);
+            }
             if cancel_flag.load(Ordering::Relaxed) || error_captured.lock().unwrap().is_some() {
                 break;
             }
@@ -822,6 +918,14 @@ impl FileOperationManager {
                     worker_error.get_or_insert("Copy worker panicked".to_string());
                 }
             }
+        }
+
+        // Files kept before a stop stay: Windows owes them only the flush of the device's
+        // cache. Linux writes them back within seconds, without holding up the stop.
+        #[cfg(target_os = "windows")]
+        if let Err(error) = durability.flush() {
+            let message = format!("Cannot write the copies to their device: {error}");
+            error_captured.lock().unwrap().get_or_insert(message);
         }
 
         // Check if any error was captured

@@ -49,12 +49,13 @@ pub struct HistoryLink {
 }
 
 /// A folder a move renamed whole, as Nautilus does, from `source` to `path`. Undo
-/// and Redo rename only that same folder, never over an existing name.
+/// and Redo rename only that same folder, never over an existing name. Its proof is taken
+/// again after each: exFAT identifies a folder by where its parent lists it.
 #[derive(Debug, Clone)]
 pub struct HistoryRenamedDirectory {
     pub source: std::path::PathBuf,
     pub path: std::path::PathBuf,
-    pub identity: Option<HistoryFileIdentity>,
+    pub identity: HistoryDirectoryIdentity,
 }
 
 #[derive(Debug, Clone)]

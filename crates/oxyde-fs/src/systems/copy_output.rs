@@ -121,6 +121,20 @@ impl Output {
         self.early.borrow_mut().take()
     }
 
+    /// Windows flushes a batch through the handle that wrote its last file: an output
+    /// reopened to be read cannot serve, and is flushed before its writer closes.
+    pub(super) fn settle_flush(&self) -> io::Result<()> {
+        #[cfg(target_os = "windows")]
+        if super::copy_durability::take_back() {
+            self.writer
+                .borrow()
+                .as_ref()
+                .ok_or_else(|| io::Error::other("Copy writer unavailable for its flush"))?
+                .sync_all()?;
+        }
+        Ok(())
+    }
+
     /// Closes the creation handle once its final identity is known: native copies
     /// apply the source's dates after their last callback.
     fn release_writer(&self) -> io::Result<Option<HistoryFileIdentity>> {
@@ -139,7 +153,8 @@ impl Output {
     /// The output reopened for verification, still the object created. A new file
     /// asks only to read it; a replacement also needs to rename it.
     pub(super) fn open_verified(&self) -> io::Result<File> {
-        // Its duplicate of the creation handle would keep the output from reopening.
+        // On Windows, its duplicate of the creation handle keeps the output from reopening.
+        #[cfg(target_os = "windows")]
         drop(self.take_early());
         let release_timer = Timer::start(Phase::WriterRelease);
         let expected = self

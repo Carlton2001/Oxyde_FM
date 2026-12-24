@@ -80,11 +80,16 @@ impl HistoryDirectoryIdentity {
     pub fn refresh_from_file(&self, file: &std::fs::File) -> std::io::Result<()> {
         let captured = HistoryFileIdentity::from_file(file);
         // A failed capture invalidates the old proof; it must never be reused.
+        self.refresh(captured.as_ref().ok().copied());
+        captured.map(|_| ())
+    }
+
+    /// Takes the proof a rename captured through the handle it used, none if it could not.
+    pub fn refresh(&self, captured: Option<HistoryFileIdentity>) {
         *self
             .current
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = captured.as_ref().ok().copied();
-        captured.map(|_| ())
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = captured;
     }
 }
 

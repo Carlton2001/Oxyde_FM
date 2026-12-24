@@ -16,22 +16,53 @@ fn a_deferral_lasts_until_dropped_and_restores_the_previous_state() {
 }
 
 #[test]
-fn pending_volumes_flush_once_and_are_then_forgotten() {
+fn a_flush_left_to_the_caller_is_told_once_and_can_be_taken_back() {
+    let first = defer();
+    assert!(!first.left());
+    leave();
+    assert!(first.left());
+    assert!(take_back());
+    assert!(!first.left());
+    assert!(!take_back());
+    leave();
+    drop(first);
+    // Not carried over to the next file.
+    assert!(!defer().left());
+}
+
+// Windows identifies volumes through the installed platform: `windows_copy_flush` tests it.
+#[cfg(unix)]
+#[test]
+fn pending_volumes_flush_once_through_their_last_file_and_are_then_forgotten() {
     let root = tempfile::tempdir().unwrap();
     let pending = Pending::default();
-    for name in ["a", "b"] {
+    for (name, length) in [("a", 1), ("b", 2)] {
         let file = File::create_new(root.path().join(name)).unwrap();
+        file.set_len(length).unwrap();
         pending.record(&file).unwrap();
     }
-    #[cfg(unix)]
     assert_eq!(pending.volumes.lock().unwrap().len(), 1);
-    let calls = std::cell::Cell::new(0);
+    let flushed = std::cell::RefCell::new(Vec::new());
     pending
-        .flush_with(|_| {
-            calls.set(calls.get() + 1);
+        .flush_with(|file| {
+            flushed.borrow_mut().push(file.metadata()?.len());
             Ok(())
         })
         .unwrap();
-    assert_eq!(calls.get(), usize::from(cfg!(unix)));
+    assert_eq!(*flushed.borrow(), [2]);
     assert!(pending.volumes.lock().unwrap().is_empty());
+    assert!(pending.since.lock().unwrap().is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_flush_is_reported() {
+    let root = tempfile::tempdir().unwrap();
+    let pending = Pending::default();
+    pending
+        .record(&File::create_new(root.path().join("a")).unwrap())
+        .unwrap();
+    assert!(pending
+        .flush_with(|_| Err(io::Error::other("device gone")))
+        .is_err());
 }

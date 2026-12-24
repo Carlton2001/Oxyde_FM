@@ -1,5 +1,6 @@
 //! Keep initial Move sources and published copies held until source deletion.
 use super::file_copy::CopiedFile;
+use super::source_reading::{SourceRead, State};
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
@@ -11,17 +12,9 @@ pub(super) struct CopiedSource {
     file: File,
     path: PathBuf,
     _parents: super::path_parents::HeldParents,
-    /// The hash read beside the copy's verification, with the state that shows the
-    /// file unchanged since: removal then needs no second read.
-    early: std::sync::OnceLock<(String, State)>,
-}
-
-/// What any write to a file changes, the change time above all.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct State {
-    length: u64,
-    modified: (i64, i64),
-    changed: (i64, i64),
+    /// The hash read beside the copy, with the state that shows the file unchanged
+    /// since: removal then needs no second read.
+    early: Option<SourceRead>,
 }
 impl CopiedSource {
     #[cfg(test)]
@@ -36,7 +29,7 @@ impl CopiedSource {
             file,
             path: path.into(),
             _parents: parents,
-            early: Default::default(),
+            early: None,
         })
     }
     pub fn open_selected(selected: &super::source_selection::SelectedFile) -> io::Result<Self> {
@@ -50,7 +43,7 @@ impl CopiedSource {
             file,
             path,
             _parents: parents,
-            early: Default::default(),
+            early: None,
         })
     }
     pub fn file(&self) -> &File {
@@ -59,39 +52,10 @@ impl CopiedSource {
     pub fn parents(&self) -> &super::path_parents::HeldParents {
         &self._parents
     }
-    /// The file's state, where the system gives a change time that every write moves.
-    /// None on Windows, whose moves read their source back before removing it.
-    fn state(&self) -> io::Result<Option<State>> {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            let metadata = self.file.metadata()?;
-            Ok(Some(State {
-                length: metadata.len(),
-                modified: (metadata.mtime(), metadata.mtime_nsec()),
-                changed: (metadata.ctime(), metadata.ctime_nsec()),
-            }))
-        }
-        #[cfg(not(unix))]
-        {
-            Ok(None)
-        }
-    }
-
-    /// Reads the source back while its copy is read back, each from its own device.
-    /// Kept only if the file did not change during the read; any failure leaves
-    /// `verify` to read it again.
-    pub fn hash_alongside(&self, checkpoint: &mut dyn FnMut() -> io::Result<()>) {
-        let Ok(Some(before)) = self.state() else {
-            return;
-        };
-        let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
-        let Ok((hash, _)) = super::copy_hash::hash(&self.file, checkpoint) else {
-            return;
-        };
-        if matches!(self.state(), Ok(Some(after)) if after == before) {
-            let _ = self.early.set((hash, before));
-        }
+    /// What the copy read of this source. On Windows, the handle kept here has denied
+    /// every writer since before the copy.
+    pub fn read_beside_copy(&mut self, read: Option<SourceRead>) {
+        self.early = read;
     }
 
     pub fn verify(
@@ -99,8 +63,8 @@ impl CopiedSource {
         expected: &str,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
-        if let Some((hash, state)) = self.early.get() {
-            if hash == expected && self.state()?.as_ref() == Some(state) {
+        if let Some(read) = &self.early {
+            if read.hash == expected && State::of(&self.file)? == read.state {
                 return Ok(());
             }
         }
@@ -210,6 +174,7 @@ mod tests {
         let output = CopiedFile {
             file: platform().open_file_for_move(&destination).unwrap(),
             hash,
+            source: None,
             _parents: super::super::path_parents::HeldParents::new(&destination).unwrap(),
         };
         let error = held.finish(output, &mut || Ok(())).unwrap_err();

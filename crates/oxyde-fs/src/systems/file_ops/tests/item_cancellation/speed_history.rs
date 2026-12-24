@@ -44,10 +44,19 @@ fn finalization_keeps_speed_samples_after_success_cancellation_and_late_error() 
         });
         wait.recv_timeout(Duration::from_secs(15))
             .expect("second file reached real transfer progress");
-        assert_eq!(
-            std::fs::read(target.join("file-0.txt")).unwrap(),
-            vec![42; 4096]
-        );
+        // On Windows, the last copy kept opens to others once its device is flushed, even
+        // while the next one waits.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let first = loop {
+            match std::fs::read(target.join("file-0.txt")) {
+                Ok(bytes) => break bytes,
+                Err(error) if std::time::Instant::now() > deadline => {
+                    panic!("a finished copy stays closed: {error}")
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        };
+        assert_eq!(first, vec![42; 4096]);
         let bytes = Arc::new(std::sync::atomic::AtomicU64::new(4096));
         let files = Arc::new(std::sync::atomic::AtomicUsize::new(1));
         let mut last_emit = std::time::Instant::now() - Duration::from_millis(600);

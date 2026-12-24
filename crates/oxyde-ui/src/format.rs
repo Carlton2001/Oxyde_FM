@@ -965,6 +965,13 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     if detail.contains(oxyde_core::models::error::COPY_TARGET_NOT_REPLACEABLE) {
         return i18n.text(Message::TransferTargetNotReplaceable).to_string();
     }
+    if detail.contains(oxyde_core::models::error::COPY_DIFFERS_FROM_SOURCE) {
+        let mut args = FluentArgs::new();
+        args.set("path", quoted_paths(detail).join(" → "));
+        return i18n
+            .text_with_args(Message::TransferCopyDiffers, &args)
+            .to_string();
+    }
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) {
         return i18n.text(Message::ArchiveSourceChanged).to_string();
     }

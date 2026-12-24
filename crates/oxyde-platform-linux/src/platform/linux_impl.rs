@@ -529,23 +529,31 @@ impl Platform for LinuxPlatform {
             true,
         )
     }
-    fn copy_file_with_progress(
+    fn copy_file_observed(
         &self,
         source: &std::path::Path,
         destination: &std::path::Path,
         held_source: Option<&std::fs::File>,
         destination_parent: &std::fs::File,
         created: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+        written: &mut dyn FnMut(&std::fs::File, u64, u64),
         progress: &mut dyn FnMut(u64) -> std::io::Result<()>,
-    ) -> std::io::Result<()> {
+    ) -> std::io::Result<super::Transferred> {
         super::linux_file_copy::copy(
             source,
             destination,
             held_source,
             destination_parent,
             created,
+            written,
             progress,
         )
+    }
+    fn output_reads_while_written(&self, _writer: &std::fs::File) -> bool {
+        true
+    }
+    fn on_network(&self, file: &std::fs::File) -> bool {
+        super::linux_file_names::on_network(file)
     }
     fn restore_access_date(
         &self,

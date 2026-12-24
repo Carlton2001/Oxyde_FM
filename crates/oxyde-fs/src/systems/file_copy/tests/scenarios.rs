@@ -235,7 +235,7 @@ fn redo_copy_never_keeps_a_hash_mismatch() {
         &mut |_| Ok(()),
         None,
         false,
-        None,
+        Compare::No,
     );
     let error = match result {
         Ok(_) => panic!("unverified output was kept"),

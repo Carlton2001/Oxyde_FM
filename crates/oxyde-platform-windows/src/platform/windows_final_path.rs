@@ -115,17 +115,28 @@ pub(super) fn final_name(
     file: &File,
     flags: GETFINALPATHNAMEBYHANDLE_FLAGS,
 ) -> io::Result<OsString> {
-    let mut buffer = vec![0u16; 32768];
-    let count =
-        unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), &mut buffer, flags) }
-            as usize;
-    if count == 0 {
-        return Err(io::Error::last_os_error());
+    // Most paths fit the first; a longer one takes the native limit at once.
+    let (mut short, mut long);
+    let mut buffer: &mut [u16] = {
+        short = [0u16; 512];
+        &mut short
+    };
+    loop {
+        let count =
+            unsafe { GetFinalPathNameByHandleW(HANDLE(file.as_raw_handle()), buffer, flags) }
+                as usize;
+        if count == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if count < buffer.len() {
+            return Ok(OsString::from_wide(&buffer[..count]));
+        }
+        if buffer.len() >= 32768 {
+            return Err(io::Error::other("Final path exceeds native limit"));
+        }
+        long = vec![0u16; 32768];
+        buffer = &mut long;
     }
-    if count >= buffer.len() {
-        return Err(io::Error::other("Final path exceeds native limit"));
-    }
-    Ok(OsString::from_wide(&buffer[..count]))
 }
 
 /// The first native target of a drive letter, e.g. `\Device\ImDisk0`.

@@ -18,8 +18,10 @@ fn rename(folder: &HistoryRenamedDirectory, forward: bool) -> io::Result<()> {
     } else {
         (&folder.path, &folder.source)
     };
-    super::item_rename::rename_from_history(from, to, folder.identity)
-        .map_err(|error| as_move(error, from))
+    let renamed = super::item_rename::rename_from_history(from, to, folder.identity.snapshot())
+        .map_err(|error| as_move(error, from))?;
+    folder.identity.refresh(renamed);
+    Ok(())
 }
 
 /// The move history explains a refusal, not the rename primitive it relies on.

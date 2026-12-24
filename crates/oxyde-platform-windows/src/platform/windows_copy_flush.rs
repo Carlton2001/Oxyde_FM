@@ -28,6 +28,81 @@ unsafe extern "system" {
         size: u32,
         status: *mut IoStatusBlock,
     ) -> i32;
+    fn NtQueryVolumeInformationFile(
+        handle: *mut std::ffi::c_void,
+        status: *mut IoStatusBlock,
+        information: *mut std::ffi::c_void,
+        length: u32,
+        class: u32,
+    ) -> i32;
+}
+
+/// Asks the volume holding `file` for one of its information classes.
+fn volume_information<T>(file: &File, information: &mut T, class: u32) -> bool {
+    let mut status = IoStatusBlock {
+        status: 0,
+        information: 0,
+    };
+    let result = unsafe {
+        NtQueryVolumeInformationFile(
+            file.as_raw_handle(),
+            &mut status,
+            (&raw mut *information).cast(),
+            size_of::<T>() as u32,
+            class,
+        )
+    };
+    result == 0
+}
+
+/// Whether the volume is a device of this computer; None when it does not tell.
+fn local(file: &File) -> Option<bool> {
+    const FILE_REMOTE_DEVICE: u32 = 0x10;
+    #[repr(C)]
+    #[derive(Default)]
+    struct Device {
+        kind: u32,
+        characteristics: u32,
+    }
+    let mut device = Device::default();
+    // FileFsDeviceInformation.
+    volume_information(file, &mut device, 4)
+        .then_some(device.characteristics & FILE_REMOTE_DEVICE == 0)
+}
+
+pub(super) fn on_network(file: &File) -> bool {
+    local(file) == Some(false)
+}
+
+/// Whether files written to the device by `write_out` only miss the flush of its
+/// cache, which one of them then asks for all: a local volume whose file system logs
+/// its metadata. Others flush each file completely: a server answers for its own
+/// device, and FAT and exFAT keep no log to replay after a power cut.
+pub(super) fn shares_device_flush(file: &File) -> bool {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Attributes {
+        attributes: u32,
+        component_length: i32,
+        name_bytes: u32,
+        name: [u16; 32],
+    }
+    let mut system = Attributes::default();
+    // FileFsAttributeInformation.
+    if local(file) != Some(true) || !volume_information(file, &mut system, 5) {
+        return false;
+    }
+    let name = system.name.get(..system.name_bytes as usize / 2);
+    ["NTFS", "ReFS"]
+        .iter()
+        .any(|known| name.is_some_and(|name| known.encode_utf16().eq(name.iter().copied())))
+}
+
+/// Writes the file's data and metadata to the device, without waiting for the device's
+/// own cache. False when the file system did not: the file then needs a complete flush.
+pub(super) fn write_out(file: &File) -> bool {
+    const FLUSH_FLAGS_NO_SYNC: u32 = 0x2;
+    flush(file, FLUSH_FLAGS_NO_SYNC) == 0
 }
 
 /// Writes the file's data to the device, without its metadata nor waiting for
@@ -35,26 +110,7 @@ unsafe extern "system" {
 pub(super) fn write_back(file: &File) -> io::Result<()> {
     const FLUSH_FLAGS_FILE_DATA_ONLY: u32 = 0x1;
     const FLUSH_FLAGS_NO_SYNC: u32 = 0x2;
-    const STATUS_PENDING: i32 = 0x103;
-    // The I/O manager completes a flush before returning, asynchronous handle or
-    // not; kept alive anyway should it ever report one still pending.
-    let mut status = Box::new(IoStatusBlock {
-        status: 0,
-        information: 0,
-    });
-    let result = unsafe {
-        NtFlushBuffersFileEx(
-            file.as_raw_handle(),
-            FLUSH_FLAGS_FILE_DATA_ONLY | FLUSH_FLAGS_NO_SYNC,
-            std::ptr::null_mut(),
-            0,
-            &mut *status,
-        )
-    };
-    if result == STATUS_PENDING {
-        std::mem::forget(status);
-        return Ok(());
-    }
+    let result = flush(file, FLUSH_FLAGS_FILE_DATA_ONLY | FLUSH_FLAGS_NO_SYNC);
     if result < 0 {
         // A file system without this flush: a complete one.
         return unsafe {
@@ -65,6 +121,30 @@ pub(super) fn write_back(file: &File) -> io::Result<()> {
         .map_err(|error| io::Error::from_raw_os_error((error.code().0 as u32 & 0xffff) as i32));
     }
     Ok(())
+}
+
+/// The status of a flush: negative when refused, zero once done.
+fn flush(file: &File, flags: u32) -> i32 {
+    const STATUS_PENDING: i32 = 0x103;
+    // The I/O manager completes a flush before returning, asynchronous handle or
+    // not; kept alive anyway should it ever report one still pending.
+    let mut status = Box::new(IoStatusBlock {
+        status: 0,
+        information: 0,
+    });
+    let result = unsafe {
+        NtFlushBuffersFileEx(
+            file.as_raw_handle(),
+            flags,
+            std::ptr::null_mut(),
+            0,
+            &mut *status,
+        )
+    };
+    if result == STATUS_PENDING {
+        std::mem::forget(status);
+    }
+    result
 }
 
 /// Flushes a duplicate of the output on its own thread, one window at a time.
@@ -134,3 +214,7 @@ impl Drop for Flusher {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "windows_copy_flush/tests/shared_flush.rs"]
+mod tests;

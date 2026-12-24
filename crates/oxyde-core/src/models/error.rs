@@ -207,6 +207,9 @@ impl std::error::Error for ShellDeleteFailure {}
 /// Message of the copy step that refuses to replace a link, a folder or another item that
 /// is not a regular file; the interface recognizes it to translate it.
 pub const COPY_TARGET_NOT_REPLACEABLE: &str = "Copy target is not an ordinary file";
+/// A copy that does not hold the content of its source, which nothing wrote meanwhile: a
+/// memory or device failure. The copy is removed.
+pub const COPY_DIFFERS_FROM_SOURCE: &str = "The copy differs from its source";
 /// A transfer into one of its own sources, refused before any write.
 pub const DESTINATION_INSIDE_SOURCE: &str = "is inside source";
 /// Two selected sources where one contains the other, refused before any write.

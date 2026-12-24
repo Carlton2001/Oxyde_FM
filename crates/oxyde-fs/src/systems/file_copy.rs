@@ -1,6 +1,7 @@
 //! Copy a file into a new output, verified by re-reading it, then kept.
 use super::copy_diagnostics::{Phase, Timer};
-use crate::platform::platform;
+use super::source_reading::{Compare, Reading, SourceRead};
+use crate::platform::{platform, Transferred};
 use std::io;
 use std::path::Path;
 
@@ -56,7 +57,7 @@ fn copy_verified_with_checkpoint(
         progress,
         None,
         false,
-        None,
+        Compare::No,
     )
     .map(|output| {
         let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output.file)
@@ -87,8 +88,8 @@ fn history_source_changed(source: &Path) -> io::Error {
 
 /// Copies `source` into a new output for `destination`: the file itself, created
 /// exclusively, or a temporary beside it for a replacement. A temporary name already
-/// taken is drawn again. With `verify_early`, its verification may start once the
-/// main stream is written.
+/// taken is drawn again. With `verify_early`, its verification may start while the main
+/// stream is written; `reading` follows the same bytes in the source.
 fn write_output(
     source: &Path,
     destination: &Path,
@@ -96,8 +97,9 @@ fn write_output(
     held_source: Option<&std::fs::File>,
     parents: &super::path_parents::HeldParents,
     verify_early: bool,
+    reading: Option<&Reading<'_>>,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
-) -> io::Result<super::copy_output::Output> {
+) -> io::Result<(super::copy_output::Output, Transferred)> {
     let mut attempt = 1;
     loop {
         let output = super::copy_output::Output::new(parents, destination, replace)?;
@@ -112,12 +114,15 @@ fn write_output(
                 if verify_early {
                     output.verify_early(file, bytes, size);
                 }
+                if let Some(reading) = reading {
+                    reading.advance(bytes, size);
+                }
             },
             progress,
         );
         drop(native_timer);
         match result {
-            Ok(()) => return Ok(output),
+            Ok(transferred) => return Ok((output, transferred)),
             Err(error)
                 if replace
                     && error.kind() == io::ErrorKind::AlreadyExists
@@ -135,13 +140,11 @@ fn write_output(
     }
 }
 
-/// Work run while the output is read back, on a thread of its own: a move's source
-/// read by its own device instead of after the copy's. It keeps its own outcome.
-pub(super) type Alongside<'a> = dyn Fn() + Sync + 'a;
-
 pub(super) struct CopiedFile {
     pub file: std::fs::File,
     pub hash: String,
+    /// The source's own content, when it was compared and did not change meanwhile.
+    pub source: Option<SourceRead>,
     pub(super) _parents: super::path_parents::HeldParents,
 }
 
@@ -181,14 +184,15 @@ pub(super) fn copy_with_parents(
         progress,
         None,
         false,
-        None,
+        Compare::No,
     )
 }
 /// `source_parents`, when given, already holds the parents of `source`, which
 /// is then their resolved path: they are not opened again for each file. With
 /// `shared_output`, the kept output is held by a handle other readers share, read in
 /// order (archive moves compress it later); otherwise it may be the creation handle,
-/// which shares nothing and reads only by position.
+/// which shares nothing and reads only by position. The held source is read back as
+/// `compare` asks.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn copy_with_parents_observed(
     source: &Path,
@@ -200,7 +204,7 @@ pub(super) fn copy_with_parents_observed(
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
     before_replace: Option<&mut dyn FnMut() -> io::Result<bool>>,
     shared_output: bool,
-    alongside: Option<&Alongside<'_>>,
+    compare: Compare,
 ) -> io::Result<CopiedFile> {
     copy_with_parents_checked(
         source,
@@ -213,7 +217,7 @@ pub(super) fn copy_with_parents_observed(
         progress,
         before_replace,
         shared_output,
-        alongside,
+        compare,
     )
 }
 
@@ -229,7 +233,7 @@ fn copy_with_parents_checked(
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
     before_replace: Option<&mut dyn FnMut() -> io::Result<bool>>,
     shared_output: bool,
-    alongside: Option<&Alongside<'_>>,
+    compare: Compare,
 ) -> io::Result<CopiedFile> {
     let mut timing = super::copy_diagnostics::FileTiming::start(source, destination);
     let parents_timer = Timer::start(Phase::Parents);
@@ -249,13 +253,18 @@ fn copy_with_parents_checked(
         check_replacement(&destination)?;
     }
     drop(checks_timer);
-    let written = write_output(
+    let reading = Reading::start(held_source, compare)?;
+    // Before the copy reads it: a verification that follows the copy may touch the date
+    // the output was given.
+    let source_accessed = held_source.and_then(|source| source.metadata().ok()?.accessed().ok());
+    let (written, transferred) = write_output(
         &source,
         &destination,
         replace,
         held_source,
         &destination_parents,
         !shared_output,
+        reading.as_ref(),
         progress,
     )?;
     let writer = if shared_output {
@@ -265,7 +274,10 @@ fn copy_with_parents_checked(
     };
     let output = match writer {
         Some(writer) => writer,
-        None => written.open_verified()?,
+        None => {
+            written.settle_flush()?;
+            written.open_verified()?
+        }
     };
     // Still there only when the output is read through its creation handle.
     let early = written.take_early();
@@ -275,38 +287,36 @@ fn copy_with_parents_checked(
     let verifying = super::copy_stages::enter(super::copy_stages::CopyStage::Verifying);
     let length = metadata.len();
     let mut check = || progress(length);
-    let hash = std::thread::scope(|scope| {
-        let beside = alongside.map(|run| {
-            let stages = super::copy_stages::current();
-            let priority = crate::platform::current_thread_priority();
-            scope.spawn(move || {
-                if let Some(priority) = priority {
-                    crate::platform::apply_thread_priority(priority);
-                }
-                let _stages = super::copy_stages::Scope::enter(stages);
-                run()
-            })
-        });
-        let hash = (|| -> io::Result<String> {
-            let early_hash = match early {
-                Some(early) => early.finish(length, &mut check)?,
-                None => None,
+    let accessed = match (&early, source_accessed) {
+        (Some(_), Some(accessed)) => Ok(accessed),
+        _ => metadata.accessed(),
+    };
+    let verified = match early {
+        Some(early) => early.finish(length, &mut check)?,
+        None => None,
+    };
+    let verified = match verified {
+        Some(verified) => verified,
+        None => {
+            let beside = match (&reading, transferred) {
+                (Some(reading), Transferred::Bytes) => reading.beside(length),
+                _ => None,
             };
-            match early_hash {
-                Some(hash) => Ok(hash),
-                None => Ok(super::copy_hash::hash(&output, &mut check)?.0),
-            }
-        })();
-        if let Some(beside) = beside {
-            let _ = beside.join();
+            super::copy_hash::hash_beside(&output, beside.as_ref(), &mut check)?
         }
-        hash
-    })?;
+    };
+    // The stage shown for a move is then its source's.
+    let verifying = (compare != Compare::Move).then_some(verifying);
+    let source_read = match (reading, transferred) {
+        (None, _) => None,
+        (Some(reading), Transferred::Shared) => reading.shared(&verified.hash)?,
+        (Some(reading), Transferred::Bytes) => reading.compare(&output, &verified, &mut check)?,
+    };
+    let hash = verified.hash;
     drop(verifying);
     drop(hash_timer);
-    if let Err(error) = metadata
-        .accessed()
-        .and_then(|accessed| platform().restore_access_date(&output, accessed))
+    if let Err(error) =
+        accessed.and_then(|accessed| platform().restore_access_date(&output, accessed))
     {
         log::warn!(
             "Access date not kept for {}: {error}",
@@ -339,6 +349,7 @@ fn copy_with_parents_checked(
     Ok(CopiedFile {
         file: output,
         hash,
+        source: source_read,
         _parents: destination_parents,
     })
 }

@@ -4,17 +4,22 @@ use std::os::windows::io::FromRawHandle;
 use std::os::windows::{ffi::OsStrExt, fs::OpenOptionsExt};
 use std::path::Path;
 use windows::core::PCWSTR;
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{ERROR_SHARING_VIOLATION, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    CopyFileExW, FlushFileBuffers, ReadFile, COPYPROGRESSROUTINE_PROGRESS, COPY_FILE_COPY_SYMLINK,
-    COPY_FILE_FAIL_IF_EXISTS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    LPPROGRESS_ROUTINE_CALLBACK_REASON, PROGRESS_CONTINUE, PROGRESS_STOP,
+    CopyFileExW, FlushFileBuffers, ReOpenFile, ReadFile, COPYPROGRESSROUTINE_PROGRESS,
+    COPY_FILE_COPY_SYMLINK, COPY_FILE_FAIL_IF_EXISTS, FILE_FLAG_OPEN_REPARSE_POINT,
+    FILE_GENERIC_READ, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    LPPROGRESS_ROUTINE_CALLBACK_REASON, PROGRESS_CONTINUE, PROGRESS_STOP, VOLUME_NAME_NT,
 };
+
+use crate::systems::copy_durability;
 
 fn io_error(error: windows::core::Error) -> io::Error {
     io::Error::from_raw_os_error((error.code().0 as u32 & 0xffff) as i32)
 }
 struct Context<'a> {
+    /// The verified source, when the caller holds it.
+    held: Option<&'a File>,
     created: &'a mut dyn FnMut(&File) -> io::Result<()>,
     captured: bool,
     written: &'a mut dyn FnMut(&File, u64, u64),
@@ -37,7 +42,7 @@ unsafe extern "system" fn callback(
     stream_copied: i64,
     stream: u32,
     _reason: LPPROGRESS_ROUTINE_CALLBACK_REASON,
-    _source: HANDLE,
+    source: HANDLE,
     destination: HANDLE,
     data: *const std::ffi::c_void,
 ) -> COPYPROGRESSROUTINE_PROGRESS {
@@ -54,6 +59,12 @@ unsafe extern "system" fn callback(
                 std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
             (context.created)(&borrowed)?;
             context.captured = true;
+            // CopyFileEx opens the source by its name: it must be the verified file.
+            if let Some(held) = context.held {
+                let opened =
+                    std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(source.0) });
+                verify_source(held, &opened)?;
+            }
         }
         if stream == 1 {
             context.main_bytes = stream_copied.max(0) as u64;
@@ -93,7 +104,20 @@ unsafe extern "system" fn callback(
             let _timer = crate::systems::copy_diagnostics::Timer::start(
                 crate::systems::copy_diagnostics::Phase::Flush,
             );
-            unsafe { FlushFileBuffers(destination) }.map_err(io_error)?;
+            let writer =
+                std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
+            // In a batch, only the flush of the device's own cache is shared. A large
+            // file, flushed by windows, ends its own.
+            if context.flusher.is_none()
+                && copy_durability::deferred()
+                && writer_verifies(&writer)
+                && super::windows_copy_flush::shares_device_flush(&writer)
+                && super::windows_copy_flush::write_out(&writer)
+            {
+                copy_durability::leave();
+            } else {
+                unsafe { FlushFileBuffers(destination) }.map_err(io_error)?;
+            }
             if stream == 1 && context.main_written.is_none() {
                 let borrowed =
                     std::mem::ManuallyDrop::new(unsafe { File::from_raw_handle(destination.0) });
@@ -125,9 +149,48 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     result.push(0);
     Ok(result)
 }
+/// The file CopyFileEx opened by name is the one the caller verified and holds. A volume
+/// that identifies files by path proves nothing more than the name already did.
+fn verify_source(held: &File, opened: &File) -> io::Result<()> {
+    let expected = super::windows_archive_source::identity(held)?;
+    if expected.is_path() || expected == super::windows_archive_source::identity(opened)? {
+        return Ok(());
+    }
+    Err(io::Error::other(
+        "Copy source changed while it was being opened",
+    ))
+}
+
+/// Whether a program holds `file` open or mapped to write to it: an open that denies
+/// writers is then refused.
+pub(super) fn open_for_writing(file: &File) -> bool {
+    use std::os::windows::io::{AsRawHandle, OwnedHandle};
+    match unsafe {
+        ReOpenFile(
+            HANDLE(file.as_raw_handle()),
+            FILE_GENERIC_READ.0,
+            FILE_SHARE_READ | FILE_SHARE_DELETE,
+            Default::default(),
+        )
+    } {
+        Ok(handle) => {
+            drop(unsafe { OwnedHandle::from_raw_handle(handle.0) });
+            false
+        }
+        Err(error) => error.code() == ERROR_SHARING_VIOLATION.to_hresult(),
+    }
+}
+
 /// The output CopyFileEx created by path lies in the held parent: an empty parent
 /// may have become a junction between the caller's check and the creation.
 pub(super) fn verify_child(parent: &File, file: &File, path: &Path) -> io::Result<()> {
+    // The volume's own names answer without asking the mount manager for a drive letter.
+    let native = |file: &File| super::windows_final_path::final_name(file, VOLUME_NAME_NT);
+    if let (Ok(folder), Ok(output)) = (native(parent), native(file)) {
+        if Path::new(&output).parent() == Some(Path::new(&folder)) {
+            return Ok(());
+        }
+    }
     let folder = path
         .parent()
         .ok_or_else(|| io::Error::other("Copy destination has no parent"))?;
@@ -243,6 +306,20 @@ pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result
     }
 }
 
+/// A `\\?\` path was resolved while its folders were being held: their names have not
+/// changed since. Any other is resolved here, which also lifts the length limit.
+fn resolved(path: &Path) -> io::Result<std::borrow::Cow<'_, Path>> {
+    use std::path::{Component, Prefix::*};
+    match path.components().next() {
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), VerbatimDisk(_) | VerbatimUNC(..)) =>
+        {
+            Ok(path.into())
+        }
+        _ => Ok(super::windows_final_path::canonicalize(path)?.into()),
+    }
+}
+
 pub(super) fn copy(
     source: &Path,
     destination: &Path,
@@ -252,7 +329,12 @@ pub(super) fn copy(
     written: &mut dyn FnMut(&File, u64, u64),
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<()> {
-    let _source_parents = crate::systems::path_parents::HeldParents::new(source)?;
+    // A held source comes with its parents, held by the caller: opening the whole chain
+    // again for each file cost more than copying a small one.
+    let _source_parents = match held_source {
+        Some(_) => None,
+        None => Some(crate::systems::path_parents::HeldParents::new(source)?),
+    };
     // The caller holds this directory and its parent chain. Reopening them
     // without FILE_SHARE_DELETE would conflict with those handles.
     let metadata = destination_parent.metadata()?;
@@ -284,16 +366,17 @@ pub(super) fn copy(
             "Copy source is not an ordinary file",
         ));
     }
-    let source = wide(&super::windows_final_path::canonicalize(source)?)?;
+    let source = wide(&resolved(source)?)?;
     let name = destination
         .file_name()
         .ok_or_else(|| io::Error::other("Copy destination has no name"))?;
     let parent = destination
         .parent()
         .ok_or_else(|| io::Error::other("Copy destination has no parent"))?;
-    let destination = super::windows_final_path::canonicalize(parent)?.join(name);
+    let destination = resolved(parent)?.join(name);
     let target = wide(&destination)?;
     let mut context = Context {
+        held: held_source,
         created,
         captured: false,
         written,
@@ -354,3 +437,7 @@ fn finish_without_streams(written: &File, source: &std::fs::Metadata) -> io::Res
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "windows_file_copy/tests/native.rs"]
+mod tests;

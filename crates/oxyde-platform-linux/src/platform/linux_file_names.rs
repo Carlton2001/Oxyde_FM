@@ -56,6 +56,35 @@ pub(super) fn fuse_type(directory: &File) -> Option<String> {
     mount_type(&table, status.stx_mnt_id)
 }
 
+/// File systems a server answers for: NFS, SMB, CIFS, SMB2/3, 9p, AFS and Ceph.
+const REMOTE: [i64; 7] = [
+    0x6969,
+    0x517b,
+    0xff53_4d42,
+    0xfe53_4d42,
+    0x0102_1997,
+    0x5346_414f,
+    0x00c3_6400,
+];
+
+/// Whether reading `file` again may cross a network. A FUSE mount counts, except those
+/// of a block device: GVfs, SSHFS and cloud drives look alike.
+#[allow(
+    clippy::unnecessary_cast,
+    reason = "`f_type` is narrower on 32-bit targets"
+)]
+pub(super) fn on_network(file: &File) -> bool {
+    match rustix::fs::fstatfs(file).map(|status| status.f_type as i64) {
+        Ok(FUSE) => !fuse_type(file).is_some_and(|kind| block_fuse(&kind)),
+        Ok(kind) => REMOTE.contains(&kind),
+        Err(_) => false,
+    }
+}
+
+fn block_fuse(kind: &str) -> bool {
+    kind == "fuseblk" || kind.starts_with("fuse.ntfs") || kind.starts_with("fuse.exfat")
+}
+
 /// `id parent dev root point options [optional…] - fs_type source super_options`
 fn mount_type(table: &str, id: u64) -> Option<String> {
     table

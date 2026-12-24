@@ -113,8 +113,11 @@ fn directory_move_cleans_initial_directories_and_journals_empty_descendants() {
     std::fs::create_dir(&target).unwrap();
     std::fs::write(source.join("nested/data"), b"moved data").unwrap();
     let op = operation();
+    // An item open in another program: the folder cannot be renamed whole.
+    let open = std::fs::File::open(source.join("nested/data")).unwrap();
     FileOperationManager::perform_copy(&op, vec![source.clone()], Some(target.clone()), true, None)
         .unwrap();
+    drop(open);
     assert!(!source.exists());
     assert_eq!(
         std::fs::read(target.join("source/nested/data")).unwrap(),
@@ -156,7 +159,10 @@ fn move_directory_history_captures_native_proofs_and_preserves_replacements() {
         .build()
         .unwrap();
     runtime.block_on(async {
+        // A program looking into the folder keeps it from being renamed whole.
+        let watched = std::fs::read_dir(source.join("nested-empty")).unwrap();
         FileOperationManager::execute_operation(history.clone(), op.clone()).await;
+        drop(watched);
         assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
         assert!(!source.exists());
         let state = history.get_state();

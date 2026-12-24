@@ -37,16 +37,36 @@ Master-detail, with the Duplicates window's layout and a `tool_window::footer`.
 
 Copies, compressions and undone moves write each file under its final name, created exclusively (`systems::copy_output`), as Explorer, Nautilus and `cp` do. A replacement writes to `.<name>.oxyde-<6 hex>` beside the target and renames over it once verified.
 
-- A file is complete only after its BLAKE3 re-read; until then it is visible but partial.
+- A file is complete only once read back and [compared with its source](#comparison-with-the-source); until then it is visible but partial.
 - On failure or cancel it is emptied through its creation handle, then removed if still the same object. If removal is refused (create-only drop folder), the empty file stays and the notice names it.
 - Folders are created directly and kept, like finished files; Undo removes them.
+
+### Comparison with the source
+
+A copy read back alone only proves that the device keeps the bytes it was given. The source is read back too (`systems::source_reading`), for copies as for moves.
+
+- Below 8 MiB, both are read together and compared byte by byte. Above, each has its own reader and the BLAKE3 hashes are compared.
+- On a difference, both are read again. If the source changed meanwhile, or a program can still write to it, the copy is one of its states and is kept, as with any file manager. Otherwise the copy is removed and the item fails (`COPY_DIFFERS_FROM_SOURCE`).
+- A move removes its source only on that proof, and only if the source has not changed since. Linux checks its size and dates; Windows denies writers from before the copy.
+- Not compared: a copy from a network share, which would download it twice, and one that shares its source's blocks. A move from a share still reads its source back.
+
+These reads may come from the system cache: they catch errors of the copy and of memory, not of a disk that later returns other bytes.
 
 ### Verification performance
 
 - Past 8 MiB, a helper thread reads ahead while the worker hashes (`systems::copy_hash`).
+- The source is read behind the native copy, on the pages it just brought into memory.
 - Windows re-reads through the handle `CopyFileEx` created (`Platform::copy_writer_verifies`): reopening waits for the antivirus scan. Archive moves and volumes identified by path (WebDAV) reopen.
-- The re-read follows the copy only if it runs above 1.5 GiB/s over its first 32 MiB (system cache); otherwise it starts after the main stream, to avoid contention on write-through devices.
+- The output's re-read follows the copy only if it runs above 1.5 GiB/s over its first 32 MiB (system cache); otherwise it starts after the main stream, to avoid contention on write-through devices.
 - A main stream of 64 MiB or more is flushed in 32 MiB windows (`windows_copy_flush`), so progress follows the device. The final flush stays complete.
+
+### Durability
+
+An operation ends, and a move removes its sources, only once their copies are on the device (`systems::copy_durability`).
+
+- Linux flushes each destination volume once: see [Linux copies](copies.md#durability).
+- On local NTFS and ReFS volumes, Windows writes each file and its metadata to the device (`NtFlushBuffersFileEx`), then flushes the device's own cache once for all, through the last file written. That flush starts at most 250 ms after the first file that waits for it, pauses included.
+- FAT, exFAT and network volumes flush each file completely: they have no log to replay after a power cut, or answer for their own device.
 
 ## Interrupted operations
 
@@ -101,7 +121,7 @@ Normal mode is discreet through low concurrency only. CPU priority stays normal:
 | Operation | Turbo priority | Turbo concurrency | When applied |
 | --- | --- | --- | --- |
 | Copy, cross-volume move | Normal | Up to 4 files, see below | Priority: during copy. Concurrency: at file boundaries |
-| Same-volume rename | Normal | None | At start |
+| Same-volume rename, [whole folders](moves.md) included | Normal | None | At start |
 | Permanent deletion | High | Up to 4 selected items, or 4 first-level subfolders of a single folder; [one worker on Linux Btrfs](access.md#turbo-and-parallelism) | Priority: during traversal. Workers: at each item's start |
 | Trash | Normal | None | Before each batch and at Shell checkpoints |
 | Compression | Normal | [Format limits](../content/archive-performance.md#compression-and-turbo-on-windows) | At file or block boundaries; TAR.ZST and TAR.XZ at stream start |

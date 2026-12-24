@@ -2,53 +2,105 @@
 //! before it is kept. A batch flushes each volume it wrote once instead, like `cp`
 //! followed by `sync`: per-file flushes cost several times the copy of small files
 //! on Btrfs and NTFS. A move still removes no source before its copy is flushed.
+//!
+//! Linux leaves the files to the page cache until `syncfs`. Windows writes each file
+//! and its metadata to the device at once, and shares only the flush of the device's
+//! own cache, asked through the last file written: that flush covers the whole device.
 use crate::platform::platform;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 thread_local! {
     static DEFERRED: Cell<bool> = const { Cell::new(false) };
+    static LEFT: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Copies on this thread leave their flush to the caller until dropped.
+/// Copies on this thread may leave their flush to the caller until dropped.
 pub struct Deferral(bool);
 
 /// Called only for a new file: a replacement is flushed before its rename over
 /// the file it replaces.
 pub fn defer() -> Deferral {
-    Deferral(DEFERRED.with(|deferred| deferred.replace(true)))
+    LEFT.set(false);
+    Deferral(DEFERRED.replace(true))
+}
+
+impl Deferral {
+    /// Whether the copy did leave its flush: the caller then owes one to its volume.
+    pub fn left(&self) -> bool {
+        LEFT.get()
+    }
 }
 
 impl Drop for Deferral {
     fn drop(&mut self) {
-        DEFERRED.with(|deferred| deferred.set(self.0));
+        DEFERRED.set(self.0);
+        LEFT.set(false);
     }
 }
 
-/// Whether the copy running on this thread may skip its own flush.
-/// Read by the Linux copy only.
+/// Whether the copy running on this thread may leave its flush to the caller.
 pub fn deferred() -> bool {
-    DEFERRED.with(Cell::get)
+    DEFERRED.get()
 }
 
-/// Volumes written by deferred copies, each held through one of its files.
+/// The copy running on this thread leaves its flush to the caller.
+pub fn leave() {
+    LEFT.set(true);
+}
+
+/// Takes back a flush left to the caller, for the copy to do it after all.
+pub fn take_back() -> bool {
+    LEFT.replace(false)
+}
+
+/// Volumes written by deferred copies, each held through the last of its files.
 #[derive(Default)]
 pub struct Pending {
     volumes: Mutex<HashMap<u64, File>>,
+    since: Mutex<Option<Instant>>,
 }
 
 impl Pending {
-    /// Remembers the volume holding `file`, a copy whose flush was deferred.
+    /// Longest wait of a Windows copy in the device's own cache. The last one also stays
+    /// closed to other programs until then: its handle, kept for the flush, shares nothing.
+    const AGE: Duration = Duration::from_millis(250);
+
+    /// Remembers the volume holding `file`, a copy whose flush was deferred. Windows
+    /// flushes through this handle, which must be the one that wrote the file.
     pub fn record(&self, file: &File) -> io::Result<()> {
-        let Some(volume) = volume(file)? else {
-            return Ok(());
+        let volume = volume(file)?;
+        let file = file.try_clone()?;
+        let previous = {
+            let mut volumes = self.volumes.lock().unwrap_or_else(|e| e.into_inner());
+            volumes.insert(volume, file)
         };
-        let mut volumes = self.volumes.lock().unwrap_or_else(|e| e.into_inner());
-        if let std::collections::hash_map::Entry::Vacant(entry) = volumes.entry(volume) {
-            entry.insert(file.try_clone()?);
+        // Closed out of the lock: an antivirus may scan the file then.
+        drop(previous);
+        self.since
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(Instant::now);
+        Ok(())
+    }
+
+    /// Flushes the volumes once the oldest copy has waited long enough, so that a power
+    /// cut during a long batch only reaches its last moments. Called while the batch
+    /// runs, paused or not. Not on Linux, where a flush waits for every pending write of
+    /// the volume, other programs' included.
+    pub fn flush_aged(&self) -> io::Result<()> {
+        let aged = cfg!(target_os = "windows")
+            && self
+                .since
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .is_some_and(|since| since.elapsed() >= Self::AGE);
+        if aged {
+            self.flush()?;
         }
         Ok(())
     }
@@ -59,6 +111,8 @@ impl Pending {
     }
 
     fn flush_with(&self, sync: impl Fn(&File) -> io::Result<()>) -> io::Result<()> {
+        // First: a copy recorded from here on starts a new wait.
+        *self.since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let volumes = std::mem::take(&mut *self.volumes.lock().unwrap_or_else(|e| e.into_inner()));
         let mut result = Ok(());
         for file in volumes.values() {
@@ -71,14 +125,13 @@ impl Pending {
 }
 
 #[cfg(unix)]
-fn volume(file: &File) -> io::Result<Option<u64>> {
-    Ok(Some(std::os::unix::fs::MetadataExt::dev(&file.metadata()?)))
+fn volume(file: &File) -> io::Result<u64> {
+    Ok(std::os::unix::fs::MetadataExt::dev(&file.metadata()?))
 }
 
-/// Windows copies flush themselves and are never deferred.
 #[cfg(not(unix))]
-fn volume(_file: &File) -> io::Result<Option<u64>> {
-    Ok(None)
+fn volume(file: &File) -> io::Result<u64> {
+    Ok(platform().file_identity(file)?.volume())
 }
 
 #[cfg(test)]

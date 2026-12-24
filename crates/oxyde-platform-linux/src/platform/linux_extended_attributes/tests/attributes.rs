@@ -65,6 +65,7 @@ fn a_copied_file_keeps_user_attributes_and_its_acl_but_not_other_namespaces() {
         None,
         &parent,
         &mut |_| Ok(()),
+        &mut |_, _, _| {},
         &mut |_| Ok(()),
     )
     .unwrap();
