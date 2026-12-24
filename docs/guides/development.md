@@ -51,6 +51,8 @@ python scripts/test_workers.py --offline -- cargo test --offline --locked -p oxy
 python scripts/test_workers.py --offline --profile release -- cargo run --offline --locked -p oxyde-archive --example archive_compression_benchmark -- <folder> zip
 ```
 
+`crates/oxyde/examples/preview_benchmark.rs` times grid thumbnails and icons on Windows, without the interface: `preview_benchmark <images|pdf|video|icons> <folder> [limit] [rounds] [threads]`, with `oxyde-image-worker.exe`, `pdfium.dll` and a `data` folder beside it.
+
 The launcher supplies `OXYDE_TEST_OXYDE`, `OXYDE_TEST_IMAGE_WORKER`, `OXYDE_TEST_ARCHIVE_LIST_WORKER` and `OXYDE_TEST_ARCHIVE_IO_WORKER`. The application never reads them. A missing or invalid path fails the test or benchmark. Go through the launcher after each change to a worker: with paths exported by hand, `cargo test` alone does not rebuild the executables. The native suites already prepare the four paths.
 
 The full Windows suite uses a private TEMP/TMP, compiles all targets, builds binaries explicitly, then runs tests serially, documentation examples last, and prints the time of each phase:
