@@ -307,13 +307,15 @@ fn after_settling(
 }
 
 type Task = Box<dyn FnOnce() + Send>;
+/// The end files are queued on, and the one the threads share.
+type Queue = (mpsc::Sender<Task>, Arc<Mutex<mpsc::Receiver<Task>>>);
 
 /// Threads started as files queue up, and stopped with the extraction. The native I/O
 /// they wait on is cancelled as the parent's is, on cancellation and at the deadline; a
 /// flush under way ends first, as on the parent's thread.
 #[derive(Default)]
 struct Helpers {
-    tasks: Option<(mpsc::Sender<Task>, Arc<Mutex<mpsc::Receiver<Task>>>)>,
+    tasks: Option<Queue>,
     threads: Vec<JoinHandle<()>>,
     abandoned: Arc<AtomicBool>,
     /// The system refused a thread: those already started go on, no other is asked for.

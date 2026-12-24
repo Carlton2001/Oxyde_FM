@@ -90,6 +90,7 @@ fn history_source_changed(source: &Path) -> io::Error {
 /// exclusively, or a temporary beside it for a replacement. A temporary name already
 /// taken is drawn again. With `verify_early`, its verification may start while the main
 /// stream is written; `reading` follows the same bytes in the source.
+#[allow(clippy::too_many_arguments)]
 fn write_output(
     source: &Path,
     destination: &Path,

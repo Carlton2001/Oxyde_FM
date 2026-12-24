@@ -226,6 +226,8 @@ impl Search<'_> {
     }
 }
 
+// Matched as soon as it is returned: a box would cost an allocation for each candidate.
+#[allow(clippy::large_enum_variant)]
 enum Entry {
     /// Left out, and not entered when it is a folder.
     Hidden,
