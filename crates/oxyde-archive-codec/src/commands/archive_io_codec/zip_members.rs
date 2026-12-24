@@ -26,6 +26,8 @@ const MEMBER_MEMORY: u64 = 160 * 1024 * 1024;
 /// A Deflate decoder and the buffers around it. Other methods let the archive choose the
 /// size of their dictionary: they stream, one at a time.
 const DECODER_MEMORY: u64 = 256 * 1024;
+/// What encryption and Deflate may add to a member of any size, and 0.1 % of a large one.
+const OVERHEAD: u64 = 1024;
 const MAX_THREADS: usize = 16;
 const PIECE: usize = 64 * 1024;
 /// Decoded faster than the parent creates its file: nothing to gain ahead of it.
@@ -280,6 +282,12 @@ impl Member {
         }
         // The data of a folder is never read. One that has some is not worth a difference.
         if entry.is_dir() && entry.compressed_size() != 0 {
+            return None;
+        }
+        // It would be read whole, where streaming stops at the end of the content: members
+        // that claim each other's bytes would multiply the reads.
+        let needed = entry.size().saturating_add(entry.size() / 1000 + OVERHEAD);
+        if entry.compressed_size() > needed {
             return None;
         }
         let memory = entry

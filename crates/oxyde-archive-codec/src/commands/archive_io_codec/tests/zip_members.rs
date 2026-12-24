@@ -14,6 +14,8 @@ struct Talk {
     until: u64,
     frames: u64,
     script: Script,
+    /// The bytes read from the archive.
+    read: u64,
     /// Every frame about the content, chunks as their member and length.
     content: Vec<(char, u64, usize)>,
 }
@@ -30,7 +32,9 @@ impl Exchange for Talk {
             Message::End { id } => self.content.push(('e', id, 0)),
             _ => {}
         }
-        self.broker.exchange(frame)
+        let reply = self.broker.exchange(frame)?;
+        self.read += reply.data.len() as u64;
+        Ok(reply)
     }
     fn turbo(&self) -> bool {
         self.frames < self.until
@@ -62,6 +66,7 @@ fn decode_until(
         until,
         frames: 0,
         script,
+        read: 0,
         content: Vec::new(),
     }));
     let result = run(
@@ -240,6 +245,53 @@ fn data_missing_at_the_end_of_the_archive_is_refused_alike() {
     same(&bytes, None, limits(1 << 20));
 }
 
+/// Each member claims the compressed bytes of all that follow. Streaming stops where its
+/// content ends; reading each claim whole would multiply the reads by their number.
+#[test]
+fn members_claiming_the_bytes_of_others_are_not_read_whole() {
+    // Noise, which Deflate cannot shorten: a claim soon exceeds the content.
+    let mut noise = 1u64;
+    let members: Vec<_> = (0..60)
+        .map(|id| {
+            let content = (0..70_000)
+                .map(|_| {
+                    noise = noise.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    (noise >> 56) as u8
+                })
+                .collect();
+            (format!("f{id}"), content, options())
+        })
+        .collect();
+    let mut bytes = archive(&members);
+    let (_, end) = places(&bytes, 0);
+    for index in 0..59 {
+        let (data, central) = places(&bytes, index);
+        let claim = (end - data) as u32;
+        bytes[central + 20..central + 24].copy_from_slice(&claim.to_le_bytes());
+    }
+    let one = decode_until(&bytes, 0, None, limits(8 << 20), quiet());
+    let several = decode_until(&bytes, u64::MAX, None, limits(8 << 20), quiet());
+    assert_eq!(one.error, None);
+    assert_eq!(several.error, None);
+    assert!(one.ended == several.ended);
+    // Reads may be cut differently, never repeated.
+    assert!(
+        several.talk.read <= one.talk.read * 3 / 2,
+        "{} {}",
+        several.talk.read,
+        one.talk.read
+    );
+    // What a member can need is still decoded ahead, at its largest.
+    let stored = options().compression_method(CompressionMethod::Stored);
+    for options in [
+        stored,
+        stored.with_aes_encryption(zip::AesMode::Aes256, "correct horse"),
+    ] {
+        let mut archive = opened(&files(1, 100_000, options));
+        assert!(Member::admitted(&mut archive, 0).is_some());
+    }
+}
+
 /// The manifest already refuses a total too large. Were it wrong, the bytes written would
 /// still count together, whichever thread decoded them.
 #[test]
@@ -257,6 +309,7 @@ fn written_bytes_count_together_across_threads() {
             until: if turbo { u64::MAX } else { 0 },
             frames: 0,
             script: quiet(),
+            read: 0,
             content: Vec::new(),
         }));
         let mut archive = opened(&bytes);
