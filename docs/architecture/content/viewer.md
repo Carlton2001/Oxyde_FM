@@ -6,7 +6,7 @@ The single view that shows one file in full, docked as a tab or in its own windo
 
 - The title bar's eye button opens or closes the single `viewer://` tab, alone in its panel. Tab drops never merge with it; split zones move it with its panel. The session restores it without listing or watching its location.
 - It follows the selection of the last active explorer tab: the cursor's (or anchor's) file if selected, else the first selected in list order. With no selection, preview and player are freed.
-- The panel never becomes active: the explorer keeps selection, keyboard and toolbar. Only the detached window takes keyboard focus.
+- The panel never becomes active: the explorer keeps selection, keyboard and toolbar. The detached window takes keyboard focus; docked, only a click in other content than an image does, for text selection, until a click among a pane's files.
 - On media, side arrows or ←/→ go to the previous or next file of the same type in the source list, and select it there.
 - Hovering a pane's quick-search icon expands its field without activating the pane, so the Viewer keeps its file.
 - Folders and archives show a tree. Files inside archives and unsupported types have no preview; unviewable files get a message and an Open button.
@@ -31,7 +31,7 @@ The single view that shows one file in full, docked as a tab or in its own windo
 | Content | Keys |
 | --- | --- |
 | Text, Markdown, PDF, Office, tree | Up, Down, Page Up, Page Down, Home, End scroll |
-| Image | `+`, `-` zoom, `0` fits |
+| Image | `+`, `-` zoom, `0` fits, Ctrl+C copies the image |
 | Sound, video | Shift+Left/Right seek 5 s, Home restarts, Up/Down volume, M mutes |
 
 ## Content types
@@ -104,6 +104,14 @@ Text, rendered Markdown and PDF text are selectable; Office documents are not.
 - Text copies the original, tabs included. Markdown joins selected blocks with line breaks.
 - PDF text comes with one box per character, from poppler on Linux and PDFium on Windows (`platform/pdf_text`). Ctrl+C reads pages not laid out in the background.
 - Dragging past the view scrolls it, faster with distance.
+
+## Copying an image
+
+`viewer/image_copy.rs`. Copy image puts the picture itself on the clipboard: toolbar button, right click, Ctrl+C in the Viewer's window (docked, Ctrl+C copies the selected file), and Copy's submenu for one image file in the list.
+
+- The whole decoded image goes, whatever the zoom; an animation gives the frame shown. A vector goes at its own size, 1024 px at least.
+- It is offered as PNG, encoded off the UI thread. Windows adds a 24-bit `CF_DIB` on white, for applications that read no PNG (`Platform::set_clipboard_image`); on Linux, GPUI offers the PNG.
+- The outcome shows over the image, or as a message of the main window from the file list.
 
 ## Folders and archives
 

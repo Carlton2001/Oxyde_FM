@@ -67,6 +67,6 @@ Optional single bar per window (`AppConfig::show_action_bar`, not in a file choo
 - Navigation bars keep Back, Forward, Up, the trash buttons and Open file location.
 - Groups: Undo, Redo; New; Cut, Copy, Paste; Open in terminal (Linux), Rename, Delete; Compress, Extract here, Extract to; Select all, Invert, Sort by, Filter by; Properties, More options (Windows).
 - Entries come from the selection's and folder's menus; unavailable ones are greyed. Delete becomes permanent with Shift or without a Recycle Bin.
-- Copy and Paste have a chevron for Copy name/path and Paste into folder.
+- Copy and Paste have a chevron for Copy name/path, Copy image (one image file) and Paste into folder.
 - Sizes (`ActionBarSize`) Small, Medium, Large scale measures by 1, 1.25, 1.5; the sidebar toolbar and rail follow. A narrow window scrolls the bar with the wheel.
 - Large selections are recomputed only when selection, folder or history change.

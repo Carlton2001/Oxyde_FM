@@ -304,6 +304,10 @@ pub(super) fn oxyde_context_menu_items_raw(
         }),
         on_hover: Some(std::rc::Rc::new({
             let h = h_app.clone();
+            // One picture on disk: its pixels can go to the clipboard as well.
+            let picture = (view.context_action_paths(&path).len() == 1
+                && crate::app::viewer::copyable_image(&entry))
+            .then(|| (i18n.text(Message::CopyImage).to_string(), path.clone()));
             let labels = [
                 (
                     i18n.text(Message::CopyName).to_string(),
@@ -319,7 +323,7 @@ pub(super) fn oxyde_context_menu_items_raw(
             move |position, open_left, app| {
                 h.update(app, |this, cx| {
                     use crate::app::{ContextMenuContent, ContextMenuInstance};
-                    let choices = labels
+                    let mut choices: Vec<_> = labels
                         .iter()
                         .map(|(label, names_only, icon)| {
                             let h = h.clone();
@@ -337,6 +341,23 @@ pub(super) fn oxyde_context_menu_items_raw(
                             .icon(icon.clone())
                         })
                         .collect();
+                    if let Some((label, path)) = &picture {
+                        let h = h.clone();
+                        let path = path.clone();
+                        choices.push(
+                            crate::components::dropdown::DropdownItem::new(
+                                label.clone(),
+                                move |_, app| {
+                                    h.update(app, |this, cx| {
+                                        this.execute_copy_image(path.clone(), cx);
+                                        this.context_menus.clear();
+                                        cx.notify();
+                                    });
+                                },
+                            )
+                            .icon(IconName::Picture),
+                        );
+                    }
                     this.context_menus.truncate(1);
                     this.context_menus.push(ContextMenuInstance {
                         shortcuts: this.context_menus.last().is_some_and(|menu| menu.shortcuts),

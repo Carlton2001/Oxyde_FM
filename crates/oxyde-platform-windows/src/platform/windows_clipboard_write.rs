@@ -5,7 +5,7 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, RegisterClipboardFormatA, SetClipboardData,
 };
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
-use windows::Win32::System::Ole::{CF_HDROP, CF_UNICODETEXT};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, CF_UNICODETEXT};
 use windows::Win32::UI::Shell::DROPFILES;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, HWND_MESSAGE, WINDOW_EX_STYLE, WINDOW_STYLE,
@@ -29,7 +29,7 @@ trait ClipboardApi {
     fn empty(&self) -> Result<()>;
     fn publish(&self, format: u32, handle: HGLOBAL) -> Result<()>;
     fn close(&self) -> Result<()>;
-    fn effect_format(&self) -> Result<u32>;
+    fn register(&self, name: &std::ffi::CStr) -> Result<u32>;
 }
 
 struct NativeApi;
@@ -109,15 +109,12 @@ impl ClipboardApi for NativeApi {
     fn close(&self) -> Result<()> {
         unsafe { CloseClipboard() }.map_err(|e| error("Cannot close clipboard", e))
     }
-    fn effect_format(&self) -> Result<u32> {
-        let format = unsafe {
-            RegisterClipboardFormatA(windows::core::PCSTR(
-                c"Preferred DropEffect".as_ptr().cast(),
-            ))
-        };
+    fn register(&self, name: &std::ffi::CStr) -> Result<u32> {
+        let format =
+            unsafe { RegisterClipboardFormatA(windows::core::PCSTR(name.as_ptr().cast())) };
         if format == 0 {
             return Err(error(
-                "Cannot register clipboard drop effect",
+                "Cannot register a clipboard format",
                 std::io::Error::last_os_error(),
             ));
         }
@@ -248,7 +245,7 @@ fn set_files_with(api: &dyn ClipboardApi, paths: &[String], cut: bool) -> Result
             .map_err(|error| CommandError::PathError(error.to_string()))?;
     }
     // Prepare both formats before changing the previous clipboard contents.
-    let format = api.effect_format()?;
+    let format = api.register(c"Preferred DropEffect")?;
     let effect = if cut { 2_u32 } else { 1_u32 };
     let effect = Buffer::new(api, &effect.to_le_bytes())?;
     let files = Buffer::new(api, &file_bytes(paths))?;
@@ -259,12 +256,22 @@ fn set_text_with(api: &dyn ClipboardApi, text: &str) -> Result<()> {
     let text = Buffer::new(api, &text_bytes(text))?;
     publish(api, &mut [(CF_UNICODETEXT.0 as u32, text)])
 }
+/// The PNG comes first: it keeps the transparency the bitmap lost.
+fn set_image_with(api: &dyn ClipboardApi, png: &[u8], dib: &[u8]) -> Result<()> {
+    let format = api.register(c"PNG")?;
+    let png = Buffer::new(api, png)?;
+    let dib = Buffer::new(api, dib)?;
+    publish(api, &mut [(format, png), (CF_DIB.0 as u32, dib)])
+}
 
 pub(super) fn set_files(paths: &[String], cut: bool) -> Result<()> {
     set_files_with(&NativeApi, paths, cut)
 }
 pub(super) fn set_text(text: &str) -> Result<()> {
     set_text_with(&NativeApi, text)
+}
+pub(super) fn set_image(png: &[u8], dib: &[u8]) -> Result<()> {
+    set_image_with(&NativeApi, png, dib)
 }
 
 #[cfg(test)]
@@ -411,7 +418,7 @@ mod tests {
             state.open = false;
             Ok(())
         }
-        fn effect_format(&self) -> Result<u32> {
+        fn register(&self, _: &std::ffi::CStr) -> Result<u32> {
             self.step("register")?;
             Ok(0xC000)
         }
@@ -484,6 +491,27 @@ mod tests {
             );
             assert_eq!(state.events[state.events.len() - 2..], ["close", "destroy"]);
             assert!(state.freed.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_image_is_published_as_png_then_bitmap_or_not_at_all() {
+        let api = FakeApi::new(None);
+        set_image_with(&api, b"png", b"bitmap").unwrap();
+        api.assert_released();
+        let state = api.state.borrow();
+        assert_eq!(&*state.memory[&state.clipboard[&0xC000]], b"png");
+        assert_eq!(
+            &*state.memory[&state.clipboard[&(CF_DIB.0 as u32)]],
+            b"bitmap"
+        );
+        for failure in [("allocate", 2), ("open", 1), ("publish", 2), ("close", 1)] {
+            let api = FakeApi::new(Some(failure));
+            assert!(set_image_with(&api, b"png", b"bitmap").is_err());
+            api.assert_released();
+            if failure.0 == "publish" {
+                assert!(api.state.borrow().clipboard.is_empty());
+            }
         }
     }
 

@@ -497,6 +497,7 @@ menu-expand-all = Expandir todo
 menu-collapse-all = Contraer todo
 
 menu-copy-path = Copiar ruta
+menu-copy-image = Copiar imagen
 
 sidebar-collapse-all = Contraer todo
 
@@ -1397,6 +1398,7 @@ properties-file-system = Sistema de archivos
 properties-copy-name-double-click = Doble clic para copiar el nombre
 
 toast-copied = Copiado al portapapeles
+toast-image-copied = Imagen copiada
 copy-too-large = La selección es demasiado grande para copiarla (más de 64 MB).
 toast-cut = Cortado al portapapeles
 toast-names-copied = { $count ->

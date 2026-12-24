@@ -1184,6 +1184,13 @@ impl Platform for WindowsPlatform {
         &super::windows_file_clipboard::WindowsFileClipboard
     }
 
+    fn set_clipboard_image(&self, image: super::ClipboardImage<'_>) -> Result<bool, String> {
+        super::windows_dib::opaque(image.width, image.height, image.bgra)
+            .and_then(|dib| super::windows_clipboard_write::set_image(image.png, &dib))
+            .map(|()| false)
+            .map_err(|error| format!("{error:?}"))
+    }
+
     fn regional_locale(&self) -> Option<String> {
         let mut buffer = [0u16; 85];
         let length =

@@ -6,6 +6,7 @@ mod deletion;
 mod display_options;
 mod document;
 mod fullscreen_controls;
+mod image_copy;
 mod image_interaction;
 mod keys;
 mod markdown;
@@ -23,6 +24,7 @@ mod tree;
 mod video_layout;
 mod volume;
 mod window;
+pub(crate) use image_copy::copyable_image;
 pub(crate) use window::close_viewer_windows;
 
 use super::OxydeApp;
@@ -90,6 +92,8 @@ pub(crate) struct Viewer {
     fullscreen_pending: bool,
     fullscreen_temporary: bool,
     image_view: image_interaction::ImageView,
+    /// A copy of the shown image is being written: another one waits for a new request.
+    copying_image: bool,
     fullscreen_controls: fullscreen_controls::Controls,
     overlay: media_overlay::Overlay,
     detached_window: Option<WindowHandle<window::ViewerWindow>>,
@@ -475,6 +479,7 @@ impl Viewer {
             fullscreen_pending: false,
             fullscreen_temporary: false,
             image_view: Default::default(),
+            copying_image: false,
             fullscreen_controls: Default::default(),
             overlay: Default::default(),
             detached_window: None,
@@ -626,6 +631,11 @@ impl Viewer {
         }
         let file = file.clone();
         self.load_content(&file, cx);
+    }
+
+    /// Whether a click in the docked Viewer left it the keyboard, to select its text.
+    pub(super) fn holds_keyboard(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
     }
 
     /// Only a detached window gives the Viewer keyboard focus. Docked, the

@@ -25,6 +25,7 @@ mod windows_cloud_status;
 mod windows_com;
 mod windows_copy_flush;
 mod windows_copy_staging;
+mod windows_dib;
 mod windows_disk_images;
 mod windows_download;
 mod windows_drives;

@@ -346,6 +346,7 @@ unknown-item = Unknown
 menu-expand-all = Expand all
 menu-collapse-all = Collapse all
 menu-copy-path = Copy path
+menu-copy-image = Copy image
 
 sidebar-collapse-all = Collapse all
 sidebar-scroll-top = Scroll to top
@@ -1098,6 +1099,7 @@ properties-file-system = File system
 properties-copy-name-double-click = Double-click to copy the name
 
 toast-copied = Copied to clipboard
+toast-image-copied = Image copied
 copy-too-large = The selection is too large to copy (over 64 MB).
 toast-cut = Cut to clipboard
 toast-names-copied = { $count ->

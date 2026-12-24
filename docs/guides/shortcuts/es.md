@@ -120,6 +120,7 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | Abrir en su aplicación | `Intro` |
 | Pantalla completa de una imagen o un vídeo | `F11` |
 | Seleccionar todo, copiar el texto | `Ctrl+A` · `Ctrl+C` |
+| Copiar la imagen | `Ctrl+C` |
 
 ## Diálogos y ventanas de herramientas
 

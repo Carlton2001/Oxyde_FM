@@ -154,6 +154,13 @@ impl Render for Viewer {
             .text_size(rems(0.8125))
             .track_focus(&self.focus)
             .key_context("Viewer")
+            // Docked, a press on a picture or its toolbar leaves the keyboard to the
+            // explorer; a text needs it for its selection.
+            .capture_any_mouse_down(cx.listener(|this, _, window, _| {
+                if !this.detached && this.shows_image() {
+                    window.prevent_default();
+                }
+            }))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
                 this.controls_pointer_moved(event.position, cx);
                 this.overlay_pointer_moved(Some(event.position), cx);
@@ -182,7 +189,8 @@ impl Render for Viewer {
                     && !event.keystroke.modifiers.alt
                     && (this.text_shortcut(event.keystroke.key.as_str(), cx)
                         || this.markdown_shortcut(event.keystroke.key.as_str(), cx)
-                        || this.pdf_shortcut(event.keystroke.key.as_str(), cx))
+                        || this.pdf_shortcut(event.keystroke.key.as_str(), cx)
+                        || this.image_shortcut(event.keystroke.key.as_str(), cx))
                 {
                     cx.stop_propagation();
                     return;
@@ -324,6 +332,19 @@ impl Viewer {
             // The buttons' cells close the bar at its right edge.
             .child(self.render_file_title(title, cx).mr(rems(0.5)))
             .child(self.render_display_options(cx))
+            .when(self.shows_image(), |bar| {
+                bar.child(
+                    bar_button(
+                        "viewer-copy-image",
+                        "icons/copy.svg",
+                        None,
+                        cx.i18n().text(Message::CopyImage),
+                        false,
+                        cx,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_image(cx))),
+                )
+            })
             .when(!self.detached && self.detachable(cx), |bar| {
                 bar.child(
                     bar_button(

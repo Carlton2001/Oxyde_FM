@@ -13,10 +13,12 @@ pub use viewer_media::{
     ViewerMediaCommand, MAX_VOLUME, MEDIA_ENDED, MEDIA_FAILED, MEDIA_INFO, MEDIA_LOADING,
     MEDIA_PAUSED, MEDIA_PLAYING, MEDIA_REPORT_BYTES,
 };
+mod clipboard_image;
 mod file_clipboard;
 mod quick_access;
 mod remote;
 mod volumes;
+pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
@@ -1855,6 +1857,12 @@ pub trait Platform: Send + Sync {
     ) -> Result<(f32, f32), String>;
 
     fn file_clipboard(&self) -> &dyn FileClipboard;
+
+    /// Puts a picture on the system clipboard. Returns whether the interface must write
+    /// its PNG file itself. Call it on a background worker, as for files.
+    fn set_clipboard_image(&self, _image: ClipboardImage<'_>) -> Result<bool, String> {
+        Ok(true)
+    }
 
     /// Builds a plain-data snapshot of an OS context menu for a file or folder. The OS
     /// keeps the menu (`NativeMenu::session`) for its commands and late submenus.

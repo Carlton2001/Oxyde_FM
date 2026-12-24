@@ -497,6 +497,7 @@ menu-expand-all = Alle ausklappen
 menu-collapse-all = Alle einklappen
 
 menu-copy-path = Pfad kopieren
+menu-copy-image = Bild kopieren
 
 sidebar-collapse-all = Alle einklappen
 
@@ -1397,6 +1398,7 @@ properties-file-system = Dateisystem
 properties-copy-name-double-click = Doppelklicken, um den Namen zu kopieren
 
 toast-copied = In die Zwischenablage kopiert
+toast-image-copied = Bild kopiert
 copy-too-large = Die Auswahl ist zu groß zum Kopieren (über 64 MB).
 toast-cut = In die Zwischenablage ausgeschnitten
 toast-names-copied = { $count ->

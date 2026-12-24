@@ -1,6 +1,6 @@
-//! The context menu of selectable text (text files, rendered Markdown and PDFs
-//! whose text the platform lays out):
-//! Copy, then Select all. A right press keeps the current selection.
+//! The context menu of the content: Copy, then Select all, for selectable text (text
+//! files, rendered Markdown and PDFs whose text the platform lays out), and Copy image
+//! for a picture. A right press keeps the current selection.
 use super::{content::Content, Viewer};
 use crate::{
     components::{
@@ -35,14 +35,18 @@ impl Viewer {
         }
     }
 
-    /// A right press on the content; `false` when it holds no selectable text.
+    fn has_content_menu(&self) -> bool {
+        self.has_selectable_text() || self.shows_image()
+    }
+
+    /// A right press on the content; `false` when it holds nothing to copy.
     pub(super) fn open_text_menu(
         &mut self,
         position: Point<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.has_selectable_text() {
+        if !self.has_content_menu() {
             return false;
         }
         self.text_menu = Some(TextMenu {
@@ -55,6 +59,15 @@ impl Viewer {
 
     fn text_menu_items(&self, cx: &mut Context<Self>) -> Vec<DropdownItem> {
         let viewer = cx.entity().downgrade();
+        if self.shows_image() {
+            let copy = DropdownItem::new(
+                cx.i18n().text(Message::CopyImage).to_string(),
+                move |_, cx| {
+                    let _ = viewer.update(cx, |this, cx| this.copy_image(cx));
+                },
+            );
+            return vec![copy.icon(IconName::Copy)];
+        }
         let entry = |label: Message, icon: IconName, key: &'static str, cx: &App| {
             let viewer = viewer.clone();
             let mut item = DropdownItem::new(cx.i18n().text(label).to_string(), move |_, cx| {
@@ -84,7 +97,7 @@ impl Viewer {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        if self.text_menu.is_some() && !self.has_selectable_text() {
+        if self.text_menu.is_some() && !self.has_content_menu() {
             self.text_menu = None;
         }
         let Some(menu) = &self.text_menu else {

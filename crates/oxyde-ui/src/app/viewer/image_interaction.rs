@@ -10,18 +10,21 @@ pub(super) struct ImageView {
     target: Bounds<Pixels>,
     drag: Option<Point<Pixels>>,
     zooming_until: Option<std::time::Instant>,
-    /// Zoom relative to the image's real size, shown briefly after a change.
-    zoom_label: Option<(u32, std::time::Instant)>,
+    /// Text shown briefly over the image: its zoom relative to its real size after a
+    /// change, or the outcome of a copy.
+    notice: Option<(SharedString, std::time::Instant)>,
     /// Fullscreen and detached state of the last frame: any change restarts the zoom.
     presentation: (bool, bool),
     /// Top of the label row, under the unzoomed image, from the last paint.
     labels_top: Pixels,
     /// Clock of the animation shown, restarted when the image changes.
     animation: Option<(ImageId, std::time::Instant)>,
+    /// The animation's frame last painted.
+    pub(super) frame: usize,
     /// The image's width in pixels, which the zoom's percentage counts against.
     natural_width: f32,
 }
-const ZOOM_LABEL_TIME: std::time::Duration = std::time::Duration::from_millis(1200);
+const NOTICE_TIME: std::time::Duration = std::time::Duration::from_millis(1200);
 impl Default for ImageView {
     fn default() -> Self {
         Self {
@@ -30,10 +33,11 @@ impl Default for ImageView {
             target: Bounds::default(),
             drag: None,
             zooming_until: None,
-            zoom_label: None,
+            notice: None,
             presentation: (false, false),
             labels_top: Pixels::ZERO,
             animation: None,
+            frame: 0,
             natural_width: 1.0,
         }
     }
@@ -112,11 +116,12 @@ impl Viewer {
         let handle = cx.entity().downgrade();
         let natural_width = image.size(0).width.0.max(1) as f32;
         self.image_view.natural_width = natural_width;
-        let zoom_label = self
+        let notice = self
             .image_view
-            .zoom_label
+            .notice
+            .as_ref()
             .filter(|(_, until)| *until > std::time::Instant::now())
-            .map(|(percent, _)| percent);
+            .map(|(text, _)| text.clone());
         let theme = *cx.theme();
         // Only fullscreen enlarges small images; windows show them at real size.
         let fit = if fullscreen {
@@ -159,7 +164,7 @@ impl Viewer {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    window.focus(&this.focus, cx);
+                    this.activate(window, cx);
                     if event.click_count == 1
                         && this.image_view.scale > 1.0
                         && this.image_view.target.contains(&event.position)
@@ -235,16 +240,17 @@ impl Viewer {
                                 + offset,
                             dimensions,
                         );
+                        let frame = animation
+                            .map_or(0, |started| animation_frame(&image, started.elapsed()));
                         let _ = handle.update(cx, |this, cx| {
                             this.image_view.target = target;
+                            this.image_view.frame = frame;
                             if reserve && this.image_view.labels_top != top {
                                 this.image_view.labels_top = top;
                                 cx.notify();
                             }
                             this.set_overlay_media(target, cx);
                         });
-                        let frame = animation
-                            .map_or(0, |started| animation_frame(&image, started.elapsed()));
                         if animation.is_some() && !cx.reduce_motion() && window.is_visible() {
                             window.request_animation_frame();
                         }
@@ -281,7 +287,7 @@ impl Viewer {
                         .child(labels),
                 )
             })
-            .when_some(zoom_label, |surface, percent| {
+            .when_some(notice, |surface, notice| {
                 surface.child(
                     div()
                         .absolute()
@@ -301,7 +307,7 @@ impl Viewer {
                                 .text_color(theme.text)
                                 .text_size(rems(0.8125))
                                 .tabular_figures()
-                                .child(format!("{percent}%")),
+                                .child(notice),
                         ),
                 )
             })
@@ -369,7 +375,6 @@ impl Viewer {
         let percent = (view.target.size.width.as_f32() * ratio / natural_width * 100.0)
             .round()
             .max(1.0) as u32;
-        view.zoom_label = Some((percent, std::time::Instant::now() + ZOOM_LABEL_TIME));
         let center = view.target.center();
         view.offset = anchored_offset(view.offset, anchor, center, ratio);
         view.scale = next;
@@ -378,20 +383,7 @@ impl Viewer {
         if next == 1.0 {
             view.offset = Point::default();
         }
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(ZOOM_LABEL_TIME).await;
-            let _ = this.update(cx, |this, cx| {
-                if this
-                    .image_view
-                    .zoom_label
-                    .is_some_and(|(_, until)| until <= std::time::Instant::now())
-                {
-                    this.image_view.zoom_label = None;
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
+        self.show_image_notice(format!("{percent}%").into(), cx);
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(180))
@@ -403,6 +395,27 @@ impl Viewer {
                     .is_some_and(|until| until <= std::time::Instant::now())
                 {
                     this.image_view.zooming_until = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    /// Shows `text` over the image for a moment.
+    pub(super) fn show_image_notice(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        self.image_view.notice = Some((text, std::time::Instant::now() + NOTICE_TIME));
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(NOTICE_TIME).await;
+            let _ = this.update(cx, |this, cx| {
+                if this
+                    .image_view
+                    .notice
+                    .as_ref()
+                    .is_some_and(|(_, until)| *until <= std::time::Instant::now())
+                {
+                    this.image_view.notice = None;
                     cx.notify();
                 }
             });

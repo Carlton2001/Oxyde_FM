@@ -120,6 +120,7 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Aprire nella sua applicazione | `Invio` |
 | Schermo intero per un'immagine o un video | `F11` |
 | Selezionare tutto, copiare il testo | `Ctrl+A` · `Ctrl+C` |
+| Copiare l'immagine | `Ctrl+C` |
 
 ## Finestre di dialogo e degli strumenti
 

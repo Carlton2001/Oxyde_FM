@@ -42,13 +42,13 @@ pub(super) fn close(window: &mut Window, cx: &mut App) {
 }
 
 /// A title bar button, named beside its icon when `label` is given; its tooltip
-/// names its key, as GPUI names it.
+/// names its keys.
 fn title_button(
     id: &'static str,
     icon: &'static str,
     label: Option<Message>,
     tooltip: Message,
-    shortcut: Option<&'static str>,
+    shortcut: Option<SharedString>,
     active: bool,
     cx: &App,
 ) -> Stateful<Div> {
@@ -62,12 +62,7 @@ fn title_button(
     // A label saying it all needs no tooltip.
     .when(
         !active && (label.is_none() || shortcut.is_some()),
-        |button| {
-            button.fixed_tooltip(Tooltip::with_shortcut(
-                cx.i18n().text(tooltip),
-                shortcut.map(|key| crate::shortcuts::key_label(key, cx.i18n()).into()),
-            ))
-        },
+        |button| button.fixed_tooltip(Tooltip::with_shortcut(cx.i18n().text(tooltip), shortcut)),
     )
     .child(bar_button::icon(
         icon,
@@ -137,8 +132,8 @@ impl Viewer {
         close(window, cx);
     }
 
-    /// The display options, then opening in the application, with another one, and
-    /// fullscreen.
+    /// The display options, then opening in the application, with another one, copying
+    /// the image and fullscreen.
     fn render_window_actions(&mut self, window: &Window, cx: &mut Context<Self>) -> Div {
         let open_with = self.open_with_path().is_some().then(|| {
             let button = title_button(
@@ -172,7 +167,7 @@ impl Viewer {
                         "icons/folder-open.svg",
                         Some(Message::Open),
                         Message::ViewerOpenInApplication,
-                        Some("enter"),
+                        Some(crate::shortcuts::key_label("enter", cx.i18n()).into()),
                         false,
                         cx,
                     )
@@ -182,6 +177,20 @@ impl Viewer {
                 )
             })
             .children(open_with)
+            .when(self.shows_image(), |bar| {
+                bar.child(
+                    title_button(
+                        "viewer-copy-image",
+                        "icons/copy.svg",
+                        None,
+                        Message::CopyImage,
+                        Some(crate::shortcuts::Command::Copy.label(cx.i18n()).into()),
+                        false,
+                        cx,
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_image(cx))),
+                )
+            })
             .when(self.fullscreen_capable(), |bar| {
                 bar.child(
                     title_button(
@@ -189,7 +198,7 @@ impl Viewer {
                         "icons/maximize-2.svg",
                         None,
                         Message::ViewerFullscreen,
-                        Some("f11"),
+                        Some(crate::shortcuts::key_label("f11", cx.i18n()).into()),
                         false,
                         cx,
                     )
