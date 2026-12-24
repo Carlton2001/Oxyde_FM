@@ -76,6 +76,9 @@ struct Session {
     scope: Option<Scope>,
     timing: Timing,
     tooltip: Option<AnyView>,
+    /// The preview hidden by a gap between two items, for the next one to show dimmed
+    /// while it loads. Dropped with the session, at the latest `BRIDGE_DELAY` later.
+    ghost: Option<super::PreviewPixels>,
     task: Option<Task<()>>,
     /// What the hovered item looked like when its tooltip was built.
     revision: Option<(String, u64)>,
@@ -86,6 +89,7 @@ impl Session {
     fn clear(&mut self) {
         self.timing.reset();
         self.tooltip = None;
+        self.ghost = None;
         self.scope = None;
         self.task = None;
         self.revision = None;
@@ -145,9 +149,12 @@ fn hide_gap(revision: u64, window: &mut Window, cx: &mut App) {
         .windows
         .get_mut(&id)
         .filter(|session| session.timing.in_gap(revision))
-        .and_then(|session| session.tooltip.take())
-        .is_some();
-    if hidden {
+        .and_then(|session| session.tooltip.take());
+    if let Some(view) = hidden {
+        let ghost = handover::pixels(view, cx);
+        if let Some(session) = cx.default_global::<Sessions>().windows.get_mut(&id) {
+            session.ghost = ghost;
+        }
         native_window::blank(id, cx);
         window.refresh();
     }
@@ -169,11 +176,13 @@ fn expire_bridge(revision: u64, window: &mut Window, cx: &mut App) {
 
 fn publish_tooltip(view: AnyView, window: &mut Window, cx: &mut App) {
     let id = window.window_handle().window_id();
-    cx.default_global::<Sessions>()
+    let session = cx
+        .default_global::<Sessions>()
         .windows
         .get_mut(&id)
-        .unwrap()
-        .tooltip = Some(view);
+        .unwrap();
+    session.tooltip = Some(view);
+    session.ghost = None;
     native_window::sync(window, cx);
     window.refresh();
 }

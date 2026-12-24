@@ -177,10 +177,20 @@ fn check_hidden_tooltip_releases_preview(reason: HideReason) {
                                 .get_mut(&id)
                                 .unwrap();
                             assert!(session.timing.warm);
+                            // Only the pixels stay, for the next card to show dimmed.
+                            assert!(session.tooltip.is_none());
+                            assert!(session.ghost.is_some());
                             assert!(session.timing.enter("after gap".into()));
                             assert!(!session.timing.expire(revision));
                             assert!(session.timing.leave("after gap"));
-                            assert!(session.timing.expire(session.timing.revision));
+                            let revision = session.timing.revision;
+                            super::super::expire_bridge(revision, window, cx);
+                            let session = cx
+                                .default_global::<Sessions>()
+                                .windows
+                                .get_mut(&id)
+                                .unwrap();
+                            assert!(session.ghost.is_none());
                             assert!(!session.timing.enter("after expiry".into()));
                         }
                         HideReason::InvalidOwner => dismiss_invalid_session(window, cx),
