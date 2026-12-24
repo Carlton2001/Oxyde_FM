@@ -478,9 +478,7 @@ fn cancellation_during_runtime_preparation_is_preserved_without_launching() {
 
 #[test]
 fn runtime_cleanup_preserves_a_foreign_child_instead_of_recursing() {
-    let mut profile = Profile::create().unwrap();
-    let runtime = Runtime::create(&native_probe::executable(), profile.sid, &|| Ok(())).unwrap();
-    profile.remove_before_execution().unwrap();
+    let runtime = Runtime::create(&native_probe::executable(), &|| Ok(())).unwrap();
     let root = runtime.root.clone();
     let foreign = root.join("foreign-sentinel.bin");
     std::fs::write(&foreign, b"must survive cleanup").unwrap();

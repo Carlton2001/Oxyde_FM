@@ -20,9 +20,7 @@ fn runtime_directory_guard_refuses_native_rename_during_handle_transition() {
             *observe.borrow_mut() = Some((root, original));
         }));
     });
-    let mut profile = Profile::create().unwrap();
-    profile.remove_before_execution().unwrap();
-    let runtime = Runtime::create(&source, profile.sid, &|| Ok(())).unwrap();
+    let runtime = Runtime::create(&source, &|| Ok(())).unwrap();
     let (root, original) = observed
         .borrow_mut()
         .take()
@@ -54,9 +52,7 @@ fn changed_bytes_on_same_object_before_admission_are_rejected() {
             *observe.borrow_mut() = Some(target.parent().unwrap().to_path_buf());
         }));
     });
-    let mut profile = Profile::create().unwrap();
-    profile.remove_before_execution().unwrap();
-    let error = Runtime::create(&source, profile.sid, &|| Ok(()))
+    let error = Runtime::create(&source, &|| Ok(()))
         .err()
         .expect("modified runtime was admitted");
     assert!(error.to_string().contains("provenance mismatch"), "{error}");

@@ -10,6 +10,7 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
 use std::os::windows::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
+use std::sync::Arc;
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Security::Authorization::*;
@@ -31,6 +32,8 @@ fn owned(raw: HANDLE) -> OwnedHandle {
 }
 
 mod profiles;
+mod shared;
+pub(super) use shared::release as release_shared_runtimes;
 
 struct Profile {
     sid: PSID,
@@ -81,7 +84,7 @@ impl Drop for Profile {
 }
 
 /// Handles prevent replacing the executable and staging directory until exit.
-/// Staging is always private; no checkout or global ACL is changed.
+/// No checkout or global ACL is changed.
 struct Runtime {
     binary: Option<File>,
     directory: Option<File>,
@@ -89,11 +92,7 @@ struct Runtime {
     root: PathBuf,
 }
 impl Runtime {
-    fn create(
-        source: &Path,
-        sid: PSID,
-        checkpoint: &dyn Fn() -> io::Result<()>,
-    ) -> io::Result<Self> {
+    fn create(source: &Path, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<Self> {
         checkpoint()?;
         // The executable's own links (Scoop `current`) are resolved once;
         // the ancestors held below must then be ordinary folders.
@@ -133,16 +132,11 @@ impl Runtime {
             root,
         };
         runtime.directory = Some(retain_for_delete(&runtime.root, true)?);
-        let mut sid_string = PWSTR::null();
-        unsafe { ConvertSidToStringSidW(sid, &mut sid_string) }.map_err(native)?;
-        let sid_text = unsafe { sid_string.to_string() }.map_err(io::Error::other);
-        unsafe {
-            LocalFree(Some(HLOCAL(sid_string.0.cast())));
-        }
+        // Any application package may read and run it, as Windows grants on an installed
+        // program: the copy serves workers that each have an identity of their own.
         let sddl = wide(format!(
-            "D:P(A;OICI;FA;;;{})(A;OICI;FA;;;SY)(A;OICI;GRGX;;;{})",
+            "D:P(A;OICI;FA;;;{})(A;OICI;FA;;;SY)(A;OICI;GRGX;;;S-1-15-2-1)(A;OICI;GRGX;;;S-1-15-2-2)",
             parent_user_sid()?,
-            sid_text?
         ));
         let mut descriptor = PSECURITY_DESCRIPTOR::default();
         unsafe {
@@ -462,7 +456,7 @@ impl Process {
 pub(super) struct Worker {
     pub(super) child: Process,
     pub(super) _job: OwnedHandle,
-    runtime: Option<Runtime>,
+    runtime: Option<Arc<Runtime>>,
     profile: Option<Profile>,
     budget: Option<super::windows_worker_budget::Permit>,
 }
@@ -478,6 +472,7 @@ impl Worker {
     pub(super) fn start_duplex(command: Command, memory: usize) -> io::Result<(Self, File, File)> {
         Self::start_duplex_checked(command, memory, &|| Ok(()))
     }
+    #[cfg(test)]
     pub(super) fn start_duplex_checked(
         command: Command,
         memory: usize,
@@ -538,7 +533,7 @@ impl Worker {
         checkpoint()?;
         let budget = super::windows_worker_budget::acquire(pool, memory, checkpoint)?;
         let profile = Profile::create()?;
-        let runtime = Runtime::create(Path::new(command.get_program()), profile.sid, checkpoint)?;
+        let runtime = shared::runtime(Path::new(command.get_program()), checkpoint)?;
         checkpoint()?;
         let job = super::windows_preview_worker::job(memory)?;
         let (parent_read, child_write) = pipe()?;
