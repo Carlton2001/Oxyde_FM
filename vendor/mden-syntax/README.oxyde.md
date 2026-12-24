@@ -5,8 +5,8 @@ Source: `crates/mden-syntax` of MDen, commit `695ddeb07aec4b00c72c8fb44eb3ef87c9
 then will depend on MDen's Git repository instead.
 
 Do not edit it here: change the crate in MDen, commit, then run the script.
-`-Check` verifies that the copy matches MDen's checkout;
-`scripts/test-windows.ps1` runs it when MDen is checked out next to Oxyde.
+`scripts/check-mden-syntax.py` verifies that the copy matches MDen's checkout;
+both full test suites run it when MDen is checked out next to Oxyde.
 The crate's own README describes it; its notices ship under
 `licenses/syntaxes/`.
 
@@ -15,8 +15,9 @@ The crate's own README describes it; its notices ship under
 Replace this copy with a Git dependency pinned to a MDen release tag, as GPUI
 is pinned to a Zed revision:
 `mden-syntax = { git = "https://github.com/<owner>/MDen", tag = "<release>" }`.
-Then delete `vendor/mden-syntax`, `scripts/sync-mden-syntax.ps1` and its call
-in `scripts/test-windows.ps1`; point the notice copies of
+Then delete `vendor/mden-syntax`, `scripts/sync-mden-syntax.ps1`,
+`scripts/check-mden-syntax.py` and its calls in `scripts/test-windows.ps1` and
+`scripts/test-linux.sh`; point the notice copies of
 `scripts/build-distribution.ps1` and `scripts/build-linux-packages.sh` at
 the crate's `notices/` in Cargo's Git checkout or keep a copy in `licenses/`;
 and replace the MDen rule that syncs Oxyde with one that names the release

@@ -29,14 +29,8 @@ try {
     $env:TMP = $fixtureRoot
     Write-Host "Native test fixtures: $fixtureRoot"
 
-    # The copy of MDen's syntax crate must follow MDen's checkout, where there is one;
-    # CI has none while MDen is private.
-    $mdenSyntax = Join-Path $projectRoot '../MDen/crates/mden-syntax'
-    if (Test-Path -LiteralPath $mdenSyntax) {
-        & (Join-Path $PSScriptRoot 'sync-mden-syntax.ps1') -Source $mdenSyntax -Check
-    } else {
-        Write-Host 'No MDen checkout next to Oxyde: vendor/mden-syntax not compared.'
-    }
+    & python scripts/check-mden-syntax.py
+    if ($LASTEXITCODE -ne 0) { throw 'vendor/mden-syntax does not match MDen.' }
 
     $phaseTimer = [Diagnostics.Stopwatch]::StartNew()
     # crates/oxyde/build.rs copies the fetched library next to the executables and tests.

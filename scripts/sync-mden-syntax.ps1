@@ -6,14 +6,19 @@ that the copy matches it.
 .DESCRIPTION
 Copies the files that MDen's Git tracks in the crate folder, as committed: the
 script refuses a crate folder with uncommitted changes, so that
-vendor/mden-syntax/README.oxyde.md names the commit copied. -Check compares the
-contents, line endings aside, and changes nothing.
+vendor/mden-syntax/README.oxyde.md names the commit copied. -Check runs
+scripts/check-mden-syntax.py, which only compares.
 #>
 param(
     [string]$Source = (Join-Path (Split-Path $PSScriptRoot -Parent) '../MDen/crates/mden-syntax'),
     [switch]$Check
 )
 $ErrorActionPreference = 'Stop'
+if ($Check) {
+    & python (Join-Path $PSScriptRoot 'check-mden-syntax.py') $Source
+    if ($LASTEXITCODE -ne 0) { throw 'vendor/mden-syntax does not match MDen.' }
+    return
+}
 $target = Join-Path (Split-Path $PSScriptRoot -Parent) 'vendor/mden-syntax'
 $provenance = 'README.oxyde.md'
 $source = (Resolve-Path -LiteralPath $Source).Path
@@ -29,31 +34,11 @@ $files = @(Invoke-Git ls-files -- .)
 if ($files.Count -eq 0) { throw "No tracked file in $source" }
 $commit = Invoke-Git rev-parse HEAD
 
-function Read-Text([string]$path) {
-    [IO.File]::ReadAllText($path).Replace("`r`n", "`n")
-}
-
 $copied = @()
 if (Test-Path -LiteralPath $target) {
     $copied = @(Get-ChildItem -LiteralPath $target -Recurse -File |
         ForEach-Object { [IO.Path]::GetRelativePath($target, $_.FullName).Replace('\', '/') } |
         Where-Object { $_ -ne $provenance })
-}
-
-if ($Check) {
-    $differences = @()
-    foreach ($file in $files) {
-        $copy = Join-Path $target $file
-        if (-not (Test-Path -LiteralPath $copy)) { $differences += "missing $file"; continue }
-        if ((Read-Text (Join-Path $source $file)) -cne (Read-Text $copy)) { $differences += "differs $file" }
-    }
-    foreach ($file in $copied | Where-Object { $files -notcontains $_ }) { $differences += "extra $file" }
-    if ($differences) {
-        $differences | ForEach-Object { Write-Host $_ }
-        throw "vendor/mden-syntax differs from ${source}: run scripts/sync-mden-syntax.ps1"
-    }
-    Write-Host "vendor/mden-syntax matches $source ($commit)"
-    return
 }
 
 if (Invoke-Git status --porcelain -- .) {
@@ -75,8 +60,8 @@ Source: ``crates/mden-syntax`` of MDen, commit ``$commit``, copied unchanged by
 then will depend on MDen's Git repository instead.
 
 Do not edit it here: change the crate in MDen, commit, then run the script.
-``-Check`` verifies that the copy matches MDen's checkout;
-``scripts/test-windows.ps1`` runs it when MDen is checked out next to Oxyde.
+``scripts/check-mden-syntax.py`` verifies that the copy matches MDen's checkout;
+both full test suites run it when MDen is checked out next to Oxyde.
 The crate's own README describes it; its notices ship under
 ``licenses/syntaxes/``.
 
@@ -85,8 +70,9 @@ The crate's own README describes it; its notices ship under
 Replace this copy with a Git dependency pinned to a MDen release tag, as GPUI
 is pinned to a Zed revision:
 ``mden-syntax = { git = "https://github.com/<owner>/MDen", tag = "<release>" }``.
-Then delete ``vendor/mden-syntax``, ``scripts/sync-mden-syntax.ps1`` and its call
-in ``scripts/test-windows.ps1``; point the notice copies of
+Then delete ``vendor/mden-syntax``, ``scripts/sync-mden-syntax.ps1``,
+``scripts/check-mden-syntax.py`` and its calls in ``scripts/test-windows.ps1`` and
+``scripts/test-linux.sh``; point the notice copies of
 ``scripts/build-distribution.ps1`` and ``scripts/build-linux-packages.sh`` at
 the crate's ``notices/`` in Cargo's Git checkout or keep a copy in ``licenses/``;
 and replace the MDen rule that syncs Oxyde with one that names the release

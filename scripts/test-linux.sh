@@ -17,6 +17,7 @@ for argument in "$@"; do
 done
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+python3 scripts/check-mden-syntax.py
 # The tests expect the default folder.
 export CARGO_TARGET_DIR=target
 bash scripts/check-linux.sh "${offline[@]}"
