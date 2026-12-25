@@ -34,7 +34,9 @@ impl OxydeApp {
                 let h = handle.clone();
                 container.capture_any_mouse_down(move |_, window, cx| {
                     h.update(cx, |this, cx| {
+                        // The groups of a duplicates tab take it back when pressed.
                         if this.regions.sidebar.is_focused(window)
+                            || this.regions.groups.is_focused(window)
                             || this.regions.settings.is_focused(window)
                             || this
                                 .viewers
@@ -63,14 +65,9 @@ impl OxydeApp {
                         content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
                     })
                     .when(
-                        pane.active_tab().quick_search_query().is_some(),
-                        |content| {
-                            content.child(if pane.active_tab().is_duplicates() {
-                                self.render_duplicates_banner(&p_id, cx)
-                            } else {
-                                self.render_quick_search_banner(&p_id, cx)
-                            })
-                        },
+                        pane.active_tab().quick_search_query().is_some()
+                            && !pane.active_tab().is_duplicates(),
+                        |content| content.child(self.render_quick_search_banner(&p_id, cx)),
                     )
                     .map(|content| {
                         if pane.active_tab().is_viewer() {
@@ -81,6 +78,14 @@ impl OxydeApp {
                         } else if pane.active_tab().is_settings() {
                             content.child(crate::components::settings::render_settings_pane(
                                 self,
+                                handle.clone(),
+                                window,
+                                cx,
+                            ))
+                        } else if pane.active_tab().is_duplicates() {
+                            content.child(crate::components::duplicate_groups::render(
+                                self,
+                                &p_id,
                                 handle.clone(),
                                 window,
                                 cx,

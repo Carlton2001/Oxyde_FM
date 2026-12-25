@@ -25,13 +25,11 @@ impl TabState {
 
     /// Whether the search field filters what is listed rather than searching a folder.
     pub(crate) fn filters_in_place(&self) -> bool {
-        self.path == "trash://" || self.is_duplicates()
+        self.path == "trash://"
     }
 
     pub(crate) fn grouping(&self) -> crate::date_groups::GroupMode {
-        if self.is_duplicates() {
-            crate::date_groups::GroupMode::Duplicates
-        } else if self.supports_grouping(self.group_mode) {
+        if self.supports_grouping(self.group_mode) {
             self.group_mode
         } else {
             crate::date_groups::GroupMode::None
@@ -45,11 +43,11 @@ impl TabState {
         if self.path == "__network_vincinity__" {
             return mode == GroupMode::None;
         }
+        // The copies of one group: nothing to group further.
         if self.is_duplicates() {
-            return false;
+            return mode == GroupMode::None;
         }
         match mode {
-            GroupMode::Duplicates => false,
             GroupMode::Deleted => self.path == "trash://",
             GroupMode::Origin => self.path == "trash://" || self.quick_search.is_some(),
             GroupMode::Created => self.path != "trash://" && self.archive_root.is_none(),

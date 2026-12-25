@@ -55,6 +55,7 @@ impl Render for OxydeApp {
         // After the selection drag and Shift, which its buttons follow.
         self.prepare_action_bar(cx);
         self.measure_metadata_columns(_window, cx);
+        self.prepare_duplicate_tabs(_window, cx);
         self.clamp_scrolls();
         self.follow_active_path(cx);
         self.follow_chooser(cx);

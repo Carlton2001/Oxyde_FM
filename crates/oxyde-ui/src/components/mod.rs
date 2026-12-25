@@ -8,6 +8,7 @@ pub(crate) mod conflict_dialog;
 mod context_menu;
 pub(crate) mod dialog;
 pub(crate) mod dropdown;
+pub(crate) mod duplicate_groups;
 pub(crate) mod file_list;
 pub(crate) mod format_dialog;
 mod history_actions;

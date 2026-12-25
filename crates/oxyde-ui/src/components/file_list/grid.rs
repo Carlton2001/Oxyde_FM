@@ -1,4 +1,3 @@
-use super::duplicate_header;
 use super::grid_card::{render_grid_card, GridCardParams};
 use super::group_header::render as group_header;
 use super::presentation::status_actions;
@@ -10,7 +9,7 @@ use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::tooltip::NativeTooltipExt;
 use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
-use crate::date_groups::{DisplayRow, GroupKey};
+use crate::date_groups::DisplayRow;
 use crate::format::{format_number, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::logical;
@@ -100,7 +99,7 @@ pub(super) fn render_grid_file_list(
     } else {
         match &tab.load_status {
             TabLoadStatus::Loading if tab.is_duplicates() => {
-                Some(cx.i18n().text(Message::QuickSearchRunning).to_string())
+                Some(tab.duplicates_progress(cx.i18n()).to_string())
             }
             TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
             TabLoadStatus::Ready => Some(
@@ -143,6 +142,8 @@ pub(super) fn render_grid_file_list(
             .when(protected_folder, |empty| empty.items_center())
             .text_color(theme.text_muted)
             .text_size(rems(0.8125))
+            // A search's progress stays still while it counts.
+            .when(tab.is_duplicates(), |empty| empty.tabular_figures())
             .child(if protected_folder {
                 super::protected_folder_message(message, &theme).into_any_element()
             } else {
@@ -205,7 +206,6 @@ pub(super) fn render_grid_file_list(
             let rows = rows.clone();
             let groups = presentation.groups.clone();
             let collapsed = tab.collapsed_groups.clone();
-            let comparing = tab.compared_groups();
             let provisional_sizes = tab.folder_sizes.provisional_paths();
             let selected = selected.clone();
             let drag_selection = drag_selection.clone();
@@ -217,27 +217,12 @@ pub(super) fn render_grid_file_list(
             let folder_subdirectory_flags = folder_subdirectory_flags.clone();
             let hovered_card = hovered_card.clone();
             let cloud_badges = view.cloud_badge_snapshot();
+            let copies = tab.listed_copies();
             move |range: std::ops::Range<usize>, cx: &mut App| {
                 range
                     .map(|row_index| {
                         let theme = *OxydeTheme::global(cx);
                         let indices = match &rows[row_index] {
-                            DisplayRow::Header(
-                                group @ GroupKey::Duplicate { group: rank, .. },
-                                _,
-                            ) => {
-                                return div().flex_none().child(duplicate_header::render(
-                                    group.clone(),
-                                    &files,
-                                    groups.get(group).map(Vec::as_slice).unwrap_or_default(),
-                                    collapsed.contains(group),
-                                    comparing.contains(rank),
-                                    pane_id.clone(),
-                                    handle.clone(),
-                                    crate::style::row_height(),
-                                    cx,
-                                ))
-                            }
                             DisplayRow::Header(group, count) => {
                                 return div().flex_none().child(group_header(
                                     group.clone(),
@@ -295,6 +280,9 @@ pub(super) fn render_grid_file_list(
                                 render_grid_card(
                                     GridCardParams {
                                         file,
+                                        copy_folder: copies
+                                            .as_ref()
+                                            .map(|copies| copies.folder(&path, cx.i18n())),
                                         path,
                                         name,
                                         is_dir,

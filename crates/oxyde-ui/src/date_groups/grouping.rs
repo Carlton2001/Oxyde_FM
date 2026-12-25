@@ -17,8 +17,6 @@ pub enum GroupMode {
     Created,
     Origin,
     Deleted,
-    /// The groups of a duplicate search: what its tab shows, never a choice nor saved.
-    Duplicates,
 }
 impl GroupMode {
     /// Those the menus offer.
@@ -42,7 +40,6 @@ impl GroupMode {
             Self::Created => Message::GroupCreated,
             Self::Origin => Message::TrashOriginalLocation,
             Self::Deleted => Message::GroupDeleted,
-            Self::Duplicates => Message::DuplicateTabTitle,
         }
     }
     pub fn is_calendar(self) -> bool {
@@ -129,11 +126,6 @@ pub enum GroupKey {
     Origin(OriginPath),
     MissingOrigin,
     MissingDate,
-    /// The files of `group` with the same contents, as far as they were compared.
-    Duplicate {
-        group: u32,
-        part: u32,
-    },
 }
 impl GroupKey {
     pub fn label(&self, i18n: &I18n) -> SharedString {
@@ -146,8 +138,6 @@ impl GroupKey {
             Self::NoExtension => i18n.text(Message::GroupNoExtension),
             Self::MissingOrigin => i18n.text(Message::GroupOriginUnknown),
             Self::MissingDate => i18n.text(Message::GroupDateUnknown),
-            // Its header names the files (`duplicate_header`).
-            Self::Duplicate { .. } => i18n.text(Message::DuplicateTabTitle),
         }
     }
 }
@@ -194,13 +184,6 @@ pub fn group_for_file(file: &FileEntry, mode: GroupMode, today: NaiveDate) -> Gr
                 .filter(|parent| !parent.as_os_str().is_empty())
                 .map(|parent| GroupKey::Origin(OriginPath(parent.to_string_lossy().into_owned())))
                 .unwrap_or(GroupKey::MissingOrigin)
-        }
-        GroupMode::Duplicates => {
-            let member = file.duplicate.unwrap_or_default();
-            GroupKey::Duplicate {
-                group: member.group,
-                part: member.part,
-            }
         }
     }
 }

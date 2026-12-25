@@ -24,6 +24,12 @@ pub(super) enum Owner {
         id: String,
         path: String,
     },
+    /// The copies of a duplicates tab's group, until another one is opened.
+    Duplicates {
+        id: String,
+        path: String,
+        opening: u64,
+    },
     FolderSizes {
         id: String,
         path: String,
@@ -37,6 +43,7 @@ impl Owner {
             Self::Listing { id, .. }
             | Self::Search { id, .. }
             | Self::Current { id, .. }
+            | Self::Duplicates { id, .. }
             | Self::FolderSizes { id, .. } => id,
         }
     }
@@ -58,6 +65,9 @@ impl Owner {
                     && tab.folder_sizes.generation == *generation
             }
             Self::Listing { path, .. } | Self::Current { path, .. } => &tab.path == path,
+            Self::Duplicates { path, opening, .. } => {
+                &tab.path == path && tab.opens_duplicates(*opening)
+            }
             Self::Search {
                 path, cancellation, ..
             } => {

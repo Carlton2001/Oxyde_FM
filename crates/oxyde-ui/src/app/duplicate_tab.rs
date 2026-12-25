@@ -1,19 +1,34 @@
 //! The tab of the main window that lists what a duplicate search found: the search itself,
 //! and what keeps its list true without searching again.
-mod banner;
 mod comparison;
+mod consulted;
+mod folders;
+mod groups;
+mod keys;
 mod last_copy;
+mod listing;
+mod navigation_bar;
 mod opening;
+mod view;
+
+pub(crate) use consulted::LostFiles;
+pub(crate) use folders::{is_ignored, Folder, Roots};
+pub(crate) use groups::{Group, GroupColumn};
+pub(crate) use keys::group_size_text;
+pub(crate) use listing::ListedCopies;
+pub(crate) use view::{GroupWidths, GroupsView};
 
 use super::search::{QuickSearchState, SearchCancellation};
 use super::OxydeApp;
-use crate::i18n::Message;
-use crate::workspace::{FileUpdate, TabLoadStatus, TabState};
-use gpui::Context;
+use crate::format::format_number;
+use crate::i18n::{FluentArgs, I18n, Message};
+use crate::workspace::{TabLoadStatus, TabState};
+use gpui::{Context, SharedString};
+use groups::Listing;
 use oxyde_platform_api::models::FileEntry;
 use oxyde_search::commands::duplicates::{
-    find_duplicates, still_duplicated, DuplicateSearchOptions, DuplicateSearchState, FoundFile,
-    Shown,
+    find_duplicates, still_duplicated, DuplicateSearchOptions, DuplicateSearchState,
+    DuplicateStage, DuplicatesProgress, FoundFile, Shown,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,9 +69,9 @@ pub(crate) struct DuplicateResults {
     check: Option<Check>,
     /// The groups whose contents are being compared.
     comparing: HashMap<u32, Arc<SearchCancellation>>,
-    /// Groups and files listed by the last check, whatever the filters show.
-    groups: usize,
-    files: usize,
+    /// Files found that were renamed from Oxyde, under their former names.
+    renamed: HashSet<String>,
+    view: GroupsView,
 }
 
 #[derive(Clone)]
@@ -91,8 +106,8 @@ impl DuplicateResults {
             stage: Stage::Searching(search.clone()),
             check: None,
             comparing: HashMap::new(),
-            groups: 0,
-            files: 0,
+            renamed: HashSet::new(),
+            view: GroupsView::default(),
         };
         (results, search)
     }
@@ -108,26 +123,17 @@ impl DuplicateResults {
         matches!(&self.stage, Stage::Searching(current) if Arc::ptr_eq(current, search))
     }
 
-    fn count(&mut self, listed: &[FileEntry]) {
-        let groups: HashSet<u32> = listed
-            .iter()
-            .filter_map(|file| file.duplicate)
-            .map(|member| member.group)
-            .collect();
-        self.groups = groups.len();
-        self.files = listed.len();
-    }
-
     /// A renamed file is still a copy unless names are compared. Its former name stays
     /// known too, for the renaming to be undone.
     fn follow_renamed_file(&mut self, old_path: &str, new_path: &str) {
-        if self.options.by_name {
-            return;
-        }
         if let Stage::Found { files, .. } = &mut self.stage {
             let Some(mut renamed) = files.iter().find(|file| file.path == old_path).cloned() else {
                 return;
             };
+            self.renamed.insert(old_path.to_owned());
+            if self.options.by_name {
+                return;
+            }
             if !files.iter().any(|file| file.path == new_path) {
                 renamed.path = new_path.to_owned();
                 Arc::make_mut(files).push(renamed);
@@ -142,9 +148,31 @@ impl DuplicateResults {
         Some(Self {
             check: None,
             comparing: HashMap::new(),
+            view: self.view.for_another_tab(),
             ..self.clone()
         })
     }
+}
+
+/// « Comparing content: 37,200 / 43,595 »
+fn progress_text(progress: &DuplicatesProgress, i18n: &I18n) -> SharedString {
+    let mut args = FluentArgs::new();
+    args.set(
+        "current",
+        format_number(progress.current as u64, i18n.language()),
+    );
+    args.set(
+        "total",
+        format_number(progress.total as u64, i18n.language()),
+    );
+    i18n.text_with_args(
+        if progress.stage == DuplicateStage::Scanning {
+            Message::DuplicateScanning
+        } else {
+            Message::DuplicateHashing
+        },
+        &args,
+    )
 }
 
 impl TabState {
@@ -164,6 +192,19 @@ impl TabState {
         self.duplicates
             .as_mut()
             .filter(|results| results.path == self.path)
+    }
+
+    /// How far the search of a duplicates tab is, in the list's place until it ends.
+    pub(crate) fn duplicates_progress(&self, i18n: &I18n) -> SharedString {
+        match self.shown_duplicates().map(|results| &results.stage) {
+            Some(Stage::Searching(search)) => search
+                .1
+                .lock()
+                .ok()
+                .map(|progress| progress_text(&progress, i18n)),
+            _ => None,
+        }
+        .unwrap_or_else(|| i18n.text(Message::QuickSearchRunning))
     }
 
     /// Why a duplicates tab without error lists nothing.
@@ -230,7 +271,10 @@ impl OxydeApp {
             Some(Stage::Found { .. }) => {}
         }
         if tab.quick_search.is_none() {
+            tab.return_to_duplicates();
             tab.duplicates_token(Default::default(), false);
+            // What was last read shows at once, before the files are read again.
+            self.open_duplicate_group(&id, cx);
         }
         self.check_duplicates(&id, cx);
         cx.notify();
@@ -285,35 +329,41 @@ impl OxydeApp {
         let worker = {
             let search = search.clone();
             cx.background_executor().spawn(async move {
-                let groups = runtime.block_on(find_duplicates(&search, roots, options, shown))?;
+                let searched = roots.clone();
+                let groups =
+                    runtime.block_on(find_duplicates(&search, searched, options, shown))?;
                 let entries: Vec<FileEntry> =
                     groups.into_iter().flat_map(|group| group.files).collect();
                 let found: Vec<FoundFile> = entries.iter().filter_map(FoundFile::of).collect();
-                Ok::<_, oxyde_core::models::CommandError>((entries, found))
+                Ok::<_, oxyde_core::models::CommandError>((Listing::new(entries, &roots), found))
             })
         };
         cx.spawn(async move |_, cx| {
             let result = worker.await;
-            // Recorded before the list is prepared: leaving the tab then loses nothing.
-            let entries = handle.update(cx, |this, cx| {
-                let tab = this.tab_mut(&id)?;
-                let results = tab
+            handle.update(cx, |this, cx| {
+                let Some(tab) = this.tab_mut(&id) else {
+                    return;
+                };
+                let Some(results) = tab
                     .duplicates
                     .as_mut()
-                    .filter(|results| results.is_searching(&search))?;
+                    .filter(|results| results.is_searching(&search))
+                else {
+                    return;
+                };
                 if search.0.load(Ordering::Relaxed) {
-                    return None;
+                    return;
                 }
                 cx.notify();
                 match result {
-                    Ok((entries, found)) => {
+                    Ok((listing, found)) => {
                         let unreadable = search.1.lock().map_or(0, |progress| progress.unreadable);
                         results.stage = Stage::Found {
                             files: Arc::new(found),
                             unreadable,
                         };
-                        results.count(&entries);
-                        Some(entries)
+                        this.take_duplicates(&id, listing, &HashMap::new(), cx);
+                        this.regions.groups_wanted = true;
                     }
                     Err(error) => {
                         log::warn!("Duplicate search failed: {error}");
@@ -322,36 +372,15 @@ impl OxydeApp {
                             search.running = false;
                         }
                         tab.load_status = TabLoadStatus::Error(Message::QuickSearchFailed);
-                        None
                     }
                 }
             });
-            let Some(entries) = entries else {
-                return;
-            };
-            let owner = super::file_preparation::Owner::Search {
-                id: id.clone(),
-                path: path.clone(),
-                cancellation: search.0.clone(),
-            };
-            let update = FileUpdate::Replace(entries.into());
-            if super::file_preparation::prepare(&handle, cx, &owner, update).await {
-                handle.update(cx, |this, cx| {
-                    if let Some(tab) = this.tab_mut(&id).filter(|tab| tab.path == path) {
-                        if let Some(search) = &mut tab.quick_search {
-                            search.running = false;
-                        }
-                        tab.load_status = TabLoadStatus::Ready;
-                    }
-                    cx.notify();
-                });
-            }
         })
         .detach();
         cx.notify();
     }
 
-    /// Redraws the banner's counts while `search` runs.
+    /// Redraws the progress while `search` runs.
     fn show_duplicates_progress(
         &self,
         id: String,
@@ -421,36 +450,32 @@ impl OxydeApp {
             again: false,
         });
         let by_size = results.options.by_size;
+        let roots = parse_duplicates_path(&path)
+            .map(|(roots, _)| roots)
+            .unwrap_or_default();
         let id = tab_id.to_owned();
         cx.spawn(async move |_, cx| {
-            let entries = {
+            let left = {
                 let (found, cancellation) = (found.clone(), cancellation.clone());
                 tokio::task::spawn_blocking(move || {
                     still_duplicated(&found, by_size, &cancellation)
+                        .map(|left| (Listing::new(left.entries, &roots), left.lost))
                 })
                 .await
                 .ok()
                 .flatten()
             };
-            if let Some(entries) = entries {
-                let current = handle.update(cx, |this, _| {
-                    this.tab_mut(&id)
+            if let Some((listing, lost)) = left {
+                handle.update(cx, |this, cx| {
+                    let current = this
+                        .tab_mut(&id)
                         .and_then(TabState::shown_duplicates_mut)
-                        .filter(|results| {
-                            results.found().is_some_and(|now| Arc::ptr_eq(now, &found))
-                        })
-                        .map(|results| results.count(&entries))
-                        .is_some()
+                        .and_then(|results| results.found())
+                        .is_some_and(|now| Arc::ptr_eq(now, &found));
+                    if current {
+                        this.take_duplicates(&id, listing, &lost, cx);
+                    }
                 });
-                if current {
-                    let owner = super::file_preparation::Owner::Search {
-                        id: id.clone(),
-                        path: path.clone(),
-                        cancellation: cancellation.clone(),
-                    };
-                    let update = FileUpdate::Replace(entries.into());
-                    super::file_preparation::prepare(&handle, cx, &owner, update).await;
-                }
             }
             handle.update(cx, |this, cx| {
                 let Some(tab) = this.tab_mut(&id) else {
@@ -467,15 +492,8 @@ impl OxydeApp {
                     return;
                 };
                 let changed = results.found().is_some_and(|now| !Arc::ptr_eq(now, &found));
-                if tab.path == path {
-                    if check.again || changed {
-                        this.check_duplicates(&id, cx);
-                    } else {
-                        if let Some(search) = &mut tab.quick_search {
-                            search.running = false;
-                        }
-                        tab.load_status = TabLoadStatus::Ready;
-                    }
+                if tab.path == path && (check.again || changed) {
+                    this.check_duplicates(&id, cx);
                 }
                 cx.notify();
             });
@@ -490,3 +508,5 @@ mod path_tests;
 #[cfg(test)]
 #[path = "duplicate_tab/tests/results.rs"]
 mod result_tests;
+#[cfg(test)]
+pub(crate) use result_tests::test_group;

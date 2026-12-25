@@ -1,10 +1,11 @@
 //! A deletion from the duplicates tab always leaves a copy: one that would take the last is
 //! refused, whatever the confirmation preference.
 use super::super::toasts::ToastKind;
+use super::consulted::taken_by;
 use super::{OxydeApp, TabState};
 use crate::i18n::Message;
 use gpui::{AsyncApp, Context};
-use oxyde_fs::systems::file_ops::{FileOpType, OpStatus};
+use oxyde_fs::systems::file_ops::OpStatus;
 use oxyde_search::commands::duplicates::{last_copies, FoundFile};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -63,8 +64,8 @@ impl LastCopyCheck {
     }
 }
 
-/// Whether an operation under way takes `path`, itself or with its folder.
-fn is_leaving(path: &str, leaving: &HashSet<PathBuf>) -> bool {
+/// Whether an operation takes `path`, itself or with its folder.
+pub(super) fn is_leaving(path: &str, leaving: &HashSet<PathBuf>) -> bool {
     !leaving.is_empty()
         && Path::new(path)
             .ancestors()
@@ -82,21 +83,13 @@ impl OxydeApp {
     /// The check a deletion from `tab` goes through; `None` outside a duplicates tab.
     pub(crate) fn last_copy_check(&self, tab: &TabState) -> Option<LastCopyCheck> {
         let (found, by_size) = tab.found_duplicates()?;
-        let leaving = self
-            .file_ops
-            .list_operations()
-            .into_iter()
-            .filter(|op| {
-                matches!(
-                    op.op_type,
-                    FileOpType::Delete | FileOpType::Trash | FileOpType::Move
-                ) && !matches!(
-                    op.status,
-                    OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)
-                )
-            })
-            .flat_map(|op| op.sources)
-            .collect();
+        let under_way = self.file_ops.list_operations().into_iter().filter(|op| {
+            !matches!(
+                op.status,
+                OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)
+            )
+        });
+        let leaving = taken_by(under_way);
         Some(LastCopyCheck {
             found,
             by_size,

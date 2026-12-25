@@ -17,7 +17,10 @@ use scope::Scope;
 mod results;
 mod scope;
 
-pub use results::{compare_contents, last_copies, still_duplicated, Comparison, FoundFile};
+pub use results::{
+    compare_contents, is_one_file, is_unchanged, last_copies, still_duplicated, Comparison,
+    FoundFile, Loss, Remaining,
+};
 pub use scope::Shown;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

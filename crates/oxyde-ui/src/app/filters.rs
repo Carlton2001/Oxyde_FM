@@ -52,7 +52,12 @@ impl OxydeApp {
         let tab = pane.active_tab_mut();
         change(tab);
         let id = tab.id.clone();
-        self.prepare_current_tab(id, cx);
+        if tab.is_duplicates() {
+            // They keep or hide whole groups: the copies listed stay.
+            self.refresh_duplicate_groups(&id, cx);
+        } else {
+            self.prepare_current_tab(id, cx);
+        }
         self.refresh_grid_menus(cx);
     }
 

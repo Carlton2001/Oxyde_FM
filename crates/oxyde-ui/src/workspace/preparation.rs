@@ -163,7 +163,7 @@ impl TabState {
             update,
             column: self.sort_column,
             direction: self.sort_direction,
-            filters: FileFilters::from_tab(self),
+            filters: FileFilters::of_list(self),
             calendar: CalendarReference::current(),
             keep_folder_sizes: self.show_size_histogram,
             sorted: self

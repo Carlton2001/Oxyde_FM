@@ -2,14 +2,13 @@ mod card_body;
 mod cloud_status;
 mod details;
 mod details_row;
-mod duplicate_header;
 mod filter_status;
 mod filters;
 mod grid;
 mod grid_card;
 mod grid_scroll;
 mod group_header;
-mod headers;
+pub(crate) mod headers;
 mod item_menu;
 mod presentation;
 mod scroll_top;
@@ -21,6 +20,7 @@ pub(crate) use cloud_status::cloud_status_message;
 pub(crate) use filters::{
     filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry, FilterFacets,
 };
+pub(crate) use group_header::badge;
 pub(crate) use presentation::{
     file_type_display, file_type_label, network_category, network_entry,
 };

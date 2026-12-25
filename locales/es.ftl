@@ -1271,6 +1271,8 @@ duplicate-disk = Disco n.º { $disk }
 
 duplicate-tab-title = Duplicados
 
+duplicate-searched-in = Duplicados en { $folders }
+
 duplicate-skip-managed = Omitir las carpetas del sistema y de las aplicaciones
 
 duplicate-edit = Modificar…
@@ -1279,10 +1281,53 @@ duplicate-stop = Detener
 
 duplicate-stopped = Búsqueda detenida.
 
-duplicate-copies = { $count ->
-    [one] { $number } copia
-   *[other] { $number } copias
+duplicate-filter = Filtrar los resultados…
+
+duplicate-column-copies = Copias
+
+duplicate-common-folder = Ubicación común
+
+duplicate-searched-folder = (carpeta examinada)
+
+duplicate-several-locations = (varias ubicaciones)
+
+duplicate-single-file = un solo archivo
+
+duplicate-single-file-hint = Varios nombres de un mismo archivo en el disco (enlaces físicos): eliminar uno no libera espacio.
+
+duplicate-copies-of = { $count ->
+    [one] { $number } copia de { $size }
+   *[other] { $number } copias de { $size }
     }
+
+duplicate-names-of = { $count ->
+    [one] { $number } nombre para un solo archivo de { $size }
+   *[other] { $number } nombres para un solo archivo de { $size }
+    }
+
+duplicate-ignored = Ignorada: { $folder }
+
+duplicate-ignored-hint = Las copias de esta carpeta no cuentan: un grupo solo permanece si tiene una en otra parte. Haga clic para volver a contarlas.
+
+duplicate-no-folders = Todas las copias están directamente en la carpeta examinada.
+
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } de { $group_count } grupo de duplicados
+   *[other] { $shown } de { $group_count } grupos de duplicados
+    }
+
+duplicate-group-files = Archivos del grupo «{ $name }»
+
+duplicate-lost-file = «{ $name }» ya no está en { $folder }
+
+duplicate-changed-file = «{ $name }» se ha modificado en { $folder }
+
+duplicate-lost-files = { $count ->
+    [one] { $number } archivo de este grupo ha desaparecido o se ha modificado
+   *[other] { $number } archivos de este grupo han desaparecido o se han modificado
+    }
+
+duplicate-group-over = Este grupo ya no tiene duplicados.
 
 duplicate-identical = Contenido idéntico
 

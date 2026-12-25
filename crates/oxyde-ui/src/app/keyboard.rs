@@ -31,7 +31,8 @@ impl OxydeApp {
     }
 
     pub(super) fn refresh_active_view(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if !self.file_keyboard_enabled(window) {
+        let groups = self.regions.groups.is_focused(window) && self.region_focused(window);
+        if !self.file_keyboard_enabled(window) && !groups {
             return;
         }
         let id = self.state.active_pane_id.clone();

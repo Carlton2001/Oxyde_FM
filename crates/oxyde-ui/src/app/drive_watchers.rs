@@ -5,7 +5,7 @@ use gpui::*;
 mod absences;
 mod changes;
 pub(super) use changes::{take_size_changes, SizeChanges};
-pub use changes::{DirectoryWatcher, WatcherChanges};
+pub use changes::{DirectoryChanges, DirectoryWatcher, WatcherChanges};
 use std::collections::{HashMap, HashSet};
 #[cfg(test)]
 use std::sync::{Arc, Mutex};
@@ -600,6 +600,9 @@ impl OxydeApp {
                             cx.notify();
                         });
                     }
+                    h.update(&mut cx, |this, cx| {
+                        this.follow_consulted_groups(&changed, cx)
+                    });
                 }
             }
         }));
@@ -723,6 +726,7 @@ impl OxydeApp {
                     })
                     .map(|tab| tab.watched_path()),
             );
+            needed.extend(pane.tabs.iter().flat_map(|tab| tab.consulted_folders()));
         };
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut visit);

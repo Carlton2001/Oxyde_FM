@@ -1271,6 +1271,8 @@ duplicate-disk = Disco n. { $disk }
 
 duplicate-tab-title = Duplicati
 
+duplicate-searched-in = Duplicati in { $folders }
+
 duplicate-skip-managed = Ignora le cartelle di sistema e delle applicazioni
 
 duplicate-edit = Modifica…
@@ -1279,10 +1281,53 @@ duplicate-stop = Interrompi
 
 duplicate-stopped = Ricerca interrotta.
 
-duplicate-copies = { $count ->
-    [one] { $number } copia
-   *[other] { $number } copie
+duplicate-filter = Filtra i risultati…
+
+duplicate-column-copies = Copie
+
+duplicate-common-folder = Posizione comune
+
+duplicate-searched-folder = (cartella esaminata)
+
+duplicate-several-locations = (più posizioni)
+
+duplicate-single-file = un solo file
+
+duplicate-single-file-hint = Più nomi dello stesso file sul disco (collegamenti fisici): eliminarne uno non libera spazio.
+
+duplicate-copies-of = { $count ->
+    [one] { $number } copia di { $size }
+   *[other] { $number } copie di { $size }
     }
+
+duplicate-names-of = { $count ->
+    [one] { $number } nome per un solo file di { $size }
+   *[other] { $number } nomi per un solo file di { $size }
+    }
+
+duplicate-ignored = Ignorata: { $folder }
+
+duplicate-ignored-hint = Le copie di questa cartella non contano: un gruppo resta solo se ne ha una altrove. Fai clic per contarle di nuovo.
+
+duplicate-no-folders = Tutte le copie sono direttamente nella cartella esaminata.
+
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } di { $group_count } gruppo di duplicati
+   *[other] { $shown } di { $group_count } gruppi di duplicati
+    }
+
+duplicate-group-files = File del gruppo «{ $name }»
+
+duplicate-lost-file = «{ $name }» non è più in { $folder }
+
+duplicate-changed-file = «{ $name }» è stato modificato in { $folder }
+
+duplicate-lost-files = { $count ->
+    [one] { $number } file di questo gruppo è scomparso o è stato modificato
+   *[other] { $number } file di questo gruppo sono scomparsi o sono stati modificati
+    }
+
+duplicate-group-over = Questo gruppo non ha più duplicati.
 
 duplicate-identical = Contenuto identico
 

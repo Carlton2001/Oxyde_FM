@@ -156,6 +156,18 @@ pub enum DragTarget {
         content_h: f32,
         track_id: String,
     },
+    /// The thumb of a duplicates tab's groups, or of the folders of its filter.
+    DuplicatesV {
+        pane_id: String,
+        folders: bool,
+        viewport_h: f32,
+        content_h: f32,
+        track_id: String,
+    },
+    /// The separator between a duplicates tab's groups and the copies below.
+    DuplicatesResize {
+        pane_id: String,
+    },
     PaneResize {
         split_id: String,
         child_idx: usize,

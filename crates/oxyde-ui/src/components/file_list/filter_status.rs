@@ -18,7 +18,8 @@ pub(super) fn chip(
     theme: OxydeTheme,
     cx: &App,
 ) -> Option<impl IntoElement> {
-    if !tab.has_column_filters() {
+    // The duplicates say what their filters hide above their groups.
+    if !tab.has_column_filters() || tab.is_duplicates() {
         return None;
     }
     let hidden = tab.files.len().saturating_sub(tab.filtered_files().len());

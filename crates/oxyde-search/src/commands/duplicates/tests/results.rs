@@ -31,6 +31,7 @@ impl Files {
     fn listed(&self) -> Vec<String> {
         still_duplicated(&self.found, true, &AtomicBool::new(false))
             .unwrap()
+            .entries
             .into_iter()
             .map(|entry| entry.name)
             .collect()
@@ -95,7 +96,40 @@ fn a_file_that_no_longer_matches_the_criteria_leaves() {
     std::fs::write(files.path("c"), b"longer").unwrap();
     assert_eq!(files.listed(), ["a", "b"]);
     let named = still_duplicated(&files.found, false, &AtomicBool::new(false)).unwrap();
-    assert_eq!(named.len(), 3, "a search by name alone ignores sizes");
+    assert_eq!(
+        named.entries.len(),
+        3,
+        "a search by name alone ignores sizes"
+    );
+}
+
+#[test]
+fn a_file_gone_is_told_from_one_that_changed() {
+    let files = files(&[
+        ("a", b"same"),
+        ("b", b"same"),
+        ("c", b"same"),
+        ("d", b"same"),
+    ]);
+    assert!(is_unchanged(&files.found, true));
+    std::fs::remove_file(files.path("a")).unwrap();
+    std::fs::write(files.path("c"), b"longer").unwrap();
+    // A folder that took the name of a file is not that file.
+    std::fs::remove_file(files.path("d")).unwrap();
+    std::fs::create_dir(files.path("d")).unwrap();
+    assert!(!is_unchanged(&files.found, true));
+    let left = still_duplicated(&files.found, true, &AtomicBool::new(false)).unwrap();
+    // The one copy left is listed no more, but it is not lost.
+    assert!(left.entries.is_empty());
+    let path = |name| files.path(name).to_string_lossy().into_owned();
+    assert_eq!(
+        left.lost,
+        HashMap::from([
+            (path("a"), Loss::Gone),
+            (path("c"), Loss::Changed),
+            (path("d"), Loss::Gone),
+        ])
+    );
 }
 
 #[test]
@@ -225,4 +259,24 @@ fn a_second_path_to_the_deleted_file_is_no_copy() {
     files.found.push(second);
     assert_eq!(files.listed(), ["a", "b"]);
     assert_eq!(files.last(&["a"]), ["a"]);
+}
+
+#[test]
+fn only_the_names_of_one_file_are_one_file() {
+    let files = files(&[("a", b"same"), ("other", b"same")]);
+    std::fs::hard_link(files.path("a"), files.path("b")).unwrap();
+    let paths: Vec<String> = ["a", "b", "other", "gone"]
+        .map(|name| path_text::encode(&files.path(name)))
+        .into();
+    let one = |indices: &[usize], cancelled: bool| {
+        is_one_file(
+            indices.iter().map(|index| paths[*index].as_str()),
+            &AtomicBool::new(cancelled),
+        )
+    };
+    assert!(one(&[0, 1], false));
+    assert!(!one(&[0, 1, 2], false));
+    assert!(!one(&[0, 1, 3], false));
+    assert!(!one(&[0], false));
+    assert!(!one(&[0, 1], true));
 }

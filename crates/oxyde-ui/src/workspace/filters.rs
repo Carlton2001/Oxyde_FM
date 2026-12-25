@@ -74,13 +74,22 @@ impl SizeCategory {
 }
 
 impl FileFilters {
-    pub(super) fn from_tab(tab: &TabState) -> Self {
+    /// What filters the list of `tab`: nothing in a duplicates tab, whose filters keep or
+    /// hide the groups and leave their copies whole.
+    pub(super) fn of_list(tab: &TabState) -> Self {
+        if tab.is_duplicates() {
+            Self::default()
+        } else {
+            Self::from_tab(tab)
+        }
+    }
+    pub(crate) fn from_tab(tab: &TabState) -> Self {
         Self {
             admission: tab.admission.clone(),
             filter_types: tab.filter_types.clone(),
             filter_name: tab.filter_name.clone(),
             filter_name_regex: tab.filter_name_regex,
-            search_text: if tab.filters_in_place() {
+            search_text: if tab.path == "trash://" {
                 tab.search_text.trim().to_lowercase()
             } else {
                 String::new()
@@ -151,22 +160,13 @@ impl FileFilters {
         if self.is_empty() {
             return files.to_vec();
         }
+        let passes = self.matcher(today);
+        files.iter().filter(|file| passes(file)).cloned().collect()
+    }
+    /// Whether an entry passes, the patterns compiled once.
+    pub(crate) fn matcher(&self, today: chrono::NaiveDate) -> impl Fn(&FileEntry) -> bool + '_ {
         let compiled = self.compile(today);
-        // Duplicates are only told from their copies: a group is kept whole or left out.
-        let kept: std::collections::HashSet<u32> = files
-            .iter()
-            .filter_map(|file| Some((file, file.duplicate?.group)))
-            .filter(|(file, _)| compiled.matches(file, None))
-            .map(|(_, group)| group)
-            .collect();
-        files
-            .iter()
-            .filter(|file| match file.duplicate {
-                Some(member) => kept.contains(&member.group),
-                None => compiled.matches(file, None),
-            })
-            .cloned()
-            .collect()
+        move |file| compiled.matches(file, None)
     }
     fn compile(&self, today: chrono::NaiveDate) -> CompiledFilters<'_> {
         CompiledFilters {
@@ -261,9 +261,6 @@ impl CompiledFilters<'_> {
             None => {
                 filters.search_text.is_empty()
                     || f.name.to_lowercase().contains(&filters.search_text)
-                    // Copies share their name: their folders tell them apart.
-                    || (f.duplicate.is_some()
-                        && f.path.to_lowercase().contains(&filters.search_text))
             }
         };
         matches_type
@@ -331,8 +328,10 @@ impl TabState {
         let today = chrono::Local::now().date_naive();
         let mut cache = self.filter_flags_cache.borrow_mut();
         let fresh = cache.as_ref().is_some_and(|scan| {
-            std::ptr::eq(scan.files.as_ptr(), std::sync::Arc::as_ptr(&self.files))
-                && scan.today == today
+            std::ptr::eq(
+                scan.files.as_ptr(),
+                std::sync::Arc::as_ptr(self.filterable_files()),
+            ) && scan.today == today
                 && scan.types == self.filter_types
                 && scan.sizes == self.filter_sizes
                 && scan.permissions == self.filter_permissions
@@ -341,7 +340,7 @@ impl TabState {
         });
         if !fresh {
             *cache = Some(FlagScan {
-                files: std::sync::Arc::downgrade(&self.files),
+                files: std::sync::Arc::downgrade(self.filterable_files()),
                 today,
                 types: self.filter_types.clone(),
                 sizes: self.filter_sizes.clone(),
@@ -366,35 +365,58 @@ impl TabState {
 
     /// Whether some present value is left out by each value filter.
     fn scan_filter_values(&self, today: chrono::NaiveDate) -> [bool; 5] {
+        let files = self.filterable_files();
         let permissions = !self.filter_permissions.is_empty()
-            && self.files.iter().any(|file| {
+            && files.iter().any(|file| {
                 file.mode
                     .is_some_and(|mode| !self.filter_permissions.contains(&mode))
             });
         let types = !self.filter_types.is_empty()
-            && self.files.iter().any(|file| {
+            && files.iter().any(|file| {
                 !self
                     .filter_types
                     .contains(&crate::components::file_list::file_type_label(file))
             });
         let sizes = !self.filter_sizes.is_empty()
-            && self.files.iter().any(|file| {
+            && files.iter().any(|file| {
                 SizeCategory::ALL
                     .iter()
                     .find(|category| category.matches(file.size))
                     .is_some_and(|category| !self.filter_sizes.contains(category))
             });
         let dates = !self.filter_dates.is_empty()
-            && crate::date_groups::counts_by_date(&self.files, today)
+            && crate::date_groups::counts_by_date(files, today)
                 .keys()
                 .any(|group| !self.filter_dates.contains(group));
         let deleted = !self.filter_deleted.is_empty()
-            && self.files.iter().filter_map(deleted_ms).any(|ms| {
+            && files.iter().filter_map(deleted_ms).any(|ms| {
                 !self
                     .filter_deleted
                     .contains(&DateGroup::for_timestamp(ms, today))
             });
         [types, sizes, permissions, dates, deleted]
+    }
+
+    /// The files the column filters choose from: those of the folder, or all the
+    /// duplicates found, of which the list only has one group.
+    fn filterable_files(&self) -> &std::sync::Arc<Vec<FileEntry>> {
+        self.duplicate_groups()
+            .map_or(&self.files, |groups| &groups.shown.listing.entries)
+    }
+
+    /// Puts back filters the tab had before it went elsewhere.
+    pub(crate) fn restore_filters(&mut self, filters: FileFilters) {
+        self.filter_types = filters.filter_types;
+        self.filter_name = filters.filter_name;
+        self.filter_name_regex = filters.filter_name_regex;
+        self.filter_original_location = filters.filter_original_location;
+        self.filter_sizes = filters.filter_sizes;
+        self.filter_size_range = filters.filter_size_range;
+        self.filter_permissions = filters.filter_permissions;
+        self.filter_dates = filters.filter_dates;
+        self.filter_date_range = filters.filter_date_range;
+        self.filter_deleted = filters.filter_deleted;
+        self.filter_deleted_range = filters.filter_deleted_range;
     }
 
     /// Whether any column filter is set, even one that keeps every entry.
@@ -516,7 +538,7 @@ impl TabState {
     ) {
         let filters = FileFilters::from_tab(self);
         let compiled = filters.compile(today);
-        for file in self.files.iter() {
+        for file in self.filterable_files().iter() {
             visit(file, compiled.matches(file, Some(column)));
         }
     }
@@ -527,7 +549,7 @@ impl TabState {
         let mut filters = FileFilters::from_tab(self);
         filters.clear_column(column);
         FacetKey {
-            files: std::sync::Arc::downgrade(&self.files),
+            files: std::sync::Arc::downgrade(self.filterable_files()),
             filters,
             today,
         }
@@ -536,7 +558,7 @@ impl TabState {
     /// Changes whenever the files or their filters do; keys caches of faceted counts.
     pub(crate) fn filter_revision(&self) -> (usize, u64) {
         (
-            std::sync::Arc::as_ptr(&self.files) as usize,
+            std::sync::Arc::as_ptr(self.filterable_files()) as usize,
             self.filter_cache_revision,
         )
     }
@@ -549,7 +571,7 @@ impl TabState {
         self.presentation_cache.get_mut().take();
         let mut reference = CalendarReference::current();
         reference.today = today;
-        self.cached_filtered_files = FileFilters::from_tab(self).snapshot(&self.files, today);
+        self.cached_filtered_files = FileFilters::of_list(self).snapshot(&self.files, today);
         self.calendar_reference = Some(reference);
         self.filter_cache_revision = self.filter_cache_revision.wrapping_add(1);
         self.recalculate_column_widths();
@@ -564,7 +586,9 @@ impl TabState {
             || !self.filter_deleted.is_empty()
             || self.filter_date_range.is_some()
             || self.filter_deleted_range.is_some();
-        if !calendar || self.calendar_reference.as_ref() == Some(reference) {
+        // The groups of a duplicates tab are filtered by its own refresh.
+        if !calendar || self.is_duplicates() || self.calendar_reference.as_ref() == Some(reference)
+        {
             return None;
         }
         Some(CalendarFilterRequest {

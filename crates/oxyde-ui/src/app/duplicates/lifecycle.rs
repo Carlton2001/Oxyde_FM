@@ -6,6 +6,9 @@ use gpui::*;
 use oxyde_platform_api::models::DriveInfo;
 use oxyde_search::commands::duplicates::DuplicateSearchOptions;
 
+/// Room for the drives, the folders and the criteria side by side.
+const LEAST_WIDTH: f32 = 820.0;
+
 /// A tool window must not keep Oxyde alive after its main window closes.
 pub(crate) fn close_duplicate_windows(cx: &mut App) -> bool {
     let mut closed = false;
@@ -24,8 +27,8 @@ impl OxydeApp {
         self.open_duplicate_criteria(None, window, cx);
     }
 
-    /// Opens the window, or brings it forward: on the locations and options of `edited`,
-    /// a search to change, else on the folders of the open tabs.
+    /// Opens the window, or brings it forward, with the folders of the open tabs listed:
+    /// checked, unless `edited`, a search to change, has its own locations and options.
     pub(crate) fn open_duplicate_criteria(
         &mut self,
         edited: Option<(Vec<String>, DuplicateSearchOptions)>,
@@ -33,11 +36,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.context_menus.clear();
-        let folders = if edited.is_some() {
-            Vec::new()
-        } else {
-            self.tab_folders()
-        };
+        let folders = self.tab_folders();
         for handle in cx.windows() {
             if let Some(handle) = handle.downcast::<DuplicateWindow>() {
                 cx.defer(move |cx| {
@@ -62,7 +61,7 @@ impl OxydeApp {
             .as_ref()
             .and_then(|v| serde_json::from_value::<[f32; 2]>(v.clone()).ok())
             .filter(|v| v.iter().all(|x| x.is_finite() && *x > 0.0))
-            .unwrap_or([760.0, 560.0]);
+            .unwrap_or([960.0, 560.0]);
         let title = cx.i18n().text(Message::ToolDuplicates);
         // GPUI draws a newly opened window before open_window returns. Its render
         // reads the owner, so creation must wait until this OxydeApp update ends.
@@ -88,8 +87,8 @@ impl OxydeApp {
                             point(px(160.0), px(140.0)),
                             size(
                                 px(dimensions[0]
-                                    .clamp(620.0, 1100.0)
-                                    .max(crate::scale::logical(620.0))),
+                                    .clamp(LEAST_WIDTH, 1300.0)
+                                    .max(crate::scale::logical(LEAST_WIDTH))),
                                 px(dimensions[1]
                                     .clamp(400.0, 900.0)
                                     .max(crate::scale::logical(400.0))),
@@ -98,7 +97,7 @@ impl OxydeApp {
                         cx,
                     )),
                     window_min_size: Some(size(
-                        px(crate::scale::logical(620.0)),
+                        px(crate::scale::logical(LEAST_WIDTH)),
                         px(crate::scale::logical(400.0)),
                     )),
                     titlebar: Some(TitlebarOptions {

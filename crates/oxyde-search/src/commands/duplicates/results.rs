@@ -23,6 +23,23 @@ pub struct FoundFile {
     pub member: DuplicateMember,
 }
 
+/// Why a file found is no copy any more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loss {
+    /// Deleted, moved away or renamed.
+    Gone,
+    /// Still there, with another size or date than what was compared.
+    Changed,
+}
+
+/// What is left of the files a search found.
+pub struct Remaining {
+    /// Those still to be listed.
+    pub entries: Vec<FileEntry>,
+    /// By path, every file found that is no copy any more.
+    pub lost: HashMap<String, Loss>,
+}
+
 impl FoundFile {
     /// `None` for an entry no duplicate search listed.
     pub fn of(entry: &FileEntry) -> Option<Self> {
@@ -39,12 +56,12 @@ impl FoundFile {
     }
 
     /// The file as it is now, unless it is gone or no longer what made it a member.
-    fn current(&self, by_size: bool) -> Option<FileEntry> {
+    fn current(&self, by_size: bool) -> Result<FileEntry, Loss> {
         let path = path_text::decode(&self.path);
-        let metadata = std::fs::symlink_metadata(&path).ok()?;
-        if !metadata.is_file() {
-            return None;
-        }
+        let metadata = std::fs::symlink_metadata(&path)
+            .ok()
+            .filter(|metadata| metadata.is_file())
+            .ok_or(Loss::Gone)?;
         let mut entry = file_entry_from_metadata(&path, &metadata);
         let same = if self.member.content == DuplicateContent::NotCompared {
             !by_size || entry.size == self.size
@@ -52,26 +69,30 @@ impl FoundFile {
             entry.size == self.size && entry.modified == self.modified
         };
         entry.duplicate = Some(self.member);
-        same.then_some(entry)
+        same.then_some(entry).ok_or(Loss::Changed)
     }
 }
 
-/// The entries of `found` still to be listed: those that remain what was compared, in a
-/// group that keeps two of them. A group whose comparison found no copy stays, to say so.
-/// `None` once cancelled. Blocking.
+/// Whether every file of `group` is still what was compared. Blocking.
+pub fn is_unchanged(group: &[FoundFile], by_size: bool) -> bool {
+    group.iter().all(|file| file.current(by_size).is_ok())
+}
+
+/// What remains of `found`: the files that are still what was compared, in a group that
+/// keeps two of them, and those lost. A group whose comparison found no copy stays, to say
+/// so. `None` once cancelled. Blocking.
 pub fn still_duplicated(
     found: &[FoundFile],
     by_size: bool,
     cancel: &AtomicBool,
-) -> Option<Vec<FileEntry>> {
-    let mut entries: Vec<FileEntry> = found
+) -> Option<Remaining> {
+    let (mut entries, lost): (Vec<FileEntry>, HashMap<String, Loss>) = found
         .par_iter()
-        .filter_map(|file| {
-            (!cancel.load(Ordering::Relaxed))
-                .then(|| file.current(by_size))
-                .flatten()
-        })
-        .collect();
+        .filter(|_| !cancel.load(Ordering::Relaxed))
+        .partition_map(|file| match file.current(by_size) {
+            Ok(entry) => rayon::iter::Either::Left(entry),
+            Err(loss) => rayon::iter::Either::Right((file.path.clone(), loss)),
+        });
     if cancel.load(Ordering::Relaxed) {
         return None;
     }
@@ -103,7 +124,7 @@ pub fn still_duplicated(
             }
         })
     });
-    Some(entries)
+    Some(Remaining { entries, lost })
 }
 
 /// What comparing the contents of a group tells.
@@ -221,10 +242,13 @@ pub fn last_copies(found: &[FoundFile], doomed: &HashSet<String>, by_size: bool)
             last.extend(deleted.iter().map(|file| file.path.clone()));
             continue;
         }
-        let identities: Vec<_> = deleted.iter().filter_map(|file| identity(file)).collect();
+        let identities: Vec<_> = deleted
+            .iter()
+            .filter_map(|file| identity(&file.path))
+            .collect();
         let copied = kept.iter().any(|file| {
-            file.current(by_size).is_some()
-                && identity(file).is_none_or(|identity| !identities.contains(&identity))
+            file.current(by_size).is_ok()
+                && identity(&file.path).is_none_or(|identity| !identities.contains(&identity))
         });
         if !copied {
             last.push(deleted[0].path.clone());
@@ -233,9 +257,30 @@ pub fn last_copies(found: &[FoundFile], doomed: &HashSet<String>, by_size: bool)
     last
 }
 
+/// Whether all `paths` are names of one file on the disk, its hard links: deleting some of
+/// them frees nothing. `false` where a volume does not tell, or once cancelled. Blocking.
+pub fn is_one_file<'a>(paths: impl IntoIterator<Item = &'a str>, cancel: &AtomicBool) -> bool {
+    let mut first = None;
+    let mut names = 0;
+    for path in paths {
+        if cancel.load(Ordering::Relaxed) {
+            return false;
+        }
+        let Some(identity) = identity(path) else {
+            return false;
+        };
+        // The first file unlike the others settles it: few groups are read whole.
+        if *first.get_or_insert(identity) != identity {
+            return false;
+        }
+        names += 1;
+    }
+    names > 1
+}
+
 /// Which file on the disk a path names, where the volume tells.
-fn identity(file: &FoundFile) -> Option<crate::platform::FileIdentity> {
-    let opened = open_regular(&path_text::decode(&file.path)).ok()?;
+fn identity(path: &str) -> Option<crate::platform::FileIdentity> {
+    let opened = open_regular(&path_text::decode(path)).ok()?;
     crate::platform::platform()
         .file_identity(&opened)
         .ok()

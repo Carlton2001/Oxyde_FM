@@ -1,5 +1,4 @@
 use super::details_row::{render_details_row, DetailsRowParams};
-use super::duplicate_header;
 use super::group_header::render as group_header;
 use super::headers::render_headers;
 use super::presentation::status_actions;
@@ -11,7 +10,7 @@ use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::tooltip::NativeTooltipExt;
 use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
-use crate::date_groups::{DisplayRow, GroupKey};
+use crate::date_groups::DisplayRow;
 use crate::format::{format_number, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Language, Message};
 use crate::scale::{logical, rem_pixels};
@@ -57,7 +56,7 @@ pub(super) fn render_details_file_list(
     } else {
         match &active_tab.load_status {
             TabLoadStatus::Loading if active_tab.is_duplicates() => {
-                Some(cx.i18n().text(Message::QuickSearchRunning).to_string())
+                Some(active_tab.duplicates_progress(cx.i18n()).to_string())
             }
             TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
             TabLoadStatus::Ready => Some(
@@ -290,7 +289,7 @@ pub(super) fn render_details_file_list(
                                 let selected_paths = selected_paths.clone();
                                 let action_target = action_target.clone();
                                 let drag_selection = drag_selection.clone();
-                                let comparing = active_tab.compared_groups();
+                                let copies = active_tab.listed_copies();
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
@@ -307,27 +306,6 @@ pub(super) fn render_details_file_list(
                                             }
                                             let theme = *OxydeTheme::global(cx);
                                             let index = match &rows[i] {
-                                                DisplayRow::Header(
-                                                    group @ GroupKey::Duplicate {
-                                                        group: rank, ..
-                                                    },
-                                                    _,
-                                                ) => {
-                                                    return duplicate_header::render(
-                                                        group.clone(),
-                                                        &files,
-                                                        groups
-                                                            .get(group)
-                                                            .map(Vec::as_slice)
-                                                            .unwrap_or_default(),
-                                                        collapsed.contains(group),
-                                                        comparing.contains(rank),
-                                                        p_id_for_list.clone(),
-                                                        h_inner.clone(),
-                                                        crate::style::row_height(),
-                                                        cx,
-                                                    )
-                                                }
                                                 DisplayRow::Header(group, count) => {
                                                     return group_header(
                                                         group.clone(),
@@ -384,6 +362,7 @@ pub(super) fn render_details_file_list(
                                                     is_dir,
                                                     is_selected,
                                                     is_action_target,
+                                                    copies: copies.as_ref(),
                                                     has_subdirectories,
                                                     p_id,
                                                     h,
@@ -752,6 +731,8 @@ pub(super) fn render_details_file_list(
                 .justify_center()
                 .text_color(theme.text_muted)
                 .text_size(rems(0.8125))
+                // A search's progress stays still while it counts.
+                .when(active_tab.is_duplicates(), |empty| empty.tabular_figures())
                 .child(if protected_folder {
                     super::protected_folder_message(message, &theme).into_any_element()
                 } else {

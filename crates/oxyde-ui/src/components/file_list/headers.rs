@@ -75,7 +75,8 @@ pub(super) fn render_headers(
     // on the header opens the filter; the tooltip says so, under what the filter keeps.
     let hint = i18n.text(Message::FilterRightClick).to_string();
     let filter = |column: FilterColumn, active: bool| {
-        Some(HeaderFilter {
+        // The filters of a duplicates tab are those of its groups, above.
+        (!tab.is_duplicates()).then(|| HeaderFilter {
             pane_id: pane_id.clone(),
             column,
             active,
@@ -208,16 +209,16 @@ pub(super) fn render_headers(
 }
 
 /// The filter a header cell opens.
-struct HeaderFilter {
-    pane_id: String,
-    column: FilterColumn,
+pub(crate) struct HeaderFilter {
+    pub(crate) pane_id: String,
+    pub(crate) column: FilterColumn,
     /// The filter hides entries: the funnel stays lit.
-    active: bool,
-    tooltip: String,
+    pub(crate) active: bool,
+    pub(crate) tooltip: String,
 }
 
 /// Opens the filter panel under its header cell, or closes it when it is already open there.
-fn open_filter(
+pub(crate) fn open_filter(
     handle: &Entity<OxydeApp>,
     pane_id: &str,
     column: FilterColumn,
@@ -240,8 +241,25 @@ fn open_filter(
     });
 }
 
+/// Remembers where the control it covers ends, for its filter panel to open under it.
+pub(crate) fn filter_anchor(key: String, handle: Entity<OxydeApp>) -> impl IntoElement {
+    canvas(
+        |bounds, _, _| bounds,
+        move |_, bounds, _, cx| {
+            let anchor = point(bounds.left(), bounds.bottom());
+            handle.update(cx, |this, _| {
+                this.context_anchor_points.insert(key.clone(), anchor);
+            });
+        },
+    )
+    .absolute()
+    .left_0()
+    .top_0()
+    .size_full()
+}
+
 #[allow(clippy::too_many_arguments)]
-fn header_cell(
+pub(crate) fn header_cell(
     label: &str,
     width: f32,
     is_active: bool,
@@ -324,22 +342,7 @@ fn header_cell(
                     ),
             )
         })
-        .child(
-            canvas(
-                |bounds, _, _| bounds,
-                move |_, bounds, _, cx| {
-                    let anchor = point(bounds.left(), bounds.bottom());
-                    anchor_handle.update(cx, |this, _| {
-                        this.context_anchor_points
-                            .insert(anchor_key.clone(), anchor);
-                    });
-                },
-            )
-            .absolute()
-            .left_0()
-            .top_0()
-            .size_full(),
-        )
+        .child(filter_anchor(anchor_key, anchor_handle))
         .hover(move |s| s.bg(theme.hover))
         .on_mouse_down(MouseButton::Left, on_click)
         // Only a right click opens the filter: the funnel shows it, a left click sorts.

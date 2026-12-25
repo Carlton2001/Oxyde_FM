@@ -115,6 +115,9 @@ impl OxydeApp {
         };
         self.invalidate_breadcrumb_validation();
         self.breadcrumb_editing = true;
+        // The location of the duplicates is no path to edit: another one is typed.
+        let typed = typed
+            .or_else(|| crate::app::duplicate_tab::is_duplicates_path(&path).then(String::new));
         // A name that is not UTF-8 is edited with U+FFFD.
         let path = typed.clone().unwrap_or_else(|| {
             crate::components::input::native_path_text(&oxyde_core::utils::path_text::display(

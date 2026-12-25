@@ -710,6 +710,39 @@ impl OxydeApp {
                     return true;
                 }
             }
+            DragTarget::DuplicatesV {
+                pane_id,
+                folders,
+                viewport_h,
+                content_h,
+                track_id,
+            } => {
+                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
+                    if let Some(groups) = self
+                        .state
+                        .find_pane(&pane_id)
+                        .and_then(|pane| pane.active_tab().duplicate_groups())
+                    {
+                        let target_px = drag_scrolled(
+                            viewport_h,
+                            content_h,
+                            viewport_h,
+                            pos.y.as_f32() - origin.y,
+                            self.grab_offset,
+                        );
+                        let list = if folders {
+                            &groups.folder_scroll
+                        } else {
+                            &groups.scroll
+                        };
+                        list.0
+                            .borrow()
+                            .base_handle
+                            .set_offset(Point::new(px(0.0), px(-target_px)));
+                        return true;
+                    }
+                }
+            }
             DragTarget::ContextMenuV {
                 menu_idx,
                 viewport_h,
@@ -769,10 +802,15 @@ impl OxydeApp {
                 | DragTarget::FileListV { .. }
                 | DragTarget::FileListH { .. }
                 | DragTarget::BreadcrumbV { .. }
+                | DragTarget::DuplicatesV { .. }
                 | DragTarget::ContextMenuV { .. } => {
                     if self.move_scrollbar_thumb(&target, pos) {
                         cx.notify();
                     }
+                }
+                DragTarget::DuplicatesResize { pane_id } => {
+                    self.resize_duplicate_groups(&pane_id, pos.y.as_f32() - self.grab_offset);
+                    cx.notify();
                 }
                 DragTarget::PaneResize {
                     split_id,

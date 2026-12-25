@@ -58,7 +58,7 @@ pub(super) fn render(
 }
 
 /// Folds or unfolds a group, on the press as the list's other rows.
-pub(super) fn toggle(
+fn toggle(
     group: GroupKey,
     pane_id: String,
     handle: Entity<OxydeApp>,
@@ -79,7 +79,7 @@ pub(super) fn toggle(
     }
 }
 
-pub(super) fn chevron(collapsed: bool, theme: OxydeTheme) -> Svg {
+fn chevron(collapsed: bool, theme: OxydeTheme) -> Svg {
     svg()
         .path(if collapsed {
             "icons/chevron-right.svg"
@@ -91,7 +91,7 @@ pub(super) fn chevron(collapsed: bool, theme: OxydeTheme) -> Svg {
         .text_color(theme.accent)
 }
 
-pub(super) fn badge(text: SharedString, theme: OxydeTheme) -> Div {
+pub(crate) fn badge(text: SharedString, theme: OxydeTheme) -> Div {
     div()
         .flex_none()
         .rounded_sm()

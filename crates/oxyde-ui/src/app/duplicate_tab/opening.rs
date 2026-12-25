@@ -62,21 +62,6 @@ impl OxydeApp {
             self.open_duplicate_criteria(Some(criteria), window, cx);
         }
     }
-
-    /// Closes the tab; the only one of its window goes to the home folder instead.
-    pub(super) fn close_duplicates(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        let Some((pane, index)) = self.search_tab_location(tab_id) else {
-            return;
-        };
-        if self.state.can_close_tabs_of(&pane) {
-            self.close_tab(&pane, index, cx);
-            return;
-        }
-        if let Some(tab) = self.tab_mut(tab_id) {
-            tab.duplicates = None;
-        }
-        self.load_path(&pane, WorkspaceState::home_location(), cx);
-    }
 }
 
 impl WorkspaceState {

@@ -26,6 +26,9 @@ fn separator(outlined: bool, theme: OxydeTheme) -> Hsla {
     }
 }
 
+/// The drives' column: a name and two badges. The folders beside it take the rest, for
+/// their paths.
+const DRIVES_WIDTH: Rems = rems(12.5);
 /// Corner radius shared by the window's framed blocks.
 pub(super) const PANEL_RADIUS: Rems = rems(0.5);
 /// The rows' radius inside a framed block, inset by its border.
@@ -38,7 +41,7 @@ impl DuplicateWindow {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let mut sidebar = div()
+        let sidebar = div()
             .id("duplicate-sidebar")
             .size_full()
             .overflow_y_scroll()
@@ -55,6 +58,7 @@ impl DuplicateWindow {
                 )
                 .mb(rems(0.5)),
             );
+        let drives: Vec<_> = self.locations.drives().collect();
         let folders: Vec<_> = self.locations.folders().collect();
         // The entry the keyboard outlines, in `location_entries` order.
         let cursor = self.keyboard_location(window);
@@ -100,7 +104,7 @@ impl DuplicateWindow {
                         .size(rems(0.875))
                         .text_color(theme.text_muted),
                 );
-            let outlined = cursor == Some(index);
+            let outlined = cursor == Some(drives.len() + index);
             folder_list = folder_list.child(
                 self.location_row(
                     ("duplicate-folder", index),
@@ -122,7 +126,7 @@ impl DuplicateWindow {
                 .when(folders.is_empty(), |row| row.rounded_t(PANEL_INNER_RADIUS))
                 .rounded_b(PANEL_INNER_RADIUS)
                 .flex_none()
-                .when(cursor == Some(folders.len()), |row| {
+                .when(cursor == Some(drives.len() + folders.len()), |row| {
                     self.cursor_outline(row, reveal, theme)
                 })
                 .px(rems(0.75))
@@ -165,15 +169,13 @@ impl DuplicateWindow {
                 }
             })
             .flex()
-            .flex_col()
-            .child(Self::list_label(Message::DuplicateFolders, theme, cx))
-            .child(folder_list);
+            .items_start()
+            .gap(rems(1.0));
 
-        let drives: Vec<_> = self.locations.drives().collect();
         if !drives.is_empty() {
             let mut drive_list = Self::panel(theme);
             for (index, location) in drives.iter().enumerate() {
-                let outlined = cursor == Some(folders.len() + 1 + index);
+                let outlined = cursor == Some(index);
                 drive_list = drive_list.child(
                     self.location_row(
                         ("duplicate-drive", index),
@@ -193,26 +195,35 @@ impl DuplicateWindow {
                     .child(Self::location_text(location, theme)),
                 );
             }
-            lists = lists
-                .child(Self::list_label(Message::DuplicateDrives, theme, cx).mt(rems(1.0)))
+            let mut column = div()
+                .w(DRIVES_WIDTH)
+                .flex_none()
+                .child(Self::list_label(Message::DuplicateDrives, theme, cx))
                 .child(drive_list);
+            if self.locations.selected_drives() > 1 {
+                column = column.child(
+                    div()
+                        .flex_none()
+                        .p(rems(0.75))
+                        .mt(rems(0.5))
+                        .rounded(PANEL_RADIUS)
+                        .border(rems(0.0625))
+                        .border_color(theme.warning_border)
+                        .bg(theme.warning_background)
+                        .text_color(theme.warning_text)
+                        .child(cx.i18n().text(Message::DuplicateWarning)),
+                );
+            }
+            lists = lists.child(column);
         }
-        sidebar = sidebar.child(lists);
-        if self.locations.selected_drives() > 1 {
-            sidebar = sidebar.child(
-                div()
-                    .flex_none()
-                    .p(rems(0.75))
-                    .mt(rems(0.5))
-                    .rounded(PANEL_RADIUS)
-                    .border(rems(0.0625))
-                    .border_color(theme.warning_border)
-                    .bg(theme.warning_background)
-                    .text_color(theme.warning_text)
-                    .child(cx.i18n().text(Message::DuplicateWarning)),
-            );
-        }
-        sidebar
+        lists = lists.child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(Self::list_label(Message::DuplicateFolders, theme, cx))
+                .child(folder_list),
+        );
+        sidebar.child(lists)
     }
 
     /// The frame holding a list of locations.

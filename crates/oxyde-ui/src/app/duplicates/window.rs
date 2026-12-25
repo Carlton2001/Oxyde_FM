@@ -6,7 +6,7 @@ use crate::theme::ThemeContext;
 use gpui::*;
 
 /// The criteria's width beside the locations, which take the rest.
-const CRITERIA_WIDTH: Rems = rems(19.0);
+const CRITERIA_WIDTH: Rems = rems(16.5);
 
 /// Whether the window stays open for the folder chooser it asked for, which then comes
 /// forward: Windows would destroy the chooser with it.
@@ -31,17 +31,22 @@ impl DuplicateWindow {
         self.locations.has_selection() && self.criteria.compares()
     }
 
-    /// Lists the duplicates in a tab of the main window, which comes forward. This window
-    /// stays behind, for another search.
-    fn search(&mut self, cx: &mut Context<Self>) {
-        if !self.can_search() {
+    /// Lists the duplicates in a tab of the main window, which comes forward, and closes
+    /// this one: the tab's Modify opens it again on the same search.
+    fn search(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if !self.can_search() || keeps_open(&self.owner, window, cx) {
             return;
         }
         let roots = self.locations.selected_paths();
         let options = self.criteria.options();
-        let owner = self.owner.clone();
+        let (owner, this) = (self.owner.clone(), window.window_handle());
         cx.defer(move |cx| {
             let _ = owner.update(cx, |owner, cx| owner.show_duplicates(roots, options, cx));
+            // After the main window came forward: closing the window in front first could
+            // let another application's come instead.
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |_, window, _| window.remove_window());
+            });
         });
     }
 }
@@ -88,7 +93,7 @@ impl Render for DuplicateWindow {
             }))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.focus.is_focused(window) && event.keystroke.key == "enter" {
-                    this.search(cx);
+                    this.search(window, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -164,8 +169,8 @@ impl Render for DuplicateWindow {
                     .icon("icons/search.svg")
                     .focus(&self.footer_focus[1])
                     .enabled(self.can_search())
-                    .on_press(move |_, cx| {
-                        let _ = search.update(cx, |this, cx| this.search(cx));
+                    .on_press(move |window, cx| {
+                        let _ = search.update(cx, |this, cx| this.search(window, cx));
                     }),
                 ),
             );

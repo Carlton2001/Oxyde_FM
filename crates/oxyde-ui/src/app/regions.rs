@@ -1,6 +1,6 @@
 //! The main window's regions, which F6 and Tab go through as Explorer's and GTK's do:
-//! the sidebar, the settings when open, then each pane's location and files. Each
-//! region is one stop, its arrows moving within it.
+//! the sidebar, the settings when open, then each pane's location and files, a duplicates
+//! tab's groups between them. Each region is one stop, its arrows moving within it.
 use super::OxydeApp;
 use crate::components::popup::keyboard;
 use crate::shortcuts::Command;
@@ -11,6 +11,11 @@ use gpui::*;
 pub(crate) struct RegionFocus {
     pub(crate) sidebar: FocusHandle,
     pub(crate) settings: FocusHandle,
+    /// The table of groups of the duplicates tab the active pane shows.
+    pub(crate) groups: FocusHandle,
+    /// A search found duplicates: their table takes the keyboard from the files at the
+    /// next frame.
+    pub(crate) groups_wanted: bool,
     /// The sidebar entry the keyboard is on, by `sidebar_keys::item_key`.
     pub(crate) sidebar_cursor: Option<String>,
     /// The sidebar entry a menu was opened on, by `sidebar_keys::item_key`, with that
@@ -26,6 +31,8 @@ impl RegionFocus {
         Self {
             sidebar: cx.focus_handle(),
             settings: cx.focus_handle(),
+            groups: cx.focus_handle(),
+            groups_wanted: false,
             sidebar_cursor: None,
             sidebar_menu: None,
             shortcuts: None,
@@ -39,6 +46,8 @@ enum Region {
     Settings,
     /// A pane's path, edited as Ctrl+L does.
     Location(String),
+    /// The groups of a duplicates tab, over their copies.
+    Groups(String),
     Files(String),
 }
 
@@ -59,9 +68,12 @@ impl OxydeApp {
             && self.open_many.is_none()
     }
 
-    /// Whether the sidebar or the settings hold the keyboard, no dialog taking it.
+    /// Whether the sidebar, the settings or the groups of duplicates hold the keyboard, no
+    /// dialog taking it.
     pub(super) fn region_focused(&self, window: &Window) -> bool {
-        (self.regions.sidebar.is_focused(window) || self.regions.settings.is_focused(window))
+        (self.regions.sidebar.is_focused(window)
+            || self.regions.settings.is_focused(window)
+            || self.regions.groups.is_focused(window))
             && self.regions_available()
     }
 
@@ -76,6 +88,9 @@ impl OxydeApp {
         self.state.layout.visit_panes(&mut |pane| {
             if !pane.active_tab().is_tool() {
                 regions.push(Region::Location(pane.id.clone()));
+                if pane.active_tab().duplicate_groups().is_some() {
+                    regions.push(Region::Groups(pane.id.clone()));
+                }
                 regions.push(Region::Files(pane.id.clone()));
             }
         });
@@ -87,6 +102,8 @@ impl OxydeApp {
             Region::Sidebar
         } else if self.regions.settings.is_focused(window) {
             Region::Settings
+        } else if self.regions.groups.is_focused(window) {
+            Region::Groups(self.state.active_pane_id.clone())
         } else if self.breadcrumb_editing {
             Region::Location(
                 self.breadcrumb_pane_id
@@ -123,6 +140,21 @@ impl OxydeApp {
                 self.enter_files(window, cx);
                 true
             }
+            Region::Groups(pane) if escape => {
+                // As in the files, Escape empties the search field first.
+                let filtered = self
+                    .state
+                    .find_pane(&pane)
+                    .map(|pane| pane.active_tab())
+                    .filter(|tab| !tab.search_text.is_empty())
+                    .map(|tab| tab.id.clone());
+                match filtered {
+                    Some(tab) => self.clear_duplicate_text(&tab, cx),
+                    None => self.enter_files(window, cx),
+                }
+                true
+            }
+            Region::Groups(pane) => self.duplicate_groups_key(&pane, keystroke, window, cx),
             Region::Sidebar => self.sidebar_key(keystroke, window, cx),
             Region::Settings if self.shortcuts_key(keystroke, cx) => true,
             Region::Settings => {
@@ -187,6 +219,10 @@ impl OxydeApp {
                 window.focus(&self.focus_handle, cx);
                 self.begin_breadcrumb_edit(pane, window, cx);
                 return self.breadcrumb_editing;
+            }
+            Region::Groups(pane) => {
+                self.activate_pane(&pane, cx);
+                window.focus(&self.regions.groups, cx);
             }
             Region::Files(pane) => {
                 self.activate_pane(&pane, cx);

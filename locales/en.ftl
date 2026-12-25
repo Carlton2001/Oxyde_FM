@@ -982,14 +982,41 @@ duplicate-unreadable = { $count ->
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disk #{ $disk }
 duplicate-tab-title = Duplicates
+duplicate-searched-in = Duplicates in { $folders }
 duplicate-skip-managed = Skip system and application folders
 duplicate-edit = Edit…
 duplicate-stop = Stop
 duplicate-stopped = Search stopped.
-duplicate-copies = { $count ->
-    [one] { $number } copy
-   *[other] { $number } copies
+duplicate-filter = Filter results…
+duplicate-column-copies = Copies
+duplicate-common-folder = Common location
+duplicate-searched-folder = (searched folder)
+duplicate-several-locations = (several locations)
+duplicate-single-file = single file
+duplicate-single-file-hint = Several names of the same file on the disk (hard links): deleting one frees no space.
+duplicate-copies-of = { $count ->
+    [one] { $number } copy of { $size }
+   *[other] { $number } copies of { $size }
     }
+duplicate-names-of = { $count ->
+    [one] { $number } name for a single file of { $size }
+   *[other] { $number } names for a single file of { $size }
+    }
+duplicate-ignored = Ignored: { $folder }
+duplicate-ignored-hint = Copies in this folder do not count: a group only stays if it has one elsewhere. Click to count them again.
+duplicate-no-folders = All the copies are directly in the searched folder.
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } of { $group_count } duplicate group
+   *[other] { $shown } of { $group_count } duplicate groups
+    }
+duplicate-group-files = Files in group “{ $name }”
+duplicate-lost-file = “{ $name }” is no longer in { $folder }
+duplicate-changed-file = “{ $name }” was modified in { $folder }
+duplicate-lost-files = { $count ->
+    [one] { $number } file of this group is gone or was modified
+   *[other] { $number } files of this group are gone or were modified
+    }
+duplicate-group-over = This group has no duplicates left.
 duplicate-identical = Identical content
 duplicate-different = Different content
 duplicate-compare = Compare content

@@ -1,6 +1,6 @@
 # Folder watching
 
-For each watched folder (tabs, expanded folders, drive roots, live sizes), Oxyde chooses between system events and `notify` polling. The change queue, list refresh and folder sizes are separate.
+For each watched folder (tabs, expanded folders, drive roots, live sizes, the folders of the [duplicates group consulted](../interface/search.md#results-tab)), Oxyde chooses between system events and `notify` polling. The change queue, list refresh and folder sizes are separate.
 
 | Part | Code |
 | --- | --- |

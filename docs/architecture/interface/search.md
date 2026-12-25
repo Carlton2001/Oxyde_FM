@@ -47,11 +47,19 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 
 [`duplicate_tab`](../../../crates/oxyde-ui/src/app/duplicate_tab.rs) owns the tab. Its location, `search://["duplicates",[roots],options]`, gives it history, tab moves and splits like any other.
 
-- A search reuses the window's Duplicates tab. "Modify" reopens the criteria window on the tab's search.
-- Rows are ordinary files, with the main window's selection, menus, previews and operations. Groups come largest first; a sort orders the files within each.
-- Filters keep a group whole as soon as one of its files matches.
+- The criteria window lists the drives and the folders side by side, so that both show without scrolling.
+- The criteria window closes once its search starts, after the main window came forward. A search reuses the Duplicates tab, whose "Modify" opens that window again on the tab's locations and options, beside the folders of the open tabs.
+- The navigation bar says where the search ran in place of a path, the files it could not read, Stop while it runs and "Modify" (`navigation_bar.rs`). The progress shows in the list's place.
+- The tab is not a folder's list: a table of groups on top, and under it the copies of the selected group, one group at a time, each under a strip that says what it lists ([`duplicate_groups`](../../../crates/oxyde-ui/src/components/duplicate_groups.rs)). Those copies are the ordinary file list, with its views, sort, selection, menus and operations.
+- `Listing` (`groups.rs`) holds everything found; `Listing::shown` filters and sorts the groups off the UI thread, by criteria kept in `GroupsView`. A change while it runs only runs it again (`refresh_duplicate_groups`).
+- Text, size, type and date keep a group by any one of its copies, and never hide copies of a group shown. The text matches names and paths from the searched folder; `*` and `?` make it a pattern. The tab's column filters serve the groups (`FileFilters::of_list` leaves the copies unfiltered), and their panel counts everything found (`filterable_files`).
+- A folder unchecked in Folders is ignored with all it holds: a group stays only by a copy elsewhere. Each folder counts the groups that have a copy in it, whatever is ignored.
+- Paths start at the searched folder, or at its name when several were searched (`Roots`).
+- "Single file" marks a group whose names are all hard links to one file: deleting one frees nothing (`is_one_file`, read in the background after the table shows).
 - `TabState::duplicates` keeps the files found while the tab is elsewhere. A finished operation, F5 or a return reads those files again (`still_duplicated`) and never searches.
-- Files found without comparing contents can be compared group by group (`comparison.rs`); different ones stay listed, in parts.
+- Only the group consulted is live (`consulted.rs`); the others are not, on purpose. The folders of its copies are watched (32 at most), and its files are read when it opens and when those folders change. Once one is gone or changed, everything found is read again.
+- A copy taken by another program is named under the strip. A group left without copies leaves the table, and the reason takes the place of its copies until another group is selected. What Oxyde deleted, moved or renamed itself is not told: the next group follows.
+- Files found without comparing contents can be compared group by group, from the strip over the copies (`comparison.rs`); different ones stay listed, in parts.
 - The session leaves the tab out, so that no search starts by itself at launch. A pane holding nothing else reopens on home.
 
 ### Last copy

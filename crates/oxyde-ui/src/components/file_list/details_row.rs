@@ -2,6 +2,7 @@ use super::presentation::{
     action_target_border, drag_handle, file_type_display, network_category, selection_checkbox,
     size_histogram, size_loading,
 };
+use crate::app::duplicate_tab::ListedCopies;
 use crate::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::components::icons::render_file_icon;
 use crate::components::tooltip::hover::SharedTooltipExt;
@@ -24,6 +25,8 @@ pub(super) struct DetailsRowParams<'a> {
     pub(super) is_selected: bool,
     /// The entry Rename and F2 act on within the selection: the only outlined row.
     pub(super) is_action_target: bool,
+    /// In a duplicates tab, what tells the copies apart.
+    pub(super) copies: Option<&'a ListedCopies>,
     pub(super) has_subdirectories: bool,
     pub(super) p_id: String,
     pub(super) h: Entity<OxydeApp>,
@@ -62,6 +65,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         is_dir,
         is_selected,
         is_action_target,
+        copies,
         has_subdirectories,
         p_id,
         h,
@@ -443,9 +447,12 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .text_color(theme.text_muted)
                         .truncate()
                         // The end of the path often tells copies apart.
-                        .when(file.duplicate.is_some(), |cell| cell.text_ellipsis_middle())
+                        .when(copies.is_some(), |cell| cell.text_ellipsis_middle())
                         .text_size(rems(0.75))
-                        .child(super::presentation::parent_folder(file)),
+                        .child(match copies {
+                            Some(copies) => copies.folder(&path, cx.i18n()),
+                            None => super::presentation::parent_folder(file),
+                        }),
                 )
             })
             .when(!network_panel, |row| {

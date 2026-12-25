@@ -66,6 +66,11 @@ pub struct DirectoryChanges {
 }
 
 impl DirectoryChanges {
+    /// Whether something in the folder itself changed, not only deeper.
+    pub(in crate::app) fn is_listing(&self) -> bool {
+        self.listing
+    }
+
     pub(super) fn rescan(&mut self) {
         self.listing = true;
         self.all_sizes = true;

@@ -29,8 +29,9 @@ pub fn with_grid_sort(
         pane_id,
         i18n,
     )];
-    // The network neighbourhood filters nothing, as its headers show.
-    if tab.path != "__network_vincinity__" {
+    // The network neighbourhood filters nothing, as its headers show, and the duplicates
+    // filter their groups, above the copies.
+    if tab.path != "__network_vincinity__" && !tab.is_duplicates() {
         entries.push(submenu(
             Message::FilterBy,
             dropdown::IconName::Funnel,

@@ -988,14 +988,41 @@ duplicate-unreadable = { $count ->
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disque #{ $disk }
 duplicate-tab-title = Doublons
+duplicate-searched-in = Doublons dans { $folders }
 duplicate-skip-managed = Ignorer les dossiers système et d’applications
 duplicate-edit = Modifier…
 duplicate-stop = Arrêter
 duplicate-stopped = Recherche arrêtée.
-duplicate-copies = { $count ->
-    [one] { $number } copie
-   *[other] { $number } copies
+duplicate-filter = Filtrer les résultats…
+duplicate-column-copies = Copies
+duplicate-common-folder = Emplacement commun
+duplicate-searched-folder = (dossier fouillé)
+duplicate-several-locations = (plusieurs emplacements)
+duplicate-single-file = un seul fichier
+duplicate-single-file-hint = Plusieurs noms d’un même fichier sur le disque (liens physiques) : en supprimer un ne libère aucune place.
+duplicate-copies-of = { $count ->
+    [one] { $number } copie de { $size }
+   *[other] { $number } copies de { $size }
     }
+duplicate-names-of = { $count ->
+    [one] { $number } nom pour un seul fichier de { $size }
+   *[other] { $number } noms pour un seul fichier de { $size }
+    }
+duplicate-ignored = Ignoré : { $folder }
+duplicate-ignored-hint = Les copies de ce dossier ne comptent pas : un groupe ne reste que s’il en a une ailleurs. Cliquez pour les compter à nouveau.
+duplicate-no-folders = Toutes les copies sont directement dans le dossier fouillé.
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } sur { $group_count } groupe de doublons
+   *[other] { $shown } sur { $group_count } groupes de doublons
+    }
+duplicate-group-files = Fichiers du groupe « { $name } »
+duplicate-lost-file = « { $name } » n’est plus dans { $folder }
+duplicate-changed-file = « { $name } » a été modifié dans { $folder }
+duplicate-lost-files = { $count ->
+    [one] { $number } fichier de ce groupe a disparu ou a été modifié
+   *[other] { $number } fichiers de ce groupe ont disparu ou ont été modifiés
+    }
+duplicate-group-over = Ce groupe n’a plus de doublons.
 duplicate-identical = Contenu identique
 duplicate-different = Contenu différent
 duplicate-compare = Comparer le contenu

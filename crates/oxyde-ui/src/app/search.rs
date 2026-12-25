@@ -651,6 +651,15 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The duplicates have a field of their own, always shown.
+        if self
+            .state
+            .find_pane(pane_id)
+            .is_some_and(|pane| pane.active_tab().is_duplicates())
+        {
+            self.focus_duplicate_filter(pane_id, window, cx);
+            return;
+        }
         self.expand_quick_search(pane_id, true, window, cx);
     }
 
@@ -731,7 +740,12 @@ impl OxydeApp {
         cx.notify();
     }
 
-    fn change_search_text(&mut self, tab_id: &str, text: String, cx: &mut Context<Self>) {
+    pub(super) fn change_search_text(
+        &mut self,
+        tab_id: &str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) {
         // Typing is a deliberate use of this pane's search.
         self.enter_window_of_tab(tab_id);
         let mut owner = None;
@@ -747,6 +761,10 @@ impl OxydeApp {
             return;
         };
         tab.search_text = text;
+        if tab.is_duplicates() {
+            self.refresh_duplicate_groups(tab_id, cx);
+            return;
+        }
         let filters = tab.filters_in_place();
         if filters {
             tab.invalidate_preparation();
@@ -785,7 +803,7 @@ impl OxydeApp {
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
-        // Keep the trash or the duplicates listed: only what is displayed filters.
+        // Keep the trash listed: only what is displayed filters.
         if tab.filters_in_place() {
             self.prepare_current_tab(tab_id.to_owned(), cx);
             cx.notify();
@@ -829,6 +847,10 @@ impl OxydeApp {
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
+        if tab.is_duplicates() {
+            self.clear_duplicate_text(tab_id, cx);
+            return;
+        }
         let root = parse_search_path(&tab.path).map(|(root, _)| root);
         tab.search_revision = tab.search_revision.wrapping_add(1);
         tab.search_text.clear();

@@ -301,8 +301,8 @@ pub enum TabLoadStatus {
     ArchiveListing(oxyde_core::models::error::ArchiveListingFailure),
 }
 
-#[derive(Clone, PartialEq)]
-struct FileFilters {
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct FileFilters {
     admission: Option<std::sync::Arc<admission::Admission>>,
     filter_types: std::collections::HashSet<String>,
     filter_name: String,

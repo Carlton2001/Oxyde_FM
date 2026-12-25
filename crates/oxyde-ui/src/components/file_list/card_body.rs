@@ -30,6 +30,7 @@ const NAME_OVERLAY_LINES: usize = 4;
 
 pub(super) struct CardBody<'a> {
     pub(super) file: &'a FileEntry,
+    pub(super) copy_folder: Option<String>,
     pub(super) path: String,
     pub(super) name: String,
     pub(super) is_dir: bool,
@@ -61,8 +62,8 @@ impl CardBody<'_> {
     /// What stands under the name: the type, or a duplicate's folder, which tells it from
     /// the other copies.
     fn kind(&self, cx: &App) -> String {
-        if self.file.duplicate.is_some() {
-            super::presentation::parent_folder(self.file)
+        if let Some(folder) = &self.copy_folder {
+            folder.clone()
         } else if network_entry(self.file) {
             network_category(self.file, cx.i18n())
         } else if self.file.is_dir {
@@ -169,7 +170,7 @@ impl CardBody<'_> {
                 self.theme.text_muted
             })
             .text_ellipsis()
-            .when(self.file.duplicate.is_some(), |line| {
+            .when(self.copy_folder.is_some(), |line| {
                 line.text_ellipsis_middle()
             })
             .overflow_hidden()
