@@ -83,8 +83,21 @@ struct Session {
     revision: Option<(String, u64)>,
     /// The item changed under the pointer: its tooltip is built again at the next frame.
     refresh: Option<Builder>,
+    /// The hovered item was built for the frame being drawn.
+    drawn: bool,
 }
 impl Session {
+    fn draw(&mut self, key: &str) {
+        self.drawn |= self.timing.hovered.as_deref() == Some(key);
+    }
+
+    /// Once a frame is built, the hovered item it no longer holds: an element that goes away
+    /// under the pointer never tells that the pointer left it.
+    fn vanished(&mut self) -> Option<String> {
+        let drawn = std::mem::take(&mut self.drawn);
+        self.timing.hovered.clone().filter(|_| !drawn)
+    }
+
     fn clear(&mut self) {
         self.timing.reset();
         self.tooltip = None;
@@ -93,6 +106,7 @@ impl Session {
         self.task = None;
         self.revision = None;
         self.refresh = None;
+        self.drawn = false;
     }
 }
 
@@ -298,32 +312,56 @@ fn hover(
                 .task = Some(task);
         }
     } else {
-        if session.scope.as_ref().map(|s| &s.tag) != Some(&scope.tag) || !session.timing.leave(&key)
-        {
-            return;
-        }
-        session.task = None;
-        if !session.timing.warm {
-            session.clear();
-            return;
-        }
-        let revision = session.timing.revision;
-        let task = window.spawn(cx, async move |cx| {
-            cx.background_executor().timer(GAP_DELAY).await;
-            let _ = cx.update(|window, cx| hide_gap(revision, window, cx));
-            cx.background_executor()
-                .timer(BRIDGE_DELAY - GAP_DELAY)
-                .await;
-            let _ = cx.update(|window, cx| {
-                expire_bridge(revision, window, cx);
-            });
+        leave(&scope, &key, window, cx);
+    }
+}
+
+/// The pointer is no longer over `key`, or `key` is no longer there.
+fn leave(scope: &Scope, key: &str, window: &mut Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    let Some(session) = cx.default_global::<Sessions>().windows.get_mut(&id) else {
+        return;
+    };
+    if session.scope.as_ref().map(|s| &s.tag) != Some(&scope.tag) || !session.timing.leave(key) {
+        return;
+    }
+    session.task = None;
+    if !session.timing.warm {
+        session.clear();
+        return;
+    }
+    let revision = session.timing.revision;
+    let task = window.spawn(cx, async move |cx| {
+        cx.background_executor().timer(GAP_DELAY).await;
+        let _ = cx.update(|window, cx| hide_gap(revision, window, cx));
+        cx.background_executor()
+            .timer(BRIDGE_DELAY - GAP_DELAY)
+            .await;
+        let _ = cx.update(|window, cx| {
+            expire_bridge(revision, window, cx);
         });
-        cx.default_global::<Sessions>()
-            .windows
-            .get_mut(&id)
-            .unwrap()
-            .task = Some(task);
-        window.refresh();
+    });
+    cx.default_global::<Sessions>()
+        .windows
+        .get_mut(&id)
+        .unwrap()
+        .task = Some(task);
+    window.refresh();
+}
+
+/// Ends the hover of an item gone from `region` under the pointer.
+fn leave_vanished(region: &HoverRegion, window: &mut Window, cx: &mut App) {
+    let id = window.window_handle().window_id();
+    let Some(session) = cx.default_global::<Sessions>().windows.get_mut(&id) else {
+        return;
+    };
+    let Some(scope) = session.scope.clone().filter(|s| s.region == *region) else {
+        return;
+    };
+    if let Some(key) = session.vanished() {
+        // A frame being drawn cannot ask for the next one. The item that took the place may
+        // be hovered by then, and keeps the session.
+        window.defer(cx, move |window, cx| leave(&scope, &key, window, cx));
     }
 }
 
@@ -414,6 +452,12 @@ fn register(
     cx: &mut App,
 ) -> Stateful<Div> {
     initialize(cx);
+    for session in cx.default_global::<Sessions>().windows.values_mut() {
+        let hovered = session.scope.as_ref();
+        if hovered.is_some_and(|s| s.region == region && s.owner.entity_id() == owner.entity_id()) {
+            session.draw(&key);
+        }
+    }
     let owner = owner.downgrade();
     element
         .on_hover(move |hovered, window, cx| {
@@ -539,7 +583,9 @@ pub(crate) fn region_container(
                 });
             }
         },
-        move |bounds, _, window, _| {
+        move |bounds, _, window, cx| {
+            // Every item of the region is built by now, wherever it stands in the tree.
+            leave_vanished(&follow_region, window, cx);
             let region = follow_region.clone();
             window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {

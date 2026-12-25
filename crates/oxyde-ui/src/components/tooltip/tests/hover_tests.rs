@@ -1,4 +1,4 @@
-use super::{Timing, BRIDGE_DELAY, SHOW_DELAY};
+use super::{Session, Timing, BRIDGE_DELAY, SHOW_DELAY};
 use std::time::Duration;
 
 #[test]
@@ -59,4 +59,21 @@ fn region_change_restarts_delay_and_invalidates_old_timers() {
     assert!(!timing.expire(previous_revision));
     assert!(!timing.show(previous_revision, "directory:a"));
     assert!(timing.show(timing.revision, "file:b"));
+}
+
+#[test]
+fn an_item_gone_from_under_the_pointer_is_found_out_at_the_next_frame() {
+    let mut session = Session::default();
+    assert_eq!(session.vanished(), None);
+    session.timing.enter("a".into());
+    for _ in 0..2 {
+        session.draw("a");
+        session.draw("b");
+        assert_eq!(session.vanished(), None);
+    }
+    session.draw("b");
+    assert_eq!(session.vanished().as_deref(), Some("a"));
+    // The item now under the pointer took over before the end of `a` was told.
+    session.timing.enter("b".into());
+    assert!(!session.timing.leave("a"));
 }
