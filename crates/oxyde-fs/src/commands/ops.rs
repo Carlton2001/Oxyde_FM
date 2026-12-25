@@ -591,6 +591,11 @@ async fn redo(
                         &tx.details,
                     )
                     .apply(&mut directories, &made_dirs);
+                    #[cfg(target_os = "linux")]
+                    crate::systems::file_ops::history_redo::flush_folders(
+                        &mut directories,
+                        &made_dirs,
+                    );
                 }
             }
             TransactionType::Move => {

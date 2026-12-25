@@ -196,6 +196,7 @@ fn redo_copy_rejects_changed_sources_and_cancels_verification_before_writing() {
         &source,
         &destination,
         &CopiedContent::Hash("old hash".into()),
+        &Pending::default(),
         &mut |_| Ok(()),
     )
     .unwrap_err();
@@ -205,17 +206,23 @@ fn redo_copy_rejects_changed_sources_and_cancels_verification_before_writing() {
     assert!(!destination.exists());
     let expected = CopiedContent::Hash(blake3::hash(&vec![0x42; 256 * 1024]).to_hex().to_string());
     let mut calls = 0;
-    let error = copy_verified(&source, &destination, &expected, &mut |_| {
-        calls += 1;
-        if calls == 2 {
-            Err(io::Error::new(
-                ErrorKind::Interrupted,
-                "cancel verification",
-            ))
-        } else {
-            Ok(())
-        }
-    })
+    let error = copy_verified(
+        &source,
+        &destination,
+        &expected,
+        &Pending::default(),
+        &mut |_| {
+            calls += 1;
+            if calls == 2 {
+                Err(io::Error::new(
+                    ErrorKind::Interrupted,
+                    "cancel verification",
+                ))
+            } else {
+                Ok(())
+            }
+        },
+    )
     .unwrap_err();
     assert_eq!(error.kind(), ErrorKind::Interrupted);
     assert!(!destination.exists());
@@ -277,6 +284,7 @@ fn redo_copy_stays_in_its_resolved_source_after_junction_retargeting() {
         &link.join("source"),
         &destination,
         &expected,
+        &Pending::default(),
         &mut || {
             retarget.apply();
             Ok(())
@@ -311,6 +319,7 @@ fn redo_copy_keeps_the_verified_source_when_replacement_is_attempted() {
         &source,
         &destination,
         &expected,
+        &Pending::default(),
         &mut || {
             if fs::rename(&source, &displaced).is_ok() {
                 fs::write(&source, b"independent replacement")?;

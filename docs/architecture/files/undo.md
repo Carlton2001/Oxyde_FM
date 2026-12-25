@@ -56,6 +56,6 @@ On Linux, a copy read once by Undo is then followed by its state: setting it asi
 
 ### Redo of a copy
 
-It copies the files again as a panel operation (`systems/file_ops/history_redo.rs`): queued, with progress, pause and cancel. Cancelled, it removes what it made and the entry stays redoable. It records no new entry.
+It copies the files again as a panel operation (`systems/file_ops/history_redo.rs`): queued, with progress, pause and cancel. Cancelled, it removes what it made and the entry stays redoable. It records no new entry. Its files are flushed to their device together, as those of a [copy](operations.md#durability), then on Linux the folders it created, once they have their attributes.
 
 Platform details: [copies](copies.md), [moves](moves.md), [links](links.md), [deletion](../../diagnostics/delete.md).

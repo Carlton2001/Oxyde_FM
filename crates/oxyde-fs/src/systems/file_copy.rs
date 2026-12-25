@@ -1,5 +1,6 @@
 //! Copy a file into a new output, verified by re-reading it, then kept.
 use super::copy_diagnostics::{Phase, Timer};
+use super::copy_durability::Pending;
 use super::history_move::Proof;
 use super::source_reading::{Compare, Reading, SourceRead};
 use crate::models::content::{CopiedContent, FileStamp};
@@ -19,23 +20,33 @@ pub fn copy(
     }
 }
 
-/// Copies a source again, still as `expected` recorded it. Returns what proves the new copy.
+/// Copies a source again, still as `expected` recorded it. Returns what proves the new copy,
+/// whose flush is left to `pending`.
 pub(crate) fn copy_verified(
     source: &Path,
     destination: &Path,
     expected: &CopiedContent,
+    pending: &Pending,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<(
     CopiedContent,
     Option<crate::models::transaction::HistoryFileIdentity>,
 )> {
-    copy_verified_with_checkpoint(source, destination, expected, &mut || Ok(()), progress)
+    copy_verified_with_checkpoint(
+        source,
+        destination,
+        expected,
+        pending,
+        &mut || Ok(()),
+        progress,
+    )
 }
 
 fn copy_verified_with_checkpoint(
     source: &Path,
     destination: &Path,
     expected: &CopiedContent,
+    pending: &Pending,
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<(
@@ -62,7 +73,8 @@ fn copy_verified_with_checkpoint(
     }
     checkpoint()?;
     let destination_parents = super::path_parents::HeldParents::new(destination)?;
-    copy_with_parents_checked(
+    let deferral = super::copy_durability::defer();
+    let output = copy_with_parents_checked(
         &resolved,
         destination,
         false,
@@ -74,18 +86,26 @@ fn copy_verified_with_checkpoint(
         None,
         false,
         compare,
-    )
-    .map(|output| {
-        let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output.file)
-            .map_err(|error| {
-                log::warn!(
-                    "Redo copy identity unavailable for {}: {error}",
-                    destination.display()
-                )
-            })
-            .ok();
-        (output.content, identity)
-    })
+    )?;
+    let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output.file)
+        .map_err(|error| {
+            log::warn!(
+                "Redo copy identity unavailable for {}: {error}",
+                destination.display()
+            )
+        })
+        .ok();
+    if deferral.left() {
+        if let Err(error) = pending.record(&output.file) {
+            let CopiedFile { file, content, .. } = output;
+            drop(file);
+            if let Err(cleanup) = remove_copied_output(destination, &content, identity) {
+                log::warn!("Redone copy left without its flush: {cleanup}");
+            }
+            return Err(error);
+        }
+    }
+    Ok((output.content, identity))
 }
 
 pub(super) fn identity_changed(path: &Path) -> io::Error {

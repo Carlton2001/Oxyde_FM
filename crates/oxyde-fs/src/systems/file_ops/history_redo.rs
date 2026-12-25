@@ -6,6 +6,7 @@ use super::{FileOpType, FileOperation, FileOperationManager, OpStatus};
 use crate::models::content::{CopiedContent, SharedCopy};
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::{CommandError, HistoryManager};
+use crate::systems::copy_durability::Pending;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -157,64 +158,84 @@ impl CopyObserver for Shown<'_> {
     }
 }
 
-/// Copies each file checked against its recorded content; on an error, removes the outputs
-/// already published, and only those whose content and identity are still theirs.
+/// Copies each file checked against its recorded content, then flushes them together; on an
+/// error, removes the outputs already published, and only those whose content and identity
+/// are still theirs.
 pub(crate) fn copy_files(
     files: RedoCopyFiles,
     observer: &mut dyn CopyObserver,
 ) -> Result<RedoneCopies, CommandError> {
     let mut published: Vec<(PathBuf, CopiedContent, Option<HistoryFileIdentity>)> = Vec::new();
     let mut redone = RedoneCopies::default();
-    for (source, destination, expected) in files {
-        observer.start(&source);
-        let result = (|| {
+    let pending = Pending::for_items(files.len());
+    let result = (|| {
+        for (source, destination, expected) in files {
+            observer.start(&source);
             if let Some(parent) = destination.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            crate::systems::file_copy::copy_verified(
+            let (content, identity) = crate::systems::file_copy::copy_verified(
                 &source,
                 &destination,
                 &expected,
+                &pending,
                 &mut |copied| observer.progress(copied),
-            )
-        })();
-        match result {
-            Ok((content, identity)) => {
-                let path = destination.to_string_lossy().into_owned();
-                match &content {
-                    CopiedContent::Hash(hash) => redone.hashes.push((path.clone(), hash.clone())),
-                    CopiedContent::Shared(content) => redone.shared.push(SharedCopy {
-                        source,
-                        path: destination.clone(),
-                        content: *content,
-                    }),
-                }
-                if let Some(identity) = identity {
-                    redone.identities.push((path, identity));
-                }
-                published.push((destination, content, identity));
-                observer.finished();
+            )?;
+            let path = destination.to_string_lossy().into_owned();
+            match &content {
+                CopiedContent::Hash(hash) => redone.hashes.push((path.clone(), hash.clone())),
+                CopiedContent::Shared(content) => redone.shared.push(SharedCopy {
+                    source,
+                    path: destination.clone(),
+                    content: *content,
+                }),
             }
-            Err(error) => {
-                let rollback_errors: Vec<_> = published
-                    .iter()
-                    .rev()
-                    .filter_map(|(path, content, identity)| {
-                        crate::systems::file_copy::remove_copied_output(path, content, *identity)
-                            .err()
-                            .map(|error| format!("{}: {error}", path.display()))
-                    })
-                    .collect();
-                return Err(if rollback_errors.is_empty() {
-                    CommandError::from(error)
-                } else {
-                    CommandError::IoError(format!(
-                        "{error}; redo copy rollback incomplete: {}",
-                        rollback_errors.join("; ")
-                    ))
-                });
+            if let Some(identity) = identity {
+                redone.identities.push((path, identity));
             }
+            published.push((destination, content, identity));
+            observer.finished();
+            pending.flush_aged()?;
         }
+        pending.flush()
+    })();
+    // On Windows, a copy still waiting for its flush could not be removed.
+    drop(pending);
+    let Err(error) = result else {
+        return Ok(redone);
+    };
+    let rollback_errors: Vec<_> = published
+        .iter()
+        .rev()
+        .filter_map(|(path, content, identity)| {
+            crate::systems::file_copy::remove_copied_output(path, content, *identity)
+                .err()
+                .map(|error| format!("{}: {error}", path.display()))
+        })
+        .collect();
+    Err(if rollback_errors.is_empty() {
+        CommandError::from(error)
+    } else {
+        CommandError::IoError(format!(
+            "{error}; redo copy rollback incomplete: {}",
+            rollback_errors.join("; ")
+        ))
+    })
+}
+
+/// Flushes the recreated folders once they hold their files and have their attributes.
+/// A failure takes nothing back: the files themselves are on the device.
+#[cfg(target_os = "linux")]
+pub(crate) fn flush_folders(
+    directories: &mut crate::systems::history_directories::Directories,
+    created: &[PathBuf],
+) {
+    let pending = Pending::for_items(created.len());
+    let flushed = created
+        .iter()
+        .try_for_each(|path| pending.record(directories.directory(path)?))
+        .and_then(|()| pending.flush());
+    if let Err(error) = flushed {
+        log::warn!("Redone folders not written to their device: {error}");
     }
-    Ok(redone)
 }
