@@ -4,14 +4,14 @@ use super::OxydeApp;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::elements::{bar_button, separator};
 use crate::i18n::{I18nContext, Message};
-use crate::scale::logical;
 use crate::theme::ThemeContext;
 use crate::workspace::TabState;
 use gpui::prelude::*;
 use gpui::*;
 
-/// Under this width, a pane's bar leaves room to what was searched: icons say the rest.
-const WORDED_FROM: f32 = 560.0;
+/// The width of a pane from which the controls of a search have their words, all at once, and
+/// still leave its room to what was searched.
+const CONTROLS_WORDED_FROM: f32 = 720.0;
 
 /// What a search looked for, as its navigation bar reads.
 pub(in crate::app) struct SearchSummary {
@@ -38,12 +38,6 @@ impl TabState {
 }
 
 impl OxydeApp {
-    fn words_search_bar(&self, pane_id: &str) -> bool {
-        self.pane_sizes
-            .get(pane_id)
-            .is_none_or(|size| size.width >= logical(WORDED_FROM))
-    }
-
     /// What the search shown in `pane_id` looked for, then what its results lack. A press on
     /// the blank between them types a path, as after a folder's.
     pub(crate) fn render_search_location(
@@ -53,7 +47,7 @@ impl OxydeApp {
     ) -> AnyElement {
         let tab = self.state.find_pane(pane_id).expect("pane").active_tab();
         let theme = *cx.theme();
-        let worded = self.words_search_bar(pane_id);
+        let worded = self.words_bars(pane_id);
         let SearchSummary {
             icon,
             title,
@@ -63,7 +57,7 @@ impl OxydeApp {
         } = if tab.is_duplicates() {
             tab.duplicates_summary(worded, cx.i18n())
         } else {
-            tab.search_summary(cx.i18n(), crate::format::date_format(cx))
+            tab.search_summary(worded, cx.i18n(), crate::format::date_format(cx))
         };
         // The duplicates' progress is told in the place of their list.
         let details = if !tab.is_duplicates() && tab.is_searching() {
@@ -150,7 +144,7 @@ impl OxydeApp {
         let id = tab.id.clone();
         let duplicates = tab.is_duplicates();
         let searching = tab.is_searching();
-        let worded = self.words_search_bar(pane_id);
+        let worded = self.pane_spans(pane_id, CONTROLS_WORDED_FROM);
         let control = |part: &str| {
             let cell = bar_button::cell(
                 SharedString::from(format!("search-{part}-{id}")),
@@ -176,6 +170,7 @@ impl OxydeApp {
                         .on_click(move |_, window, cx| {
                             stop.update(cx, |this, cx| {
                                 this.stop_search(&stop_id, cx);
+                                this.leave_quick_search(&stop_id, window, cx);
                                 window.focus(&this.focus_handle, cx);
                             });
                         }),
@@ -196,6 +191,7 @@ impl OxydeApp {
                         .when(worded, |button| button.child(edit_label))
                         .on_click(move |_, window, cx| {
                             edit.update(cx, |this, cx| {
+                                this.leave_quick_search(&edit_id, window, cx);
                                 this.edit_search(&edit_pane, &edit_id, window, cx)
                             });
                         }),
@@ -204,11 +200,13 @@ impl OxydeApp {
             .when(!duplicates, |bar| {
                 bar.child(
                     control("close")
+                        .when(worded, |button| bar_button::labelled(button, rems(0.375)))
                         .fixed_tooltip(Tooltip::with_shortcut(
                             i18n.text(Message::QuickSearchClose),
                             Some(crate::shortcuts::Command::EndSearch.label(i18n).into()),
                         ))
                         .child(bar_button::icon("icons/x.svg", theme.text))
+                        .when(worded, |button| button.child(i18n.text(Message::Close)))
                         .on_click(move |_, window, cx| {
                             close.update(cx, |this, cx| {
                                 this.clear_quick_search(&close_id, cx);

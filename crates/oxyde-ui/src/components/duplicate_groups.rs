@@ -5,6 +5,8 @@ mod groups_header;
 mod lost_files;
 mod table;
 
+pub(crate) use table::content_width;
+
 use crate::app::duplicate_tab::GroupsView;
 use crate::app::{DragTarget, OxydeApp};
 use crate::components::dialog::button;

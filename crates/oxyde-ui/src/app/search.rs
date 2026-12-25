@@ -20,7 +20,6 @@ pub struct SearchCancellation(pub Arc<AtomicBool>);
 #[derive(Clone)]
 pub struct SearchInputSlide {
     pub(super) expanded: bool,
-    pub(super) hover_suppressed: bool,
     pub(super) from: f32,
     pub(super) started: std::time::Instant,
     pub(super) revision: u64,
@@ -30,7 +29,6 @@ impl Default for SearchInputSlide {
     fn default() -> Self {
         Self {
             expanded: false,
-            hover_suppressed: false,
             from: 0.0,
             started: std::time::Instant::now(),
             revision: 0,
@@ -347,9 +345,13 @@ pub fn parse_search_path(path: &str) -> Option<(String, String)> {
 }
 
 impl OxydeApp {
+    /// The quick search at the end of the bar, after `controls`, those of the search shown.
+    /// They are part of it: a press on one must not fold the field, which would slide the
+    /// button from under the pointer and lose the click.
     pub(crate) fn render_quick_search_control(
         &self,
         pane_id: &str,
+        controls: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tab = self.state.find_pane(pane_id).expect("pane").active_tab();
@@ -362,15 +364,13 @@ impl OxydeApp {
         let slide_revision = tab.search_slide.revision;
         let outside_handle = handle.clone();
         let outside_id = id.clone();
-        let hover_handle = handle.clone();
-        let hover_id = id.clone();
-        let hover_pane = pane_id.clone();
         div()
             .id(SharedString::from(format!("quick-search-control-{id}")))
             .h_full()
             .flex()
             .flex_none()
             .items_center()
+            .children(controls)
             // Collapsed, the separator meets the magnifier; the field brings its own gap.
             .child(crate::elements::separator::vertical(theme.border).mr_0())
             .when_some(tab.search_input.clone(), |bar, input| {
@@ -414,29 +414,9 @@ impl OxydeApp {
                     "icons/search.svg",
                     theme.text,
                 ))
-                .on_hover(move |hovered, window, cx| {
-                    hover_handle.update(cx, |this, cx| {
-                        let Some(tab) = this.tab_mut(&hover_id) else {
-                            return;
-                        };
-                        if !*hovered {
-                            tab.search_slide.hover_suppressed = false;
-                        } else if !tab.search_slide.expanded
-                            && !tab.search_slide.hover_suppressed
-                            && this.context_menus.is_empty()
-                        {
-                            // Passing over the icon must not make its pane the
-                            // active one: the Viewer follows that pane.
-                            this.expand_quick_search(&hover_pane, false, window, cx);
-                        }
-                    });
-                })
                 .on_click(move |_, window, cx| {
                     handle.update(cx, |this, cx| {
                         if expanded {
-                            if let Some(tab) = this.tab_mut(&id) {
-                                tab.search_slide.hover_suppressed = true;
-                            }
                             this.collapse_quick_search(&id, cx);
                             window.focus(&this.focus_handle, cx);
                         } else {
@@ -455,14 +435,7 @@ impl OxydeApp {
                         if told || !this.context_menus.is_empty() {
                             return;
                         }
-                        let focused = this
-                            .tab_mut(&outside_id)
-                            .and_then(|tab| tab.search_input.as_ref())
-                            .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
-                        this.collapse_quick_search(&outside_id, cx);
-                        if focused {
-                            window.focus(&this.focus_handle, cx);
-                        }
+                        this.leave_quick_search(&outside_id, window, cx);
                     });
                 })
             })
@@ -496,6 +469,7 @@ impl OxydeApp {
         });
         found
     }
+    /// Unfolds and focuses the field.
     pub(crate) fn open_quick_search(
         &mut self,
         pane_id: &str,
@@ -510,18 +484,6 @@ impl OxydeApp {
             self.focus_results_field(pane_id, window, cx);
             return;
         }
-        self.expand_quick_search(pane_id, true, window, cx);
-    }
-
-    /// Expands and focuses the field; `activate` also makes its pane the active
-    /// one, which a hover leaves to the first keystroke.
-    fn expand_quick_search(
-        &mut self,
-        pane_id: &str,
-        activate: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
         let Some(pane) = self.state.find_pane(pane_id) else {
             return;
         };
@@ -531,9 +493,7 @@ impl OxydeApp {
             if let Some(tab) = self.tab_mut(&tab_id) {
                 tab.search_slide.set_expanded(true);
             }
-            if activate {
-                self.activate_pane(pane_id, cx);
-            }
+            self.activate_pane(pane_id, cx);
             window.focus(&focus, cx);
             cx.notify();
             return;
@@ -583,9 +543,7 @@ impl OxydeApp {
             tab.search_slide = Default::default();
             tab.search_slide.set_expanded(true);
         }
-        if activate {
-            self.activate_pane(pane_id, cx);
-        }
+        self.activate_pane(pane_id, cx);
         window.focus(&focus, cx);
         cx.notify();
     }
@@ -638,6 +596,23 @@ impl OxydeApp {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Folds the field, and gives the files the keyboard it held.
+    pub(super) fn leave_quick_search(
+        &mut self,
+        tab_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focused = self
+            .tab_mut(tab_id)
+            .and_then(|tab| tab.search_input.as_ref())
+            .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
+        self.collapse_quick_search(tab_id, cx);
+        if focused {
+            window.focus(&self.focus_handle, cx);
+        }
     }
 
     fn collapse_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {

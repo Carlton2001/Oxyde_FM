@@ -1,7 +1,9 @@
 //! The table of groups, a details list as the main window's: one row per group, sorted by
-//! any column, whose Size and Date headers filter as in a folder.
+//! any column, whose Type, Size and Date headers filter as in a folder.
 use super::Shell;
-use crate::app::duplicate_tab::{group_size_text, Group, GroupColumn, GroupWidths};
+use crate::app::duplicate_tab::{
+    group_size_text, group_types_text, Group, GroupColumn, GroupWidths,
+};
 use crate::app::{DragTarget, OxydeApp};
 use crate::components::file_list::headers::{header_cell, HeaderFilter};
 use crate::components::file_list::{badge, filter_summary};
@@ -19,47 +21,53 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_platform_api::models::DuplicateContent;
 
-/// The widths a row lays its cells out with; a column left out takes none.
+/// The widths a row lays its cells out with.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Columns {
     name: f32,
     copies: f32,
+    file_type: f32,
     size: f32,
     folder: f32,
     modified: f32,
 }
 
 impl Columns {
-    /// Shares `viewport`. A narrow pane leaves out the folder first, which the copies
-    /// below tell, then the date.
+    /// Shares `viewport`. The name and the folder take what the others leave, and keep a
+    /// minimum: a pane too narrow for it scrolls sideways, as the file list.
     fn new(viewport: f32, widths: GroupWidths) -> Self {
-        let name_min = logical(180.0);
-        let folder_min = logical(160.0);
-        let (copies, size) = (logical(widths.copies), logical(widths.size));
-        let mut modified = logical(widths.modified);
-        let rest = (viewport - crate::style::details_horizontal_padding() - copies - size).max(0.0);
-        if rest - modified < name_min {
-            modified = 0.0;
-        }
-        let rest = rest - modified;
-        let extra = rest - name_min - folder_min;
-        let folder = if modified > 0.0 && extra >= 0.0 {
-            folder_min + extra * 0.45
-        } else {
-            0.0
-        };
+        let (name_min, folder_min) = (logical(180.0), logical(160.0));
+        let [copies, file_type, size, modified] = [
+            widths.copies,
+            widths.file_type,
+            widths.size,
+            widths.modified,
+        ]
+        .map(logical);
+        let taken = copies + file_type + size + modified + name_min + folder_min;
+        let extra = (viewport - crate::style::details_horizontal_padding() - taken).max(0.0);
         Self {
-            name: (rest - folder).max(logical(80.0)),
+            name: name_min + extra * 0.55,
             copies,
+            file_type,
             size,
-            folder,
+            folder: folder_min + extra * 0.45,
             modified,
         }
     }
 
     fn total(&self) -> f32 {
-        self.name + self.copies + self.size + self.folder + self.modified
+        self.name + self.copies + self.file_type + self.size + self.folder + self.modified
     }
+
+    fn content_width(&self) -> f32 {
+        self.total() + crate::style::details_horizontal_padding()
+    }
+}
+
+/// The width the table needs in a pane of `viewport`, larger when it scrolls sideways.
+pub(crate) fn content_width(viewport: f32, widths: GroupWidths) -> f32 {
+    Columns::new(viewport, widths).content_width()
 }
 
 pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
@@ -71,6 +79,13 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
         .get(shell.pane_id)
         .map_or(shell.app.list_width, |size| size.width);
     let columns = Columns::new(pane_width, view.widths);
+    let content_width = columns.content_width();
+    // Room for the horizontal track, only when the columns overflow the pane.
+    let track_h = if content_width > pane_width + 1.0 {
+        crate::components::scrollbar::track_width()
+    } else {
+        0.0
+    };
     let background = shell.background(&theme);
     let look = RowLook {
         columns,
@@ -98,9 +113,12 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
     .w_full()
     .flex_1()
     .min_h_0();
-    let dragged_pane = shell.pane_id.to_owned();
-    let dragging = matches!(&shell.app.drag_target,
+    let (dragged_v, dragged_h) = (shell.pane_id.to_owned(), shell.pane_id.to_owned());
+    let dragging_v = matches!(&shell.app.drag_target,
         Some(DragTarget::DuplicatesV { pane_id, .. }) if pane_id == shell.pane_id);
+    let dragging_h = matches!(&shell.app.drag_target,
+        Some(DragTarget::DuplicatesH { pane_id, .. }) if pane_id == shell.pane_id);
+    let offset_x = view.scroll_h.offset().x;
     div()
         .relative()
         .min_h_0()
@@ -122,10 +140,10 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
         .child(
             div()
                 .absolute()
-                .left(rem_pixels(rems(0.5)))
+                .left(offset_x + rem_pixels(rems(0.5)))
                 .w(px(columns.total()))
                 .top_0()
-                .bottom_0()
+                .bottom(px(track_h))
                 .flex()
                 .flex_col()
                 .child(render_headers(shell, columns, theme, cx))
@@ -135,7 +153,7 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
             div()
                 .absolute()
                 .top(px(crate::style::column_header_height()))
-                .bottom_0()
+                .bottom(px(track_h))
                 .right_0()
                 .w(px(crate::components::scrollbar::track_width()))
                 .child(render_scrollbar(
@@ -145,15 +163,43 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
                     viewport_h,
                     content_h,
                     -base.offset().y.as_f32(),
-                    dragging,
+                    dragging_v,
                     format!("duplicate-groups-{}", shell.pane_id),
                     None,
                     base,
                     move |this, track_id, viewport_h, content_h, _| {
                         this.drag_target = Some(DragTarget::DuplicatesV {
-                            pane_id: dragged_pane.clone(),
+                            pane_id: dragged_v.clone(),
                             viewport_h,
                             content_h,
+                            track_id,
+                        });
+                    },
+                )),
+        )
+        .child(
+            div()
+                .absolute()
+                .left_0()
+                .bottom_0()
+                .right(px(crate::components::scrollbar::track_width()))
+                .h(px(track_h))
+                .child(render_scrollbar(
+                    theme,
+                    shell.handle.clone(),
+                    ScrollbarAxis::Horizontal,
+                    pane_width,
+                    content_width,
+                    -offset_x.as_f32(),
+                    dragging_h,
+                    format!("duplicate-groups-{}", shell.pane_id),
+                    None,
+                    view.scroll_h.clone(),
+                    move |this, track_id, viewport_w, content_w, _| {
+                        this.drag_target = Some(DragTarget::DuplicatesH {
+                            pane_id: dragged_h.clone(),
+                            viewport_w,
+                            content_w,
                             track_id,
                         });
                     },
@@ -189,6 +235,12 @@ fn render_headers(shell: &Shell, columns: Columns, theme: OxydeTheme, cx: &App) 
             None,
         ),
         (
+            GroupColumn::Type,
+            Message::ColumnType,
+            columns.file_type,
+            Some(filter(FilterColumn::Type, flags.types)),
+        ),
+        (
             GroupColumn::Size,
             Message::ColumnSize,
             columns.size,
@@ -215,29 +267,24 @@ fn render_headers(shell: &Shell, columns: Columns, theme: OxydeTheme, cx: &App) 
         .text_size(rems(0.75))
         .font_weight(crate::style::DEFAULT_FONT_WEIGHT)
         .flex_none()
-        .children(
-            cells
-                .into_iter()
-                .filter(|(_, _, width, _)| *width > 0.0)
-                .map(|(column, message, width, filter)| {
-                    let (handle, tab_id) = (shell.handle.clone(), shell.tab.id.clone());
-                    header_cell(
-                        i18n.text(message).as_ref(),
-                        width,
-                        shell.view.column() == column,
-                        shell.view.direction(),
-                        filter,
-                        &theme,
-                        shell.handle.clone(),
-                        format!("duplicate-header-{}-{column:?}", shell.pane_id),
-                        move |_, _, cx| {
-                            handle.update(cx, |this, cx| {
-                                this.sort_duplicate_groups(&tab_id, column, cx)
-                            })
-                        },
-                    )
-                }),
-        )
+        .children(cells.into_iter().map(|(column, message, width, filter)| {
+            let (handle, tab_id) = (shell.handle.clone(), shell.tab.id.clone());
+            header_cell(
+                i18n.text(message).as_ref(),
+                width,
+                shell.view.column() == column,
+                shell.view.direction(),
+                filter,
+                &theme,
+                shell.handle.clone(),
+                format!("duplicate-header-{}-{column:?}", shell.pane_id),
+                move |_, _, cx| {
+                    handle.update(cx, |this, cx| {
+                        this.sort_duplicate_groups(&tab_id, column, cx)
+                    })
+                },
+            )
+        }))
 }
 
 /// What every row of the table shares.
@@ -283,6 +330,7 @@ fn render_row(
     } else {
         oxyde_core::utils::path_text::display(&group.folder).into()
     };
+    let types = group_types_text(&group.types, i18n);
     let id = |part: &str| SharedString::from(format!("duplicate-group-{part}-{pane_id}-{row}"));
     let tag = if view.is_one_file(group) {
         Some(
@@ -386,27 +434,31 @@ fn render_row(
                 .child(format_number(group.copies() as u64, i18n.language())),
         )
         .child(
+            cell(columns.file_type)
+                .id(id("types"))
+                .when(group.types.len() > 1, |cell| {
+                    cell.fixed_tooltip(Tooltip::text(types.clone()))
+                })
+                .child(types),
+        )
+        .child(
             cell(columns.size)
                 .text_align(TextAlign::Right)
                 .tabular_figures()
                 .child(group_size_text(group.sizes, i18n)),
         )
-        .when(columns.folder > 0.0, |row| {
-            row.child(
-                cell(columns.folder)
-                    .id(id("folder"))
-                    .text_ellipsis_middle()
-                    .fixed_tooltip(Tooltip::text(folder.clone()))
-                    .child(folder),
-            )
-        })
-        .when(columns.modified > 0.0, |row| {
-            row.child(
-                cell(columns.modified)
-                    .tabular_figures()
-                    .child(format_date(group.modified, date_format(cx))),
-            )
-        })
+        .child(
+            cell(columns.folder)
+                .id(id("folder"))
+                .text_ellipsis_middle()
+                .fixed_tooltip(Tooltip::text(folder.clone()))
+                .child(folder),
+        )
+        .child(
+            cell(columns.modified)
+                .tabular_figures()
+                .child(format_date(group.modified, date_format(cx))),
+        )
         // Over the fill, so that it stays seen on the selected row.
         .when(is_selected && look.keyboard, |row| {
             row.child(

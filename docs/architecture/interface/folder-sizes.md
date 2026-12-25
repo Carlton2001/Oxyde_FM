@@ -2,7 +2,9 @@
 
 An indicative size of accessible items, turned on by the status bar button until the tab's next navigation. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
 
-Symbolic links, junctions, virtual views and archives are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
+Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`).
+
+Symbolic links and junctions are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
 
 ## Refresh and watching
 

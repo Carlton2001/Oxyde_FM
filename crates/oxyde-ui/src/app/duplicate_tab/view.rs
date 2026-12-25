@@ -7,9 +7,9 @@ use crate::app::results::FolderTree;
 use crate::format::DateFormat;
 use crate::i18n::Language;
 use crate::workspace::{FileFilters, SortDirection};
-use gpui::{ScrollStrategy, UniformListScrollHandle};
+use gpui::{ScrollHandle, ScrollStrategy, UniformListScrollHandle};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -22,13 +22,22 @@ const LEAST_SHARE: f32 = 0.15;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct GroupWidths {
     pub(crate) copies: f32,
+    pub(crate) file_type: f32,
     pub(crate) size: f32,
     pub(crate) modified: f32,
 }
 
 /// What the measured widths depend on: the scale, the language, the format of dates, and
-/// of the listing, its largest number of copies and whether a group has several sizes.
-pub(super) type WidthsKey = (u32, Language, DateFormat, usize, bool);
+/// of the listing, its largest number of copies, whether a group has several sizes, and
+/// the types of its files.
+pub(super) type WidthsKey = (
+    u32,
+    Language,
+    DateFormat,
+    usize,
+    bool,
+    Arc<BTreeSet<String>>,
+);
 
 #[derive(Clone)]
 pub(crate) struct GroupsView {
@@ -64,6 +73,7 @@ pub(crate) struct GroupsView {
     pub(super) unread: bool,
     pub(super) reading: bool,
     pub(crate) scroll: UniformListScrollHandle,
+    pub(crate) scroll_h: ScrollHandle,
     pub(crate) share: f32,
     /// Top and height of the table and the list together, as last painted.
     pub(crate) area: Rc<Cell<(f32, f32)>>,
@@ -94,6 +104,7 @@ impl Default for GroupsView {
             unread: false,
             reading: false,
             scroll: UniformListScrollHandle::new(),
+            scroll_h: ScrollHandle::new(),
             share: TABLE_SHARE,
             area: Default::default(),
             widths: GroupWidths::default(),
@@ -112,6 +123,7 @@ impl GroupsView {
             followed: None,
             reading: false,
             scroll: UniformListScrollHandle::new(),
+            scroll_h: ScrollHandle::new(),
             tree: self.tree.for_another_tab(),
             area: Default::default(),
             ..self.clone()

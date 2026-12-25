@@ -1,5 +1,6 @@
-//! The bar that narrows what a search found: a text, the sizes, the types and the folders left
-//! out. Quick and advanced searches show it over their list, duplicates over their groups.
+//! The bar that narrows what a search found by what no column of its list filters: a text and
+//! the folders left out. Quick and advanced searches show it over their list, duplicates over
+//! their groups.
 mod filters;
 mod folders;
 

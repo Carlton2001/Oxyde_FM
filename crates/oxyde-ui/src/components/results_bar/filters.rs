@@ -1,89 +1,33 @@
-//! The fields and buttons of the bar, then the folders left out.
+//! The text and the button of the bar, then the folders left out.
 use super::ResultsBar;
 use crate::app::OxydeApp;
-use crate::components::file_list::filter_summary;
-use crate::components::file_list::headers::{filter_anchor, open_filter};
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
-use crate::elements::{bar_button, button::menu_chevron, separator};
-use crate::format::date_format;
+use crate::elements::{bar_button, button::menu_chevron};
 use crate::i18n::{FluentArgs, I18nContext, Message};
-use crate::theme::{OxydeTheme, ThemeContext};
-use crate::workspace::FilterColumn;
+use crate::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
-
-/// A labelled button of the bar, lit while what it opens narrows the results.
-fn bar_control(
-    id: SharedString,
-    label: SharedString,
-    active: bool,
-    chevron: Option<bool>,
-    theme: OxydeTheme,
-) -> Stateful<Div> {
-    let color = if active { theme.accent } else { theme.text };
-    let cell = bar_button::cell(id, crate::style::NAV_BAR_HEIGHT);
-    bar_button::labelled(bar_button::fill(cell, true, active, theme), rems(0.375))
-        .relative()
-        .text_color(color)
-        .child(label)
-        .children(chevron.map(|up| menu_chevron(up, color)))
-}
 
 pub(super) fn render(bar: &ResultsBar, cx: &App) -> impl IntoElement {
     let theme = *cx.theme();
     let i18n = cx.i18n();
-    let flags = bar.tab.column_filter_flags();
-    let format = date_format(cx);
-    let filter = |column: FilterColumn, message: Message, part: &str, active: bool| {
-        let key = bar.id(part).to_string();
-        let (handle, pane, owner) = (bar.handle.clone(), bar.pane_id.to_owned(), key.clone());
-        let summary = active
-            .then(|| filter_summary(bar.tab, column, i18n, format))
-            .flatten();
-        bar_control(
-            key.clone().into(),
-            i18n.text(message),
-            active,
-            Some(false),
-            theme,
-        )
-        .child(filter_anchor(key, bar.handle.clone()))
-        .when_some(summary, |button, summary| {
-            button.fixed_tooltip(Tooltip::text(summary))
-        })
-        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
-            open_filter(&handle, &pane, column, &owner, event.position, window, cx)
-        })
-    };
     let folders = {
         let (handle, tab_id) = (bar.handle.clone(), bar.tab.id.clone());
         let open = bar.tree.is_open();
-        bar_control(
-            bar.id("folders"),
-            i18n.text(Message::ResultsFolders),
-            open || !bar.tree.ignored().is_empty(),
-            Some(open),
-            theme,
-        )
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            handle.update(cx, |this, cx| this.toggle_result_folders(&tab_id, cx))
-        })
+        // Lit while it shows the tree, or while folders are left out.
+        let active = open || !bar.tree.ignored().is_empty();
+        let color = bar_button::icon_color(true, active, theme);
+        let cell = bar_button::cell(bar.id("folders"), crate::style::NAV_BAR_HEIGHT);
+        bar_button::labelled(bar_button::fill(cell, true, active, theme), rems(0.375))
+            .text_color(color)
+            .child(i18n.text(Message::ResultsFolders))
+            .child(menu_chevron(open, color))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                handle.update(cx, |this, cx| this.toggle_result_folders(&tab_id, cx))
+            })
     };
-    let clear = bar.tab.is_filtered().then(|| {
-        let (handle, pane) = (bar.handle.clone(), bar.pane_id.to_owned());
-        bar_control(
-            bar.id("clear"),
-            i18n.text(Message::FilterClearAll),
-            false,
-            None,
-            theme,
-        )
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            handle.update(cx, |this, cx| this.clear_filters(&pane, cx))
-        })
-    });
     let part = || div().h(crate::style::NAV_BAR_HEIGHT).flex().items_center();
-    // In a narrow pane, the buttons go under the field.
+    // In a narrow pane, the button goes under the field.
     bar.takes_keyboard(div())
         .flex_none()
         .flex()
@@ -110,25 +54,7 @@ pub(super) fn render(bar: &ResultsBar, cx: &App) -> impl IntoElement {
                         .children(bar.tab.results_field().cloned()),
                 ),
         )
-        .child(
-            part()
-                .flex_none()
-                .children(clear)
-                .child(separator::vertical(theme.border))
-                .child(filter(
-                    FilterColumn::Size,
-                    Message::ColumnSize,
-                    "filter-size",
-                    flags.sizes,
-                ))
-                .child(filter(
-                    FilterColumn::Type,
-                    Message::ColumnType,
-                    "filter-type",
-                    flags.types,
-                ))
-                .child(folders),
-        )
+        .child(part().flex_none().child(folders))
 }
 
 /// The folders left out, each to be taken back by a click. The tree shows them itself, and

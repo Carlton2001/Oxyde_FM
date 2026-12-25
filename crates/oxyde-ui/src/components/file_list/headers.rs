@@ -218,7 +218,7 @@ pub(crate) struct HeaderFilter {
 }
 
 /// Opens the filter panel under its header cell, or closes it when it is already open there.
-pub(crate) fn open_filter(
+fn open_filter(
     handle: &Entity<OxydeApp>,
     pane_id: &str,
     column: FilterColumn,
@@ -239,23 +239,6 @@ pub(crate) fn open_filter(
         this.open_column_filter(pane_id, column, anchor, window, cx);
         this.mark_menu_owner(anchor_key.to_string());
     });
-}
-
-/// Remembers where the control it covers ends, for its filter panel to open under it.
-pub(crate) fn filter_anchor(key: String, handle: Entity<OxydeApp>) -> impl IntoElement {
-    canvas(
-        |bounds, _, _| bounds,
-        move |_, bounds, _, cx| {
-            let anchor = point(bounds.left(), bounds.bottom());
-            handle.update(cx, |this, _| {
-                this.context_anchor_points.insert(key.clone(), anchor);
-            });
-        },
-    )
-    .absolute()
-    .left_0()
-    .top_0()
-    .size_full()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -342,7 +325,22 @@ pub(crate) fn header_cell(
                     ),
             )
         })
-        .child(filter_anchor(anchor_key, anchor_handle))
+        .child(
+            canvas(
+                |bounds, _, _| bounds,
+                move |_, bounds, _, cx| {
+                    let anchor = point(bounds.left(), bounds.bottom());
+                    anchor_handle.update(cx, |this, _| {
+                        this.context_anchor_points
+                            .insert(anchor_key.clone(), anchor);
+                    });
+                },
+            )
+            .absolute()
+            .left_0()
+            .top_0()
+            .size_full(),
+        )
         .hover(move |s| s.bg(theme.hover))
         .on_mouse_down(MouseButton::Left, on_click)
         // Only a right click opens the filter: the funnel shows it, a left click sorts.

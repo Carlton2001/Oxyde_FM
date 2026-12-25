@@ -23,7 +23,7 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 | Path | Contract |
 | --- | --- |
 | Path completion | Up to 12 folders after 150 ms; Up/Down, Tab and click keep editing, Enter submits; no virtual completion |
-| Quick search | Recursive names, `*` and `?`, starts after 350 ms or Enter; no content, no archives |
+| Quick search | Opens on a click or Ctrl+F, never on hover; recursive names, `*` and `?`, starts after 350 ms or Enter; no content, no archives |
 | Advanced search | Criteria in its window, which closes once the search starts; results in the originating panel |
 | Archive search | Names and metadata through a worker; unsupported criteria are flagged |
 | Duplicates | Criteria in its window, results in a tab of the main window; name and size by default |
@@ -36,10 +36,12 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 Quick, advanced and duplicate searches show their results the same way. [`app/results`](../../../crates/oxyde-ui/src/app/results.rs) holds what they share, and [`results_bar`](../../../crates/oxyde-ui/src/components/results_bar.rs) draws the strip above the list.
 
 - The navigation bar tells what was searched and where in place of a path, then the criteria the title leaves out, and what the results lack (`navigation_bar.rs`, `search/summary.rs`). Progress takes the place of the criteria while the search runs. They give way first when room is short; the tooltip holds everything.
-- It ends with Stop while the search runs, "Modify" and a cross back to the folder searched. A pane under 560 px shows icons only.
+- It ends with Stop while the search runs, "Modify" and "Close", which goes back to the folder searched. Under 720 px of pane, both are icons alone. Under 560 px, what the results lack is an icon too, and the title drops the "Search for" that the tab and the history never have.
+- These controls stay under the pointer: a press on one does not fold the quick search field beside them (`render_quick_search_control`).
 - "Modify" opens the Advanced Search window on the search shown, a quick one included. File choosers do not offer it.
 - A press on the blank of the bar types a path, from the folder searched.
-- The strip filters what was found and never searches again: a text, sizes, types and folders. "Clear filters" also clears the column filters.
+- The strip filters what was found and never searches again, by a text and by folders. Sizes, types and dates are left to the column headers, and to "Filter by" in the context menu of the cards and the grid: the strip does not repeat them.
+- The strip has no button to clear the filters. "N hidden" does, in the status bar for a search and at the end of the strip over the groups for duplicates (`filter_status::hidden_button`): text, folders and column filters. Its tooltip lists them.
 - The text matches names and paths from the searched folder; `*` and `?` make it a pattern.
 - Folders unfolds a tree of the folders holding results, each with its count. A folder unchecked is ignored with all it holds, and stays named in the strip.
 - Paths start at the searched folder: in the Location column, on cards, and in the headings of groups by location (`ResultFolders`).
@@ -57,10 +59,10 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 ### Search
 
 - Locations list the open tabs' folders of all windows, then added folders. A drive's root checks its drive. A warning shows once two drives are checked.
-- Comparing content requires equal size. Overlapping roots are deduplicated; `$Recycle.Bin` is excluded unless a root is inside.
-- Hidden and system files are searched when the listings show them.
 - Only the active pane's folder is checked, or the folders its search looked in, and comes first in the list. From the Trash, the network or an archive, nothing is.
 - Asked again while open, the window checks the active pane's folder if it changed, and otherwise keeps what the user checked (`follow_tabs`).
+- Comparing content requires equal size. Overlapping roots are deduplicated; `$Recycle.Bin` is excluded unless a root is inside.
+- Hidden and system files are searched when the listings show them.
 - System and application folders are skipped by default (`Platform::is_managed_folder`: Windows, program files, `AppData`, package stores), unless a root is inside one.
 - Content is compared by full BLAKE3 hash. Files over 4,096 bytes are first filtered by their first, then last 4,096 bytes.
 - A file whose size or date changed since the scan leaves its group, checked after reading and again when building the list: users delete on the strength of it.
@@ -75,6 +77,8 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - The navigation bar and the strip are those of [every search](#results), without the cross: the tab holds nothing else. The progress shows in the list's place.
 - The tab is not a folder's list: a table of groups on top, and under it the copies of the selected group, one group at a time, each under a strip that says what it lists ([`duplicate_groups`](../../../crates/oxyde-ui/src/components/duplicate_groups.rs)). Those copies are the ordinary file list, with its views, sort, selection, menus and operations.
 - `Listing` (`groups.rs`) holds everything found; `Listing::shown` filters and sorts the groups off the UI thread, by criteria kept in `GroupsView`. A change while it runs only runs it again (`refresh_duplicate_groups`).
+- The table has a Type column for its filter, which no other control offers. A group compared by contents alone may hold several types: it shows them all.
+- A narrow pane drops no column of the table: it scrolls sideways, as the file list.
 - Text, size, type and date keep a group by any one of its copies, and never hide copies of a group shown. The tab's column filters serve the groups (`FileFilters::of_list` leaves the copies unfiltered), and their panel counts everything found (`filterable_files`).
 - With a folder ignored, a group stays only by a copy elsewhere. Each folder counts the groups that have a copy in it, whatever is ignored.
 - When several folders were searched, paths start at the name of theirs (`Roots`).

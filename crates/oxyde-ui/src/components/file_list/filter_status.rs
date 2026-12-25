@@ -1,85 +1,57 @@
-//! What the filters hide, in both views: a chip in the status bar and a way out of a list
-//! they empty.
+//! What the filters hide: a button of the bar that counts the entries, and a way out of a
+//! list they empty.
 use crate::app::OxydeApp;
 use crate::components::dialog::button;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
-use crate::elements::button::ButtonVariant;
+use crate::elements::{bar_button, button::ButtonVariant};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::theme::OxydeTheme;
 use crate::workspace::{TabLoadStatus, TabState};
 use gpui::prelude::*;
 use gpui::*;
 
-/// « 12 hidden », clearing the filters when clicked, while a filter is set, its tooltip listing them.
-pub(super) fn chip(
+/// « 12 hidden », lit as the toggles beside it while a filter is set: a press clears them all,
+/// and the tooltip lists them. A bar short of room leaves out the word.
+pub(crate) fn hidden_button(
     tab: &TabState,
     pane_id: &str,
+    hidden: usize,
+    worded: bool,
     handle: Entity<OxydeApp>,
     theme: OxydeTheme,
     cx: &App,
 ) -> Option<impl IntoElement> {
-    // The duplicates say what their filters hide above their groups.
-    if tab.is_duplicates() || !tab.is_filtered() {
+    if !tab.is_filtered() {
         return None;
     }
-    let hidden = tab.files.len().saturating_sub(tab.filtered_files().len());
+    let i18n = cx.i18n();
+    let number = crate::format::format_number(hidden as u64, i18n.language());
     let mut args = FluentArgs::new();
     args.set("count", hidden);
-    args.set(
-        "number",
-        crate::format::format_number(hidden as u64, cx.i18n().language()),
-    );
-    let summary = crate::components::file_list::filters_summary(
-        tab,
-        cx.i18n(),
-        crate::format::date_format(cx),
-    );
+    args.set("number", number.clone());
+    let words = i18n.text_with_args(Message::FilterHidden, &args);
+    let mut tooltip = super::filters::filters_summary(tab, i18n, crate::format::date_format(cx));
+    if !worded {
+        tooltip = format!("{words}\n{tooltip}");
+    }
     let pane_id = pane_id.to_string();
+    let cell = bar_button::cell(
+        SharedString::from(format!("filter-hidden-{pane_id}")),
+        crate::style::STATUS_BAR_HEIGHT,
+    );
     Some(
-        div()
-            .id(SharedString::from(format!("filter-chip-{pane_id}")))
-            .flex_none()
-            .h(rems(1.5))
-            .pl(rems(0.5))
-            .flex()
-            .items_center()
-            .gap(rems(0.375))
-            .rounded(rems(0.3125))
-            .bg(theme.selected)
+        bar_button::fill(bar_button::labelled(cell, rems(0.375)), true, true, theme)
             .text_color(theme.accent)
-            .group("filter-chip")
-            // The whole chip clears the filters, its cross showing it under the pointer.
             .fixed_tooltip(Tooltip::text(format!(
-                "{summary}
-{}",
-                cx.i18n().text(Message::FilterClearAll)
+                "{tooltip}\n{}",
+                i18n.text(Message::FilterClearAll)
             )))
-            .on_click(move |_, _, cx| {
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
                 handle.update(cx, |this, cx| this.clear_filters(&pane_id, cx))
             })
-            .child(
-                svg()
-                    .path("icons/funnel.svg")
-                    .size(rems(0.875))
-                    .flex_none()
-                    .text_color(theme.accent),
-            )
-            .child(cx.i18n().text_with_args(Message::FilterHidden, &args))
-            .child(
-                div()
-                    .size(rems(1.5))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(rems(0.3125))
-                    .group_hover("filter-chip", move |style| style.bg(theme.control_hover))
-                    .child(
-                        svg()
-                            .path("icons/x.svg")
-                            .size(rems(0.875))
-                            .text_color(theme.accent),
-                    ),
-            ),
+            .child(bar_button::icon("icons/funnel.svg", theme.accent))
+            .child(if worded { words } else { number.into() })
+            .child(bar_button::icon("icons/x.svg", theme.accent)),
     )
 }
 

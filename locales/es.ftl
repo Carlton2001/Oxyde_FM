@@ -602,6 +602,8 @@ quick-search = Búsqueda rápida
 
 quick-search-title = «{ $query }» en { $folder }
 
+search-title = Búsqueda de «{ $query }» en { $folder }
+
 search-title-all = Búsqueda en { $folder }
 
 search-criterion-content = Contenido: { $value }

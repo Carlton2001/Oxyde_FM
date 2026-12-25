@@ -2,7 +2,7 @@
 //! from group to group, and its filter field is what Ctrl+F reaches.
 use super::view::{GroupWidths, WidthsKey};
 use super::{OxydeApp, TabState};
-use crate::app::layout::measurements::{column_text_width, size_column_text};
+use crate::app::layout::measurements::{column_text_width, size_column_text, type_column_text};
 use crate::format::{date_format, format_date, format_number};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::style::metadata_column_width;
@@ -10,6 +10,8 @@ use gpui::*;
 
 /// The size as wide as any other: every size shows at most four digits and a decimal.
 const WIDEST_SIZE: u64 = 1023 * 1024 * 1024;
+/// The most a type takes: a name may end in an extension of any length.
+const WIDEST_TYPE: f32 = 100.0;
 
 /// What the size column shows of a group: its files' size, or from the smallest to the
 /// largest.
@@ -23,6 +25,15 @@ pub(crate) fn group_size_text((min, max): (u64, u64), i18n: &I18n) -> String {
     args.set("max", size(max));
     i18n.text_with_args(Message::DuplicateSizeRange, &args)
         .to_string()
+}
+
+/// What the type column shows of a group: « JPG », or « JPG, PNG » when its files differ.
+pub(crate) fn group_types_text(types: &[String], i18n: &I18n) -> String {
+    let types: Vec<_> = types
+        .iter()
+        .map(|label| type_column_text(label, i18n))
+        .collect();
+    types.join(", ")
 }
 
 impl OxydeApp {
@@ -97,17 +108,15 @@ impl OxydeApp {
             format,
             listing.most_copies,
             listing.several_sizes,
+            listing.types.clone(),
         );
-        if view.widths_key == Some(key) {
+        if view.widths_key.as_ref() == Some(&key) {
             return;
         }
         let measure = |text: &str, tabular: bool| column_text_width(window, cx, text, tabular);
-        let column = |widest: String, header, filtered| {
-            metadata_column_width(
-                measure(&widest, true),
-                measure(i18n.text(header).as_ref(), false),
-                filtered,
-            )
+        let column = |widest: f32, header, filtered| {
+            let header = measure(i18n.text(header).as_ref(), false);
+            metadata_column_width(widest, header, filtered)
         };
         let sizes = if listing.several_sizes {
             (WIDEST_SIZE, WIDEST_SIZE + 1)
@@ -116,13 +125,31 @@ impl OxydeApp {
         };
         view.widths = GroupWidths {
             copies: column(
-                format_number(listing.most_copies as u64, i18n.language()),
+                measure(
+                    &format_number(listing.most_copies as u64, i18n.language()),
+                    true,
+                ),
                 Message::DuplicateColumnCopies,
                 false,
             ),
-            size: column(group_size_text(sizes, i18n), Message::ColumnSize, true),
+            // Wide enough for one type: a group seldom has two, and its tooltip tells them.
+            file_type: column(
+                listing
+                    .types
+                    .iter()
+                    .map(|label| measure(&type_column_text(label, i18n), false))
+                    .fold(0.0_f32, f32::max)
+                    .min(WIDEST_TYPE),
+                Message::ColumnType,
+                true,
+            ),
+            size: column(
+                measure(&group_size_text(sizes, i18n), true),
+                Message::ColumnSize,
+                true,
+            ),
             modified: column(
-                format_date(1_760_000_000_000, format),
+                measure(&format_date(1_760_000_000_000, format), true),
                 Message::ColumnModified,
                 true,
             ),

@@ -13,13 +13,14 @@ mod item_menu;
 mod presentation;
 mod scroll_top;
 mod selection_button;
+mod status_bar;
 mod thumbnails;
 
 use cloud_status::cloud_status_icon;
 pub(crate) use cloud_status::cloud_status_message;
+pub(crate) use filter_status::hidden_button;
 pub(crate) use filters::{
-    bounds, filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry,
-    FilterFacets,
+    bounds, filter_entries_from, filter_facets, filter_summary, FilterEntry, FilterFacets,
 };
 pub(crate) use group_header::badge;
 pub(crate) use presentation::{

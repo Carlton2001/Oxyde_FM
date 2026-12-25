@@ -293,12 +293,12 @@ pub(super) fn selection_checkbox(
 }
 
 /// The buttons closing the status bar, full-height cells parted by separators: the
-/// size bars, the grouping menu unless `grouped` is `None` (duplicates have groups of
-/// their own), then the switch between details, tiles and grid. The last
+/// folder sizes unless `sizes` is `None` (the list has none to measure), the grouping menu
+/// unless `grouped` is `None` (duplicates have groups of their own), then the switch between details, tiles and grid. The last
 /// cell reaches the bar's edge: `corner` rounds it where the bar meets the window's corner.
 pub(super) fn status_actions(
     pane_id: &str,
-    sizes_active: bool,
+    sizes: Option<bool>,
     grouped: Option<bool>,
     active_mode: ViewMode,
     corner: Pixels,
@@ -311,14 +311,10 @@ pub(super) fn status_actions(
         .flex()
         .flex_none()
         .items_center()
-        .child(sizes_button(
-            pane_id,
-            sizes_active,
-            handle.clone(),
-            theme,
-            cx,
-        ))
-        .child(crate::elements::separator::vertical(theme.border))
+        .when_some(sizes, |bar, active| {
+            bar.child(sizes_button(pane_id, active, handle.clone(), theme, cx))
+                .child(crate::elements::separator::vertical(theme.border))
+        })
         .when_some(grouped, |bar, grouped| {
             bar.child(grouping_button(pane_id, grouped, handle.clone(), theme))
                 .child(crate::elements::separator::vertical(theme.border))

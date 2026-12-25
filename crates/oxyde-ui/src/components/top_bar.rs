@@ -743,11 +743,13 @@ pub fn render_top_bar(
                 )
         ))
         .when(is_trash_path, |bar| bar.child(div().flex_1().min_w_0()))
-        .when(is_search, |bar| {
-            bar.child(view.render_search_controls(&pane_id, _cx))
-        })
-        .when(shows_quick_search, |bar| {
-            bar.child(view.render_quick_search_control(&pane_id, _cx))
+        .map(|bar| {
+            let controls = is_search.then(|| view.render_search_controls(&pane_id, _cx));
+            if shows_quick_search {
+                bar.child(view.render_quick_search_control(&pane_id, controls, _cx))
+            } else {
+                bar.children(controls)
+            }
         })
 }
 

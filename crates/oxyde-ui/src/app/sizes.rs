@@ -38,11 +38,7 @@ impl OxydeApp {
         let Some(tab) = self.state.active_tab_mut() else {
             return;
         };
-        if tab.path.contains("://")
-            || tab.path.starts_with("::{")
-            || tab.path == "__network_vincinity__"
-            || tab.archive_root.is_some()
-        {
+        if !tab.measures_folders() {
             cx.notify();
             return;
         }

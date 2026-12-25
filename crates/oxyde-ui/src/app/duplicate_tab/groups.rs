@@ -1,6 +1,7 @@
 //! The groups a duplicate search found, as the table of its tab lists them: what each says
 //! of its files, and which ones the filters show, in what order. Built off the UI thread.
 use crate::app::results::{is_ignored, shared_folder, Folder, FolderCounts, Roots, Text};
+use crate::components::file_list::file_type_label;
 use crate::workspace::{resolve_native_kinds, FileFilters, SortDirection};
 use oxyde_core::utils::compare_natural;
 use oxyde_platform_api::models::{DuplicateContent, FileEntry};
@@ -19,6 +20,9 @@ pub(crate) struct Group {
     pub(crate) id: GroupId,
     /// The name of its first file, which the others share when names were compared.
     pub(crate) name: String,
+    /// The types of its files, that of the first one first: compared by contents alone, they
+    /// may differ.
+    pub(crate) types: Vec<String>,
     /// Its smallest and largest file, which only a search by name tells apart.
     pub(crate) sizes: (u64, u64),
     /// The folder that holds them all, from the search's start.
@@ -46,6 +50,8 @@ pub(crate) struct Listing {
     pub(crate) most_copies: usize,
     /// A group has files of different sizes, found by their name alone.
     pub(crate) several_sizes: bool,
+    /// The types of all the files, once each.
+    pub(crate) types: Arc<BTreeSet<String>>,
 }
 
 impl Listing {
@@ -73,6 +79,12 @@ impl Listing {
             roots,
             most_copies: groups.iter().map(Group::copies).max().unwrap_or_default(),
             several_sizes: groups.iter().any(|group| group.sizes.0 != group.sizes.1),
+            types: Arc::new(
+                groups
+                    .iter()
+                    .flat_map(|group| group.types.iter().cloned())
+                    .collect(),
+            ),
             groups,
         }
     }
@@ -151,9 +163,17 @@ impl Group {
             }
         }
         let folder = folder.into_owned();
+        let mut types = Vec::new();
+        for file in files() {
+            let label = file_type_label(file);
+            if !types.contains(&label) {
+                types.push(label);
+            }
+        }
         Self {
             id,
             name: first.name.clone(),
+            types,
             sizes: files().fold((first.size, first.size), |(min, max), file| {
                 (min.min(file.size), max.max(file.size))
             }),
@@ -170,6 +190,7 @@ impl Group {
 pub(crate) enum GroupColumn {
     Name,
     Copies,
+    Type,
     Size,
     Folder,
     Modified,
@@ -180,6 +201,10 @@ impl GroupColumn {
         match self {
             Self::Name => compare_natural(&a.name, &b.name),
             Self::Copies => a.copies().cmp(&b.copies()),
+            // By extension, then by name, as in a folder's list.
+            Self::Type => extension(&a.name)
+                .cmp(extension(&b.name))
+                .then_with(|| compare_natural(&a.name, &b.name)),
             // By the largest file: what a group may take.
             Self::Size => (a.sizes.1, a.sizes.0).cmp(&(b.sizes.1, b.sizes.0)),
             Self::Folder => compare_natural(&a.folder, &b.folder),
@@ -191,10 +216,20 @@ impl GroupColumn {
     /// largest and the newest first.
     pub(super) fn first_direction(self) -> SortDirection {
         match self {
-            Self::Name | Self::Folder => SortDirection::Ascending,
+            Self::Name | Self::Type | Self::Folder => SortDirection::Ascending,
             Self::Copies | Self::Size | Self::Modified => SortDirection::Descending,
         }
     }
+}
+
+/// The extension of `name` in lowercase, empty without one.
+fn extension(name: &str) -> impl Iterator<Item = char> + '_ {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .chars()
+        .flat_map(char::to_lowercase)
 }
 
 /// What decides the groups shown and their order.

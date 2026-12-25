@@ -69,6 +69,36 @@ fn a_group_tells_what_its_files_share() {
 }
 
 #[test]
+fn a_group_tells_every_type_its_files_have() {
+    let listing = Arc::new(Listing::new(
+        vec![
+            file("b/photo.PNG", 0, 5, 30),
+            file("a/photo.jpg", 0, 5, 20),
+            file("c/photo.jpg", 0, 5, 20),
+            file("a/notes", 1, 5, 20),
+            file("b/notes", 1, 5, 20),
+            file("a/all.ZIP", 2, 5, 20),
+            file("b/all.ZIP", 2, 5, 20),
+        ],
+        &["/root".to_owned()],
+    ));
+    let types = |rank| listing.group((rank, 0)).unwrap().types.clone();
+    assert_eq!(types(0), ["JPG", "PNG"]);
+    assert_eq!(types(1), ["Fichier"]);
+    let all: Vec<_> = listing.types.iter().map(String::as_str).collect();
+    assert_eq!(all, ["Fichier", "JPG", "PNG", "ZIP"]);
+    // Sorted by extension, whatever its case, those without one first.
+    let criteria = Criteria {
+        column: GroupColumn::Type,
+        ..criteria()
+    };
+    assert_eq!(
+        names(&shown(&listing, &criteria)),
+        ["notes", "photo.jpg", "all.ZIP"]
+    );
+}
+
+#[test]
 fn groups_sort_by_every_column_both_ways() {
     let listing = listing();
     let sorted = |column, direction| {
@@ -89,6 +119,7 @@ fn groups_sort_by_every_column_both_ways() {
             "b.txt a.bin c.txt",
             "c.txt b.txt a.bin",
         ),
+        (GroupColumn::Type, "a.bin b.txt c.txt", "c.txt b.txt a.bin"),
         (
             GroupColumn::Folder,
             "b.txt c.txt a.bin",

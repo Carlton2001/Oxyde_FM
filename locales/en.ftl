@@ -428,6 +428,7 @@ tool-sizes = Calculate sizes
 tool-search = Advanced search
 quick-search = Quick search
 quick-search-title = “{ $query }” in { $folder }
+search-title = Search for “{ $query }” in { $folder }
 search-title-all = Search in { $folder }
 search-criterion-content = Content: { $value }
 search-criterion-this-folder = Without subfolders

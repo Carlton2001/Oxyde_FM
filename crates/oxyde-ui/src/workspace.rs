@@ -27,6 +27,7 @@ pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
 pub(crate) use tab::created_items::CreatedItems;
+pub(crate) use tab::SelectionSnapshot;
 pub(crate) use tool_panes::is_tool_path;
 mod tree;
 mod viewer;
@@ -272,7 +273,7 @@ pub struct TabState {
     pub collapsed_groups: std::collections::HashSet<crate::date_groups::GroupKey>,
     pub cached_filtered_files: std::sync::Arc<Vec<FileEntry>>,
     presentation_cache: std::cell::RefCell<Option<std::sync::Arc<presentation::Presentation>>>,
-    selection_cache: std::cell::RefCell<Option<std::rc::Rc<tab::SelectionSnapshot>>>,
+    selection_cache: std::cell::RefCell<Option<std::rc::Rc<SelectionSnapshot>>>,
     filter_flags_cache: std::cell::RefCell<Option<filters::FlagScan>>,
     filter_cache_revision: u64,
     /// The order the last preparation left `files` in. Valid for that vector only:

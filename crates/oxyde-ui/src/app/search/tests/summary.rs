@@ -43,7 +43,7 @@ fn a_search_is_named_after_its_text_and_folder() {
         min_size: Some(1024),
         ..Default::default()
     });
-    assert_eq!(label(&sized.path), "Recherche dans data");
+    assert_eq!(label(&sized.path), "Rechercher dans data");
 }
 
 #[::core::prelude::v1::test]
@@ -59,7 +59,8 @@ fn the_summary_tells_every_criterion_the_title_leaves_out() {
         min_date: Some(1_760_000_000_000),
         ..Default::default()
     });
-    let summary = tab.search_summary(&i18n, format);
+    let summary = tab.search_summary(true, &i18n, format);
+    assert_eq!(plain(&summary.title), "Rechercher « *.pdf » dans data");
     let details = plain(&summary.details);
     let parts: Vec<&str> = details.split(" • ").collect();
     assert_eq!(parts[0], "Contenu : total");
@@ -75,8 +76,12 @@ fn the_summary_tells_every_criterion_the_title_leaves_out() {
     );
     let tooltip = plain(&summary.tooltip);
     let lines: Vec<&str> = tooltip.lines().collect();
-    assert_eq!(lines[..2], ["« *.pdf » dans data", "/tmp/data"]);
+    assert_eq!(lines[..2], ["Rechercher « *.pdf » dans data", "/tmp/data"]);
     assert_eq!(lines[2..], parts[..]);
+    // A narrow bar keeps the words for its tooltip.
+    let narrow = tab.search_summary(false, &i18n, format);
+    assert_eq!(plain(&narrow.title), "« *.pdf » dans data");
+    assert_eq!(narrow.tooltip, summary.tooltip);
 
     // The usual criteria go without saying.
     let usual = advanced(AdvancedSearchOptions {
@@ -84,11 +89,11 @@ fn the_summary_tells_every_criterion_the_title_leaves_out() {
         recursive: true,
         ..Default::default()
     });
-    assert_eq!(usual.search_summary(&i18n, format).details, "");
+    assert_eq!(usual.search_summary(true, &i18n, format).details, "");
     assert!(usual.is_advanced_search());
     let quick = TabState::new("tab".into(), search_path("/tmp/data", "a"));
     assert!(!quick.is_advanced_search());
-    assert_eq!(quick.search_summary(&i18n, format).details, "");
+    assert_eq!(quick.search_summary(true, &i18n, format).details, "");
 }
 
 #[::core::prelude::v1::test]

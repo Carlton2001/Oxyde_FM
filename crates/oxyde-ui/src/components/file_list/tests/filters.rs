@@ -1,4 +1,4 @@
-use super::{filter_entries, filter_summary};
+use super::{filter_entries, filter_summary, filters_summary};
 use crate::i18n::{I18n, Language};
 use crate::workspace::{FilterColumn, FilterValue, SizeCategory, SizeRange, TabState};
 use oxyde_platform_api::models::FileEntry;
@@ -95,4 +95,20 @@ fn summaries_name_values_and_bounds() {
         filter_summary(&tab, FilterColumn::Size, &i18n, format).as_deref(),
         Some("≥ 1.0 MB")
     );
+}
+
+#[test]
+fn duplicates_tell_the_text_that_filters_their_groups() {
+    let mut tab = tab(Vec::new());
+    tab.search_text = " zip ".into();
+    tab.filter_types.insert("PDF".into());
+    let i18n = I18n::for_language(Language::English);
+    let told = |tab: &TabState| {
+        filters_summary(tab, &i18n, Default::default()).replace(['\u{2068}', '\u{2069}'], "")
+    };
+    // In a folder, it is the text of a quick search still to come.
+    assert_eq!(told(&tab), "Type: PDF");
+    tab.path = "search://[\"duplicates\",[\"/\"]]".into();
+    assert!(tab.is_duplicates());
+    assert_eq!(told(&tab), "Text: zip\nType: PDF");
 }

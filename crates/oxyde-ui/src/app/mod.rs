@@ -164,11 +164,17 @@ pub enum DragTarget {
         content_h: f32,
         track_id: String,
     },
-    /// The thumb of a duplicates tab's groups.
+    /// The thumbs of a duplicates tab's groups.
     DuplicatesV {
         pane_id: String,
         viewport_h: f32,
         content_h: f32,
+        track_id: String,
+    },
+    DuplicatesH {
+        pane_id: String,
+        viewport_w: f32,
+        content_w: f32,
         track_id: String,
     },
     /// The separator between a duplicates tab's groups and the copies below.

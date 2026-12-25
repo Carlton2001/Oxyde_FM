@@ -272,8 +272,8 @@ pub(crate) fn filter_summary(
     (!text.is_empty()).then_some(text)
 }
 
-/// One line per set filter, its column named, for the status bar's tooltip.
-pub(crate) fn filters_summary(
+/// One line per set filter, its column named, for the tooltip that tells what they hide.
+pub(super) fn filters_summary(
     tab: &TabState,
     i18n: &I18n,
     format: crate::format::DateFormat,
@@ -286,6 +286,10 @@ pub(crate) fn filters_summary(
     };
     let (text, ignored) = match tab.results() {
         Some(results) => (results.text(), Some(results.tree.ignored())),
+        None if tab.is_duplicates() => (
+            tab.search_text.trim(),
+            tab.folder_tree().map(|tree| tree.ignored()),
+        ),
         None if trash => (tab.search_text.trim(), None),
         None => ("", None),
     };

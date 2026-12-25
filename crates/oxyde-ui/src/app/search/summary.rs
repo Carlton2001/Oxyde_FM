@@ -26,6 +26,11 @@ pub fn search_label(path: &str, i18n: &I18n) -> Option<String> {
     if crate::app::duplicate_tab::is_duplicates_path(path) {
         return Some(i18n.text(Message::DuplicateTabTitle).to_string());
     }
+    titled(path, Message::QuickSearchTitle, i18n)
+}
+
+/// What the search at `path` looked for and where, a text it looked for told by `message`.
+fn titled(path: &str, message: Message, i18n: &I18n) -> Option<String> {
     let (root, query) = parse_search_path(path)?;
     let query = shown_query(path, query);
     let mut args = FluentArgs::new();
@@ -40,7 +45,7 @@ pub fn search_label(path: &str, i18n: &I18n) -> Option<String> {
         Message::SearchTitleAll
     } else {
         args.set("query", query);
-        Message::QuickSearchTitle
+        message
     };
     Some(i18n.text_with_args(message, &args).to_string())
 }
@@ -93,13 +98,25 @@ impl TabState {
         self.path.starts_with("search://[\"advanced\",")
     }
 
-    pub(in crate::app) fn search_summary(&self, i18n: &I18n, format: DateFormat) -> SearchSummary {
-        let title = search_label(&self.path, i18n).unwrap_or_default();
+    /// « Search for “invoice” in Documents », or without the first words where they would
+    /// take the room of the rest.
+    pub(in crate::app) fn search_summary(
+        &self,
+        worded: bool,
+        i18n: &I18n,
+        format: DateFormat,
+    ) -> SearchSummary {
+        let whole = titled(&self.path, Message::SearchTitle, i18n).unwrap_or_default();
+        let title = if worded {
+            whole.clone()
+        } else {
+            search_label(&self.path, i18n).unwrap_or_default()
+        };
         let root = parse_search_path(&self.path).map(|(root, _)| root);
         let criteria = parse_advanced_path(&self.path)
             .map(|(_, options)| criteria(&options, i18n, format))
             .unwrap_or_default();
-        let mut tooltip = vec![title.clone()];
+        let mut tooltip = vec![whole];
         tooltip.extend(root.as_deref().map(display));
         tooltip.extend(criteria.iter().cloned());
         SearchSummary {
