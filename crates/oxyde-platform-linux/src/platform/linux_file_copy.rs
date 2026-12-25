@@ -125,10 +125,21 @@ pub(super) fn copy(
         written(&output, copied.min(size), size);
         writeback.advance(&output, copied);
     };
-    if !shared {
-        copied = kernel_copy(input, &output, &mut advance, progress)?;
+    let mut transfer = Transfer {
+        input,
+        output: &output,
+        by_kernel: !shared,
+        chunk: KERNEL_CHUNK,
+        advance: &mut advance,
+        progress,
+    };
+    if !shared && keeps_holes(input, &metadata, &output) {
+        copied = transfer.around_holes(size)?;
+    } else if size > KERNEL_CHUNK as u64 && super::linux_file_names::on_network(&output) {
+        transfer.chunk = SERVER_CHUNK;
     }
-    copy_remaining(input, &output, &mut copied, &mut advance, progress)?;
+    // To the actual end: a source may have grown, and some have a size that reads as zero.
+    transfer.up_to(u64::MAX, &mut copied)?;
     // A batch flushes each volume once, before ending or removing a moved source.
     if crate::systems::copy_durability::deferred() {
         crate::systems::copy_durability::leave();
@@ -185,60 +196,140 @@ fn share_blocks(
     Ok(output.metadata()?.len() == size)
 }
 
-/// Lets the kernel copy without user-space buffers, sharing blocks where it still can.
-/// Returns the bytes copied before the end or a file system that refuses.
-fn kernel_copy(
-    input: &File,
-    output: &File,
-    advance: &mut dyn FnMut(u64),
-    progress: &mut dyn FnMut(u64) -> io::Result<()>,
-) -> io::Result<u64> {
-    let chunk = if input.metadata()?.len() > KERNEL_CHUNK as u64
-        && super::linux_file_names::on_network(output)
-    {
-        SERVER_CHUNK
-    } else {
-        KERNEL_CHUNK
-    };
-    let mut copied = 0;
-    loop {
-        progress(copied)?;
-        let (mut from, mut to) = (copied, copied);
-        match rustix::fs::copy_file_range(input, Some(&mut from), output, Some(&mut to), chunk) {
-            Ok(0) => return Ok(copied),
-            Ok(count) => {
-                copied += count as u64;
-                advance(copied);
-            }
-            // Other volumes, FUSE mounts such as ntfs-3g, FAT and older kernels.
-            Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) => return Ok(copied),
-            Err(error) => return Err(error.into()),
-        }
-    }
+/// Whether `file` is on a local file system whose change times and holes the kernel keeps
+/// by itself: ext2 to ext4, Btrfs, XFS, F2FS, bcachefs, ZFS or tmpfs.
+#[allow(
+    clippy::unnecessary_cast,
+    reason = "`f_type` is narrower on 32-bit targets"
+)]
+pub(super) fn on_local_file_system(file: &File) -> io::Result<bool> {
+    const LOCAL: [i64; 7] = [
+        0xEF53,
+        0x9123_683E,
+        0x5846_5342,
+        0xF2F5_2010,
+        0xCA45_1A4E,
+        0x2FC1_2FC1,
+        0x0102_1994,
+    ];
+    Ok(LOCAL.contains(&(rustix::fs::fstatfs(file)?.f_type as i64)))
 }
 
-/// Reads until the actual end, which also covers files whose size reads as zero.
-fn copy_remaining(
-    input: &File,
-    output: &File,
-    copied: &mut u64,
-    advance: &mut dyn FnMut(u64),
-    progress: &mut dyn FnMut(u64) -> io::Result<()>,
-) -> io::Result<()> {
-    let mut buffer = vec![0_u8; BUFFER];
-    loop {
-        progress(*copied)?;
-        let count = match input.read_at(&mut buffer, *copied) {
-            Ok(count) => count,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if count == 0 {
+/// Whether the source has holes, as disk images do, and the output can have the same.
+/// Elsewhere they are written as zeros: FAT would write them at once when it is given its
+/// length, and nothing compares what comes from a share.
+fn keeps_holes(input: &File, source: &std::fs::Metadata, output: &File) -> bool {
+    source.blocks().saturating_mul(512) < source.len()
+        && [input, output]
+            .into_iter()
+            .all(|file| on_local_file_system(file).unwrap_or(false))
+}
+
+/// The transfer of a source's bytes, at the same offsets in its output.
+struct Transfer<'a> {
+    input: &'a File,
+    output: &'a File,
+    /// Until the kernel refuses: other volumes, FUSE mounts such as ntfs-3g, FAT and older
+    /// kernels.
+    by_kernel: bool,
+    chunk: usize,
+    advance: &'a mut dyn FnMut(u64),
+    progress: &'a mut dyn FnMut(u64) -> io::Result<()>,
+}
+
+impl Transfer<'_> {
+    /// Copies the first `size` bytes, leaving the source's holes as holes. Returns the
+    /// offset reached; a source cut meanwhile gives its new length to the output.
+    fn around_holes(&mut self, size: u64) -> io::Result<u64> {
+        use rustix::fs::{seek, SeekFrom};
+        // From the start: what a hole stands for can be read back like the rest.
+        self.output.set_len(size)?;
+        let mut copied = 0;
+        while copied < size {
+            let data = match seek(self.input, SeekFrom::Data(copied)) {
+                Ok(data) => data.min(size),
+                // Nothing but a hole up to the end.
+                Err(Errno::NXIO) => size,
+                Err(error) => return Err(error.into()),
+            };
+            if data > copied {
+                copied = data;
+                (self.advance)(copied);
+                (self.progress)(copied)?;
+                continue;
+            }
+            let end = match seek(self.input, SeekFrom::Hole(copied)) {
+                Ok(end) => end.min(size),
+                Err(Errno::NXIO) => break,
+                Err(error) => return Err(error.into()),
+            };
+            self.up_to(end, &mut copied)?;
+            if copied < end {
+                break;
+            }
+        }
+        let length = self.input.metadata()?.len();
+        if length < size {
+            self.output.set_len(length)?;
+        }
+        Ok(copied)
+    }
+
+    /// Copies from `copied` to `end`, or to the end of the source.
+    fn up_to(&mut self, end: u64, copied: &mut u64) -> io::Result<()> {
+        if self.by_kernel && self.by_kernel_up_to(end, copied)? {
             return Ok(());
         }
-        output.write_all_at(&buffer[..count], *copied)?;
-        *copied += count as u64;
-        advance(*copied);
+        let left = |copied: u64, most: usize| {
+            usize::try_from(end - copied).map_or(most, |left| left.min(most))
+        };
+        let mut buffer = vec![0_u8; left(*copied, BUFFER)];
+        while *copied < end {
+            (self.progress)(*copied)?;
+            let part = left(*copied, buffer.len());
+            let count = match self.input.read_at(&mut buffer[..part], *copied) {
+                Ok(count) => count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            if count == 0 {
+                return Ok(());
+            }
+            self.output.write_all_at(&buffer[..count], *copied)?;
+            *copied += count as u64;
+            (self.advance)(*copied);
+        }
+        Ok(())
+    }
+
+    /// Lets the kernel copy without user-space buffers, sharing blocks where it still can.
+    /// False where a read must tell what is left: the kernel refuses, or sees the end.
+    fn by_kernel_up_to(&mut self, end: u64, copied: &mut u64) -> io::Result<bool> {
+        while *copied < end {
+            (self.progress)(*copied)?;
+            let (mut from, mut to) = (*copied, *copied);
+            let part =
+                usize::try_from(end - *copied).map_or(self.chunk, |left| left.min(self.chunk));
+            match rustix::fs::copy_file_range(
+                self.input,
+                Some(&mut from),
+                self.output,
+                Some(&mut to),
+                part,
+            ) {
+                Ok(0) => return Ok(false),
+                Ok(count) => {
+                    *copied += count as u64;
+                    (self.advance)(*copied);
+                }
+                Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) => {
+                    self.by_kernel = false;
+                    return Ok(false);
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -291,3 +382,7 @@ mod tests;
 #[cfg(test)]
 #[path = "linux_file_copy/tests/flush.rs"]
 mod flush_tests;
+
+#[cfg(test)]
+#[path = "linux_file_copy/tests/holes.rs"]
+mod hole_tests;

@@ -115,18 +115,8 @@ impl Platform for LinuxPlatform {
     }
     fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<super::FileChange>> {
         use std::os::unix::fs::MetadataExt;
-        /// `statfs` types whose change time is the kernel's own: ext2 to ext4, Btrfs, XFS,
-        /// F2FS, bcachefs, ZFS and tmpfs. FAT has none, a server keeps its own.
-        const LOCAL: &[i64] = &[
-            0xEF53,
-            0x9123_683E,
-            0x5846_5342,
-            0xF2F5_2010,
-            0xCA45_1A4E,
-            0x2FC1_2FC1,
-            0x0102_1994,
-        ];
-        if !LOCAL.contains(&(rustix::fs::fstatfs(file)?.f_type as i64)) {
+        // Their change time is the kernel's own. FAT has none, a server keeps its own.
+        if !super::linux_file_copy::on_local_file_system(file)? {
             return Ok(None);
         }
         let metadata = file.metadata()?;

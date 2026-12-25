@@ -13,6 +13,7 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 - Read through the verified descriptor when the caller provides one: a file substituted after the check is never copied.
 - On Btrfs and XFS, the copy first tries to share the source's blocks whole (`FICLONE`): nothing is written, and nothing is read back: the copy could only be compared with itself. Undo and Redo then [rely on the state of both files](undo.md#proof-of-a-copy) instead of a hash. A copy out of an archive's temporary view is still read once, for its hash.
 - Otherwise the kernel copies (`copy_file_range`), with a fallback loop where refused (ntfs-3g, FAT, old kernels). Pause, cancel and progress are checked between chunks.
+- A file with holes (virtual machine disks) keeps them: only its data is copied (`SEEK_DATA`, `SEEK_HOLE`). Both volumes must be local ext4, XFS, Btrfs, F2FS, bcachefs, ZFS or tmpfs. Elsewhere holes are written as zeros: FAT would write them all at once, and nothing compares what comes from a share. The comparison that follows still reads the whole length, so a hole reported by mistake is caught.
 - `Writeback` sends pages to the device during the copy. An SSD is never waited for: the final flush only finds the last ones. Any other device keeps two windows of pages at most, so progress follows it.
 
 ## Durability
@@ -21,7 +22,7 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 
 - Up to 32 new files and folders are flushed one by one (`fsync`) before the operation ends, with the folders that name them, on ext4, XFS and Btrfs (`Platform::flushes_alone`). `syncfs` would also wait for all that other programs are writing to the volume: 20 s for a 20 KB file.
 - Beyond, and on other file systems, one `syncfs` per destination volume: per-file `fsync` made many small files several times slower.
-- A replacement is flushed before its rename, and a single copy outside a batch (Undo, Redo, archives) before it is kept.
+- A replacement is flushed before its rename, and a single copy outside a batch (Undo, archives) before it is kept.
 - A move removes sources in batches (32 files, 256 MiB or one second), only after the same flush. Files already copied when it stops still lose their source. The folders it created are flushed again once they have their attributes, before the source folders go.
 
 ## Cross-volume verification
