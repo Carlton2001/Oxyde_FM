@@ -1131,6 +1131,7 @@ drive-holders = Geöffnet in: { $applications }.
 drive-mount-failed = Datenträger konnte nicht eingehängt werden. { $detail }
 drive-mount-hibernated = Windows wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart), daher bleibt dieser Datenträger gesperrt. Fahren Sie Windows vollständig herunter und versuchen Sie es erneut.
 drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie das Telefon und wählen Sie in den USB-Einstellungen die Dateiübertragung.
+drive-held = Dieses Gerät ist bereits in { $detail } geöffnet und lässt nur ein Programm gleichzeitig zu. Beenden Sie dieses Programm und versuchen Sie es erneut.
 
 
 compression-fast = Schnell

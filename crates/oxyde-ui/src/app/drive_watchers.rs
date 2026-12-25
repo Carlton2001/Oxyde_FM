@@ -349,6 +349,9 @@ impl OxydeApp {
                     Ok(Err(VolumeError::SharesNothing)) => {
                         Some((Message::DriveSharesNothing, String::new()))
                     }
+                    Ok(Err(VolumeError::Busy(holders))) if !holders.is_empty() => {
+                        Some((Message::DriveHeld, holders.join(", ")))
+                    }
                     Ok(Err(error)) => Some((Message::DriveMountFailed, error.to_string())),
                     Err(error) => Some((Message::DriveMountFailed, error.to_string())),
                 };

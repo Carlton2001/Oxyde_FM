@@ -84,7 +84,8 @@ pub struct WriteProtection {
 pub enum VolumeError {
     /// The user dismissed the authentication dialog: nothing to report.
     Cancelled,
-    /// Files are still open on the volume, by the named processes when they are known.
+    /// Files are still open on the volume, or another program holds the phone to mount: the
+    /// named processes, when they are known.
     Busy(Vec<String>),
     NotAuthorized,
     /// Windows hibernated, or shut down with Fast Startup, and left its NTFS volume in use.

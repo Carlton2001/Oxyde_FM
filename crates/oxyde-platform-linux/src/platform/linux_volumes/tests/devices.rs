@@ -19,7 +19,10 @@ type Volume = (
 );
 
 fn volume(name: &'static str, uri: &'static str, can_mount: bool) -> Volume {
-    let none = HashMap::new;
+    let node = (
+        "unix-device".to_string(),
+        "/dev/bus/usb/001/005".to_string(),
+    );
     (
         "0x1",
         name,
@@ -31,7 +34,7 @@ fn volume(name: &'static str, uri: &'static str, can_mount: bool) -> Volume {
         true,
         "",
         "",
-        none(),
+        HashMap::from([node]),
         "",
         HashMap::new(),
     )
@@ -55,9 +58,27 @@ fn a_monitor_names_the_devices_that_can_be_mounted() {
         volumes(&lists),
         [Plugged {
             name: "Pixel 7".into(),
-            uri: "mtp://Google_Pixel_7_X/".into()
+            uri: "mtp://Google_Pixel_7_X/".into(),
+            node: Some("/dev/bus/usb/001/005".into()),
         }]
     );
+}
+
+#[test]
+fn the_program_that_has_a_device_open_is_named() {
+    let directory = tempfile::tempdir().unwrap();
+    let node = directory.path().join("005");
+    let _open = std::fs::File::create(&node).unwrap();
+    let own = std::fs::read_to_string("/proc/self/comm").unwrap();
+    let holders = holders_of(&node.to_string_lossy());
+    assert!(holders.iter().any(|name| name.starts_with(own.trim_end())));
+    assert!(holders_of(&directory.path().join("006").to_string_lossy()).is_empty());
+}
+
+#[test]
+fn a_failure_that_no_program_explains_is_kept_as_it_is() {
+    let unknown = VolumeError::Other("Unable to open".into());
+    assert_eq!(mount_held("mtp://Nowhere/", unknown.clone()), Err(unknown));
 }
 
 #[test]

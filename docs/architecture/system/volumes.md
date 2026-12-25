@@ -68,6 +68,10 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - The volume monitors of GVfs (`gvfs-mtp`, `gvfs-gphoto2`, `gvfs-afc`) list the devices plugged in, over the D-Bus interface GIO itself uses. Without them, or without `gvfs-fuse`, no phone shows.
 - One not mounted is an `UnmountedVolume` (`portable`): dimmed, mounted by a click. GNOME mounts it by itself. Mounted, it is a drive of type `PORTABLE_DRIVE`, with Unmount.
 - A phone that shares nothing can only be told once mounted: it is then hidden, and a click that mounted it says what to do (`VolumeError::SharesNothing`).
+- MTP serves one program at a time, and GVfs only says that the device did not open: `devices::mount_held` names the programs that have its `/dev/bus/usb` file open (`VolumeError::Busy`).
+- Fedora KDE and Kubuntu do not install GVfs: phones show once it is there. KDE's own bridge, `kio-fuse`, refuses `mtp:`.
+- KDE's `kiod6` opens a phone for Dolphin and keeps it, even with Dolphin closed. On a click, `linux_volumes/kiod.rs` asks it to quit, as `kquitapp6` does, when no MTP worker runs (no program uses the phone) and when it watches no file for another program. KDE starts it again when needed. Nothing happens without a click.
+- While Oxyde has the phone, Dolphin finds none, until it is unmounted or plugged in again.
 - `Platform::lists_file_by_file` spares it what reads folders ahead: arrows of the tree are presumed, Expand all is not offered.
 - Copies follow the rules of a [network share](network.md). MTP takes no date: files bear that of the copy (`utils::file_dates`). Deletion is permanent.
 - Writing needs the Android extensions of MTP. Other devices refuse it through FUSE ("Operation not supported"), where Nautilus can still send whole files.

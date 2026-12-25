@@ -13,6 +13,7 @@ mod format;
 mod holders;
 mod images;
 mod inventory;
+mod kiod;
 mod mounts;
 mod protection;
 mod signals;

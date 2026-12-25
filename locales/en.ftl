@@ -905,6 +905,7 @@ drive-holders = Open in: { $applications }.
 drive-mount-failed = Unable to mount the volume. { $detail }
 drive-mount-hibernated = Windows was not fully shut down (hibernation or Fast Startup), so this volume stays locked. Shut Windows down completely, then try again.
 drive-shares-nothing = This device shares no files. If it is a phone, unlock it and choose file transfer in its USB settings.
+drive-held = This device is already open in { $detail }, and serves one program at a time. Quit that program, then try again.
 
 compression-fast = Fast
 compression-normal = Balanced

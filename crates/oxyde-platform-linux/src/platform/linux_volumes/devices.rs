@@ -1,13 +1,14 @@
 //! Phones and cameras plugged in, as Nautilus lists them: the volume monitors of GVfs
 //! announce them, and a mounted one is a folder of its FUSE mount, where any program reads
 //! and writes the files.
+use super::kiod;
 use crate::models::DriveInfo;
 use crate::platform::linux_gio::{self, RemoteMount};
 use crate::platform::{UnmountedVolume, VolumeError, PORTABLE_DRIVE};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zbus::blocking::Connection;
 use zbus::zvariant::{Structure, Value};
 
@@ -113,17 +114,69 @@ pub(super) fn is_device(id: &str) -> bool {
 /// Mounts the device and returns its folder. A phone that shares nothing stays mounted,
 /// hidden, as the desktop itself would leave it.
 pub(super) fn mount(uri: &str) -> Result<String, VolumeError> {
-    let path = linux_gio::mount_device(uri)?;
+    let path = match linux_gio::mount_device(uri) {
+        Err(error @ VolumeError::Other(_)) => mount_held(uri, error)?,
+        mounted => mounted?,
+    };
     if linux_gio::children(uri).is_ok_and(|storages| storages.is_empty()) {
         return Err(VolumeError::SharesNothing);
     }
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// MTP and PTP serve one program at a time, and GVfs only says that the device did not
+/// open. A phone that KDE keeps for nobody is taken back; otherwise, the programs that have
+/// the device open are the error.
+fn mount_held(uri: &str, error: VolumeError) -> Result<PathBuf, VolumeError> {
+    let node = plugged()
+        .into_iter()
+        .find(|device| linux_gio::same_location(&device.uri, uri))
+        .and_then(|device| device.node);
+    let Some(node) = node else {
+        return Err(error);
+    };
+    let mut holders = holders_of(&node);
+    if let Some(daemon) = kiod::among(&holders).cloned() {
+        let users = kiod::users();
+        if !users.is_empty() {
+            holders.retain(|name| *name != daemon);
+            holders.extend(users);
+        } else if connection().is_ok_and(|connection| kiod::quit(&connection, &daemon))
+            && lets_go(&daemon, &node)
+        {
+            return linux_gio::mount_device(uri);
+        }
+    }
+    if holders.is_empty() {
+        return Err(error);
+    }
+    Err(VolumeError::Busy(holders))
+}
+
+fn lets_go(daemon: &String, node: &str) -> bool {
+    let deadline = Instant::now() + ANSWER;
+    while holders_of(node).contains(daemon) {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    true
+}
+
+/// GVfs itself is left out: the attempt that just failed can keep the device open.
+fn holders_of(node: &str) -> Vec<String> {
+    let mut holders = super::holders::holders(&[node.to_string()]);
+    holders.retain(|name| !name.starts_with("gvfs"));
+    holders
+}
+
 #[derive(Debug, PartialEq, Eq)]
 struct Plugged {
     name: String,
     uri: String,
+    /// `/dev/bus/usb/001/005`, which an iPhone does not have here.
+    node: Option<String>,
 }
 
 fn plugged() -> Vec<Plugged> {
@@ -165,7 +218,8 @@ fn connection() -> zbus::Result<Connection> {
 }
 
 /// The volumes of a monitor's answer, `(drives, volumes, mounts)`. A volume starts with its
-/// identifier, name, icon, symbolic icon, UUID, URI to mount and whether it can be mounted.
+/// identifier, name, icon, symbolic icon, UUID, URI to mount and whether it can be mounted;
+/// what names it elsewhere, such as its device file, comes eleventh.
 fn volumes(lists: &Structure) -> Vec<Plugged> {
     let Some(Value::Array(volumes)) = lists.fields().get(1) else {
         return Vec::new();
@@ -184,9 +238,22 @@ fn volumes(lists: &Structure) -> Vec<Plugged> {
             is_device(uri).then(|| Plugged {
                 name: name.to_string(),
                 uri: uri.to_string(),
+                node: volume.fields().get(10).and_then(device_file),
             })
         })
         .collect()
+}
+
+fn device_file(identifiers: &Value) -> Option<String> {
+    let Value::Dict(identifiers) = identifiers else {
+        return None;
+    };
+    identifiers.iter().find_map(|(kind, name)| {
+        let (Value::Str(kind), Value::Str(name)) = (kind, name) else {
+            return None;
+        };
+        (kind.as_str() == "unix-device").then(|| name.to_string())
+    })
 }
 
 #[cfg(test)]

@@ -1131,6 +1131,7 @@ drive-holders = Abierto en: { $applications }.
 drive-mount-failed = No se pudo montar el volumen. { $detail }
 drive-mount-hibernated = Windows no se apagó por completo (hibernación o inicio rápido), así que este volumen sigue bloqueado. Apague Windows por completo y vuelva a intentarlo.
 drive-shares-nothing = Este dispositivo no comparte ningún archivo. Si es un teléfono, desbloquéelo y elija la transferencia de archivos en sus ajustes USB.
+drive-held = Este dispositivo ya está abierto en { $detail } y solo admite un programa a la vez. Cierre ese programa y vuelva a intentarlo.
 
 
 compression-fast = Rápida
