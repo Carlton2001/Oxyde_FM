@@ -38,8 +38,8 @@ impl TabState {
 }
 
 impl OxydeApp {
-    /// What the search shown in `pane_id` looked for, then what its results lack. A press on
-    /// the blank between them types a path, as after a folder's.
+    /// What the search shown in `pane_id` looked for, then what its results lack. A
+    /// title, not a path: a press only makes its pane the active one, and edits nothing.
     pub(crate) fn render_search_location(
         &self,
         pane_id: &str,
@@ -81,6 +81,12 @@ impl OxydeApp {
             .h_full()
             .flex()
             .items_center()
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                handle.update(cx, |this, cx| {
+                    this.activate_pane(&pane, cx);
+                    cx.notify();
+                });
+            })
             .child(bar_button::icon(icon, theme.text_muted))
             .child(
                 text("title", title)
@@ -90,7 +96,6 @@ impl OxydeApp {
             )
             .child(
                 div()
-                    .id("search-path-blank")
                     .flex_1()
                     .min_w(rems(1.5))
                     .h_full()
@@ -103,12 +108,6 @@ impl OxydeApp {
                                 .mx(rems(0.75))
                                 .text_color(theme.text_muted),
                         )
-                    })
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        cx.stop_propagation();
-                        handle.update(cx, |this, cx| {
-                            this.begin_breadcrumb_edit(pane.clone(), window, cx);
-                        });
                     }),
             )
             .when_some(warning, |bar, (label, detail)| {

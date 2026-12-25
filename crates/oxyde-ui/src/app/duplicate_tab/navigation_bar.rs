@@ -14,8 +14,8 @@ fn unreadable_text(unreadable: usize, i18n: &I18n) -> SharedString {
     i18n.text_with_args(Message::DuplicateUnreadable, &args)
 }
 
-/// « Duplicates in Photos, Music », or the names alone, and the whole paths on lines of
-/// their own.
+/// « Duplicates in Photos, Music », or the names alone, then the tooltip: the whole title,
+/// and the paths on lines of their own.
 fn searched(roots: &[String], worded: bool, i18n: &I18n) -> (SharedString, String) {
     let shown = |paths: Vec<String>, between: &str| {
         paths
@@ -25,14 +25,11 @@ fn searched(roots: &[String], worded: bool, i18n: &I18n) -> (SharedString, Strin
             .join(between)
     };
     let names = shown(roots.iter().map(|root| location_name(root)).collect(), ", ");
-    let text = if worded {
-        let mut args = FluentArgs::new();
-        args.set("folders", names);
-        i18n.text_with_args(Message::DuplicateSearchedIn, &args)
-    } else {
-        names.into()
-    };
-    (text, shown(roots.to_vec(), "\n"))
+    let mut args = FluentArgs::new();
+    args.set("folders", names.clone());
+    let whole = i18n.text_with_args(Message::DuplicateSearchedIn, &args);
+    let tooltip = format!("{whole}\n{}", shown(roots.to_vec(), "\n"));
+    (if worded { whole } else { names.into() }, tooltip)
 }
 
 impl TabState {

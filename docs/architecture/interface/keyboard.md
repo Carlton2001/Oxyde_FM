@@ -13,7 +13,7 @@ F1 opens the settings on the shortcuts page, embedded at build time from `docs/g
 
 ## Main window regions
 
-F6 and Tab (Shift reverses) cycle the sidebar, the settings, then each pane's path and files, with a Duplicates tab's groups between them (`app/regions.rs`). Each region is one stop, arrows move inside it, Escape returns to the files.
+F6 and Tab (Shift reverses) cycle the sidebar, the settings, then each pane's path and files, with a Duplicates tab's groups between them (`app/regions.rs`). The Trash and search results have no path to reach. Each region is one stop, arrows move inside it, Escape returns to the files.
 
 - A click in the sidebar or settings leaves the keyboard to the file list, except on a settings drop-down.
 - From the sidebar or settings, window commands work (`Command::of_window`), file commands do not.

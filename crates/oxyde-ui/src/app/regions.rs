@@ -192,7 +192,8 @@ impl OxydeApp {
         if matches!(current, Region::Location(_)) {
             self.cancel_breadcrumb_edit(cx);
         }
-        // A region that cannot take the keyboard, as the trash's path, is skipped.
+        // A region that cannot take the keyboard, as the trash's path or the title of a
+        // search, is skipped.
         for _ in 0..count {
             index = (index + if forward { 1 } else { count - 1 }) % count;
             if self.enter_region(regions[index].clone(), window, cx) {

@@ -1,4 +1,13 @@
 use super::*;
+use crate::workspace::TabState;
+
+impl TabState {
+    /// Whether the navigation bar shows a path, to edit or to type another over: the trash
+    /// has its actions there, a search its title.
+    pub(in crate::app) fn has_path(&self) -> bool {
+        self.path != "trash://" && !self.is_search()
+    }
+}
 
 impl OxydeApp {
     /// A chevron's press: lists the folder before it, or closes its open or pending menu.
@@ -103,26 +112,17 @@ impl OxydeApp {
             .state
             .layout
             .find_pane(&pane_id)
-            .map(|pane| pane.active_tab().path.clone())
-            // Of a search, the folder it ran in: its own location is no path to read.
-            .map(|path| match crate::app::search::parse_search_path(&path) {
-                Some((root, _)) => root,
-                None => path,
-            })
+            .map(|pane| pane.active_tab())
+            .filter(|tab| tab.has_path())
+            .map(|tab| tab.path.clone())
         else {
             return;
         };
-        if path == "trash://" {
-            return;
-        }
         let Some(handle) = self.handle.clone() else {
             return;
         };
         self.invalidate_breadcrumb_validation();
         self.breadcrumb_editing = true;
-        // The location of the duplicates is no path to edit: another one is typed.
-        let typed = typed
-            .or_else(|| crate::app::duplicate_tab::is_duplicates_path(&path).then(String::new));
         // A name that is not UTF-8 is edited with U+FFFD.
         let path = typed.clone().unwrap_or_else(|| {
             crate::components::input::native_path_text(&oxyde_core::utils::path_text::display(
@@ -368,6 +368,9 @@ async fn validate_path_in_background(
     .await
     .unwrap_or(false)
 }
+#[cfg(test)]
+#[path = "breadcrumb/tests/has_path.rs"]
+mod has_path_tests;
 #[cfg(test)]
 #[path = "breadcrumb/tests/validation.rs"]
 mod tests;
