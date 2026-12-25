@@ -191,6 +191,7 @@ pub fn watch_drive_changes(
 ) -> Result<Box<dyn Send>, String> {
     use crate::utils::change_signal::ChangeSignal;
     use windows::Win32::Devices::DeviceAndDriverInstallation::*;
+    use windows::Win32::Devices::PortableDevices::GUID_DEVINTERFACE_WPD;
     use windows::Win32::System::Ioctl::{GUID_DEVINTERFACE_DISK, GUID_DEVINTERFACE_VOLUME};
     struct Registration {
         handles: Vec<usize>,
@@ -216,16 +217,23 @@ pub fn watch_drive_changes(
         if action == CM_NOTIFY_ACTION_DEVICEINTERFACEARRIVAL
             || action == CM_NOTIFY_ACTION_DEVICEINTERFACEREMOVAL
         {
-            // No IO or UI access inside a PnP callback: a counter and a wake.
+            // No IO or UI access inside a PnP callback: counters and a wake.
+            super::windows_portable::changed();
             unsafe { &*context.cast::<ChangeSignal>() }.notify();
         }
         0
     }
+    super::windows_portable::wake_with(&revision);
     let mut registration = Registration {
         handles: Vec::new(),
         revision,
     };
-    for guid in [GUID_DEVINTERFACE_DISK, GUID_DEVINTERFACE_VOLUME] {
+    for guid in [
+        GUID_DEVINTERFACE_DISK,
+        GUID_DEVINTERFACE_VOLUME,
+        // Phones and cameras.
+        GUID_DEVINTERFACE_WPD,
+    ] {
         let filter = CM_NOTIFY_FILTER {
             cbSize: std::mem::size_of::<CM_NOTIFY_FILTER>() as u32,
             FilterType: CM_NOTIFY_FILTER_TYPE_DEVICEINTERFACE,

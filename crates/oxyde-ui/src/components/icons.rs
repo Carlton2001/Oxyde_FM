@@ -23,6 +23,7 @@ pub fn drive_icon_path(drive: &oxyde_platform_api::models::DriveInfo) -> &'stati
     match drive.drive_type.as_str() {
         "cdrom" => "icons/disc.svg",
         "remote" => "icons/network.svg",
+        crate::platform::PORTABLE_DRIVE => "icons/smartphone.svg",
         _ => "icons/hard-drive.svg",
     }
 }

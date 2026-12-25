@@ -253,8 +253,7 @@ impl OxydeApp {
                 _ => {
                     if let Some(drive) = self
                         .places
-                        .drives
-                        .iter()
+                        .roots()
                         .find(|drive| crate::paths::paths_match(&drive.path, &tab_data.path))
                     {
                         TabIcon::Svg(crate::components::icons::drive_icon_path(drive))

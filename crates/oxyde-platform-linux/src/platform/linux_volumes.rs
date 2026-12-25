@@ -6,6 +6,7 @@ use super::{
 use crate::models::DriveInfo;
 
 mod actions;
+mod devices;
 mod disks;
 mod fallback;
 mod format;
@@ -55,12 +56,17 @@ fn protocol(uri: &str) -> Option<&'static str> {
     })
 }
 
-fn gvfs_share(path: &str) -> bool {
+/// Whether `path` is the folder of a share or a device GVfs mounted.
+fn gvfs_mount(path: &str) -> bool {
+    use super::linux_gio::{fuse_root, network_mount_name, on_device};
     let path = std::path::Path::new(path);
-    super::linux_gio::fuse_root().is_some_and(|root| path.parent() == Some(root.as_path()))
-        && path
-            .file_name()
-            .is_some_and(super::linux_gio::network_mount_name)
+    fuse_root().is_some_and(|root| path.parent() == Some(root.as_path()))
+        && (path.file_name().is_some_and(network_mount_name) || on_device(path))
+}
+
+/// Read through GVfs or a network, which may keep any call waiting.
+fn answers_late(drive: &DriveInfo) -> bool {
+    matches!(drive.drive_type.as_str(), "remote" | super::PORTABLE_DRIVE)
 }
 
 impl Volumes for LinuxVolumes {
@@ -72,6 +78,7 @@ impl Volumes for LinuxVolumes {
                 let mut drives = inventory::mounted(&blocks, &inventory::Session::current());
                 drives.extend(fallback::remote(&table));
                 drives.extend(gvfs_shares());
+                drives.extend(devices::mounted());
                 drives
             }
             Err(error) => {
@@ -81,15 +88,13 @@ impl Volumes for LinuxVolumes {
                 });
                 let mut drives = fallback::drives(&table);
                 drives.extend(gvfs_shares());
+                drives.extend(devices::mounted());
                 drives
             }
         };
         if !skip_hardware_info {
             // Network mounts can block statvfs indefinitely; they keep unknown capacities.
-            for drive in drives
-                .iter_mut()
-                .filter(|drive| drive.drive_type != "remote")
-            {
+            for drive in drives.iter_mut().filter(|drive| !answers_late(drive)) {
                 if let Ok(stats) = rustix::fs::statvfs(drive.path.as_str()) {
                     drive.total_bytes = stats.f_blocks.saturating_mul(stats.f_frsize);
                     drive.free_bytes = stats.f_bavail.saturating_mul(stats.f_frsize);
@@ -115,7 +120,8 @@ impl Volumes for LinuxVolumes {
     }
 
     /// inotify keeps nothing open and sees local changes, FUSE mounts included; only a
-    /// network share changed by another machine needs polling.
+    /// network share changed by another machine needs polling. What a phone changes
+    /// itself shows on F5: listing it again and again would keep it busy.
     fn polls(&self, drive: &DriveInfo) -> bool {
         drive.drive_type == "remote"
     }
@@ -124,13 +130,13 @@ impl Volumes for LinuxVolumes {
     /// unmounted. Without UDisks2, the mount table offers neither. As Nautilus, a volume
     /// with a device can be formatted when Disks is there.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
-        if gvfs_share(&drive.path) {
+        if gvfs_mount(&drive.path) {
             return DriveActions {
                 unmount: true,
                 ..DriveActions::default()
             };
         }
-        if !udisks::available() || drive.path == "/" || drive.drive_type == "remote" {
+        if !udisks::available() || drive.path == "/" || answers_late(drive) {
             return DriveActions::default();
         }
         // An unmounted volume (`UnmountedVolume::as_drive`) has nothing to release.
@@ -145,17 +151,22 @@ impl Volumes for LinuxVolumes {
     }
 
     fn unmounted(&self) -> Vec<UnmountedVolume> {
-        udisks::blocks()
+        let mut volumes = udisks::blocks()
             .map(|blocks| inventory::unmounted(&blocks, &inventory::Session::current()))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        volumes.extend(devices::unmounted());
+        volumes
     }
 
     fn mount(&self, id: &str) -> Result<String, VolumeError> {
+        if devices::is_device(id) {
+            return devices::mount(id);
+        }
         actions::mount(id)
     }
 
     fn unmount(&self, path: &str) -> Result<(), VolumeError> {
-        if gvfs_share(path) {
+        if gvfs_mount(path) {
             return super::linux_gio::unmount(std::path::Path::new(path));
         }
         // A mounted image releases its loop device too, as from the image's own menu.

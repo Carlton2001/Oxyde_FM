@@ -6,6 +6,7 @@ mod whole_moves;
 mod worker;
 
 pub use concurrency::with_copy_workers_for_benchmark;
+pub(super) use destinations::validate as validate_destinations;
 
 use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
@@ -19,7 +20,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 impl FileOperationManager {
-    fn record_created_copy_directory(
+    pub(super) fn record_created_copy_directory(
         operation: &Arc<Mutex<FileOperation>>,
         tree: &crate::systems::destination_tree::DestinationTree,
         path: &std::path::Path,
@@ -124,12 +125,24 @@ impl FileOperationManager {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
-        let trash_entries = platform().trash_transfer_entries(&sources)?;
         let archives = archive_operations();
+        let portable = destination
+            .as_ref()
+            .is_some_and(|target| super::portable::reaches(&sources, target));
+        if portable
+            && (sources.iter().any(|path| archives.virtual_source(path))
+                || destination
+                    .as_ref()
+                    .is_some_and(|path| archives.virtual_destination(path)))
+        {
+            return Err(crate::models::error::PORTABLE_ARCHIVE_TRANSFER.into());
+        }
+        let trash_entries = platform().trash_transfer_entries(&sources)?;
         let virtual_effects = destination
             .as_ref()
             .is_some_and(|path| archives.virtual_destination(path))
-            || sources.iter().any(|path| archives.virtual_source(path));
+            || sources.iter().any(|path| archives.virtual_source(path))
+            || portable;
         let result = Self::perform_copy_real(
             op,
             sources,
@@ -246,6 +259,19 @@ impl FileOperationManager {
                 .is_some_and(|p| archives.virtual_destination(p))
         {
             return archives.transfer(op, sources, destination, is_move, resolutions);
+        }
+        if let Some(target) = destination
+            .as_ref()
+            .filter(|target| super::portable::reaches(&sources, target))
+        {
+            return super::portable::transfer(
+                op,
+                sources,
+                target,
+                is_move,
+                resolutions,
+                trash_entries,
+            );
         }
         if op.lock().unwrap().cancel_flag.load(Ordering::Relaxed) {
             return Ok(());

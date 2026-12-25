@@ -21,3 +21,15 @@ fn entry_capabilities_use_known_origin_without_querying_the_filesystem() {
         assert!(!file.is_navigable_archive() && !file.is_writable_archive());
     }
 }
+
+#[test]
+fn files_of_a_phone_are_neither_browsed_nor_mounted() {
+    for name in ["photos.zip", "disk.vhdx", "disk.iso"] {
+        let file = FileEntry {
+            path: format!("mtp://Phone/Internal/{name}"),
+            ..Default::default()
+        };
+        assert!(!file.is_navigable_archive() && !file.is_writable_archive());
+        assert!(!file.is_disk_image() && !file.needs_mount_for_browsing());
+    }
+}

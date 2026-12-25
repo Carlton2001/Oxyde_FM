@@ -1,0 +1,244 @@
+//! From a device to a folder of the computer.
+use super::names::{local, Taken};
+use super::{copying, decision, failure, text, Devices, Resolutions, Run};
+use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE};
+use crate::models::transaction::HistoryFileIdentity;
+use crate::models::FileEntry;
+use crate::platform::platform;
+use crate::systems::copy_output::Output;
+use crate::systems::copy_stages::CopyStage;
+use crate::systems::destination_tree::DestinationTree;
+use crate::systems::file_ops::FileOperationManager;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, UNIX_EPOCH};
+
+/// A file to receive.
+struct Incoming {
+    source: String,
+    destination: PathBuf,
+    modified: u64,
+    replace: bool,
+}
+
+#[derive(Default)]
+struct Plan {
+    /// Parents first, with where each goes.
+    folders: Vec<(String, PathBuf)>,
+    files: Vec<Incoming>,
+    bytes: u64,
+}
+
+impl Plan {
+    /// Adds `source` and all it holds. Whether something was left out.
+    fn add(
+        &mut self,
+        run: &Run,
+        devices: &mut Devices,
+        source: FileEntry,
+        destination: PathBuf,
+        resolutions: &Resolutions,
+    ) -> io::Result<bool> {
+        let mut skipped = false;
+        let mut pending = vec![(source, destination)];
+        while let Some((entry, destination)) = pending.pop() {
+            run.checkpoint()?;
+            // A broken link occupies the name too.
+            let existing = match destination.symlink_metadata() {
+                Ok(_) => Some(destination.is_dir()),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error),
+            };
+            let decided = decision(resolutions, Path::new(&entry.path));
+            let replace = match Taken::by(entry.is_dir, existing, decided) {
+                Taken::Free | Taken::Merge => false,
+                Taken::Replace => true,
+                Taken::Skip => {
+                    skipped = true;
+                    continue;
+                }
+                Taken::Clash => return Err(io::Error::other(COPY_TARGET_NOT_REPLACEABLE)),
+            };
+            if entry.is_dir {
+                let children = devices
+                    .holding(&entry.path)?
+                    .list(&entry.path, &run.cancel)?;
+                pending.extend(children.into_iter().rev().map(|child| {
+                    let destination = destination.join(local(&child.name));
+                    (child, destination)
+                }));
+                self.folders.push((entry.path, destination));
+            } else {
+                self.bytes += entry.size;
+                self.files.push(Incoming {
+                    source: entry.path,
+                    destination,
+                    modified: entry.modified,
+                    replace,
+                });
+            }
+        }
+        Ok(skipped)
+    }
+
+    fn len(&self) -> usize {
+        self.folders.len() + self.files.len()
+    }
+}
+
+pub(super) fn run(
+    run: &Run,
+    sources: Vec<PathBuf>,
+    target: &Path,
+    is_move: bool,
+    resolutions: &Resolutions,
+) -> Result<(), String> {
+    let tree = DestinationTree::new(target)
+        .map_err(|error| format!("Cannot hold destination {target:?}: {error}"))?;
+    let target = tree.path().to_path_buf();
+    let mut devices = Devices::default();
+    let mut plan = Plan::default();
+    for source in &sources {
+        let reading = || format!("Cannot read {source:?}");
+        let entry = devices
+            .holding(text(source))
+            .and_then(|device| device.entry(text(source)))
+            .map_err(|error| failure(error, reading))?;
+        let destination = target.join(local(&entry.name));
+        let (planned, is_dir) = (plan.len(), entry.is_dir);
+        let skipped = plan
+            .add(run, &mut devices, entry, destination.clone(), resolutions)
+            .map_err(|error| failure(error, reading))?;
+        run.op.lock().unwrap().item_plan(
+            source,
+            destination,
+            plan.len() - planned,
+            skipped,
+            is_move && is_dir,
+        );
+    }
+    let folders: Vec<PathBuf> = plan.folders.iter().map(|(_, path)| path.clone()).collect();
+    crate::systems::file_ops::copy::validate_destinations(
+        &target,
+        &folders,
+        plan.files.iter().map(|file| &file.destination),
+        &mut || run.checkpoint(),
+    )
+    .map_err(|error| error.to_string())?;
+    let verified = plan.bytes * if is_move { 2 } else { 1 };
+    run.planned(plan.files.len(), plan.bytes, verified);
+
+    for (_, folder) in &plan.folders {
+        run.op.lock().unwrap().item_directory(folder, false);
+        tree.ensure_directory(folder, &mut || run.checkpoint(), &mut |created| {
+            FileOperationManager::record_created_copy_directory(&run.op, &tree, created, is_move)
+        })
+        .map_err(|error| failure(error, || format!("Cannot create directory {folder:?}")))?;
+        run.op.lock().unwrap().item_directory(folder, true);
+    }
+    for file in &plan.files {
+        let source = Path::new(&file.source);
+        run.checkpoint().map_err(|error| error.to_string())?;
+        run.started(source);
+        let received = receive(run, &mut devices, &tree, file, is_move);
+        received.map_err(|error| failure(error, copying(source, &file.destination)))?;
+        run.file_done(source);
+    }
+    if is_move {
+        let folders: Vec<String> = plan.folders.into_iter().map(|(path, _)| path).collect();
+        run.remove_emptied(&mut devices, &folders)
+            .map_err(|error| failure(error, || "Cannot remove the moved folders".into()))?;
+    }
+    Ok(())
+}
+
+fn receive(
+    run: &Run,
+    devices: &mut Devices,
+    tree: &DestinationTree,
+    file: &Incoming,
+    is_move: bool,
+) -> io::Result<()> {
+    let parents = tree.file_parents(
+        &file.destination,
+        &mut || run.checkpoint(),
+        &mut |created| {
+            FileOperationManager::record_created_copy_directory(&run.op, tree, created, is_move)
+        },
+    )?;
+    let destination = parents.resolved_path(&file.destination)?;
+    let replaceable = || crate::systems::file_copy::check_replacement(&destination);
+    if file.replace {
+        replaceable()?;
+    }
+    let output = Output::new(&parents, &destination, file.replace)?;
+    let mut writer = platform().create_operation_output(parents.directory(), output.path())?;
+    output.capture(&writer)?;
+    let device = devices.holding(&file.source)?;
+    let mut hasher = blake3::Hasher::new();
+    device.read(&file.source, &mut |bytes| {
+        run.checkpoint()?;
+        writer.write_all(bytes)?;
+        hasher.update(bytes);
+        run.advance(bytes.len() as u64);
+        Ok(())
+    })?;
+    let expected = hasher.finalize().to_hex().to_string();
+    if file.modified > 0 {
+        let date = UNIX_EPOCH + Duration::from_millis(file.modified);
+        if let Err(error) = writer.set_times(std::fs::FileTimes::new().set_modified(date)) {
+            log::warn!("Date not kept for {}: {error}", destination.display());
+        }
+    }
+    {
+        let _writing = run.stages.enter(CopyStage::Writing);
+        writer.sync_all()?;
+    }
+    let verifying = run.stages.enter(CopyStage::Verifying);
+    let copied = match output.verified_writer()? {
+        Some(copied) => copied,
+        None => {
+            // It would keep the output from being opened again.
+            drop(writer);
+            output.open_verified()?
+        }
+    };
+    let (hash, _) = crate::systems::copy_hash::hash(&copied, &mut || run.checkpoint())?;
+    if hash != expected {
+        return Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE));
+    }
+    drop(verifying);
+    if file.replace {
+        replaceable()?;
+    }
+    output.keep(&parents, &copied, file.replace)?;
+    record(run, file, &copied, expected.clone());
+    if is_move {
+        run.remove_moved(device, &file.source, &expected)?;
+    }
+    Ok(())
+}
+
+/// What undoing the copy needs to find it unchanged.
+fn record(run: &Run, file: &Incoming, copied: &std::fs::File, hash: String) {
+    let identity = HistoryFileIdentity::from_file(copied);
+    let destination = file.destination.clone();
+    let mut journal = run.op.lock().unwrap();
+    journal.item_effect(Path::new(&file.source));
+    if file.replace {
+        journal.overwritten_files.push(destination.clone());
+    } else {
+        journal.created_files.push(destination.clone());
+    }
+    journal
+        .copied_files
+        .push((PathBuf::from(&file.source), destination.clone()));
+    journal.copied_file_hashes.push((destination.clone(), hash));
+    match identity {
+        Ok(identity) => journal.copied_file_identities.push((destination, identity)),
+        Err(error) => log::warn!(
+            "Copy identity unavailable for {}: {error}",
+            destination.display()
+        ),
+    }
+}

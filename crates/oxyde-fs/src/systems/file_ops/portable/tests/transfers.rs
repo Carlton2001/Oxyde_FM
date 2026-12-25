@@ -1,0 +1,501 @@
+use super::fake::{Phone, STORAGE};
+use super::*;
+use crate::models::{ConflictEntry, HistoryManager};
+use crate::systems::file_ops::{FileOpType, ItemOutcome};
+use std::fs;
+
+struct Outcome {
+    result: Result<(), String>,
+    op: Arc<Mutex<FileOperation>>,
+}
+
+impl Outcome {
+    fn done(self) -> Arc<Mutex<FileOperation>> {
+        self.result.unwrap();
+        let op = self.op.lock().unwrap();
+        assert_eq!(op.processed_files, op.total_files);
+        assert_eq!(op.processed_bytes, op.total_bytes);
+        assert_eq!(op.copy_stages.verified(), op.verification_total);
+        assert_eq!(op.copy_stages.stage(), None);
+        drop(op);
+        self.op
+    }
+
+    /// The outcome of each source once the operation ended as it did.
+    fn items(&self) -> Vec<ItemOutcome> {
+        let mut op = self.op.lock().unwrap();
+        op.execution_started = true;
+        op.status = match &self.result {
+            Ok(()) => OpStatus::Completed,
+            Err(error) => OpStatus::Error(error.clone()),
+        };
+        op.item_states()
+    }
+}
+
+fn run(kind: FileOpType, sources: &[&str], target: &str, replaced: &[&str]) -> Outcome {
+    let resolutions = replaced
+        .iter()
+        .map(|path| (path.to_string(), ConflictAction::Replace))
+        .collect();
+    let sources: Vec<PathBuf> = sources.iter().map(PathBuf::from).collect();
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        kind.clone(),
+        sources.clone(),
+        Some(target.into()),
+        None,
+    )));
+    let result = FileOperationManager::perform_copy(
+        &op,
+        sources,
+        Some(target.into()),
+        kind == FileOpType::Move,
+        Some(resolutions),
+    );
+    Outcome { result, op }
+}
+
+fn copy(sources: &[&str], target: &str) -> Outcome {
+    run(FileOpType::Copy, sources, target, &[])
+}
+fn moved(sources: &[&str], target: &str) -> Outcome {
+    run(FileOpType::Move, sources, target, &[])
+}
+
+/// What a folder of the computer holds, sorted; folders end with `/`.
+fn tree(root: &Path) -> Vec<String> {
+    let mut tree: Vec<String> = walkdir::WalkDir::new(root)
+        .min_depth(1)
+        .into_iter()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            let path = entry.path().strip_prefix(root).unwrap();
+            let end = if entry.file_type().is_dir() { "/" } else { "" };
+            format!("{}{end}", path.to_string_lossy().replace('\\', "/"))
+        })
+        .collect();
+    tree.sort();
+    tree
+}
+
+fn long() -> Vec<u8> {
+    (0..25_500).map(|index| (index % 251) as u8).collect()
+}
+
+#[test]
+fn a_folder_of_a_phone_is_copied_with_its_dates_and_can_be_undone() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let album = phone.folder("Album");
+    phone.folder("Album/vide");
+    phone.file("Album/long.bin", &long());
+    phone.file("Album/a:b?.txt", b"nom");
+    phone.file("Album/rien", b"");
+    let before = phone.tree();
+    let target = disk.path().to_str().unwrap();
+    let op = copy(&[&album], target).done();
+    let name = if cfg!(windows) {
+        "a_b_.txt"
+    } else {
+        "a:b?.txt"
+    };
+    let names = ["long.bin", "rien", "vide/", name].map(|name| format!("Album/{name}"));
+    let mut expected: Vec<String> = names.into_iter().chain(["Album/".into()]).collect();
+    expected.sort();
+    assert_eq!(tree(disk.path()), expected);
+    let copied = disk.path().join("Album/long.bin");
+    assert_eq!(fs::read(&copied).unwrap(), long());
+    let modified = fs::metadata(&copied).unwrap().modified().unwrap();
+    let modified = modified.duration_since(std::time::UNIX_EPOCH).unwrap();
+    assert_eq!(modified.as_millis(), 1_600_000_000_000);
+    assert_eq!(phone.tree(), before);
+
+    let op = op.lock().unwrap();
+    assert_eq!(op.created_files.len(), 3);
+    assert_eq!(op.created_dirs.len(), 2);
+    assert_eq!(op.copied_file_hashes.len(), 3);
+    assert_eq!(op.copied_file_identities.len(), 3);
+}
+
+#[test]
+fn a_move_from_a_phone_removes_what_it_copied_and_keeps_what_it_skipped() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let album = phone.folder("Album");
+    phone.file("Album/pris.txt", b"phone");
+    phone.folder("Album/plein");
+    phone.file("Album/plein/seul.txt", b"seul");
+    fs::create_dir(disk.path().join("Album")).unwrap();
+    fs::write(disk.path().join("Album/pris.txt"), b"disk").unwrap();
+    let outcome = moved(&[&album], disk.path().to_str().unwrap());
+    outcome.result.clone().unwrap();
+    assert_eq!(outcome.items(), [ItemOutcome::Partial]);
+    assert_eq!(phone.tree(), ["Album/", "Album/pris.txt"]);
+    let kept = fs::read(disk.path().join("Album/pris.txt")).unwrap();
+    assert_eq!(kept, b"disk");
+    let received = fs::read(disk.path().join("Album/plein/seul.txt")).unwrap();
+    assert_eq!(received, b"seul");
+}
+
+#[test]
+fn a_file_of_the_computer_is_replaced_only_when_asked() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let source = phone.file("note.txt", b"phone");
+    let existing = disk.path().join("note.txt");
+    fs::write(&existing, b"disk").unwrap();
+    let target = disk.path().to_str().unwrap();
+    let skipped = copy(&[&source], target);
+    assert_eq!(skipped.items(), [ItemOutcome::Skipped]);
+    assert_eq!(fs::read(&existing).unwrap(), b"disk");
+    let op = run(FileOpType::Copy, &[&source], target, &[&source]).done();
+    assert_eq!(fs::read(&existing).unwrap(), b"phone");
+    assert_eq!(op.lock().unwrap().overwritten_files.len(), 1);
+    assert_eq!(tree(disk.path()), ["note.txt"]);
+}
+
+#[test]
+fn a_phone_unplugged_during_a_copy_leaves_no_partial_file() {
+    let disk = tempfile::tempdir().unwrap();
+    for answers in 0..5 {
+        let phone = Phone::plug();
+        let first = phone.file("premier.bin", &long());
+        let second = phone.file("second.bin", &long());
+        phone.unplugged_after(answers);
+        let outcome = copy(&[&first, &second], disk.path().to_str().unwrap());
+        // Two entries, then two contents.
+        if answers < 4 {
+            assert_eq!(outcome.result.unwrap_err(), PORTABLE_DEVICE_GONE);
+        } else {
+            outcome.done();
+        }
+        let expected: &[&str] = match answers {
+            0..=2 => &[],
+            3 => &["premier.bin"],
+            _ => &["premier.bin", "second.bin"],
+        };
+        assert_eq!(tree(disk.path()), expected, "{answers}");
+        for name in expected {
+            fs::remove_file(disk.path().join(name)).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_cancelled_copy_from_a_phone_leaves_nothing() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let source = phone.file("long.bin", &long());
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Copy,
+        vec![source.clone().into()],
+        Some(disk.path().into()),
+        None,
+    )));
+    op.lock()
+        .unwrap()
+        .cancel_flag
+        .store(true, Ordering::Relaxed);
+    let target = Some(disk.path().to_path_buf());
+    let result = FileOperationManager::perform_copy(&op, vec![source.into()], target, false, None);
+    assert!(result.is_err());
+    assert_eq!(tree(disk.path()), [""; 0]);
+}
+
+#[test]
+fn a_folder_of_the_computer_is_sent_with_its_dates() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let folder = disk.path().join("Musique");
+    fs::create_dir_all(folder.join("vide")).unwrap();
+    fs::write(folder.join("été 日本.bin"), long()).unwrap();
+    fs::write(folder.join("rien"), b"").unwrap();
+    copy(&[folder.to_str().unwrap()], STORAGE).done();
+    let expected = [
+        "Musique/",
+        "Musique/rien",
+        "Musique/vide/",
+        "Musique/été 日本.bin",
+    ];
+    assert_eq!(phone.tree(), expected);
+    assert_eq!(phone.content("Musique/été 日本.bin").unwrap(), long());
+    assert_eq!(tree(disk.path()).len(), 4);
+}
+
+#[test]
+fn a_move_to_a_phone_removes_the_files_only_once_read_back() {
+    let disk = tempfile::tempdir().unwrap();
+    let folder = disk.path().join("Dossier");
+    let fill = || {
+        fs::create_dir_all(folder.join("sous")).unwrap();
+        fs::write(folder.join("sous/a.bin"), long()).unwrap();
+    };
+    fill();
+    let phone = Phone::plug();
+    phone.corrupting();
+    let outcome = moved(&[folder.to_str().unwrap()], STORAGE);
+    let error = outcome.result.unwrap_err();
+    assert!(error.contains(COPY_DIFFERS_FROM_SOURCE), "{error}");
+    assert_eq!(phone.tree(), ["Dossier/", "Dossier/sous/"]);
+    assert_eq!(fs::read(folder.join("sous/a.bin")).unwrap(), long());
+
+    let phone = Phone::plug();
+    let outcome = moved(&[folder.to_str().unwrap()], STORAGE);
+    assert_eq!(outcome.items(), [ItemOutcome::Completed]);
+    outcome.done();
+    let expected = ["Dossier/", "Dossier/sous/", "Dossier/sous/a.bin"];
+    assert_eq!(phone.tree(), expected);
+    assert_eq!(tree(disk.path()), [""; 0]);
+}
+
+#[test]
+fn a_file_of_a_phone_is_replaced_without_ever_losing_both() {
+    let disk = tempfile::tempdir().unwrap();
+    let source = disk.path().join("note.txt");
+    fs::write(&source, b"nouveau").unwrap();
+    let source = source.to_str().unwrap();
+    let mut finished = false;
+    for answers in 0..40 {
+        let phone = Phone::plug();
+        phone.file("Note.txt", b"ancien");
+        phone.unplugged_after(answers);
+        let outcome = run(FileOpType::Copy, &[source], STORAGE, &[source]);
+        finished = outcome.result.is_ok();
+        phone.unplugged_after(usize::MAX);
+        let contents: Vec<_> = phone
+            .tree()
+            .iter()
+            .map(|path| phone.content(path).unwrap())
+            .collect();
+        assert!(!contents.is_empty(), "{answers}");
+        let old = contents.iter().any(|content| content == b"ancien");
+        assert!(old || contents.iter().any(|content| content == b"nouveau"));
+        if finished && phone.tree().len() == 1 {
+            assert_eq!(phone.tree(), ["note.txt"]);
+            assert_eq!(phone.content("note.txt").unwrap(), b"nouveau");
+            break;
+        }
+    }
+    assert!(finished);
+}
+
+#[test]
+fn a_file_a_phone_already_has_is_skipped_without_a_decision() {
+    let phone = Phone::plug();
+    phone.file("note.txt", b"ancien");
+    let disk = tempfile::tempdir().unwrap();
+    let source = disk.path().join("NOTE.TXT");
+    fs::write(&source, b"nouveau").unwrap();
+    let outcome = moved(&[source.to_str().unwrap()], STORAGE);
+    assert_eq!(outcome.items(), [ItemOutcome::Skipped]);
+    assert_eq!(phone.content("note.txt").unwrap(), b"ancien");
+    assert!(source.exists());
+}
+
+#[test]
+fn what_does_not_fit_on_a_phone_is_refused_before_it_is_sent() {
+    let phone = Phone::plug();
+    phone.with_free(25_499);
+    let disk = tempfile::tempdir().unwrap();
+    let source = disk.path().join("long.bin");
+    fs::write(&source, long()).unwrap();
+    let outcome = copy(&[source.to_str().unwrap()], STORAGE);
+    assert_eq!(outcome.result.unwrap_err(), "error_disk_full");
+    assert!(!phone.requests().contains(&"write"));
+}
+
+#[test]
+fn a_move_on_a_phone_is_one_request_where_it_accepts_it() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    phone.file("Album/a.bin", &long());
+    let target = phone.folder("Cible");
+    let outcome = moved(&[&album], &target);
+    assert_eq!(outcome.items(), [ItemOutcome::Completed]);
+    outcome.done();
+    assert_eq!(
+        phone.tree(),
+        ["Cible/", "Cible/Album/", "Cible/Album/a.bin"]
+    );
+    assert!(!phone.requests().contains(&"write"));
+
+    let phone = Phone::plug();
+    phone.without_moves();
+    let album = phone.folder("Album");
+    phone.file("Album/a.bin", &long());
+    let target = phone.folder("Cible");
+    moved(&[&album], &target).done();
+    assert_eq!(
+        phone.tree(),
+        ["Cible/", "Cible/Album/", "Cible/Album/a.bin"]
+    );
+    assert_eq!(phone.content("Cible/Album/a.bin").unwrap(), long());
+}
+
+#[test]
+fn folders_of_a_phone_merge_when_moved_on_it() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    phone.file("Album/a.txt", b"a");
+    phone.file("Album/pris.txt", b"nouveau");
+    let target = phone.folder("Cible");
+    phone.folder("Cible/Album");
+    phone.file("Cible/Album/pris.txt", b"ancien");
+    moved(&[&album], &target).result.unwrap();
+    let expected = [
+        "Album/",
+        "Album/pris.txt",
+        "Cible/",
+        "Cible/Album/",
+        "Cible/Album/a.txt",
+        "Cible/Album/pris.txt",
+    ];
+    assert_eq!(phone.tree(), expected);
+    assert_eq!(phone.content("Cible/Album/pris.txt").unwrap(), b"ancien");
+}
+
+#[test]
+fn a_copy_beside_its_source_on_a_phone_takes_a_free_name() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    let file = phone.file("Album/a.txt", b"a");
+    phone.file("Album/a - Copie.txt", b"autre");
+    copy(&[&file], &album).done();
+    assert_eq!(phone.content("Album/a - Copie (2).txt").unwrap(), b"a");
+    copy(&[&album], STORAGE).done();
+    assert_eq!(phone.content("Album - Copie/a.txt").unwrap(), b"a");
+    moved(&[&album], STORAGE).result.unwrap();
+    assert_eq!(phone.content("Album/a.txt").unwrap(), b"a");
+}
+
+#[test]
+fn transfers_a_phone_cannot_take_are_refused_before_any_write() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    let inner = phone.folder("Album/dedans");
+    let file = phone.file("Album/a.txt", b"a");
+    let before = phone.tree();
+    for (sources, target, expected) in [
+        (vec![album.as_str()], inner.as_str(), "is inside source"),
+        (vec![&album, &file], STORAGE, "Overlapping"),
+        (vec![&file], "mtp://Phone/Interne/absent", "Cannot hold"),
+        (vec![&file], file.as_str(), "Cannot hold"),
+    ] {
+        let error = copy(&sources, target).result.unwrap_err();
+        assert!(error.contains(expected), "{error}");
+    }
+    assert_eq!(phone.tree(), before);
+}
+
+#[test]
+fn a_deletion_on_a_phone_goes_through_its_folders_and_spares_the_rest() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    phone.folder("Album/sous");
+    phone.file("Album/sous/a.txt", b"a");
+    phone.file("Albums.txt", b"b");
+    let disk = tempfile::tempdir().unwrap();
+    let local = disk.path().join("local.txt");
+    fs::write(&local, b"local").unwrap();
+    let sources = vec![
+        PathBuf::from(&album),
+        "mtp://Phone/Interne/absent".into(),
+        local.clone(),
+    ];
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Delete,
+        sources.clone(),
+        None,
+        None,
+    )));
+    let result = FileOperationManager::perform_delete(&op, sources.clone());
+    let outcome = Outcome { result, op };
+    assert_eq!(outcome.items(), [ItemOutcome::Completed; 3]);
+    assert_eq!(phone.tree(), ["Albums.txt"]);
+    assert!(!local.exists());
+
+    let refused = FileOperationManager::perform_trash(&outcome.op, sources);
+    assert!(refused.unwrap_err().contains("no trash"));
+}
+
+#[test]
+fn conflicts_are_listed_across_the_computer_and_the_phone() {
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    phone.file("Album/a.txt", b"phone");
+    phone.file("Album/libre.txt", b"phone");
+    let disk = tempfile::tempdir().unwrap();
+    let local = disk.path().join("Album");
+    fs::create_dir(&local).unwrap();
+    fs::write(local.join("a.txt"), b"disk").unwrap();
+    let names = |conflicts: Vec<ConflictEntry>| -> Vec<(String, String, String)> {
+        conflicts
+            .into_iter()
+            .map(|entry| (entry.name, entry.source.path, entry.target.path))
+            .collect()
+    };
+    let text = |path: &Path| path.to_str().unwrap().to_owned();
+    let to_disk = check_conflicts(&[PathBuf::from(&album)], disk.path()).unwrap();
+    assert_eq!(to_disk[1].source.size, 5);
+    assert_eq!(to_disk[1].target.size, 4);
+    let expected = [
+        ("Album".into(), album.clone(), text(&local)),
+        (
+            "a.txt".into(),
+            format!("{album}/a.txt"),
+            text(&local.join("a.txt")),
+        ),
+    ];
+    assert_eq!(names(to_disk), expected);
+    let to_phone = check_conflicts(std::slice::from_ref(&local), Path::new(STORAGE)).unwrap();
+    let reversed = expected.map(|(name, phone, disk)| (name, disk, phone));
+    assert_eq!(names(to_phone), reversed);
+    let beside = check_conflicts(&[PathBuf::from(&album)], Path::new(STORAGE)).unwrap();
+    assert!(beside.is_empty());
+    assert!(crate::commands::ops::is_self_transfer(
+        Path::new(&album),
+        Path::new(STORAGE)
+    ));
+}
+
+#[test]
+fn only_a_copy_from_a_phone_can_be_undone() {
+    use crate::models::transaction::UndoBlock;
+    let phone = Phone::plug();
+    let source = phone.file("a.txt", b"a");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let disk = tempfile::tempdir().unwrap();
+    let local = disk.path().to_str().unwrap();
+    let history = Arc::new(HistoryManager::default());
+    let recorded = |kind: FileOpType, source: &str, target: &str| {
+        let outcome = run(kind, &[source], target, &[]);
+        outcome.result.clone().unwrap();
+        let op = outcome.op.lock().unwrap();
+        (super::super::execution::portable_reach(&op), phone.tree())
+    };
+    use crate::models::transaction::HistoryReach;
+    assert_eq!(
+        recorded(FileOpType::Copy, &source, local).0,
+        HistoryReach::UndoOnly
+    );
+    let sent = disk.path().join("b.txt");
+    fs::write(&sent, b"b").unwrap();
+    assert_eq!(
+        recorded(FileOpType::Copy, sent.to_str().unwrap(), STORAGE).0,
+        HistoryReach::PortableBarrier
+    );
+    fs::remove_file(disk.path().join("a.txt")).unwrap();
+    assert_eq!(
+        recorded(FileOpType::Move, &source, local).0,
+        HistoryReach::PortableBarrier
+    );
+    let entry =
+        crate::models::Transaction::new(crate::models::TransactionType::Copy, Default::default())
+            .with_reach(HistoryReach::PortableBarrier);
+    history.push(entry);
+    assert_eq!(history.summary().undo_blocked, Some(UndoBlock::Portable));
+    let undone = runtime.block_on(crate::commands::ops::undo_last_action(&history));
+    assert!(undone.is_err());
+}

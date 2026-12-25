@@ -120,12 +120,12 @@ impl FileOperationManager {
             // sources were a temporary view of the archive. History reverses no other
             // transfer touching an archive: its entry only keeps Undo from going further.
             let reach = match (from_archive, into_archive, &locked.op_type) {
-                (false, false, _) => HistoryReach::UndoAndRedo,
+                (false, false, _) => portable_reach(&locked),
                 (true, false, FileOpType::Copy) => HistoryReach::UndoOnly,
                 _ => HistoryReach::Barrier,
             };
             // A Redo moves its own entry.
-            let tx_type = if locked.redo_copy.is_some() {
+            let tx_type = if locked.redo_copy.is_some() || locked.unrecorded {
                 None
             } else {
                 match locked.op_type {
@@ -140,7 +140,8 @@ impl FileOperationManager {
                 }
             };
 
-            let has_undoable_effects = reach == HistoryReach::Barrier
+            let barrier = matches!(reach, HistoryReach::Barrier | HistoryReach::PortableBarrier);
+            let has_undoable_effects = barrier
                 || match locked.op_type {
                     FileOpType::Copy => {
                         !locked.created_files.is_empty()
@@ -306,7 +307,7 @@ impl FileOperationManager {
                 };
 
                 let tx = match reach {
-                    HistoryReach::Barrier => {
+                    HistoryReach::Barrier | HistoryReach::PortableBarrier => {
                         Transaction::new(t_type, TransactionDetails::default())
                     }
                     // Nothing to redo from: the view of the archive is gone.
@@ -333,5 +334,21 @@ impl FileOperationManager {
                 operation.id, operation.op_type, operation.status, started_at.elapsed().as_secs_f64(),
                 operation.processed_files, operation.total_files, operation.deleted_items.len(), operation.turbo);
         }
+    }
+}
+
+/// A copy from a phone is undone by removing it, and its source may be gone since. What a
+/// transfer changed on a phone is not reversed.
+pub(super) fn portable_reach(operation: &FileOperation) -> HistoryReach {
+    use super::portable::{is_portable, reaches};
+    let Some(destination) = &operation.destination else {
+        return HistoryReach::UndoAndRedo;
+    };
+    if !reaches(&operation.sources, destination) {
+        HistoryReach::UndoAndRedo
+    } else if !is_portable(destination) && operation.op_type == FileOpType::Copy {
+        HistoryReach::UndoOnly
+    } else {
+        HistoryReach::PortableBarrier
     }
 }

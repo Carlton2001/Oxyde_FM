@@ -9,15 +9,13 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::UI::Shell::DROPFILES;
 
-// Custom format for Preferred DropEffect
-fn get_drop_effect_format() -> Result<u32, CommandError> {
+fn registered_format(name: &std::ffi::CStr) -> Result<u32, CommandError> {
     use windows::core::PCSTR;
     use windows::Win32::System::DataExchange::RegisterClipboardFormatA;
-    let format =
-        unsafe { RegisterClipboardFormatA(PCSTR(c"Preferred DropEffect".as_ptr().cast())) };
+    let format = unsafe { RegisterClipboardFormatA(PCSTR(name.as_ptr().cast())) };
     if format == 0 {
         return Err(CommandError::SystemError(format!(
-            "Cannot register clipboard drop effect: {}",
+            "Cannot register clipboard format {name:?}: {}",
             std::io::Error::last_os_error()
         )));
     }
@@ -124,6 +122,25 @@ pub(super) fn parse_dropfiles(bytes: &[u8]) -> Result<Vec<String>, CommandError>
     Err(malformed("CF_HDROP", "missing double-null terminator"))
 }
 
+/// The paths Oxyde published for files of a phone.
+fn parse_portable_files(bytes: &[u8]) -> Vec<String> {
+    let units: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    let mut paths = Vec::new();
+    for path in units.split(|unit| *unit == 0) {
+        // GlobalSize may include unused padding after the end.
+        if path.is_empty() {
+            break;
+        }
+        paths.push(String::from_utf16_lossy(path));
+    }
+    paths
+}
+
 fn parse_drop_effect(bytes: &[u8]) -> Result<bool, CommandError> {
     let effect = bytes
         .get(..4)
@@ -132,7 +149,9 @@ fn parse_drop_effect(bytes: &[u8]) -> Result<bool, CommandError> {
 }
 
 pub(super) fn has_file_format() -> bool {
-    unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32) }.is_ok()
+    let offers = |format| unsafe { IsClipboardFormatAvailable(format) }.is_ok();
+    offers(CF_HDROP.0 as u32)
+        || registered_format(super::windows_clipboard_write::PORTABLE_FILES).is_ok_and(offers)
 }
 
 pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
@@ -140,16 +159,25 @@ pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
         return Ok((Vec::new(), false));
     }
     let session = ClipboardReadSession;
+    let portable_format = registered_format(super::windows_clipboard_write::PORTABLE_FILES)?;
+    let mut portable = false;
     let files = match unsafe { GetClipboardData(CF_HDROP.0 as u32) } {
         Ok(handle) if !handle.is_invalid() => {
             let data = unsafe { LockedClipboardData::new(handle) }?;
             parse_dropfiles(data.bytes())?
         }
-        _ => return Ok((Vec::new(), false)),
+        _ => match unsafe { GetClipboardData(portable_format) } {
+            Ok(handle) if !handle.is_invalid() => {
+                portable = true;
+                let data = unsafe { LockedClipboardData::new(handle) }?;
+                parse_portable_files(data.bytes())
+            }
+            _ => return Ok((Vec::new(), false)),
+        },
     };
     let mut is_cut = false;
     if !files.is_empty() {
-        let format = get_drop_effect_format()?;
+        let format = registered_format(c"Preferred DropEffect")?;
         if unsafe { IsClipboardFormatAvailable(format) }.is_ok() {
             let handle = unsafe { GetClipboardData(format) }.map_err(|error| {
                 CommandError::SystemError(format!("Cannot read clipboard drop effect: {error}"))
@@ -165,7 +193,8 @@ pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
     // A source may publish paths before writing them (VMware Tools stages host
     // folders only when the shell pastes): leave those to the shell's Paste. Some
     // missing among existing ones is a stale selection, which Oxyde's paste reports.
-    if !files.iter().any(|path| readable(path)) {
+    // Oxyde alone publishes those of a phone, whose copy tells what is missing.
+    if !portable && !files.iter().any(|path| readable(path)) {
         return Ok((Vec::new(), false));
     }
     Ok((files, is_cut))
@@ -180,6 +209,12 @@ fn readable(path: &str) -> bool {
 
 pub fn set_clipboard_files(paths: Vec<String>, is_cut: bool) -> Result<(), CommandError> {
     info!("Setting clipboard (cut={}): {:?}", is_cut, paths);
+    if paths
+        .iter()
+        .any(|path| super::windows_portable::is_path(path))
+    {
+        return super::windows_clipboard_write::set_portable_files(&paths, is_cut);
+    }
     let validated_paths: Vec<String> = paths
         .iter()
         .map(|p| validate_path(p).map(|pb: std::path::PathBuf| pb.to_string_lossy().to_string()))
@@ -207,6 +242,10 @@ pub fn set_clipboard_text(text: String) -> Result<(), CommandError> {
 #[cfg(test)]
 #[path = "clipboard/tests/readable.rs"]
 mod readable_tests;
+
+#[cfg(test)]
+#[path = "clipboard/tests/portable.rs"]
+mod portable_tests;
 
 #[cfg(test)]
 mod read_tests {

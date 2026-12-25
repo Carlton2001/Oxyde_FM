@@ -35,6 +35,7 @@ mod type_select;
 mod updates;
 pub(crate) use updates::{receives_updates, updates_by_hand, UpdateStatus};
 mod pinned_order;
+mod portable_files;
 mod shell_features;
 pub(crate) use pinned_order::{PinnedReorder, PlaceList};
 mod favorites;
@@ -434,6 +435,8 @@ pub struct OxydeApp {
     pub(crate) open_with: Option<open_with::OpenWithPrompt>,
     /// Servers and network lists connected this session, listed by URI.
     pub(super) browsable_remotes: std::collections::HashSet<String>,
+    /// Files of a phone being copied to be opened.
+    portable_openings: std::collections::HashSet<String>,
     /// Connections in progress by tab: their request and cancellation flag.
     pub(super) remote_connections:
         std::collections::HashMap<String, (u64, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
@@ -856,6 +859,7 @@ impl OxydeApp {
             archive_password_queue: Vec::new(),
             open_with: None,
             browsable_remotes: std::collections::HashSet::new(),
+            portable_openings: Default::default(),
             remote_connections: std::collections::HashMap::new(),
             trash_settings: None,
             dialog_windows_open: [false; dialog_windows::DIALOG_KINDS],

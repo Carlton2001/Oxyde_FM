@@ -49,7 +49,7 @@ impl OxydeApp {
             .filter(|p| !p.as_os_str().is_empty())
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
-        let Some((root, root_index)) = self.places.drives.iter().find_map(|drive| {
+        let Some((root, root_index)) = self.places.roots().find_map(|drive| {
             ancestors
                 .iter()
                 .position(|ancestor| paths_match(ancestor, &drive.path))
@@ -295,7 +295,10 @@ impl OxydeApp {
         }
         self.reconcile_watchers(cx);
         cx.notify();
-        self.request_sidebar_nodes(path, false, cx);
+        // Nothing reports what changes on a phone: unfolding reads its folder again.
+        let force = crate::platform::platform().is_portable_path(&path)
+            && self.state.expanded_paths.contains(&path);
+        self.request_sidebar_nodes(path, force, cx);
     }
 
     pub(crate) fn request_sidebar_nodes(
@@ -888,6 +891,7 @@ impl OxydeApp {
             return;
         }
         if crate::platform::platform().is_remote_uri(&path)
+            && !crate::platform::platform().is_portable_path(&path)
             && !self.browsable_remotes.contains(&path)
         {
             self.connect_remote_tab(tab_id, request_id, path, cx);
@@ -1015,7 +1019,9 @@ impl OxydeApp {
                                 }
                                 tab.queue_missing_folder_sizes();
                                 tab.load_status = crate::workspace::TabLoadStatus::Ready;
-                                refresh_subdirectory_flags = path != "trash://";
+                                // A phone's folder would be listed a second time for them.
+                                refresh_subdirectory_flags = path != "trash://"
+                                    && !crate::platform::platform().is_portable_path(&path);
                                 if reset_scroll {
                                     tab.list_scroll = UniformListScrollHandle::new();
                                 }
@@ -1216,8 +1222,17 @@ fn child_toward(ancestor: &str, descendant: &str) -> Option<String> {
         .strip_prefix(ancestor_path)
         .ok()?;
     let first = rest.components().next()?;
+    // A URI keeps its slashes, which joining would replace under Windows.
+    if ancestor.contains("://") {
+        let first = first.as_os_str().to_string_lossy();
+        return Some(format!("{}/{first}", ancestor.trim_end_matches('/')));
+    }
     Some(ancestor_path.join(first).to_string_lossy().into_owned())
 }
+
+#[cfg(test)]
+#[path = "navigation/tests/child_toward.rs"]
+mod child_toward_tests;
 
 #[cfg(test)]
 mod sidebar_tests {

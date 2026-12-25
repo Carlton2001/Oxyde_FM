@@ -474,7 +474,8 @@ pub(crate) fn extract_open_archive_with_budget(
                         if let Some(modified) = std::time::UNIX_EPOCH
                             .checked_add(std::time::Duration::from_secs(seconds))
                         {
-                            output.set_times(fs::FileTimes::new().set_modified(modified))?;
+                            let times = fs::FileTimes::new().set_modified(modified);
+                            oxyde_core::utils::file_dates::apply(&output, times)?;
                         }
                     }
                 }
@@ -537,7 +538,7 @@ fn decompress_seven_zip_with_checkpoint(
                 if entry.has_access_date {
                     times = times.set_accessed(entry.access_date().into());
                 }
-                output.set_times(times)?;
+                oxyde_core::utils::file_dates::apply(&output, times)?;
             }
             Ok(true)
         })

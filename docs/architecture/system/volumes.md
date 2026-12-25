@@ -8,7 +8,7 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 
 | Group | Methods |
 | --- | --- |
-| Listing | `list`, `roots`, `mount_points`, `unmounted`, `watch`, `polls`, `write_protection` |
+| Listing | `list`, `roots`, `mount_points`, `unmounted`, `portable`, `watch`, `polls`, `write_protection` |
 | Actions | `actions`, `mount`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
 | Hardware | `is_ssd`, `is_internal_ssd`, `physical_disk_id` |
 | Images | `mounted_disk_images`, `mount_disk_image`, `unmount_disk_image` |
@@ -61,9 +61,46 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 
 The image is opened and passed to `LoopSetup` read-only, filesystems mounted under `/run/media/$USER`, then `SetAutoclear` detaches after the last unmount. Only images the reader cannot decode (UDF, FAT) are mounted on opening; VHD and VHDX are Windows only.
 
+### Phones and cameras through GVfs
+
+As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder gives each file a path: previews, search, archives, choosers and other applications work there.
+
+- The volume monitors of GVfs (`gvfs-mtp`, `gvfs-gphoto2`, `gvfs-afc`) list the devices plugged in, over the D-Bus interface GIO itself uses. Without them, or without `gvfs-fuse`, no phone shows.
+- One not mounted is an `UnmountedVolume` (`portable`): dimmed, mounted by a click. GNOME mounts it by itself. Mounted, it is a drive of type `PORTABLE_DRIVE`, with Unmount.
+- A phone that shares nothing can only be told once mounted: it is then hidden, and a click that mounted it says what to do (`VolumeError::SharesNothing`).
+- `Platform::lists_file_by_file` spares it what reads folders ahead: arrows of the tree are presumed, Expand all is not offered.
+- Copies follow the rules of a [network share](network.md). MTP takes no date: files bear that of the copy (`utils::file_dates`). Deletion is permanent.
+- Writing needs the Android extensions of MTP. Other devices refuse it through FUSE ("Operation not supported"), where Nautilus can still send whole files.
+- GVfs 1.62 keeps the old name of a moved file until its folder is listed again, and answers `EIO` for it. The interface lists after each operation.
+- With a phone plugged in: `cargo test -p oxyde-platform-linux --lib devices -- --ignored --nocapture`, and `phone_folder` in `oxyde-fs`, which writes in the folder `OXYDE_PHONE_FOLDER` names.
+
 ## Windows
 
 `WindowsVolumes` follows Explorer. A removable drive opens Oxyde's [Format window](format.md); a fixed one opens Disk Management. On an ejection veto, `windows_eject_holders.rs` reads Kernel-PnP event 225, the only place Windows names the processes.
+
+### Phones and cameras
+
+They have no drive letter: `windows_portable.rs` reads them through Windows Portable Devices (WPD), as Explorer.
+
+- `Volumes::portable` lists them apart from the drives (`Places::portable_devices`); USB sticks, which WPD lists too, are left out. The `GUID_DEVINTERFACE_WPD` notification refreshes the list.
+- A device that shares no storage is hidden: a phone set to charge only has nothing to browse. It shows once "File transfer" is chosen on it.
+- A folder is `mtp://<device>/<storage>/<folder>`, in the names shown, unescaped. `Platform::is_portable_path` recognizes it, `list_portable` lists it and `portable_session` transfers its files. `utils::portable_path` (`oxyde-core`) composes and compares these paths. The device itself holds storages only: no file operation there (`paths::is_network_place`).
+- `session.rs` keeps open devices on one thread, 30 s after the last request: object identifiers hold only while the device stays open. A failure opens it afresh.
+- The first listing costs about 6 ms per file (436 photos: 2.8 s on a Pixel 7), later ones 0.2 ms while the device stays open.
+- Nothing reports changes on a phone: F5, folding and unfolding, or the end of an operation reads again.
+- Not offered: previews, thumbnails, search, archives, batch rename and properties, which need a system path (`FileEntry::has_system_path`). File choosers leave phones out.
+
+#### Operations on a phone
+
+The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the queue, progress, conflicts and cancellation of any [operation](../files/operations.md).
+
+- One request at a time: a listing waits for the end of the file being transferred.
+- Every copy is read back and compared; a move removes its source only after that. A file replaced on the phone keeps its content until the new one, written beside it, is compared.
+- Names Windows refuses are adapted on the computer (`names::local`). Links, and direct transfers between an archive and a phone, are refused before any write.
+- Deletion is permanent: the protocol has no trash. Items are removed one by one, the content of a folder first, without `PORTABLE_DEVICE_DELETE_WITH_RECURSION`: with it, even for one file, a Pixel 7 stops answering for a minute or two, then leaves file transfer. Explorer's own deletion does the same.
+- [Undo](../files/undo.md#reach-of-an-entry) removes a copy received from a phone; it stops at what a transfer changed on one.
+- Opening a file copies it first (`commands/portable.rs`, `app/portable_files.rs`): applications need a path. The copy is read-only, as changes would not reach the phone. Copies go after 7 days, or past 2 GiB.
+- With a phone plugged in: `cargo test -p oxyde-platform-windows --lib windows_portable -- --ignored --nocapture --test-threads=1`. The write test uses a folder of its own in `Download`.
 
 ## Display
 

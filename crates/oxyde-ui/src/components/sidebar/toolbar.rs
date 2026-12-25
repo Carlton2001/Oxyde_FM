@@ -144,8 +144,7 @@ pub(super) fn sidebar_toolbar(
             None,
             theme,
             view.places
-                .drives
-                .iter()
+                .roots()
                 .any(|drive| view.state.expanded_paths.contains(&drive.path)),
             scale,
             move |_, _, cx| {

@@ -21,6 +21,7 @@ fn workspace() -> (WorkspaceState, Places) {
             cloud_root_items: Vec::new(),
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),
+            portable_devices: Vec::new(),
             sidebar_nodes: Default::default(),
         },
     )

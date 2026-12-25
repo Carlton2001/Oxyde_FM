@@ -18,13 +18,17 @@ pub struct DriveActions {
     pub own_format: bool,
 }
 
-/// A filesystem the system knows but has not mounted; `id` is what `mount` takes.
+/// A filesystem, or a phone or camera (Linux), that the system knows but has not mounted;
+/// `id` is what `mount` takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnmountedVolume {
     pub id: String,
     pub label: String,
+    /// 0 for a phone, which tells its size once mounted.
     pub size: u64,
     pub removable: bool,
+    /// A phone or a camera, listed as `PORTABLE_DRIVE` once mounted.
+    pub portable: bool,
     pub file_system: Option<String>,
     /// Filesystem UUID, as `DriveInfo::volume_id`.
     pub volume_id: Option<String>,
@@ -39,7 +43,9 @@ impl UnmountedVolume {
     /// The volume as the drive list would show it mounted, with no mount point nor
     /// measured space: for its menu's actions and its properties.
     pub fn as_drive(&self) -> DriveInfo {
-        let drive_type = if self.media_type.as_deref() == Some("CD/DVD") {
+        let drive_type = if self.portable {
+            super::PORTABLE_DRIVE
+        } else if self.media_type.as_deref() == Some("CD/DVD") {
             "cdrom"
         } else if self.removable {
             "removable"
@@ -83,6 +89,8 @@ pub enum VolumeError {
     NotAuthorized,
     /// Windows hibernated, or shut down with Fast Startup, and left its NTFS volume in use.
     WindowsHibernated,
+    /// A phone that only charges, or is locked: mounted, it holds nothing.
+    SharesNothing,
     Other(String),
 }
 
@@ -94,6 +102,7 @@ impl std::fmt::Display for VolumeError {
             Self::Busy(holders) => formatter.write_str(&holders.join(", ")),
             Self::NotAuthorized => formatter.write_str("Not authorized"),
             Self::WindowsHibernated => formatter.write_str("Windows is hibernated"),
+            Self::SharesNothing => formatter.write_str("The device shares no files"),
             Self::Other(detail) => formatter.write_str(detail),
         }
     }
@@ -149,6 +158,11 @@ pub trait Volumes: Send + Sync {
         }
     }
     fn unmounted(&self) -> Vec<UnmountedVolume> {
+        Vec::new()
+    }
+    /// Phones and cameras plugged in without a path (`PORTABLE_DRIVE`, Windows), apart from
+    /// `list`. Linux mounts them: `list` and `unmounted` have them.
+    fn portable(&self) -> Vec<DriveInfo> {
         Vec::new()
     }
     /// Mounts an `UnmountedVolume` and returns its mount point.

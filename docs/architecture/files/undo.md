@@ -16,7 +16,7 @@ Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The
 | [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Restores every name in reverse order, one entry per batch |
 | New folder | `app/rename.rs` | Removes the folder while empty; its first naming belongs to the creation |
 
-Not recorded: permanent deletions, renames inside archives, compression, extraction, permission and property changes.
+Not recorded: permanent deletions, renames inside archives, renames and new folders on a phone, compression, extraction, permission and property changes.
 
 ### Reach of an entry
 
@@ -25,8 +25,9 @@ The engine picks `HistoryReach` from the archive contract's virtual path checks.
 | Reach | Used for |
 | --- | --- |
 | `UndoAndRedo` | Ordinary reversible actions |
-| `UndoOnly` | Copies from an archive into a real folder |
+| `UndoOnly` | Copies from an archive or a phone into a real folder |
 | `Barrier` | Other transfers touching an archive (into it, inside it, a move out): Undo stops there, disabled with its reason (`UndoArchiveUnavailable`), rather than undoing an older action |
+| `PortableBarrier` | Transfers to a [phone](../system/volumes.md#phones-and-cameras) and moves from it: same stop (`UndoPortableUnavailable`) |
 
 The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_operations/transfer.rs) forgets effects recorded at temporary view paths and keeps those written into real folders.
 

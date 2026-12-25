@@ -12,7 +12,7 @@ As Nautilus, Oxyde asks GIO to mount a location through GVfs, then browses its l
 | `linux_volumes` | GVfs shares in the drive list, with Unmount |
 
 - `connect` mounts, answering password and host key prompts; navigating away cancels it. A mounted share returns its local path, a server or network its URI to browse.
-- `mounts` lists network FUSE folders; phones and cameras are excluded.
+- `mounts` lists network FUSE folders; [phones and cameras](volumes.md#phones-and-cameras-through-gvfs) are apart (`device_mounts`).
 - `mountinfo` does not change on GVfs mounts, so the mount tracker's signals refresh the drives.
 
 ## Interface

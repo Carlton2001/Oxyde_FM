@@ -287,7 +287,7 @@ pub(crate) fn decode(
                     if let Some(time) = entry.accessed {
                         times = times.set_accessed(time.system()?);
                     }
-                    file.set_times(times)?;
+                    oxyde_core::utils::file_dates::apply(&file, times)?;
                     let path = target.path().join(relative_archive_path(&entry.name)?);
                     let turbo = control()?.turbo;
                     completion.add(target, path, file, entry.size, turbo, &mut file_finished)?;

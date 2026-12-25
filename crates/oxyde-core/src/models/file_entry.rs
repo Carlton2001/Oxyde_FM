@@ -138,19 +138,23 @@ impl FileEntry {
         self
     }
 
+    /// Files of a phone or a camera are browsed and mounted by no path.
+    fn has_system_path(&self) -> bool {
+        self.archive_path.is_none() && crate::utils::portable_path::segments(&self.path).is_none()
+    }
     pub fn is_navigable_archive(&self) -> bool {
         !self.is_dir
-            && self.archive_path.is_none()
+            && self.has_system_path()
             && crate::utils::archive::navigable_format(Path::new(&self.path))
     }
     pub fn is_writable_archive(&self) -> bool {
         !self.is_dir
-            && self.archive_path.is_none()
+            && self.has_system_path()
             && crate::utils::archive::writable_format(Path::new(&self.path))
     }
     pub fn is_disk_image(&self) -> bool {
         !self.is_dir
-            && self.archive_path.is_none()
+            && self.has_system_path()
             && crate::utils::disk_image::disk_image_format(Path::new(&self.path))
     }
     /// A disk image this system can mount, as offered in its context menu.

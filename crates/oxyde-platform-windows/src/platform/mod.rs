@@ -64,6 +64,7 @@ mod windows_pdf_session;
 mod windows_pdf_thumbnail;
 mod windows_pdfium;
 mod windows_pointer;
+mod windows_portable;
 mod windows_preview_cache;
 mod windows_preview_quota;
 mod windows_preview_worker;

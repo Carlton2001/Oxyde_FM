@@ -94,11 +94,7 @@ pub(super) fn render_sidebar_rail(
             let menu = handle.clone();
             let menu_item = item.clone();
             let menu_open = view.sidebar_menu_on(item);
-            let icon = if volume.removable {
-                "icons/usb.svg"
-            } else {
-                "icons/hard-drive.svg"
-            };
+            let icon = super::volume_row::icon(volume);
             entries = entries.child(
                 rail_button(
                     handle.clone(),
@@ -246,18 +242,8 @@ pub(super) fn render_sidebar_rail(
                         menu_path.clone(),
                     ),
                 };
-                let expand = cx.i18n().text(Message::ExpandAll);
-                let collapse = cx.i18n().text(Message::CollapseAll);
-                // Re-section after filtering so no empty section remains.
-                let items = super::super::context_menu_sections(
-                    items
-                        .into_iter()
-                        .filter(|item| {
-                            item.label != expand.as_ref() && item.label != collapse.as_ref()
-                        })
-                        .collect(),
-                    cx.i18n(),
-                );
+                // No tree to unfold in the rail.
+                let items = super::menus::without_unfolding(items, cx.i18n());
                 let scroll_handle = UniformListScrollHandle::new();
                 menu.update(cx, |this, cx| {
                     this.pinned_rail_open = None;

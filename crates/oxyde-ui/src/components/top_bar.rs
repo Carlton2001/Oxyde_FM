@@ -33,13 +33,18 @@ fn drive_display(part: &str, view: &OxydeApp, i18n: &crate::i18n::I18n) -> Strin
 
 /// The mounted volume or network share holding `path` (Linux), whose mount folder
 /// (`/run/media/user/4E72…`, a GVfs socket) means nothing to users: the breadcrumb starts
-/// there, under the volume's name, as Nautilus's. `/` keeps its folders.
+/// there, under the volume's name, as Nautilus's. `/` keeps its folders. On Windows, the
+/// phone holding it.
 fn mount_root<'a>(
     path: &str,
     view: &'a OxydeApp,
 ) -> Option<&'a oxyde_platform_api::models::DriveInfo> {
     if cfg!(target_os = "windows") {
-        return None;
+        return view
+            .places
+            .portable_devices
+            .iter()
+            .find(|device| std::path::Path::new(path).starts_with(&device.path));
     }
     view.places
         .drives
@@ -64,6 +69,9 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     }
     if crate::platform::is_wsl_path(path) {
         return "icons/box.svg";
+    }
+    if crate::platform::platform().is_portable_path(path) {
+        return "icons/smartphone.svg";
     }
     if path.starts_with("\\\\")
         || path.starts_with("::{")
@@ -171,9 +179,7 @@ pub fn render_top_bar(
     // network listing, which hold no folder to write in.
     let folder = special_path_label.is_none() && !crate::paths::is_network_listing(&current_path);
     // Entries a paste can read: not servers, devices nor shares by URI.
-    let copyable = !is_trash_path
-        && !is_network_neighborhood
-        && !crate::platform::platform().is_remote_uri(&current_path);
+    let copyable = !is_trash_path && !crate::paths::is_network_place(&current_path);
     // Nothing can be written here: write actions hide, New folder stays disabled.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
@@ -193,6 +199,8 @@ pub fn render_top_bar(
     // The other searches are changed in the windows of their criteria.
     let shows_quick_search = !is_network_neighborhood
         && !current_path.starts_with("::{")
+        // Searches read files through their paths.
+        && !crate::platform::platform().is_portable_path(&current_path)
         && !active_tab.is_duplicates()
         && !active_tab.is_advanced_search();
     // The actions bar below takes the folder and selection actions; the navigation,
@@ -291,6 +299,7 @@ pub fn render_top_bar(
                     match undo_blocked {
                         Some(oxyde_fs::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
                         Some(oxyde_fs::models::transaction::UndoBlock::Archive) => _cx.i18n().text(Message::UndoArchiveUnavailable).to_string(),
+                        Some(oxyde_fs::models::transaction::UndoBlock::Portable) => _cx.i18n().text(Message::UndoPortableUnavailable).to_string(),
                         None => undo_tooltip.clone().unwrap_or_default(),
                     }, 1),
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),

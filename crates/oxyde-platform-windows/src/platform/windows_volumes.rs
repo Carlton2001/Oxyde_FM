@@ -16,6 +16,10 @@ impl Volumes for WindowsVolumes {
         super::windows_drives::list_drive_roots()
     }
 
+    fn portable(&self) -> Vec<DriveInfo> {
+        super::windows_portable::drives()
+    }
+
     fn mount_points(&self) -> Vec<String> {
         mount_points()
     }

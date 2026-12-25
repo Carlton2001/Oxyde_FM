@@ -35,6 +35,7 @@ fn workspace(favorites: &[&str], expanded: bool) -> (WorkspaceState, Places) {
             }],
             drives: Vec::new(),
             unmounted_volumes: Vec::new(),
+            portable_devices: Vec::new(),
             sidebar_nodes: Default::default(),
         },
     )

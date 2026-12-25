@@ -52,6 +52,9 @@ fn get_sidebar_nodes_blocking(
     path: String,
     known: &std::collections::HashMap<String, bool>,
 ) -> Result<Vec<SidebarNode>, CommandError> {
+    if crate::platform::platform().is_portable_path(&path) {
+        return portable_nodes(&path);
+    }
     // A name that is not UTF-8 comes and goes as `path_text` writes it.
     let pb = path_text::decode(&validate_path(&path)?.to_string_lossy());
 
@@ -65,6 +68,10 @@ fn get_sidebar_nodes_blocking(
     let entries = fs::read_dir(&pb).map_err(|e| CommandError::IoError(e.to_string()))?;
     let mut nodes = Vec::new();
     let attributes = crate::utils::visibility::DirectoryAttributes::load(&pb);
+    // As on Windows, each folder of a phone shows an arrow.
+    let presumed = crate::platform::platform()
+        .lists_file_by_file(&pb)
+        .then_some(true);
 
     for entry in entries.filter_map(|e| e.ok()) {
         let metadata = match entry.metadata() {
@@ -82,6 +89,7 @@ fn get_sidebar_nodes_blocking(
         let node_has_subdirs = known
             .get(&node_path_text)
             .copied()
+            .or(presumed)
             .unwrap_or_else(|| holds_folder(&node_path));
 
         nodes.push(SidebarNode {
@@ -96,6 +104,25 @@ fn get_sidebar_nodes_blocking(
     // Sort by name case-insensitive
     nodes.sort_by_cached_key(|node| node.name.to_lowercase());
 
+    Ok(nodes)
+}
+
+/// The folders of a phone or camera. Each shows an arrow, as in Explorer: knowing whether
+/// it holds a folder would list it whole.
+fn portable_nodes(path: &str) -> Result<Vec<SidebarNode>, CommandError> {
+    let entries = crate::platform::platform().list_portable(path, Default::default())?;
+    let mut nodes: Vec<_> = entries
+        .into_iter()
+        .filter(|entry| entry.is_dir)
+        .map(|entry| SidebarNode {
+            name: entry.name,
+            path: entry.path,
+            is_hidden: entry.is_hidden,
+            is_system: entry.is_system,
+            has_subdirs: true,
+        })
+        .collect();
+    nodes.sort_by_cached_key(|node| node.name.to_lowercase());
     Ok(nodes)
 }
 

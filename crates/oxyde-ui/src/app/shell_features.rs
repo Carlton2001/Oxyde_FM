@@ -99,6 +99,13 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.enter_window_of_pane(pane_id);
+        if !is_dir && crate::platform::platform().is_portable_path(&path) {
+            // A chooser gives paths another program opens, which a phone's files lack.
+            if self.chooser.is_none() {
+                self.open_portable_file(path, cx);
+            }
+            return;
+        }
         let entry = self.file_for_action(&path, is_dir);
         // A file chooser chooses what it does not enter, archives and disk images included.
         if self.chooser_opens(&path, entry.is_dir, cx) {

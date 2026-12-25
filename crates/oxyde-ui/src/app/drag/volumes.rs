@@ -39,10 +39,21 @@ fn contains(point: &str, path: &str) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Drive letter or share of each path, whatever its spelling (`\\?\`, case, `/`).
+/// Drive letter or share of each path, whatever its spelling (`\\?\`, case, `/`), or
+/// storage of a phone.
 #[cfg(target_os = "windows")]
 pub(super) fn roots_differ(src: &str, dst: &str) -> bool {
-    use oxyde_core::utils::path_text::without_verbatim_prefix;
+    use oxyde_core::utils::{path_text::without_verbatim_prefix, portable_path};
+    if let (Some(src), Some(dst)) = (portable_path::segments(src), portable_path::segments(dst)) {
+        let storage = |names: &[String]| {
+            names
+                .iter()
+                .take(2)
+                .map(|name| name.to_lowercase())
+                .collect::<Vec<_>>()
+        };
+        return storage(&src) != storage(&dst);
+    }
     let root = |path: &str| {
         let path = without_verbatim_prefix(&path.replace('/', "\\")).to_lowercase();
         std::path::Path::new(&path)

@@ -153,11 +153,7 @@ pub(super) fn copy(
     }
     super::linux_extended_attributes::copy(input, &output, source);
     set_mode(&output, mode(&metadata, &output.metadata()?))?;
-    output.set_times(
-        FileTimes::new()
-            .set_accessed(metadata.accessed()?)
-            .set_modified(metadata.modified()?),
-    )?;
+    set_dates(&output, &metadata)?;
     Ok(if shared && copied == size {
         super::Transferred::Shared
     } else {
@@ -343,12 +339,15 @@ pub(super) fn restore_directory(
     let extended = super::linux_extended_attributes::write(directory, &source.extended);
     let metadata = &source.metadata;
     set_mode(directory, mode(metadata, &directory.metadata()?) | 0o700)?;
-    directory.set_times(
-        FileTimes::new()
-            .set_accessed(metadata.accessed()?)
-            .set_modified(metadata.modified()?),
-    )?;
+    set_dates(directory, metadata)?;
     extended
+}
+
+fn set_dates(file: &File, source: &std::fs::Metadata) -> io::Result<()> {
+    let dates = FileTimes::new()
+        .set_accessed(source.accessed()?)
+        .set_modified(source.modified()?);
+    crate::utils::file_dates::apply(file, dates)
 }
 
 /// FAT and exFAT refuse setuid, setgid and sticky bits with `EPERM`, and keep no other

@@ -384,7 +384,7 @@ impl OxydeApp {
         let parent = std::path::Path::new(&old_path)
             .parent()
             .unwrap_or(std::path::Path::new(""));
-        let new_path = parent.join(new_name).to_string_lossy().to_string();
+        let new_path = crate::paths::child_path(&parent.to_string_lossy(), &new_name);
 
         let Some(handle) = self.handle.clone() else {
             self.rename_pending = false;
@@ -662,6 +662,17 @@ impl OxydeApp {
                                     result => result,
                                 }
                                 .map(|path| Some((path, None, false)));
+                            }
+                            if crate::platform::platform().is_portable_path(&current_path) {
+                                return oxyde_fs::commands::portable::create(
+                                    &current_path,
+                                    is_dir,
+                                    (0..).map(name),
+                                )
+                                // Nothing on a phone proves later that it is that folder: no
+                                // identity, and no history.
+                                .map(|path| Some((path.into(), None, true)))
+                                .map_err(std::io::Error::other);
                             }
                             if is_dir && in_archive {
                                 // The archive is rebuilt: an operation of its own, which can be cancelled.

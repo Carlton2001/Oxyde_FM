@@ -49,7 +49,10 @@ pub fn system_drive_name(
     drive: &oxyde_platform_api::models::DriveInfo,
     i18n: &crate::i18n::I18n,
 ) -> String {
-    if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
+    // A phone has no letter to show beside its name.
+    if drive.drive_type == crate::platform::PORTABLE_DRIVE {
+        drive.label.clone()
+    } else if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
         drive_label(&drive.label, &drive.path, i18n)
     } else {
         unlabeled_volume(drive.volume_bytes, i18n)
@@ -970,6 +973,19 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         args.set("path", quoted_paths(detail).join(" → "));
         return i18n
             .text_with_args(Message::TransferCopyDiffers, &args)
+            .to_string();
+    }
+    if detail.contains(oxyde_core::models::error::PORTABLE_DEVICE_GONE) {
+        return i18n.text(Message::TransferPortableGone).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::PORTABLE_ARCHIVE_TRANSFER) {
+        return i18n.text(Message::TransferPortableArchive).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::PORTABLE_HOLDS_NO_LINK) {
+        let mut args = FluentArgs::new();
+        args.set("path", quoted_paths(detail).join(", "));
+        return i18n
+            .text_with_args(Message::TransferPortableLink, &args)
             .to_string();
     }
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) {

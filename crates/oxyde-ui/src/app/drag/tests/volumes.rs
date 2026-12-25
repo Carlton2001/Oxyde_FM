@@ -60,3 +60,13 @@ fn windows_roots_ignore_the_extended_prefix_and_case() {
     assert!(roots_differ(r"\\server\share\a", r"\\server\other\b"));
     assert!(roots_differ(r"C:\a", r"D:\a"));
 }
+
+#[cfg(target_os = "windows")]
+#[::core::prelude::v1::test]
+fn each_storage_of_a_phone_is_a_volume() {
+    let camera = "mtp://Pixel 7/Internal/DCIM/a.jpg";
+    assert!(!roots_differ(camera, "mtp://pixel 7/internal/Download"));
+    assert!(roots_differ(camera, "mtp://Pixel 7/Card/DCIM"));
+    assert!(roots_differ(camera, "mtp://Pixel 6/Internal/DCIM"));
+    assert!(roots_differ(camera, r"C:\Users") && roots_differ(r"C:\Users", camera));
+}

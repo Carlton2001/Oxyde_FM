@@ -67,6 +67,9 @@ impl DeletePolicy {
         {
             return true;
         }
+        if crate::platform::platform().is_portable_path(path) {
+            return true;
+        }
         // A verbatim DOS path refers to the same drive as its ordinary form.
         let path = path
             .strip_prefix(r"\\?\")
@@ -128,6 +131,10 @@ pub(super) fn selection_deletes_permanently(paths: &[String]) -> bool {
     let mut roots = std::collections::HashMap::new();
     !paths.is_empty()
         && paths.iter().all(|path| {
+            // A phone has no trash its protocol could use.
+            if crate::platform::platform().is_portable_path(path) {
+                return true;
+            }
             // Windows decides per drive; elsewhere the item's own path says which mount it is on.
             let root = if cfg!(windows) {
                 let Some(root) = std::path::Path::new(path).ancestors().last() else {

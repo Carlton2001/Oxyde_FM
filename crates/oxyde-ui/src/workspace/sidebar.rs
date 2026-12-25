@@ -83,7 +83,9 @@ impl WorkspaceState {
         }
         new_items.push(SidebarItem::Header);
 
-        for drive in &places.drives {
+        // Nothing on a phone can be chosen: a file chooser leaves them out.
+        let phones = places.portable_devices.iter().filter(|_| chooser.is_none());
+        for drive in places.drives.iter().chain(phones) {
             let is_expanded = self.expanded_paths.contains(&drive.path);
             new_items.push(SidebarItem::Drive {
                 drive: drive.clone(),
@@ -193,6 +195,10 @@ mod linux_tests;
 #[cfg(test)]
 #[path = "tests/favorites.rs"]
 mod favorite_tests;
+
+#[cfg(test)]
+#[path = "tests/portable_devices.rs"]
+mod portable_device_tests;
 
 #[cfg(test)]
 #[path = "tests/chooser_places.rs"]

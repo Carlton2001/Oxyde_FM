@@ -28,6 +28,23 @@ fn only_network_mounts_of_the_fuse_folder_are_shares() {
     assert!(!network_mount_name("mtp:host=Phone".as_ref()));
 }
 
+#[test]
+fn phones_and_cameras_are_known_by_their_mount() {
+    let root = Path::new("/run/user/1000/gvfs");
+    let on_device = |inner: &str| on_device_under(&root.join(inner), root);
+    assert!(on_device("mtp:host=Google_Pixel_7_X"));
+    assert!(on_device("mtp:host=Google_Pixel_7_X/Internal/DCIM/a.jpg"));
+    assert!(on_device("gphoto2:host=Canon"));
+    assert!(on_device("afc:host=0123,port=3/Documents"));
+    assert!(!on_device("smb-share:server=nas,share=data/mtp:host=x"));
+    assert!(!on_device(""));
+    assert!(!on_device_under(Path::new("/home/user/mtp:host=x"), root));
+    assert!(same_location(
+        "mtp://Google_Pixel%207_X/",
+        "mtp://google_pixel 7_x"
+    ));
+}
+
 /// A live Samba share: `OXYDE_SMB_URI=smb://127.0.0.1:4450/Shared OXYDE_SMB_USER=oxyde
 /// OXYDE_SMB_PASSWORD=secret cargo test -p oxyde-platform-linux --lib linux_gio -- --ignored
 /// --test-threads=1`.

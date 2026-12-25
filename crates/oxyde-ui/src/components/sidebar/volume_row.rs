@@ -15,10 +15,20 @@ use gpui::*;
 pub(crate) fn name(volume: &UnmountedVolume, cx: &App) -> String {
     if let Some(name) = crate::format::given_volume_name(volume.volume_id.as_deref(), cx) {
         name.to_string()
-    } else if volume.label.is_empty() {
+    } else if volume.label.is_empty() && !volume.portable {
         crate::format::unlabeled_volume(volume.size, cx.i18n())
     } else {
         volume.label.clone()
+    }
+}
+
+pub(super) fn icon(volume: &UnmountedVolume) -> &'static str {
+    if volume.portable {
+        "icons/smartphone.svg"
+    } else if volume.removable {
+        "icons/usb.svg"
+    } else {
+        "icons/hard-drive.svg"
     }
 }
 
@@ -32,12 +42,18 @@ pub(super) fn render(
     cx: &mut App,
 ) -> AnyElement {
     let label = name(volume, cx);
-    let size = crate::format::format_size(volume.size, false, false, cx.i18n().language());
-    let details = [volume.file_system.as_deref(), Some(size.as_str())]
+    let size = (volume.size > 0)
+        .then(|| crate::format::format_size(volume.size, false, false, cx.i18n().language()));
+    let details = [volume.file_system.as_deref(), size.as_deref()]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
+    let tooltip = if details.is_empty() {
+        label.clone()
+    } else {
+        format!("{label}\n{details}")
+    };
     let id = volume.id.clone();
     div()
         .id(SharedString::from(format!("sb-vol-{}", volume.id)))
@@ -53,7 +69,7 @@ pub(super) fn render(
                 HoverRegion::DirectoryTree,
                 format!("volume:{}", volume.id),
                 cx,
-                Tooltip::text(format!("{label}\n{details}")),
+                Tooltip::text(tooltip),
             )
         })
         .on_mouse_down(MouseButton::Left, {
@@ -82,11 +98,7 @@ pub(super) fn render(
                 .flex_shrink_0()
                 .child(
                     svg()
-                        .path(if volume.removable {
-                            "icons/usb.svg"
-                        } else {
-                            "icons/hard-drive.svg"
-                        })
+                        .path(icon(volume))
                         .size_4()
                         .text_color(theme.text_muted),
                 ),

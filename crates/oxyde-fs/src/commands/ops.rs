@@ -174,6 +174,7 @@ pub(crate) fn unavailable_selection(count: usize) -> Result<(), CommandError> {
 }
 
 mod conflicts;
+use crate::systems::file_ops::portable;
 use conflicts::check_conflicts_real;
 
 pub async fn check_conflicts(
@@ -181,6 +182,13 @@ pub async fn check_conflicts(
     target_dir: String,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let archives = crate::systems::file_ops::archives::archive_operations();
+    let (sources, target) = (
+        paths.iter().map(PathBuf::from).collect::<Vec<_>>(),
+        PathBuf::from(&target_dir),
+    );
+    if portable::reaches(&sources, &target) {
+        return portable::check_conflicts(&sources, &target);
+    }
     if paths
         .iter()
         .any(|p| archives.virtual_source(std::path::Path::new(p)))
@@ -193,6 +201,14 @@ pub async fn check_conflicts(
 
 /// UI preparation only: the executor repeats this classification on held sources.
 pub fn is_self_transfer(source: &std::path::Path, target_dir: &std::path::Path) -> bool {
+    if portable::is_portable(source) {
+        return source.parent().is_some_and(|folder| {
+            crate::utils::portable_path::same_path(
+                &folder.to_string_lossy(),
+                &target_dir.to_string_lossy(),
+            )
+        });
+    }
     source.file_name().is_some_and(|name| {
         crate::systems::transfer_naming::same_entry(source, &target_dir.join(name))
     })
@@ -328,6 +344,11 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             Some(crate::models::transaction::UndoBlock::Archive) => {
                 return Err(CommandError::Other(
                     "This archive operation cannot be undone".to_string(),
+                ))
+            }
+            Some(crate::models::transaction::UndoBlock::Portable) => {
+                return Err(CommandError::Other(
+                    "A transfer with a portable device cannot be undone".to_string(),
                 ))
             }
             None => {}

@@ -30,3 +30,18 @@ fn mixed_drop_keeps_only_items_that_change_directory() {
 fn windows_self_drop_ignores_case_and_separator_variants() {
     assert!(actionable_drop_paths(vec!["C:\\Folder\\Item".into()], "c:/folder/item/").is_empty());
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn what_a_phone_holds_is_dropped_but_not_the_phone_itself() {
+    assert!(super::droppable(&[r"C:\file".into()]));
+    assert!(super::droppable(&["mtp://Pixel 7/Internal/DCIM".into()]));
+    assert!(!super::droppable(&["mtp://Pixel 7".into()]));
+    // Already where it is dropped.
+    let photo = "mtp://Pixel 7/Internal/DCIM/a.jpg".to_string();
+    assert!(actionable_drop_paths(vec![photo.clone()], "mtp://Pixel 7/Internal/DCIM").is_empty());
+    assert_eq!(
+        actionable_drop_paths(vec![photo.clone()], "mtp://Pixel 7/Internal"),
+        [photo]
+    );
+}

@@ -15,7 +15,7 @@ pub use oxyde_platform_api::app_paths;
 mod platform;
 
 mod utils {
-    pub use oxyde_core::utils::{compare_natural, path_security};
+    pub use oxyde_core::utils::{compare_natural, path_security, portable_path};
     pub use oxyde_platform_api::utils::{archive, hardware, path_text, visibility};
 }
 

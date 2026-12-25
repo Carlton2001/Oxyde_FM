@@ -169,6 +169,29 @@ fn without_writing_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n)
     });
 }
 
+/// Hides what needs a path other programs, the archive engine or the Shell can read: a
+/// phone has none.
+fn without_path_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n) {
+    const PATH_ACTIONS: &[Message] = &[
+        Message::OpenWith,
+        Message::MountDiskImage,
+        Message::PinQuickAccess,
+        Message::AddFavorite,
+        Message::CopyImage,
+        Message::Compress,
+        Message::OpExtractHere,
+        Message::OpExtractTo,
+        Message::BatchRename,
+        Message::Properties,
+        Message::MoreOptions,
+    ];
+    items.retain(|item| {
+        !PATH_ACTIONS
+            .iter()
+            .any(|message| item.label == i18n.text(*message).as_ref())
+    });
+}
+
 /// Only a real folder can be a terminal's working directory: not the trash, a search,
 /// the network neighbourhood, a remote URI nor the inside of an archive.
 pub(crate) fn is_terminal_folder(path: &str) -> bool {
@@ -529,6 +552,9 @@ pub(crate) fn item_actions(
         let properties = i18n.text(Message::Properties);
         items.retain(|item| item.label != properties.as_ref());
     }
+    if crate::platform::platform().is_portable_path(&path) {
+        without_path_actions(&mut items, i18n);
+    }
     // Nothing a paste could read: a server, a device or a share by URI.
     if crate::paths::is_network_place(&path) {
         let copy = i18n.text(Message::Copy);
@@ -657,6 +683,9 @@ pub(crate) fn pane_actions(
     }
     if read_only {
         without_writing_actions(&mut items, i18n);
+    }
+    if crate::platform::platform().is_portable_path(path) {
+        without_path_actions(&mut items, i18n);
     }
     context_menu_sections(items, i18n)
 }

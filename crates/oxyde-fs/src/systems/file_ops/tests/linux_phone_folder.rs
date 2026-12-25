@@ -1,0 +1,128 @@
+//! What the engine does in a folder of a phone GVfs mounted, whose files take no date and
+//! whose folders are read file by file.
+use super::*;
+use crate::commands::ops::{redo_last_action, undo_last_action};
+use crate::models::ConflictAction;
+use std::path::Path;
+
+struct Phone {
+    folder: PathBuf,
+    history: Arc<HistoryManager>,
+    runtime: tokio::runtime::Runtime,
+}
+
+impl Phone {
+    /// As the interface after each operation. GVfs (1.62) keeps the old name of what it
+    /// moved until then, and answers `EIO` for it.
+    fn list(&self) {
+        for folder in [self.folder.clone(), self.folder.join("docs")] {
+            let _ = std::fs::read_dir(folder).map(Iterator::count);
+        }
+    }
+
+    fn run(&self, kind: FileOpType, source: &Path, target: Option<&Path>, replace: bool) {
+        let resolutions = replace.then(|| {
+            let name = source.to_string_lossy().into_owned();
+            std::collections::HashMap::from([(name, ConflictAction::Replace)])
+        });
+        let operation = FileOperation::new(
+            kind.clone(),
+            vec![source.into()],
+            target.map(Path::to_path_buf),
+            resolutions,
+        );
+        let operation = Arc::new(Mutex::new(operation));
+        let started = std::time::Instant::now();
+        self.runtime
+            .block_on(FileOperationManager::execute_operation(
+                self.history.clone(),
+                operation.clone(),
+            ));
+        let status = operation.lock().unwrap().status.clone();
+        println!("{kind:?} {source:?}: {status:?} in {:?}", started.elapsed());
+        assert_eq!(status, OpStatus::Completed);
+        self.list();
+    }
+
+    fn undo(&self) {
+        let undone = self.runtime.block_on(undo_last_action(&self.history));
+        println!("undo: {:?}", undone.as_ref().map(|_| ()));
+        undone.unwrap();
+        self.list();
+    }
+
+    fn redo(&self) {
+        let redone = self.runtime.block_on(redo_last_action(&self.history));
+        println!("redo: {:?}", redone.as_ref().map(|_| ()));
+        redone.unwrap();
+        self.list();
+    }
+}
+
+/// In a folder of its own, in the one given: `OXYDE_PHONE_FOLDER="$XDG_RUNTIME_DIR/gvfs/\
+/// mtp:host=…/…/Download" cargo test -p oxyde-fs --lib phone_folder -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn files_go_to_a_mounted_phone_and_come_back() {
+    let parent = std::env::var("OXYDE_PHONE_FOLDER").expect("OXYDE_PHONE_FOLDER");
+    let folder = Path::new(&parent).join(format!("oxyde-essai-{}", std::process::id()));
+    std::fs::create_dir(&folder).unwrap();
+    let phone = Phone {
+        folder,
+        history: Arc::new(HistoryManager::new()),
+        runtime: tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .unwrap(),
+    };
+    let root = tempfile::tempdir().unwrap();
+    let docs = root.path().join("docs");
+    let large: Vec<u8> = (0..20_000_000u32)
+        .map(|byte| (byte * 7 / 3) as u8)
+        .collect();
+    std::fs::create_dir_all(docs.join("nested")).unwrap();
+    std::fs::write(docs.join("note é.txt"), b"note").unwrap();
+    std::fs::write(docs.join("empty"), b"").unwrap();
+    std::fs::write(docs.join("nested/large.bin"), &large).unwrap();
+
+    let sent = phone.folder.join("docs");
+    phone.run(FileOpType::Copy, &docs, Some(&phone.folder), false);
+    assert!(std::fs::read(sent.join("nested/large.bin")).unwrap() == large);
+    phone.undo();
+    assert!(!sent.exists());
+    phone.redo();
+    assert_eq!(std::fs::read(sent.join("note é.txt")).unwrap(), b"note");
+
+    let back = root.path().join("back");
+    std::fs::create_dir(&back).unwrap();
+    phone.run(FileOpType::Copy, &sent, Some(&back), false);
+    assert!(std::fs::read(back.join("docs/nested/large.bin")).unwrap() == large);
+    phone.undo();
+    assert!(!back.join("docs").exists());
+
+    let note = root.path().join("note é.txt");
+    std::fs::write(&note, b"another").unwrap();
+    phone.run(FileOpType::Copy, &note, Some(&sent), true);
+    assert_eq!(std::fs::read(sent.join("note é.txt")).unwrap(), b"another");
+
+    phone.run(FileOpType::Move, &note, Some(&phone.folder), false);
+    assert!(!note.exists());
+    phone.undo();
+    assert_eq!(std::fs::read(&note).unwrap(), b"another");
+
+    // On the phone itself, then off it.
+    let nested = sent.join("nested");
+    phone.run(FileOpType::Move, &nested, Some(&phone.folder), false);
+    assert!(!nested.exists());
+    phone.undo();
+    assert!(nested.join("large.bin").exists());
+    phone.run(FileOpType::Move, &sent, Some(&back), false);
+    assert!(!sent.exists());
+    assert!(std::fs::read(back.join("docs/nested/large.bin")).unwrap() == large);
+
+    phone.run(FileOpType::Copy, &docs, Some(&phone.folder), false);
+    phone.run(FileOpType::Delete, &sent, None, false);
+    assert!(!sent.exists());
+    assert_eq!(std::fs::read_dir(&phone.folder).unwrap().count(), 0);
+    std::fs::remove_dir(&phone.folder).unwrap();
+}

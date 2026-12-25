@@ -861,6 +861,26 @@ impl Platform for WindowsPlatform {
         super::network::list_network_entries(Some(server.to_string()))
             .map_err(|error| error.to_string())
     }
+    /// Phones and cameras: browsed by their address, as GVfs locations are on Linux.
+    fn is_remote_uri(&self, text: &str) -> bool {
+        self.is_portable_path(text)
+    }
+    fn is_portable_path(&self, path: &str) -> bool {
+        super::windows_portable::is_path(path)
+    }
+    fn list_portable(
+        &self,
+        path: &str,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+        super::windows_portable::list(path, cancel)
+    }
+    fn portable_session(
+        &self,
+        path: &str,
+    ) -> std::io::Result<Box<dyn crate::platform::PortableSession>> {
+        super::windows_portable::open(path)
+    }
     fn map_network_drive(
         &self,
         letter: String,

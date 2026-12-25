@@ -32,9 +32,10 @@ impl FileOperationManager {
         let Some(real_sources) = archive_operations().remove_entries(op, &sources)? else {
             return Ok(());
         };
+        let (real_sources, portable) = super::portable::remove(op, real_sources);
 
         if real_sources.is_empty() {
-            return Ok(());
+            return portable;
         }
 
         // Deletion is counted per top-level item; a directory remains indeterminate
@@ -249,6 +250,7 @@ impl FileOperationManager {
             total_items,
             failures.into_iter().map(|(_, failure)| failure).collect(),
         )
+        .and(portable)
     }
 
     pub(super) fn perform_trash(
@@ -264,6 +266,13 @@ impl FileOperationManager {
             )
         };
 
+        // The interface asks for a permanent deletion instead: nothing goes unasked.
+        if sources
+            .iter()
+            .any(|path| super::portable::is_portable(path))
+        {
+            return Err("A portable device has no trash".into());
+        }
         // Entries inside archives first: the Recycle Bin cannot take them.
         let Some(real_sources) = archive_operations().remove_entries(op, &sources)? else {
             return Ok(());

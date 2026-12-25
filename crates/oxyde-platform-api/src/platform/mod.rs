@@ -15,11 +15,13 @@ pub use viewer_media::{
 };
 mod clipboard_image;
 mod file_clipboard;
+mod portable;
 mod quick_access;
 mod remote;
 mod volumes;
 pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
+pub use portable::{NewPortableFile, PortableSession};
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use volumes::{DriveActions, UnmountedVolume, VolumeError, Volumes, WriteProtection};
@@ -462,6 +464,9 @@ pub enum InstanceClaim {
     /// No session bus, or no single instance on this system: this process stands alone.
     Alone,
 }
+
+/// `DriveInfo::drive_type` of a phone or camera, browsed at `mtp://<name>`.
+pub const PORTABLE_DRIVE: &str = "portable";
 
 /// Parent of the WSL distributions, which Explorer calls "Linux".
 pub const WSL_ROOT: &str = r"\\wsl.localhost";
@@ -1506,9 +1511,29 @@ pub trait Platform: Send + Sync {
     fn list_network_shares(&self, server: &str) -> Result<Vec<crate::models::FileEntry>, String>;
     /// Drops a server from the recent servers the network list shows.
     fn forget_recent_server(&self, _uri: &str) {}
-    /// Locations that `connect_remote` opens, such as `smb://server/share` on Linux.
+    /// Locations that `connect_remote` opens, such as `smb://server/share` on Linux, or
+    /// those of `is_portable_path`, which need no connection.
     fn is_remote_uri(&self, _text: &str) -> bool {
         false
+    }
+    /// Whether `path` lies on a phone or camera without a drive letter, as
+    /// `mtp://Pixel 7/DCIM` (Windows): no file function reads it, `list_portable` and
+    /// `portable_session` do.
+    fn is_portable_path(&self, _path: &str) -> bool {
+        false
+    }
+    /// The entries of a folder for which `is_portable_path`, for the interface. Setting
+    /// `cancel` gives up. Blocking, for seconds on a large folder.
+    fn list_portable(
+        &self,
+        path: &str,
+        _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
+        Err(crate::models::CommandError::PathNotFound(path.to_owned()))
+    }
+    /// Opens the device holding `path` for file operations.
+    fn portable_session(&self, _path: &str) -> std::io::Result<Box<dyn PortableSession>> {
+        Err(std::io::ErrorKind::Unsupported.into())
     }
     /// Mounts the location when needed, asking `ask` for credentials or a choice; setting
     /// `cancel` gives up. Blocking.
@@ -1526,6 +1551,11 @@ pub trait Platform: Send + Sync {
     /// the read left behind; `None` waits as long as the file system does.
     fn listing_limit(&self, _path: &std::path::Path) -> Option<std::time::Duration> {
         None
+    }
+    /// Whether listing a folder at `path` asks the device about each of its files, as MTP
+    /// does: what it holds is then not read ahead.
+    fn lists_file_by_file(&self, _path: &std::path::Path) -> bool {
+        false
     }
     /// Whether deleting on this path's volume can recycle, known before asking:
     /// Windows has no Recycle Bin on shares, SUBST, removable or optical drives.

@@ -4,10 +4,12 @@ pub mod archive_volumes;
 pub mod base64_bytes;
 pub mod change_signal;
 pub mod disk_image;
+pub mod file_dates;
 pub mod legacy_text;
 pub mod open_regular;
 pub mod path_security;
 pub mod path_text;
+pub mod portable_path;
 pub mod visibility;
 use unicode_normalization::UnicodeNormalization;
 

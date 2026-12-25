@@ -1,0 +1,88 @@
+use super::*;
+use std::collections::HashMap;
+use zbus::zvariant::OwnedValue;
+
+type Volume = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    bool,
+    bool,
+    &'static str,
+    &'static str,
+    HashMap<String, String>,
+    &'static str,
+    HashMap<String, OwnedValue>,
+);
+
+fn volume(name: &'static str, uri: &'static str, can_mount: bool) -> Volume {
+    let none = HashMap::new;
+    (
+        "0x1",
+        name,
+        "icon",
+        "icon",
+        "",
+        uri,
+        can_mount,
+        true,
+        "",
+        "",
+        none(),
+        "",
+        HashMap::new(),
+    )
+}
+
+/// The monitors' answer, whose layout GVfs keeps for its own clients.
+#[test]
+fn a_monitor_names_the_devices_that_can_be_mounted() {
+    let volumes_listed = vec![
+        volume("Pixel 7", "mtp://Google_Pixel_7_X/", true),
+        volume("Busy", "mtp://Busy/", false),
+        volume("Nowhere", "", true),
+    ];
+    let message = zbus::Message::signal("/a", "a.b", "C")
+        .unwrap()
+        .build(&(Vec::<String>::new(), volumes_listed, Vec::<String>::new()))
+        .unwrap();
+    let body = message.body();
+    let lists: Structure = body.deserialize().unwrap();
+    assert_eq!(
+        volumes(&lists),
+        [Plugged {
+            name: "Pixel 7".into(),
+            uri: "mtp://Google_Pixel_7_X/".into()
+        }]
+    );
+}
+
+#[test]
+fn a_device_is_told_from_a_disk() {
+    assert!(is_device("mtp://Google_Pixel_7_X/"));
+    assert!(!is_device("/org/freedesktop/UDisks2/block_devices/sda1"));
+}
+
+/// With a phone sharing its files:
+/// `cargo test -p oxyde-platform-linux --lib devices -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs a phone plugged in"]
+fn a_phone_is_mounted_and_listed() {
+    let plugged = plugged();
+    println!("{plugged:?}");
+    let phone = plugged.first().expect("no phone");
+    for mount in linux_gio::device_mounts() {
+        linux_gio::unmount(&mount.path).unwrap();
+    }
+    assert!(unmounted().iter().any(|volume| volume.id == phone.uri));
+    let path = mount(&phone.uri).unwrap();
+    println!("{path}");
+    let drives = mounted();
+    let drive = drives.iter().find(|drive| drive.path == path).unwrap();
+    assert_eq!(drive.label, phone.name);
+    assert!(!unmounted().iter().any(|volume| volume.id == phone.uri));
+    assert!(std::fs::read_dir(&path).unwrap().count() > 0);
+}

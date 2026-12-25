@@ -46,6 +46,9 @@ impl OxydeApp {
                 oxyde_fs::models::transaction::UndoBlock::Archive => {
                     Message::UndoArchiveUnavailable
                 }
+                oxyde_fs::models::transaction::UndoBlock::Portable => {
+                    Message::UndoPortableUnavailable
+                }
             };
             self.toast(ToastKind::Info, message, String::new(), 0, cx);
             cx.notify();
@@ -385,7 +388,7 @@ impl OxydeApp {
     }
 
     /// `quiet`: whoever queued the operation reports its end, as a Redo does its copy.
-    fn watch_operation(&mut self, op_id: String, quiet: bool, cx: &mut Context<Self>) {
+    pub(super) fn watch_operation(&mut self, op_id: String, quiet: bool, cx: &mut Context<Self>) {
         use oxyde_fs::systems::file_ops::{FileOpType, OpStatus};
         let operations = self.file_ops.clone();
         let Some(handle) = self.handle.clone() else {
@@ -476,6 +479,7 @@ impl OxydeApp {
                                 this.reporting_from(origin, |this| {
                                     this.resume_viewers_after_deletion(&op_id, true, cx);
                                     log::warn!("File operation failed: {error}");
+                                    this.refresh_portable_tabs(cx);
                                     if this.archive_folder_failed(&op_id, &error, cx) {
                                         cx.notify();
                                         return;
@@ -563,6 +567,7 @@ impl OxydeApp {
                             handle.update(&mut cx, |app, cx| {
                                 app.created_items_ended(&op_id, Vec::new(), cx);
                                 app.archive_folder_cancelled(&op_id);
+                                app.refresh_portable_tabs(cx);
                                 app.resume_viewers_after_deletion(&op_id, true, cx);
                                 cx.notify();
                             });
@@ -645,7 +650,10 @@ fn delete_retry(
         .into_iter()
         // A broken link is still there to delete.
         .filter(|(path, outcome)| {
-            *outcome != ItemOutcome::Completed && std::fs::symlink_metadata(path).is_ok()
+            *outcome != ItemOutcome::Completed
+                && (std::fs::symlink_metadata(path).is_ok()
+                    // Asking a phone that no longer answers would wait for nothing.
+                    || crate::platform::platform().is_portable_path(&path.to_string_lossy()))
         })
         .map(|(path, _)| path.to_string_lossy().into_owned())
         .collect();

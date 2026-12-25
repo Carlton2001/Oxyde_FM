@@ -19,7 +19,9 @@ mod models {
 mod utils {
     pub use crate::preview_protocol;
     pub use oxyde_archive_protocol::utils::{archive_io_failure, archive_listing_protocol};
-    pub use oxyde_core::utils::{archive, disk_image, path_security, path_text, remove_accents};
+    pub use oxyde_core::utils::{
+        archive, disk_image, path_security, path_text, portable_path, remove_accents,
+    };
     pub use oxyde_platform_api::utils::{archive_io_protocol, archive_security, change_signal};
 }
 #[cfg(test)]

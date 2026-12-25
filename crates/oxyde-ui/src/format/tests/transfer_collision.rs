@@ -55,6 +55,23 @@ fn a_copy_that_differs_from_its_source_is_explained_in_every_language() {
 }
 
 #[test]
+fn what_a_phone_refuses_is_explained_in_every_language() {
+    use crate::i18n::I18n;
+    use oxyde_core::models::error::*;
+    let link = format!("{PORTABLE_HOLDS_NO_LINK}: \"/a/link\"");
+    let gone = format!("Cannot copy \"/a\" to \"/b\": {PORTABLE_DEVICE_GONE}");
+    for language in Language::ALL {
+        let i18n = I18n::for_language(language);
+        assert!(error_detail(&link, &i18n).contains("/a/link"));
+        for detail in [&link, &gone, PORTABLE_ARCHIVE_TRANSFER] {
+            let translated = error_detail(detail, &i18n);
+            assert!(!translated.contains("portable device"), "{translated}");
+            assert!(!translated.starts_with('['), "{translated}");
+        }
+    }
+}
+
+#[test]
 fn a_stale_trash_selection_is_translated_in_every_language() {
     use crate::i18n::{FluentArgs, I18n, Message};
     let detail = oxyde_core::models::error::CommandError::TrashError(

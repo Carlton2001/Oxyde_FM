@@ -80,6 +80,8 @@ pub enum HistoryReach {
     /// Another transfer touching an archive, which history does not reverse: the entry
     /// keeps Undo from reaching an older action.
     Barrier,
+    /// The same for a transfer that changed a phone or a camera.
+    PortableBarrier,
 }
 
 /// Why the last entry cannot be undone.
@@ -88,6 +90,7 @@ pub enum UndoBlock {
     /// The copy replaced files whose old contents are deliberately not kept.
     Overwrite,
     Archive,
+    Portable,
 }
 
 impl Transaction {
@@ -107,8 +110,10 @@ impl Transaction {
     }
 
     pub fn undo_block(&self) -> Option<UndoBlock> {
-        if self.reach == HistoryReach::Barrier {
-            return Some(UndoBlock::Archive);
+        match self.reach {
+            HistoryReach::Barrier => return Some(UndoBlock::Archive),
+            HistoryReach::PortableBarrier => return Some(UndoBlock::Portable),
+            HistoryReach::UndoAndRedo | HistoryReach::UndoOnly => {}
         }
         (matches!(&self.op_type, TransactionType::Copy)
             && self

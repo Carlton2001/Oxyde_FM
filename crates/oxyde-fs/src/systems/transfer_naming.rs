@@ -49,6 +49,77 @@ fn fits_name(name: &std::ffi::OsStr) -> bool {
     }
 }
 
+/// The names a copy of an item beside it may take, in order: « name - Copy »,
+/// « name - Copy (2) »…
+pub(super) struct CopyNames<'a> {
+    stem: &'a std::ffi::OsStr,
+    extension: Option<&'a std::ffi::OsStr>,
+    suffix: &'a str,
+    index: usize,
+}
+
+impl<'a> CopyNames<'a> {
+    pub fn new(source: &'a Path, is_directory: bool, suffix: &'a str) -> io::Result<Self> {
+        if suffix.is_empty()
+            || suffix
+                .chars()
+                .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Invalid copy name suffix",
+            ));
+        }
+        let stem = if is_directory {
+            source.file_name()
+        } else {
+            source.file_stem()
+        }
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Missing copy source name"))?;
+        Ok(Self {
+            stem,
+            extension: (!is_directory).then(|| source.extension()).flatten(),
+            suffix,
+            index: 0,
+        })
+    }
+
+    fn named(&self, stem: &std::ffi::OsStr) -> OsString {
+        let mut name = OsString::from(stem);
+        name.push(format!(" - {}", self.suffix));
+        if self.index > 1 {
+            name.push(format!(" ({})", self.index));
+        }
+        if let Some(extension) = self.extension {
+            name.push(".");
+            name.push(extension);
+        }
+        name
+    }
+}
+
+impl Iterator for CopyNames<'_> {
+    type Item = OsString;
+
+    fn next(&mut self) -> Option<OsString> {
+        if self.index == 10000 {
+            return None;
+        }
+        self.index += 1;
+        let mut name = self.named(self.stem);
+        // A long name loses the end of its stem rather than exceed what file systems store.
+        if !fits_name(&name) {
+            let text = self.stem.to_string_lossy();
+            let mut characters: Vec<char> = text.chars().collect();
+            while !characters.is_empty() && !fits_name(&name) {
+                characters.pop();
+                name = self.named(std::ffi::OsStr::new(&characters.iter().collect::<String>()));
+            }
+        }
+        Some(name)
+    }
+}
+
 pub(super) fn copy_name(
     source: &Path,
     directory: &Path,
@@ -56,46 +127,7 @@ pub(super) fn copy_name(
     suffix: &str,
     reserved: &mut HashSet<PathBuf>,
 ) -> io::Result<PathBuf> {
-    if suffix.is_empty()
-        || suffix
-            .chars()
-            .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
-    {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "Invalid copy name suffix",
-        ));
-    }
-    let stem = if is_directory {
-        source.file_name()
-    } else {
-        source.file_stem()
-    }
-    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Missing copy source name"))?;
-    let extension = (!is_directory).then(|| source.extension()).flatten();
-    for index in 1..=10000 {
-        let named = |stem: &std::ffi::OsStr| {
-            let mut name = OsString::from(stem);
-            name.push(format!(" - {suffix}"));
-            if index > 1 {
-                name.push(format!(" ({index})"));
-            }
-            if let Some(extension) = extension {
-                name.push(".");
-                name.push(extension);
-            }
-            name
-        };
-        let mut name = named(stem);
-        // A long name loses the end of its stem rather than exceed what file systems store.
-        if !fits_name(&name) {
-            let text = stem.to_string_lossy();
-            let mut characters: Vec<char> = text.chars().collect();
-            while !characters.is_empty() && !fits_name(&name) {
-                characters.pop();
-                name = named(std::ffi::OsStr::new(&characters.iter().collect::<String>()));
-            }
-        }
+    for name in CopyNames::new(source, is_directory, suffix)? {
         let target = directory.join(name);
         if reserved.contains(&target) {
             continue;

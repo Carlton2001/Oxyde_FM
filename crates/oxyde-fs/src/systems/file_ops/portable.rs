@@ -1,0 +1,285 @@
+//! Transfers and deletions on phones and cameras, whose files no path of the system
+//! opens: the engine reads and writes them through `PortableSession`, one request at a
+//! time, on the thread of the operation. Every copy is read back and compared, as those
+//! between folders are.
+mod conflicts;
+mod inside;
+mod names;
+mod receive;
+mod remove;
+mod send;
+
+pub(crate) use conflicts::check_conflicts;
+pub(crate) use names::local;
+
+use super::{FileOperation, FileOperationManager, OpStatus};
+use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, PORTABLE_DEVICE_GONE};
+use crate::models::{ConflictAction, FileEntry};
+use crate::platform::PortableSession;
+use crate::systems::copy_stages::{CopyStage, CopyStages, Scope};
+use crate::utils::portable_path;
+use std::collections::HashMap;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// What the user decided for the items whose name is taken, by source path.
+type Resolutions = Option<HashMap<String, ConflictAction>>;
+
+/// Whether `path` lies on a phone or a camera reached through its own protocol.
+pub(crate) fn is_portable(path: &Path) -> bool {
+    path.to_str().is_some_and(|path| {
+        cfg!(test) && portable_path::segments(path).is_some()
+            || crate::platform::platform().is_portable_path(path)
+    })
+}
+
+/// Whether a transfer reads or writes a device.
+pub(crate) fn reaches(sources: &[PathBuf], destination: &Path) -> bool {
+    is_portable(destination) || sources.iter().any(|source| is_portable(source))
+}
+
+/// A path of a device, which is always text.
+fn text(path: &Path) -> &str {
+    path.to_str().unwrap_or_default()
+}
+
+pub(crate) fn open(path: &str) -> io::Result<Box<dyn PortableSession>> {
+    #[cfg(test)]
+    if let Some(device) = fake::installed() {
+        return Ok(Box::new(device));
+    }
+    crate::platform::platform().portable_session(path)
+}
+
+/// The devices an operation reaches, each opened once.
+#[derive(Default)]
+struct Devices(Vec<(String, Box<dyn PortableSession>)>);
+
+impl Devices {
+    fn holding(&mut self, path: &str) -> io::Result<&mut dyn PortableSession> {
+        let known = self
+            .0
+            .iter()
+            .position(|(root, _)| portable_path::is_within(path, root));
+        let index = match known {
+            Some(index) => index,
+            None => {
+                let device = portable_path::segments(path)
+                    .and_then(|names| names.into_iter().next())
+                    .ok_or(io::ErrorKind::NotFound)?;
+                self.0.push((portable_path::root(&device), open(path)?));
+                self.0.len() - 1
+            }
+        };
+        Ok(self.0[index].1.as_mut())
+    }
+
+    fn entry(&mut self, path: &str) -> io::Result<Option<FileEntry>> {
+        match self.holding(path)?.entry(path) {
+            Ok(entry) => Ok(Some(entry)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+fn same_device(left: &str, right: &str) -> bool {
+    let device = |path| portable_path::segments(path).and_then(|names| names.into_iter().next());
+    match (device(left), device(right)) {
+        (Some(left), Some(right)) => portable_path::same(&left, &right),
+        _ => false,
+    }
+}
+
+/// An operation under way, as its steps see it.
+struct Run {
+    op: Arc<Mutex<FileOperation>>,
+    cancel: Arc<AtomicBool>,
+    stages: Arc<CopyStages>,
+    _scope: Scope,
+}
+
+impl Run {
+    fn new(op: &Arc<Mutex<FileOperation>>) -> Self {
+        let (cancel, stages) = {
+            let locked = op.lock().unwrap();
+            (locked.cancel_flag.clone(), locked.copy_stages.clone())
+        };
+        Self {
+            op: op.clone(),
+            cancel,
+            _scope: Scope::enter(Some(stages.clone())),
+            stages,
+        }
+    }
+
+    /// Waits for the end of a pause, stops on cancellation.
+    fn checkpoint(&self) -> io::Result<()> {
+        FileOperationManager::archive_checkpoint(&self.op).map_err(|error| {
+            if self.cancel.load(Ordering::Relaxed) {
+                io::Error::new(io::ErrorKind::Interrupted, error)
+            } else {
+                io::Error::other(error)
+            }
+        })
+    }
+
+    fn advance(&self, bytes: u64) {
+        FileOperationManager::archive_progress(&self.op, bytes);
+    }
+
+    /// More work is known: `bytes` in `files`, and those read back.
+    fn planned(&self, files: usize, bytes: u64, verified: u64) {
+        let mut locked = self.op.lock().unwrap();
+        locked.total_files += files;
+        locked.total_bytes += bytes;
+        locked.verification_total += verified;
+        locked.status = if locked.pause_flag.load(Ordering::Relaxed) {
+            OpStatus::Paused
+        } else {
+            OpStatus::Running
+        };
+    }
+
+    fn started(&self, source: &Path) {
+        let mut locked = self.op.lock().unwrap();
+        locked.item_started(source);
+        locked.current_file = Some(source.to_string_lossy().into_owned());
+    }
+
+    fn file_done(&self, source: &Path) {
+        let mut locked = self.op.lock().unwrap();
+        locked.item_done(source);
+        locked.processed_files += 1;
+    }
+
+    /// Reads `path` on the device and compares it with what was copied.
+    fn read_back(
+        &self,
+        device: &mut dyn PortableSession,
+        path: &str,
+        expected: &str,
+        stage: CopyStage,
+    ) -> io::Result<()> {
+        let _reading = self.stages.enter(stage);
+        let mut hasher = blake3::Hasher::new();
+        device.read(path, &mut |bytes| {
+            self.checkpoint()?;
+            hasher.update(bytes);
+            self.stages.add_verified(bytes.len() as u64);
+            Ok(())
+        })?;
+        if hasher.finalize().to_hex().as_str() == expected {
+            Ok(())
+        } else {
+            Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE))
+        }
+    }
+
+    /// Removes a moved file from the device once it still reads as the copy that stays.
+    fn remove_moved(
+        &self,
+        device: &mut dyn PortableSession,
+        path: &str,
+        expected: &str,
+    ) -> io::Result<()> {
+        self.read_back(device, path, expected, CopyStage::VerifyingSource)?;
+        self.checkpoint()?;
+        let _removing = self.stages.enter(CopyStage::RemovingSource);
+        device.remove(path)
+    }
+
+    /// Removes the folders a move emptied, the deepest first: one that still holds a file
+    /// skipped or added meanwhile stays.
+    fn remove_emptied(&self, devices: &mut Devices, folders: &[String]) -> io::Result<()> {
+        let _removing = self.stages.enter(CopyStage::RemovingSource);
+        for folder in folders.iter().rev() {
+            self.checkpoint()?;
+            let device = devices.holding(folder)?;
+            if device.list(folder, &self.cancel)?.is_empty() {
+                device.remove(folder)?;
+                self.op
+                    .lock()
+                    .unwrap()
+                    .item_directory_removed(Path::new(folder));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn decision(resolutions: &Resolutions, source: &Path) -> Option<ConflictAction> {
+    FileOperationManager::get_resolution(source, resolutions.as_ref()?)
+}
+
+/// The detail an operation ends with, which the interface translates.
+fn failure(error: io::Error, what: impl FnOnce() -> String) -> String {
+    match error.kind() {
+        io::ErrorKind::PermissionDenied => "error_access_denied".into(),
+        io::ErrorKind::StorageFull => "error_disk_full".into(),
+        io::ErrorKind::NotConnected => {
+            log::warn!("Portable device lost: {error}");
+            PORTABLE_DEVICE_GONE.into()
+        }
+        io::ErrorKind::Interrupted => error.to_string(),
+        _ => format!("{}: {error}", what()),
+    }
+}
+
+fn copying(source: &Path, destination: &Path) -> impl FnOnce() -> String {
+    let (source, destination) = (source.to_path_buf(), destination.to_path_buf());
+    move || format!("Cannot copy {source:?} to {destination:?}")
+}
+
+/// Copies or moves `sources` when one of them or `destination` lies on a device.
+pub(super) fn transfer(
+    op: &Arc<Mutex<FileOperation>>,
+    sources: Vec<PathBuf>,
+    destination: &Path,
+    is_move: bool,
+    resolutions: Resolutions,
+    trash_entries: &[crate::platform::TrashTransferEntry],
+) -> Result<(), String> {
+    let run = Run::new(op);
+    let (from_devices, from_disk): (Vec<_>, Vec<_>) =
+        sources.into_iter().partition(|source| is_portable(source));
+    if !is_portable(destination) {
+        return receive::run(&run, from_devices, destination, is_move, &resolutions);
+    }
+    // Searches may gather files of the computer and of the phone in one selection.
+    let mut devices = Devices::default();
+    if !from_devices.is_empty() {
+        inside::run(
+            &run,
+            &mut devices,
+            from_devices,
+            destination,
+            is_move,
+            &resolutions,
+        )?;
+    }
+    if from_disk.is_empty() {
+        return Ok(());
+    }
+    send::run(
+        &run,
+        &mut devices,
+        from_disk,
+        destination,
+        is_move,
+        &resolutions,
+        trash_entries,
+    )
+}
+
+pub(super) use remove::remove;
+
+#[cfg(test)]
+#[path = "portable/tests/fake.rs"]
+pub(crate) mod fake;
+
+#[cfg(test)]
+#[path = "portable/tests/transfers.rs"]
+mod transfer_tests;

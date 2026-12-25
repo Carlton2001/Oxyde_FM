@@ -23,6 +23,13 @@ pub(crate) use tree::DragTreeExpand;
 /// release, as in Explorer. Linux desktops open those menus at the press.
 pub(crate) const SECONDARY_DRAG: bool = cfg!(target_os = "windows");
 
+/// Whether a copy could read what is dragged, as Copy checks: not a server.
+fn droppable(paths: &[String]) -> bool {
+    !paths
+        .iter()
+        .any(|path| crate::paths::is_network_place(path))
+}
+
 fn actionable_drop_paths(mut paths: Vec<String>, target: &str) -> Vec<String> {
     use crate::paths::paths_match;
     paths.retain(|path| {
@@ -479,7 +486,7 @@ impl OxydeApp {
         target: &str,
         cx: &mut Context<Self>,
     ) -> bool {
-        let refused = self.refuses_drop(target);
+        let refused = self.refuses_drop(target) || !droppable(paths);
         let default_copy = paths
             .first()
             .is_some_and(|path| drives_differ(path, target));
@@ -581,7 +588,7 @@ impl OxydeApp {
         target: String,
         cx: &mut Context<Self>,
     ) {
-        if self.refuses_drop(&target) {
+        if self.refuses_drop(&target) || !droppable(&paths) {
             return;
         }
         let paths = actionable_drop_paths(paths, &target);

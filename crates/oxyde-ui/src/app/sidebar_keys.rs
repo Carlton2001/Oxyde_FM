@@ -314,6 +314,9 @@ impl OxydeApp {
 
     /// Whether a drive's tree has a folder to show, as its chevron tells.
     fn drive_has_folders(&self, path: &str) -> bool {
+        if crate::platform::platform().is_portable_path(path) {
+            return true;
+        }
         self.places.sidebar_nodes.get(path).is_some_and(|nodes| {
             nodes.iter().any(|node| {
                 (self.show_hidden || !node.is_hidden) && (self.show_system || !node.is_system)

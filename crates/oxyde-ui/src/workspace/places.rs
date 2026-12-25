@@ -13,6 +13,16 @@ pub struct Places {
     pub cloud_root_items: Vec<QuickAccessItem>,
     pub drives: Vec<DriveInfo>,
     pub unmounted_volumes: Vec<crate::platform::UnmountedVolume>,
+    /// Phones and cameras without a path (Windows), apart from the drives. Those Linux
+    /// mounts are drives.
+    pub portable_devices: Vec<DriveInfo>,
     /// Subfolders of the sidebar rows read so far, by folder.
     pub sidebar_nodes: std::collections::HashMap<String, Vec<SidebarNode>>,
+}
+
+impl Places {
+    /// The drives then the portable devices, as the sidebar lists them.
+    pub(crate) fn roots(&self) -> impl Iterator<Item = &DriveInfo> {
+        self.drives.iter().chain(&self.portable_devices)
+    }
 }

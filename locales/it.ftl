@@ -448,6 +448,7 @@ undo-copy-unverified = La cronologia non consente di verificare l’identità di
 
 undo-overwrite-unavailable = Questa copia non può essere annullata perché ha sostituito file esistenti.
 undo-archive-unavailable = Questa operazione su un archivio non può essere annullata.
+undo-portable-unavailable = I trasferimenti verso un telefono e le eliminazioni al suo interno non possono essere annullati.
 
 redo-failed = Impossibile ripetere: { $detail }
 redo-copy-source-changed = L’origine è cambiata dopo la copia: { $detail }. La ripetizione è stata interrotta per preservare i file.
@@ -1129,6 +1130,7 @@ format-failure-capacity = Il supporto conserva solo { $usable } dei { $total } d
 drive-holders = Aperto in: { $applications }.
 drive-mount-failed = Impossibile montare il volume. { $detail }
 drive-mount-hibernated = Windows non è stato arrestato completamente (ibernazione o avvio rapido), quindi questo volume resta bloccato. Arresta completamente Windows, quindi riprova.
+drive-shares-nothing = Questo dispositivo non condivide alcun file. Se è un telefono, sbloccalo e scegli il trasferimento di file nelle sue impostazioni USB.
 
 
 compression-fast = Rapida
@@ -1654,6 +1656,9 @@ transfer-source-special = { $path } è un collegamento o un file speciale che Ox
 transfer-source-unverified = Non è possibile verificare l’identità dell’origine in questa posizione. L’operazione è stata interrotta; gli elementi già trasferiti vengono conservati. Prova da una cartella locale compatibile.
 transfer-target-not-replaceable = L’elemento esistente non può essere sostituito perché non è un file normale (ad esempio un collegamento). È stato conservato; rinominalo o spostalo e riprova.
 transfer-copy-differs = La copia di { $path } non corrisponde all’originale, che nel frattempo nulla ha modificato. Oxyde ha rimosso la copia e conservato l’originale. La causa è spesso un disco, una chiavetta USB, un cavo o un modulo di memoria difettoso: controllali prima di riprovare.
+transfer-portable-gone = Il dispositivo non risponde più. Ricollegalo, sbloccalo, scegli di nuovo il trasferimento di file e riprova.
+transfer-portable-archive = Un archivio e un dispositivo mobile non si scambiano file direttamente. Passa da una cartella del computer.
+transfer-portable-link = Un dispositivo mobile non può contenere collegamenti: { $path }. Non è stato copiato nulla.
 delete-item-unreachable = { $path } è ancora elencato nella sua cartella ma non può essere aperto, quindi non è stato eliminato. Visto da Windows, così si comporta un collegamento Linux la cui destinazione non esiste più: eliminalo da Linux.
 transfer-identity-unavailable = Questa posizione non identifica i propri file (ad esempio alcune unità di terze parti o virtuali), quindi Oxyde non può verificare l’operazione e non l’ha eseguita. Usa una cartella locale o una normale condivisione di rete.
 transfer-inside-source = La destinazione si trova all’interno di uno degli elementi trasferiti. Scegli una destinazione al di fuori di essi.

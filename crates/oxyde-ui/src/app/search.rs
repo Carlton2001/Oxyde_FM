@@ -476,6 +476,12 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A search reads files through their paths, which a phone's have not.
+        if self.state.find_pane(pane_id).is_some_and(|pane| {
+            crate::platform::platform().is_portable_path(&pane.active_tab().path)
+        }) {
+            return;
+        }
         // Their criteria are changed in their windows: here, their results are filtered.
         if self.state.find_pane(pane_id).is_some_and(|pane| {
             let tab = pane.active_tab();

@@ -476,7 +476,7 @@ pub(super) fn remove_verified_output_checked(
     platform().remove_copied_file(&file, &resolved)
 }
 
-fn check_replacement(path: &Path) -> io::Result<()> {
+pub(super) fn check_replacement(path: &Path) -> io::Result<()> {
     let metadata = match std::fs::symlink_metadata(path) {
         // Removed since the conflict was answered: there is nothing left to replace, and
         // the publication creates the file instead of ending the whole operation.

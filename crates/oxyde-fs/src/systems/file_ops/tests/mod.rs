@@ -27,6 +27,8 @@ mod link_copy;
 #[cfg(target_os = "linux")]
 mod linux_delete_control;
 #[cfg(target_os = "linux")]
+mod linux_phone_folder;
+#[cfg(target_os = "linux")]
 mod linux_trash_journal;
 mod move_history;
 mod native_copy;

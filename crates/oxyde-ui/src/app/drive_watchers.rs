@@ -195,6 +195,17 @@ fn merge_drive_roots(
         .collect()
 }
 
+/// The paths of `old` that `new` no longer has.
+fn missing_roots(
+    old: &[oxyde_platform_api::models::DriveInfo],
+    new: &[oxyde_platform_api::models::DriveInfo],
+) -> Vec<String> {
+    old.iter()
+        .filter(|old| !new.iter().any(|new| paths_match(&new.path, &old.path)))
+        .map(|drive| drive.path.clone())
+        .collect()
+}
+
 impl OxydeApp {
     /// Unmounts or ejects a drive offered by `Volumes::actions`.
     pub(crate) fn release_drive(&mut self, path: String, eject: bool, cx: &mut Context<Self>) {
@@ -335,6 +346,9 @@ impl OxydeApp {
                     Ok(Err(VolumeError::WindowsHibernated)) => {
                         Some((Message::DriveMountHibernated, String::new()))
                     }
+                    Ok(Err(VolumeError::SharesNothing)) => {
+                        Some((Message::DriveSharesNothing, String::new()))
+                    }
                     Ok(Err(error)) => Some((Message::DriveMountFailed, error.to_string())),
                     Err(error) => Some((Message::DriveMountFailed, error.to_string())),
                 };
@@ -374,6 +388,7 @@ impl OxydeApp {
                 };
                 // A drive missing for a moment keeps its tabs and their history.
                 let mut absences = absences::DriveAbsences::default();
+                let mut portable_absences = absences::DriveAbsences::default();
                 let mut schedule = drive_watchers::DriveRefreshSchedule::new(
                     _registration.is_some(),
                     std::time::Instant::now(),
@@ -389,9 +404,10 @@ impl OxydeApp {
                                 this.trash_delete_policy.revision(),
                             )
                         });
-                        if let Ok((roots, unmounted, policies)) =
+                        if let Ok((roots, unmounted, portable, policies)) =
                             tokio::task::spawn_blocking(|| {
                                 let roots = crate::platform::platform().volumes().roots();
+                                let portable = crate::platform::platform().volumes().portable();
                                 let unmounted = crate::platform::platform().volumes().unmounted();
                                 super::drag::volumes::replace_mount_points(
                                     crate::platform::platform().volumes().mount_points(),
@@ -400,7 +416,7 @@ impl OxydeApp {
                                 let protection = crate::platform::platform()
                                     .volumes()
                                     .write_protection(&roots);
-                                (roots, unmounted, (policies, protection))
+                                (roots, unmounted, portable, (policies, protection))
                             })
                             .await
                         {
@@ -444,9 +460,14 @@ impl OxydeApp {
                                     this.drive_refresh_epoch =
                                         this.drive_refresh_epoch.wrapping_add(1);
                                 }
-                                // apply_drive_roots rebuilds the sidebar.
-                                this.places.unmounted_volumes = unmounted;
+                                // apply_drive_roots rebuilds the sidebar for the drives only.
+                                if this.places.unmounted_volumes != unmounted {
+                                    this.places.unmounted_volumes = unmounted;
+                                    this.refresh_sidebars();
+                                    cx.notify();
+                                }
                                 this.apply_drive_roots(roots, cx);
+                                this.apply_portable_devices(portable, &mut portable_absences, cx);
                                 let (policies, protection) = policies;
                                 if this.trash_delete_policy.replace(policy_revision, policies) {
                                     cx.notify();
@@ -463,8 +484,7 @@ impl OxydeApp {
                                 }
                                 let roots: Vec<_> = this
                                     .places
-                                    .drives
-                                    .iter()
+                                    .roots()
                                     .map(|drive| drive.path.clone())
                                     .collect();
                                 for root in roots {
@@ -658,13 +678,48 @@ impl OxydeApp {
         if self.places.drives == drives {
             return;
         }
-        let removed: Vec<_> = self
-            .places
-            .drives
+        let removed = missing_roots(&self.places.drives, &drives);
+        self.forget_roots(&removed);
+        self.places.drives = drives;
+        // Inserted media or a new drive: try the failed watchers again at once.
+        self.failed_watchers.clear();
+        self.redirect_removed_drive_tabs(&removed, cx);
+        self.refresh_sidebars();
+        cx.notify();
+    }
+
+    /// Shows the phones and cameras a survey found. One missing for a moment, as it changes
+    /// what it shares, keeps its tabs, as a drive does.
+    fn apply_portable_devices(
+        &mut self,
+        mut devices: Vec<oxyde_platform_api::models::DriveInfo>,
+        absences: &mut absences::DriveAbsences,
+        cx: &mut Context<Self>,
+    ) {
+        let current = &self.places.portable_devices;
+        let missing: Vec<_> = current
             .iter()
-            .filter(|old| !drives.iter().any(|new| paths_match(&new.path, &old.path)))
-            .map(|drive| drive.path.clone())
+            .filter(|old| !devices.iter().any(|new| new.path == old.path))
+            .cloned()
             .collect();
+        devices.extend(absences.still_shown(
+            missing,
+            |device| device.path.as_str(),
+            std::time::Instant::now(),
+        ));
+        if *current == devices {
+            return;
+        }
+        let removed = missing_roots(current, &devices);
+        self.forget_roots(&removed);
+        self.places.portable_devices = devices;
+        self.redirect_removed_drive_tabs(&removed, cx);
+        self.refresh_sidebars();
+        cx.notify();
+    }
+
+    /// Drops what the sidebar remembers of the drives and devices `removed`.
+    fn forget_roots(&mut self, removed: &[String]) {
         let retained = |path: &str| !removed.iter().any(|root| path_on_drive(path, root));
         for state in self.workspaces_mut() {
             state.expanded_paths.retain(|path| retained(path));
@@ -688,12 +743,6 @@ impl OxydeApp {
         {
             self.sidebar_selected_path = None;
         }
-        self.places.drives = drives;
-        // Inserted media or a new drive: try the failed watchers again at once.
-        self.failed_watchers.clear();
-        self.redirect_removed_drive_tabs(&removed, cx);
-        self.refresh_sidebars();
-        cx.notify();
     }
 
     pub fn reconcile_watchers(&mut self, cx: &mut Context<Self>) {
@@ -739,6 +788,8 @@ impl OxydeApp {
         needed.extend(self.places.drives.iter().map(|drive| drive.path.clone()));
         // Not a directory: only its distributions can be watched.
         needed.remove(crate::platform::WSL_ROOT);
+        // Nor does a phone report its changes.
+        needed.retain(|path| !crate::platform::platform().is_portable_path(path));
         let wanted: HashMap<_, _> = needed
             .into_iter()
             .map(|path| {

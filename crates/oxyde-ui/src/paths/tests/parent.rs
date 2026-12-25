@@ -175,6 +175,15 @@ fn network_listings_and_places_hold_nothing_to_write_or_copy() {
         // A share is a folder: written into once opened, copied from its server.
         assert!(!is_network_listing(r"\\SERVER\share") && !is_network_place(r"\\SERVER\share"));
         assert!(!is_network_place(r"C:\Users"));
+        // A phone lists its storages, and only what they hold is copied or written.
+        assert!(is_network_listing("mtp://Pixel 7") && is_network_place("mtp://Pixel 7/"));
+        let folder = "mtp://Pixel 7/Internal";
+        assert!(!is_network_listing(folder) && !is_network_place(folder));
+        assert_eq!(
+            super::child_path(folder, "a.txt"),
+            "mtp://Pixel 7/Internal/a.txt"
+        );
+        assert_eq!(super::child_path(r"C:\Users", "a.txt"), r"C:\Users\a.txt");
     }
     #[cfg(not(target_os = "windows"))]
     {
@@ -185,4 +194,31 @@ fn network_listings_and_places_hold_nothing_to_write_or_copy() {
         );
         assert!(!is_network_place("/home/me"));
     }
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_phone_has_nothing_above_it() {
+    let up = |path: &str| super::up_location(path, &[]);
+    assert_eq!(
+        up("mtp://Pixel 7/Stockage interne/DCIM").as_deref(),
+        Some("mtp://Pixel 7/Stockage interne")
+    );
+    assert_eq!(up("mtp://Pixel 7/DCIM").as_deref(), Some("mtp://Pixel 7"));
+    assert_eq!(up("mtp://Pixel 7"), None);
+}
+
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn a_mounted_phone_has_nothing_above_it() {
+    let folder = "/run/user/1000/gvfs/mtp:host=Pixel";
+    let mut phone = gvfs_mount(folder, "mtp://Pixel/");
+    phone.drive_type = crate::platform::PORTABLE_DRIVE.into();
+    let drives = [phone];
+    assert_eq!(super::up_location(folder, &drives), None);
+    let storage = format!("{folder}/Internal");
+    assert_eq!(
+        super::up_location(&storage, &drives).as_deref(),
+        Some(folder)
+    );
 }

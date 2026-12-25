@@ -28,7 +28,7 @@ pub mod utils {
     #[cfg(feature = "archive-workers")]
     pub mod archive_security;
     pub mod visibility;
-    pub use oxyde_core::utils::{archive, path_text};
+    pub use oxyde_core::utils::{archive, path_text, portable_path};
     use std::fs::Metadata;
     pub mod hardware {
         pub fn is_network_path(path: &std::path::Path) -> bool {

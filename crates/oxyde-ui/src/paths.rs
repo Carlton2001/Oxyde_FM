@@ -1,5 +1,6 @@
 //! Paths compared as the platform treats them, and the location above each.
 
+use oxyde_core::utils::portable_path;
 use oxyde_platform_api::models::DriveInfo;
 use std::path::{Path, PathBuf};
 
@@ -63,6 +64,17 @@ pub(crate) fn parent_location(path: &str, drives: &[DriveInfo]) -> Option<String
     if let Some(uri) = gvfs_mount_uri(path, drives) {
         return Some(mount_parent(uri));
     }
+    // GVfs mounts a phone in a folder of its own, which leads nowhere.
+    if drives.iter().any(|drive| {
+        drive.drive_type == crate::platform::PORTABLE_DRIVE && paths_match(&drive.path, path)
+    }) {
+        return None;
+    }
+    let portable = |path: &str| crate::platform::platform().is_portable_path(path);
+    // Nothing is above a phone: its scheme alone is no place.
+    if portable(path) {
+        return portable_path::split(path).map(|(folder, _)| folder);
+    }
     Path::new(path)
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -83,19 +95,31 @@ pub(crate) fn up_location(path: &str, drives: &[DriveInfo]) -> Option<String> {
     }
 }
 
-/// The network neighbourhood or a server's list of shares: places to open, where
-/// nothing is created, pasted, moved, renamed or removed.
+/// The network neighbourhood, a server's list of shares or a phone's list of storages:
+/// places to open, where nothing is created, pasted, moved, renamed or removed.
 pub(crate) fn is_network_listing(path: &str) -> bool {
-    path == NETWORK_NEIGHBORHOOD || oxyde_archive::commands::io::is_network_server(path)
+    path == NETWORK_NEIGHBORHOOD
+        || oxyde_archive::commands::io::is_network_server(path)
+        || (crate::platform::platform().is_portable_path(path)
+            && portable_path::split(path).is_none())
 }
 
 /// A place no file operation reads or writes: the network neighbourhood, a server, a
-/// network device, or a share reached by URI only (Linux, GVfs's FUSE missing), whose
-/// listing alone can be read: file operations work on paths.
+/// network device, or a share reached by URI only (Linux, GVfs's FUSE missing). What a
+/// phone's storages hold is copied and written by its own protocol.
 pub(crate) fn is_network_place(path: &str) -> bool {
+    let platform = crate::platform::platform();
     is_network_listing(path)
         || path.starts_with("::{")
-        || crate::platform::platform().is_remote_uri(path)
+        || (platform.is_remote_uri(path) && !platform.is_portable_path(path))
+}
+
+/// The path of `name` in `folder`, written as listings write it.
+pub(crate) fn child_path(folder: &str, name: &str) -> String {
+    if crate::platform::platform().is_portable_path(folder) {
+        return portable_path::child(folder, name);
+    }
+    Path::new(folder).join(name).to_string_lossy().into_owned()
 }
 
 /// The entry that stands for `previous` in `parent` when Up led there from the root of

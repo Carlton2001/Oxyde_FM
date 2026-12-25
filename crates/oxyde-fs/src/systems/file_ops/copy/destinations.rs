@@ -179,7 +179,7 @@ impl Destinations {
     }
 }
 
-pub(super) fn validate<'a>(
+pub(in crate::systems::file_ops) fn validate<'a>(
     root: &Path,
     directories: &[PathBuf],
     files: impl Iterator<Item = &'a PathBuf>,

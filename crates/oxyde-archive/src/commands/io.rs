@@ -80,6 +80,22 @@ async fn list_dir_impl(
         return Ok(entries);
     }
 
+    if crate::platform::platform().is_portable_path(&path) {
+        return tokio::task::spawn_blocking(move || {
+            let mut entries =
+                crate::platform::platform().list_portable(&path, cancelled.unwrap_or_default())?;
+            entries.retain(|entry| {
+                (show_hidden || !entry.is_hidden) && (show_system || !entry.is_system)
+            });
+            if ordered {
+                sort_file_entries(&mut entries);
+            }
+            Ok(entries)
+        })
+        .await
+        .map_err(|error| CommandError::IoError(error.to_string()))?;
+    }
+
     if path == "__network_vincinity__"
         || is_network_server(&path)
         || crate::platform::platform().is_remote_uri(&path)
@@ -178,6 +194,10 @@ pub async fn rename_item_controlled_with_identity(
 ) -> Result<Option<crate::models::transaction::HistoryFileIdentity>, CommandError> {
     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(CommandError::IoError("Cancelled".into()));
+    }
+    // Nothing on a phone proves later that it is the item renamed: no history either.
+    if crate::platform::platform().is_portable_path(&old_path) {
+        return oxyde_fs::commands::portable::rename(&old_path, &new_path).map(|()| None);
     }
     // Renaming is how a name that is not UTF-8 gets fixed, so both sides keep its bytes.
     let old_pb = validate_path(&old_path)?;

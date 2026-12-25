@@ -17,6 +17,7 @@ mod execution;
 mod format;
 mod idle_workers;
 mod new_folder;
+pub(crate) mod portable;
 mod scheduler;
 mod summaries;
 pub use crate::systems::copy_stages::CopyStage;
@@ -149,6 +150,8 @@ pub struct FileOperation {
     pub turbo_flag: Arc<AtomicBool>,
     resume_requested: bool,
     execution_started: bool,
+    /// A copy the user did not ask for as such, which Undo leaves alone.
+    unrecorded: bool,
     /// The copy of a Redo, which runs in place of a transfer.
     redo_copy: Option<history_redo::RedoCopy>,
     /// What a format writes, for `FileOpType::Format`.
@@ -245,6 +248,7 @@ impl FileOperation {
             turbo_flag: self.turbo_flag.clone(),
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
+            unrecorded: self.unrecorded,
             redo_copy: None,
             volume_format: self.volume_format.clone(),
         }
@@ -326,6 +330,7 @@ impl FileOperation {
             turbo_flag: Arc::new(AtomicBool::new(false)),
             resume_requested: false,
             execution_started: false,
+            unrecorded: false,
             redo_copy: None,
             volume_format: None,
         }
@@ -352,6 +357,12 @@ impl FileOperation {
         guards: Vec<(PathBuf, Arc<dyn archives::ArchiveViewGuard>)>,
     ) {
         self.archive_owned_roots = guards;
+    }
+
+    /// Keeps the operation out of the history: a copy made to open a file.
+    pub fn unrecorded(mut self) -> Self {
+        self.unrecorded = true;
+        self
     }
 
     /// Counts the work again from zero, for a step that reports its bytes afresh.

@@ -217,6 +217,13 @@ pub const OVERLAPPING_SOURCES: &str = "Overlapping source paths are not supporte
 /// A volume that gives its files no identity, outside the network volumes identified by
 /// path (WebDAV): operations cannot be checked there.
 pub const FILE_IDENTITY_UNAVAILABLE: &str = "Filesystem did not provide a stable file identity";
+/// A phone or a camera unplugged, locked or switched to another USB mode meanwhile.
+pub const PORTABLE_DEVICE_GONE: &str = "The portable device no longer answers";
+/// A transfer between an archive and a portable device, refused before any write.
+pub const PORTABLE_ARCHIVE_TRANSFER: &str =
+    "No direct transfer between an archive and a portable device";
+/// A symbolic link sent to a portable device, refused before any write.
+pub const PORTABLE_HOLDS_NO_LINK: &str = "A portable device holds no link";
 /// An item its folder lists but that cannot be opened by its name, so not deleted: seen
 /// from Windows, a WSL link whose target is missing.
 pub const ITEM_LISTED_BUT_UNREACHABLE: &str = "the item is still listed but cannot be opened";

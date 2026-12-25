@@ -132,6 +132,7 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
             // Empty: the interface names it by its size, as Nautilus.
             label: block.label.clone(),
             size: block.size,
+            portable: false,
             removable: block
                 .drive
                 .as_ref()

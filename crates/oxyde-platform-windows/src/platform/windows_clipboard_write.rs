@@ -244,13 +244,31 @@ fn set_files_with(api: &dyn ClipboardApi, paths: &[String], cut: bool) -> Result
         crate::utils::path_text::wide(path)
             .map_err(|error| CommandError::PathError(error.to_string()))?;
     }
+    publish_files(api, CF_HDROP.0 as u32, &file_bytes(paths), cut)
+}
+
+/// Files of which some lie on a phone, for Oxyde alone: other programs would take the
+/// paths of `CF_HDROP` for files of the disk.
+fn set_portable_files_with(api: &dyn ClipboardApi, paths: &[String], cut: bool) -> Result<()> {
+    let format = api.register(PORTABLE_FILES)?;
+    publish_files(api, format, &portable_bytes(paths), cut)
+}
+
+pub(super) const PORTABLE_FILES: &std::ffi::CStr = c"Oxyde Portable Files";
+
+/// The paths as they are, each ended by a NUL no path holds.
+pub(super) fn portable_bytes(paths: &[String]) -> Vec<u8> {
+    text_bytes(&paths.join("\0"))
+}
+
+fn publish_files(api: &dyn ClipboardApi, format: u32, files: &[u8], cut: bool) -> Result<()> {
     // Prepare both formats before changing the previous clipboard contents.
-    let format = api.register(c"Preferred DropEffect")?;
+    let effect_format = api.register(c"Preferred DropEffect")?;
     let effect = if cut { 2_u32 } else { 1_u32 };
     let effect = Buffer::new(api, &effect.to_le_bytes())?;
-    let files = Buffer::new(api, &file_bytes(paths))?;
+    let files = Buffer::new(api, files)?;
     // No usable paths are published until the Copy/Cut intent has been accepted.
-    publish(api, &mut [(format, effect), (CF_HDROP.0 as u32, files)])
+    publish(api, &mut [(effect_format, effect), (format, files)])
 }
 fn set_text_with(api: &dyn ClipboardApi, text: &str) -> Result<()> {
     let text = Buffer::new(api, &text_bytes(text))?;
@@ -266,6 +284,9 @@ fn set_image_with(api: &dyn ClipboardApi, png: &[u8], dib: &[u8]) -> Result<()> 
 
 pub(super) fn set_files(paths: &[String], cut: bool) -> Result<()> {
     set_files_with(&NativeApi, paths, cut)
+}
+pub(super) fn set_portable_files(paths: &[String], cut: bool) -> Result<()> {
+    set_portable_files_with(&NativeApi, paths, cut)
 }
 pub(super) fn set_text(text: &str) -> Result<()> {
     set_text_with(&NativeApi, text)

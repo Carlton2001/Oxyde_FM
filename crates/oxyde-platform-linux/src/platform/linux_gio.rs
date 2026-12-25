@@ -45,6 +45,8 @@ const NETWORK_MOUNTS: &[&str] = &[
     "afp-volume",
     "nfs",
 ];
+/// Mount types of the phones and cameras plugged in: MTP, PTP, then Apple's own protocol.
+const DEVICE_MOUNTS: &[&str] = &["mtp", "gphoto2", "afc"];
 
 pub(super) fn is_remote_uri(text: &str) -> bool {
     text.split_once("://").is_some_and(|(scheme, _)| {
@@ -196,11 +198,15 @@ pub(super) fn connect(
 /// such as GNOME's personal file sharing, mounts under a root URI whose host is escaped
 /// once more than the URI the network list gives, and GIO then says it is not mounted.
 fn mount_root_path(uri: &str) -> Option<PathBuf> {
-    let wanted = unescaped(uri);
     mounts()
         .into_iter()
-        .find(|mount| unescaped(&mount.uri) == wanted)
+        .find(|mount| same_location(&mount.uri, uri))
         .map(|mount| mount.path)
+}
+
+/// Whether two URIs, however escaped, name the same mount.
+pub(super) fn same_location(left: &str, right: &str) -> bool {
+    unescaped(left) == unescaped(right)
 }
 
 /// A URI with every escaping level undone, without its trailing slash, for comparisons.
@@ -241,6 +247,32 @@ fn appear(path: &Path) {
     while std::fs::symlink_metadata(path).is_err() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+}
+
+/// Mounts the phone or camera at `uri`, within `UNATTENDED`, and returns its FUSE folder.
+/// What the device asks meanwhile, such as unlocking an iPhone, is the error to show: it
+/// is answered on the device, then by another attempt.
+pub(super) fn mount_device(uri: &str) -> Result<PathBuf, VolumeError> {
+    let unavailable = || VolumeError::Other("GIO unavailable".into());
+    let gio = gio().ok_or_else(unavailable)?;
+    let failed = |error, asked: Option<String>| match (error, asked) {
+        (_, Some(asked)) => VolumeError::Other(asked),
+        (RemoteError::Other(message), None) => VolumeError::Other(message),
+        (RemoteError::Cancelled, None) => VolumeError::Cancelled,
+        (RemoteError::Unsupported, None) => unavailable(),
+    };
+    let file = file_for_uri(gio, uri).map_err(|error| failed(error, None))?;
+    let mut asked = None;
+    let mut ask = |prompt: &RemotePrompt| {
+        asked = Some(prompt.message.clone());
+        RemoteAnswer::Cancel
+    };
+    let never = AtomicBool::new(false);
+    mount(gio, &file, &mut ask, &never, Some(UNATTENDED)).map_err(|error| failed(error, asked))?;
+    let path = local_path(gio, &file)
+        .ok_or_else(|| VolumeError::Other("The FUSE folder of GVfs is missing".into()))?;
+    appear(&path);
+    Ok(path)
 }
 
 struct Asking<'a> {
@@ -449,6 +481,10 @@ pub(super) struct RemoteChild {
 /// Lists a mounted location, such as `network:///` or `smb://server/`, within
 /// `UNATTENDED` in all.
 pub(super) fn children(uri: &str) -> Result<Vec<RemoteChild>, RemoteError> {
+    children_within(uri, UNATTENDED)
+}
+
+pub(super) fn children_within(uri: &str, limit: Duration) -> Result<Vec<RemoteChild>, RemoteError> {
     let gio = gio().ok_or(RemoteError::Unsupported)?;
     let parent = file_for_uri(gio, uri)?;
     let started = std::time::Instant::now();
@@ -459,9 +495,9 @@ pub(super) fn children(uri: &str) -> Result<Vec<RemoteChild>, RemoteError> {
         &parent,
         &mut |_| RemoteAnswer::Cancel,
         &never,
-        Some(UNATTENDED),
+        Some(limit),
     )?;
-    let limit = UNATTENDED.saturating_sub(started.elapsed());
+    let limit = limit.saturating_sub(started.elapsed());
     let watched = cancellation::watched(gio, &never, Some(limit), |cancellable| {
         enumerate(gio, &parent, uri, cancellable)
     })
@@ -537,7 +573,7 @@ fn enumerate(
     }
 }
 
-/// A network share mounted by GVfs, whoever asked for it.
+/// A network share or a device mounted by GVfs, whoever asked for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct RemoteMount {
     pub path: PathBuf,
@@ -559,13 +595,41 @@ pub(super) fn fuse_root() -> Option<PathBuf> {
 }
 
 pub(super) fn network_mount_name(name: &std::ffi::OsStr) -> bool {
+    mount_kind(name, NETWORK_MOUNTS)
+}
+
+fn device_mount_name(name: &std::ffi::OsStr) -> bool {
+    mount_kind(name, DEVICE_MOUNTS)
+}
+
+fn mount_kind(name: &std::ffi::OsStr, kinds: &[&str]) -> bool {
     name.as_bytes()
         .split(|&byte| byte == b':')
         .next()
-        .is_some_and(|kind| NETWORK_MOUNTS.iter().any(|known| known.as_bytes() == kind))
+        .is_some_and(|kind| kinds.iter().any(|known| known.as_bytes() == kind))
+}
+
+/// Whether `path` is, or lies on, a phone or a camera mounted by GVfs.
+pub(super) fn on_device(path: &Path) -> bool {
+    fuse_root().is_some_and(|root| on_device_under(path, &root))
+}
+
+fn on_device_under(path: &Path, root: &Path) -> bool {
+    path.strip_prefix(root)
+        .ok()
+        .and_then(|inner| inner.iter().next())
+        .is_some_and(device_mount_name)
 }
 
 pub(super) fn mounts() -> Vec<RemoteMount> {
+    mounts_named(network_mount_name)
+}
+
+pub(super) fn device_mounts() -> Vec<RemoteMount> {
+    mounts_named(device_mount_name)
+}
+
+fn mounts_named(wanted: fn(&std::ffi::OsStr) -> bool) -> Vec<RemoteMount> {
     let (Some(gio), Some(root)) = (gio(), fuse_root()) else {
         return Vec::new();
     };
@@ -574,7 +638,7 @@ pub(super) fn mounts() -> Vec<RemoteMount> {
     };
     entries
         .flatten()
-        .filter(|entry| network_mount_name(&entry.file_name()))
+        .filter(|entry| wanted(&entry.file_name()))
         .filter_map(|entry| {
             let path = entry.path();
             let mount = enclosing_mount(gio, &path).ok()?;

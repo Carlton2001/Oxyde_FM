@@ -22,7 +22,7 @@ Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button). Cop
 
 ## Windows
 
-`windows_file_clipboard.rs` delegates to `clipboard.rs` (`CF_HDROP`, `Preferred DropEffect`).
+`windows_file_clipboard.rs` delegates to `clipboard.rs` (`CF_HDROP`, `Preferred DropEffect`). Files of a [phone](../system/volumes.md#phones-and-cameras) have no path to offer: they go in a format of Oxyde's own (`Oxyde Portable Files`), which other applications ignore.
 
 The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.rs`) when the clipboard holds only virtual files (`FileGroupDescriptorW`) or `CF_HDROP` paths none of which exists yet.
 

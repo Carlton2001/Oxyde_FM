@@ -21,9 +21,12 @@ pub(super) fn render_sidebar_tree(
     let show_system = view.show_system;
     let expandable_drives: std::collections::HashSet<String> = view
         .places
-        .drives
-        .iter()
+        .roots()
         .filter(|drive| {
+            // Read when unfolded: a phone is not opened to know whether it has folders.
+            if drive.drive_type == crate::platform::PORTABLE_DRIVE {
+                return true;
+            }
             view.places
                 .sidebar_nodes
                 .get(&drive.path)

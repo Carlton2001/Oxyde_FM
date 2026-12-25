@@ -553,8 +553,12 @@ pub(super) fn drive_menu_with_image(
     is_remote: bool,
 ) -> Vec<DropdownItem> {
     use crate::i18n::I18nContext;
+    if crate::platform::platform().is_portable_path(&path) {
+        return portable_context_menu(cx.i18n(), h, path);
+    }
     let nameable = h.read(cx).volume_can_be_named(&path);
-    let items = drive_context_menu(
+    let whole = unfolds_whole(&path);
+    let mut items = drive_context_menu(
         cx.i18n(),
         h.clone(),
         path.clone(),
@@ -562,6 +566,9 @@ pub(super) fn drive_menu_with_image(
         is_remote,
         nameable,
     );
+    if !whole {
+        items = without_unfolding(items, cx.i18n());
+    }
     // Where the drive unmounts itself (Linux), its Unmount already releases the image.
     let image = (!releases.unmount && !releases.eject)
         .then(|| h.read(cx).mounted_image_for_drive(&path))
@@ -623,18 +630,21 @@ pub(super) fn volume_context_menu(
             .icon(IconName::PaintRoller),
         );
     }
-    let id = volume.id.clone();
-    items.push(
-        DropdownItem::new(
-            i18n.text(Message::Properties).to_string(),
-            move |window, app| {
-                h.update(app, |this, cx| {
-                    this.open_volume_properties(id.clone(), window, cx)
-                });
-            },
-        )
-        .icon(IconName::SlidersHorizontal),
-    );
+    // Nothing is known of a phone before it is mounted.
+    if !volume.portable {
+        let id = volume.id.clone();
+        items.push(
+            DropdownItem::new(
+                i18n.text(Message::Properties).to_string(),
+                move |window, app| {
+                    h.update(app, |this, cx| {
+                        this.open_volume_properties(id.clone(), window, cx)
+                    });
+                },
+            )
+            .icon(IconName::SlidersHorizontal),
+        );
+    }
     super::super::context_menu_sections(items, i18n)
 }
 
@@ -646,12 +656,37 @@ pub(super) fn linux_context_menu(i18n: &I18n, h: Entity<OxydeApp>) -> Vec<Dropdo
     )
 }
 
+/// A phone and its folders only open: they have no path the Shell or a pin could take,
+/// and unfolding them all would read the whole phone.
+fn portable_context_menu(i18n: &I18n, h: Entity<OxydeApp>, path: String) -> Vec<DropdownItem> {
+    super::super::context_menu_sections(open_items(i18n, h, path), i18n)
+}
+
+/// Whether « Expand all » may read everything under `path`: a phone answers file by file.
+fn unfolds_whole(path: &str) -> bool {
+    !crate::platform::platform().lists_file_by_file(std::path::Path::new(path))
+}
+
+pub(super) fn without_unfolding(items: Vec<DropdownItem>, i18n: &I18n) -> Vec<DropdownItem> {
+    let [expand, collapse] =
+        [Message::ExpandAll, Message::CollapseAll].map(|message| i18n.text(message));
+    let kept = items
+        .into_iter()
+        .filter(|item| item.label != expand.as_ref() && item.label != collapse.as_ref())
+        .collect();
+    // Sectioned again, so that no empty section remains.
+    super::super::context_menu_sections(kept, i18n)
+}
+
 pub(super) fn directory_context_menu(
     i18n: &I18n,
     h: Entity<OxydeApp>,
     path: String,
     marks: FolderMarks,
 ) -> Vec<DropdownItem> {
+    if crate::platform::platform().is_portable_path(&path) {
+        return portable_context_menu(i18n, h, path);
+    }
     let actions = super::super::network::network_actions(i18n, h.clone(), &path, false);
     let items = super::super::network::insert_after_open(
         directory_context_menu_raw(i18n, h.clone(), path.clone(), marks),
@@ -659,6 +694,9 @@ pub(super) fn directory_context_menu(
         i18n,
     );
     let items = super::super::with_terminal_action(items, h, &path, i18n);
+    if !unfolds_whole(&path) {
+        return without_unfolding(items, i18n);
+    }
     super::super::context_menu_sections(items, i18n)
 }
 

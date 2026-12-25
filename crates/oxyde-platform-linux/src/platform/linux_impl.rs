@@ -889,6 +889,9 @@ impl Platform for LinuxPlatform {
     fn listing_limit(&self, path: &std::path::Path) -> Option<std::time::Duration> {
         super::linux_gio::listing_limit(path)
     }
+    fn lists_file_by_file(&self, path: &std::path::Path) -> bool {
+        super::linux_gio::on_device(path)
+    }
     /// GVfs's FUSE view of a network share has no trash to send to: Nautilus offers the
     /// permanent deletion there.
     fn has_recycle_bin(&self, path: &std::path::Path) -> bool {
