@@ -2,6 +2,7 @@ use super::{
     CalendarFilterRequest, CalendarFilterResult, FileFilters, LayoutNode, SizeCategory, TabState,
 };
 mod criteria;
+use crate::app::results::{Folder, FolderCounts, ResultsMatcher};
 use crate::date_groups::{CalendarReference, DateGroup};
 use crate::i18n::Message;
 pub(crate) use criteria::NameMatcher;
@@ -94,6 +95,10 @@ impl FileFilters {
             } else {
                 String::new()
             },
+            results: tab
+                .results()
+                .map(|results| results.filter())
+                .unwrap_or_default(),
             filter_original_location: tab.filter_original_location.clone(),
             filter_sizes: tab.filter_sizes.clone(),
             filter_size_range: tab.filter_size_range,
@@ -132,6 +137,7 @@ impl FileFilters {
             && self.filter_types.is_empty()
             && self.filter_name.is_empty()
             && self.search_text.is_empty()
+            && self.results.is_empty()
             && self.filter_original_location.is_empty()
             && self.filter_sizes.is_empty()
             && self.filter_size_range.is_none()
@@ -163,6 +169,20 @@ impl FileFilters {
         let passes = self.matcher(today);
         files.iter().filter(|file| passes(file)).cloned().collect()
     }
+    /// The folders of the results the filters keep, one left out counting them still, for it
+    /// to be taken back.
+    pub(super) fn count_folders(
+        &self,
+        files: &[FileEntry],
+        today: chrono::NaiveDate,
+    ) -> Vec<Folder> {
+        let compiled = self.compile(today);
+        let mut counts = FolderCounts::default();
+        for file in files.iter().filter(|file| compiled.finds(file, None)) {
+            compiled.results.count(file, &mut counts);
+        }
+        counts.tree()
+    }
     /// Whether an entry passes, the patterns compiled once.
     pub(crate) fn matcher(&self, today: chrono::NaiveDate) -> impl Fn(&FileEntry) -> bool + '_ {
         let compiled = self.compile(today);
@@ -180,6 +200,7 @@ impl FileFilters {
                 .search_text
                 .contains(['*', '?'])
                 .then(|| glob::Pattern::new(&self.search_text)),
+            results: self.results.matcher(),
             location: self.filter_original_location.to_lowercase(),
             today,
         }
@@ -193,6 +214,7 @@ struct CompiledFilters<'a> {
     admission: Option<super::admission::Matcher<'a>>,
     name: NameMatcher,
     search: Option<Result<glob::Pattern, glob::PatternError>>,
+    results: ResultsMatcher<'a>,
     location: String,
     today: chrono::NaiveDate,
 }
@@ -200,6 +222,11 @@ struct CompiledFilters<'a> {
 impl CompiledFilters<'_> {
     /// Whether `f` passes every filter but the one of `except`, whose values are being counted.
     fn matches(&self, f: &FileEntry, except: Option<FilterColumn>) -> bool {
+        !self.results.ignores(f) && self.finds(f, except)
+    }
+
+    /// The same, wherever `f` is.
+    fn finds(&self, f: &FileEntry, except: Option<FilterColumn>) -> bool {
         let filters = self.filters;
         if self
             .admission
@@ -244,16 +271,20 @@ impl CompiledFilters<'_> {
                         .filter_deleted_range
                         .is_none_or(|range| range.contains(ms))
             });
-        // In the trash, where an entry was deleted from; in search results, its folder.
+        // In the trash, where an entry was deleted from; in search results, its folder as
+        // its column shows it.
         let matches_location = !kept(FilterColumn::Location)
             || self.location.is_empty()
-            || std::path::Path::new(f.original_path.as_deref().unwrap_or(&f.path))
-                .parent()
-                .is_some_and(|path| {
-                    path.to_string_lossy()
-                        .to_lowercase()
-                        .contains(&self.location)
-                });
+            || match self.results.folder(f) {
+                Some(folder) => folder.to_lowercase().contains(&self.location),
+                None => std::path::Path::new(f.original_path.as_deref().unwrap_or(&f.path))
+                    .parent()
+                    .is_some_and(|path| {
+                        path.to_string_lossy()
+                            .to_lowercase()
+                            .contains(&self.location)
+                    }),
+            };
         let matches_search = match &self.search {
             Some(Ok(pattern)) => pattern.matches(&f.name.to_lowercase()),
             // A pattern still being typed (`[a`) searches its text rather than emptying the list.
@@ -263,7 +294,8 @@ impl CompiledFilters<'_> {
                     || f.name.to_lowercase().contains(&filters.search_text)
             }
         };
-        matches_type
+        self.results.finds(f)
+            && matches_type
             && matches_name
             && matches_search
             && matches_size

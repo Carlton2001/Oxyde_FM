@@ -3,7 +3,6 @@
 use super::groups::{Group, GroupColumn, GroupId, Listing};
 use super::view::GroupsView;
 use super::{DuplicateResults, OxydeApp, SearchCancellation, Stage, TabState};
-use crate::i18n::{I18n, Message};
 use crate::workspace::{FileFilters, FileUpdate, TabLoadStatus};
 use gpui::{point, px, Context};
 use oxyde_platform_api::models::{DuplicateContent, FileEntry};
@@ -11,24 +10,6 @@ use oxyde_search::commands::duplicates::{is_one_file, Loss};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-
-/// What tells the copies listed apart: the folder of each.
-#[derive(Clone)]
-pub(crate) struct ListedCopies {
-    listing: Arc<Listing>,
-}
-
-impl ListedCopies {
-    /// The folder of the copy at `path`, from the search's start.
-    pub(crate) fn folder(&self, path: &str, i18n: &I18n) -> String {
-        let folder = self.listing.roots.folder(path);
-        if folder.is_empty() {
-            i18n.text(Message::DuplicateSearchedFolder).to_string()
-        } else {
-            oxyde_core::utils::path_text::display(&folder)
-        }
-    }
-}
 
 impl TabState {
     /// The table of a duplicates tab, once its search found some.
@@ -39,7 +20,7 @@ impl TabState {
             .filter(|view| !view.shown.listing.groups.is_empty() || view.lost_group().is_some())
     }
 
-    pub(super) fn duplicate_groups_mut(&mut self) -> Option<&mut GroupsView> {
+    pub(in crate::app) fn duplicate_groups_mut(&mut self) -> Option<&mut GroupsView> {
         self.shown_duplicates_mut().map(|results| &mut results.view)
     }
 
@@ -55,20 +36,13 @@ impl TabState {
             || self.has_column_filters()
             || self
                 .duplicate_groups()
-                .is_some_and(|view| !view.ignored().is_empty())
+                .is_some_and(|view| !view.tree.ignored().is_empty())
     }
 
     /// Whether the search listed only files of the same contents.
     pub(crate) fn searched_duplicate_contents(&self) -> bool {
         self.shown_duplicates()
             .is_some_and(|results| results.options.by_content)
-    }
-
-    pub(crate) fn listed_copies(&self) -> Option<ListedCopies> {
-        let view = self.duplicate_groups()?;
-        Some(ListedCopies {
-            listing: view.shown.listing.clone(),
-        })
     }
 
     /// Back on its results, the tab filters them as when it left.
@@ -79,9 +53,9 @@ impl TabState {
         // The list was emptied on leaving.
         view.opened = None;
         view.followed = None;
-        let criteria = view.criteria.clone();
-        self.restore_filters(criteria.filters);
-        self.search_text = criteria.text;
+        let (filters, text) = (view.filters.clone(), view.text.clone());
+        self.restore_filters(filters);
+        self.search_text = text;
     }
 }
 
@@ -151,8 +125,8 @@ impl OxydeApp {
             return;
         };
         if here {
-            view.criteria.filters = filters;
-            view.criteria.text = text;
+            view.filters = filters;
+            view.text = text;
         }
         view.revision = view.revision.wrapping_add(1);
         if std::mem::replace(&mut view.refreshing, true) {
@@ -162,7 +136,7 @@ impl OxydeApp {
         cx.spawn(async move |_, cx| loop {
             let request = handle.update(cx, |this, _| {
                 let view = &this.tab_mut(&id)?.duplicates.as_ref()?.view;
-                Some((view.revision, view.listing.clone(), view.criteria.clone()))
+                Some((view.revision, view.listing.clone(), view.criteria()))
             });
             let Some((revision, listing, criteria)) = request else {
                 return;
@@ -336,37 +310,6 @@ impl OxydeApp {
         self.change_duplicate_groups(tab_id, cx, |view| view.sort(column));
     }
 
-    /// Shows or hides the tree of folders to leave out.
-    pub(crate) fn toggle_duplicate_folders(&mut self, tab_id: &str, cx: &mut Context<Self>) {
-        self.change_duplicate_groups(tab_id, cx, |view| {
-            view.criteria.folders = !view.criteria.folders
-        });
-    }
-
-    pub(crate) fn toggle_ignored_duplicates(
-        &mut self,
-        tab_id: &str,
-        folder: &str,
-        cx: &mut Context<Self>,
-    ) {
-        self.change_duplicate_groups(tab_id, cx, |view| view.toggle_ignored(folder));
-    }
-
-    pub(crate) fn toggle_duplicate_folder(
-        &mut self,
-        tab_id: &str,
-        folder: &str,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(view) = self
-            .tab_mut(tab_id)
-            .and_then(TabState::duplicate_groups_mut)
-        {
-            view.toggle_unfolded(folder);
-        }
-        cx.notify();
-    }
-
     pub(crate) fn select_duplicate_group(
         &mut self,
         tab_id: &str,
@@ -427,7 +370,7 @@ impl OxydeApp {
         if let Some(tab) = self.tab_mut(tab_id) {
             tab.clear_column_filters();
             if let Some(view) = tab.duplicate_groups_mut() {
-                view.criteria.ignored.clear();
+                view.tree.take_all_back();
             }
         }
         self.reset_filter_panel(cx);

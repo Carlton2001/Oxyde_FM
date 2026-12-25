@@ -1,4 +1,5 @@
-use super::{AdvancedSearchWindow, OxydeApp};
+use super::window::keeps_open;
+use super::AdvancedSearchWindow;
 use crate::format::size_in_bytes;
 use gpui::*;
 use oxyde_search::commands::search::AdvancedSearchOptions;
@@ -74,7 +75,7 @@ impl AdvancedSearchWindow {
                         }
                     });
                     if search {
-                        this.launch_search(cx);
+                        this.launch_search(window, cx);
                     } else {
                         window.focus(&focus, cx);
                     }
@@ -89,7 +90,9 @@ impl AdvancedSearchWindow {
         }));
     }
 
-    fn launch_search(&mut self, cx: &mut Context<Self>) {
+    /// Searches in the pane the window was opened from, whose window comes forward, and closes
+    /// this one: the results' Modify opens it again on the same criteria.
+    fn launch_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(d) = &self.advanced_search else {
             return;
         };
@@ -149,6 +152,10 @@ impl AdvancedSearchWindow {
             cx.notify();
             return;
         };
+        // A folder chooser it asked for comes forward first.
+        if keeps_open(&self.owner, window, cx) {
+            return;
+        }
         let pane = d.pane.clone();
         let root = folder_text(&d.values[1]);
         let path = format!(
@@ -157,7 +164,7 @@ impl AdvancedSearchWindow {
         );
         self.advanced_search.as_mut().unwrap().error = false;
         cx.notify();
-        let owner = self.owner.clone();
+        let (owner, this) = (self.owner.clone(), window.window_handle());
         cx.defer(move |cx| {
             let _ = owner.update(cx, |owner, cx| {
                 // The pane closed since the dialog opened: search in the active one.
@@ -166,23 +173,33 @@ impl AdvancedSearchWindow {
                 } else {
                     owner.state.active_pane_id.clone()
                 };
-                // The same search again runs again, as a refresh would.
-                if owner
+                let tab = owner
                     .state
-                    .find_pane(&pane)
-                    .is_some_and(|found| found.active_tab().path == path)
-                {
+                    .find_pane_mut(&pane)
+                    .map(|found| found.active_tab_mut());
+                let again = tab.is_some_and(|tab| {
+                    // Searched on purpose: what the same search found before is not taken up.
+                    tab.results = None;
+                    tab.path == path
+                });
+                if again {
                     owner.load_path(&pane, path, cx);
                 } else {
                     owner.navigate_to(&pane, path, cx);
                 }
-                for handle in cx.windows() {
-                    if let Some(handle) = handle.downcast::<OxydeApp>() {
-                        cx.defer(move |cx| {
-                            let _ = handle.update(cx, |_, window, _| window.activate_window());
-                        });
-                    }
+                if let Some(window) = owner.current_main_window() {
+                    cx.defer(move |cx| {
+                        let _ = window.update(cx, |_, window, _| window.activate_window());
+                    });
                 }
+            });
+            // After the main window came forward: closing the window in front first could
+            // let another application's come instead.
+            cx.defer(move |cx| {
+                let _ = this.update(cx, |_, window, cx| {
+                    crate::components::tool_window::close_transients(window, cx);
+                    window.remove_window()
+                });
             });
         });
     }

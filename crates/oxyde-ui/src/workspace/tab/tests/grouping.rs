@@ -75,17 +75,7 @@ fn modes_follow_regular_archive_search_trash_and_network_panes() {
     assert!(!tab.supports_grouping(GroupMode::Created));
     assert!(tab.supports_grouping(GroupMode::Extension));
     tab.archive_root = None;
-    tab.quick_search = Some(crate::app::search::QuickSearchState {
-        root: "C:/".into(),
-        query: "file".into(),
-        running: false,
-        limited: false,
-        archive_warnings: Default::default(),
-        content_warnings: Default::default(),
-        cancellation: Arc::new(crate::app::search::SearchCancellation(Arc::new(
-            std::sync::atomic::AtomicBool::new(false),
-        ))),
-    });
+    tab.quick_search = Some(Default::default());
     assert!(tab.supports_grouping(GroupMode::Origin));
     tab.quick_search = None;
     tab.path = "trash://".into();

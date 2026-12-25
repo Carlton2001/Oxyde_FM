@@ -148,6 +148,7 @@ fn advanced_search_allocations_remain_bounded_as_a_line_grows() {
             for event in receiver {
                 match event {
                     QuickSearchEvent::Batch(entries) => matches += entries.len(),
+                    QuickSearchEvent::ArchiveSearched { .. } => {}
                     QuickSearchEvent::Finished { .. } => finished = true,
                     QuickSearchEvent::Failed(error) => panic!("{error}"),
                     QuickSearchEvent::ArchiveSkipped { .. }

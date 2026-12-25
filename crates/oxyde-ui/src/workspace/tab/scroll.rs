@@ -43,11 +43,9 @@ impl TabState {
             - rem_pixels(crate::style::TAB_BAR_HEIGHT).as_f32()
             - rem_pixels(crate::style::NAV_BAR_HEIGHT).as_f32()
             - rem_pixels(rems(2.0)).as_f32()
-            - if self.quick_search_query().is_some() {
-                rem_pixels(rems(2.0)).as_f32()
-            } else {
-                0.0
-            }
+            - self
+                .results()
+                .map_or(0.0, |results| results.bar_height.get())
             - if grid {
                 0.0
             } else {

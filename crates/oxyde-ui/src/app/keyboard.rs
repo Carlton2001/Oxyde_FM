@@ -40,7 +40,7 @@ impl OxydeApp {
             let index = pane.active_tab_index;
             let path = pane.active_tab().path.clone();
             let tab_id = pane.active_tab().id.clone();
-            self.retry_unfinished_duplicates(&tab_id);
+            self.retry_unfinished_search(&tab_id);
             self.refresh_tab_files(&id, index, path, cx);
         }
     }
@@ -146,8 +146,17 @@ impl OxydeApp {
                 if had_menus || self.pinned_rail_open.is_some() || !self.shows_quick_search() {
                     return had_menus;
                 }
-                let tab_id = pane.active_tab().id.clone();
-                self.clear_quick_search(&tab_id, cx);
+                let tab = pane.active_tab();
+                let filtered = tab
+                    .results()
+                    .is_some_and(|results| !results.text().is_empty());
+                let tab_id = tab.id.clone();
+                if filtered {
+                    // The text that narrows the results goes before the search.
+                    self.clear_results_text(&tab_id, cx);
+                } else {
+                    self.clear_quick_search(&tab_id, cx);
+                }
             }
             Command::Rename => self.execute_renommer(window, cx),
             Command::Properties => {

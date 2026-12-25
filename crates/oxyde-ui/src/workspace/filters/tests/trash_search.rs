@@ -65,18 +65,17 @@ fn trash_search_combines_with_column_filters_and_new_listing_batches() {
 }
 
 #[test]
-fn trash_search_banner_query_follows_typing_and_clearing() {
+fn a_text_searched_in_the_trash_counts_as_a_filter() {
     let mut tab = trash_tab();
-    assert_eq!(tab.quick_search_query(), None);
+    assert!(!tab.is_filtered());
     tab.search_text = " résumé ".into();
-    assert_eq!(tab.quick_search_query(), Some("résumé"));
+    assert!(tab.is_filtered());
     // Trash filtering has no filesystem search worker state.
     assert!(tab.quick_search.is_none());
-    tab.search_text.clear();
-    assert_eq!(tab.quick_search_query(), None);
     tab.search_text = "   ".into();
-    assert_eq!(tab.quick_search_query(), None);
+    assert!(!tab.is_filtered());
+    // Elsewhere, the field asks for a search and filters nothing.
     tab.search_text = "résumé".into();
     tab.path = "Documents".into();
-    assert_eq!(tab.quick_search_query(), None);
+    assert!(!tab.is_filtered());
 }

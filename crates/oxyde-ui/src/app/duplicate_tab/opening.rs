@@ -49,7 +49,7 @@ impl OxydeApp {
     }
 
     /// Opens the criteria window on those of the tab `tab_id`.
-    pub(super) fn edit_duplicates(
+    pub(in crate::app) fn edit_duplicates(
         &mut self,
         tab_id: &str,
         window: &mut Window,

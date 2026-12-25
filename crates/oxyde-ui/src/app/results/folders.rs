@@ -1,11 +1,13 @@
-//! Where duplicates are, told from the folders searched: a path starts at the search, not at
-//! the disk's root, and a folder is ignored with all it holds.
+//! Where the files found are, told from the folders searched: a path starts at the search, not
+//! at the disk's root, and a folder is ignored with all it holds.
+use crate::i18n::{I18n, Message};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{is_separator, MAIN_SEPARATOR};
+use std::sync::Arc;
 
 /// The locations searched, which every path shown starts from.
-#[derive(Default)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Roots {
     /// Each without its final separator, and the name it goes by among several.
     list: Vec<(String, String)>,
@@ -74,6 +76,27 @@ impl Roots {
     }
 }
 
+/// What tells the entries listed apart: the folder of each, from the search's start.
+#[derive(Clone)]
+pub(crate) struct ResultFolders(pub(crate) Arc<Roots>);
+
+impl ResultFolders {
+    pub(crate) fn of(&self, path: &str, i18n: &I18n) -> String {
+        let folder = self.0.folder(path);
+        if folder.is_empty() {
+            i18n.text(Message::ResultsSearchedFolder).to_string()
+        } else {
+            oxyde_core::utils::path_text::display(&folder)
+        }
+    }
+
+    /// What [`of`](Self::of) tells of the files in `folder`.
+    pub(crate) fn name(&self, folder: &str, i18n: &I18n) -> String {
+        let folder = folder.trim_end_matches(is_separator);
+        self.of(&format!("{folder}{MAIN_SEPARATOR}_"), i18n)
+    }
+}
+
 /// `folder`'s own folder, empty at the search's start.
 fn parent(path: &str) -> &str {
     path.rfind(is_separator).map_or("", |end| &path[..end])
@@ -113,13 +136,13 @@ pub(crate) fn is_ignored(folder: &str, ignored: &BTreeSet<String>) -> bool {
     ignored.iter().any(|ancestor| within(folder, ancestor))
 }
 
-/// A folder holding duplicates, in the order the tree shows them.
+/// A folder holding files found, in the order the tree shows them.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Folder {
     pub(crate) path: String,
     pub(crate) depth: usize,
-    /// The groups with a copy in it.
-    pub(crate) groups: usize,
+    /// The results in it, or the groups of duplicates with a copy there.
+    pub(crate) count: usize,
     pub(crate) has_folders: bool,
 }
 
@@ -132,14 +155,14 @@ impl Folder {
     }
 }
 
-/// Counts, for every folder, the groups that have a copy in it.
+/// Counts, for every folder, the results in it.
 #[derive(Default)]
 pub(crate) struct FolderCounts {
-    groups: HashMap<String, usize>,
+    counts: HashMap<String, usize>,
 }
 
 impl FolderCounts {
-    /// Adds one group, whose files are in `folders`.
+    /// Adds one result: a file in its folder, or a group whose copies are in `folders`.
     pub(crate) fn add<'a>(&mut self, folders: impl Iterator<Item = Cow<'a, str>>) {
         let mut seen: HashSet<String> = HashSet::new();
         for folder in folders {
@@ -150,29 +173,29 @@ impl FolderCounts {
             }
         }
         for folder in seen {
-            *self.groups.entry(folder).or_default() += 1;
+            *self.counts.entry(folder).or_default() += 1;
         }
     }
 
     /// The tree, each folder followed by those it holds, the busiest first.
     pub(crate) fn tree(self) -> Vec<Folder> {
         let mut children: HashMap<&str, Vec<(&str, usize)>> = HashMap::new();
-        for (path, groups) in &self.groups {
+        for (path, count) in &self.counts {
             children
                 .entry(parent(path))
                 .or_default()
-                .push((path, *groups));
+                .push((path, *count));
         }
         for folders in children.values_mut() {
             folders.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
         }
-        let mut tree = Vec::with_capacity(self.groups.len());
+        let mut tree = Vec::with_capacity(self.counts.len());
         let mut pending = held(&children, "", 0);
-        while let Some((path, groups, depth)) = pending.pop() {
+        while let Some((path, count, depth)) = pending.pop() {
             tree.push(Folder {
                 path: path.to_owned(),
                 depth,
-                groups,
+                count,
                 has_folders: children.contains_key(path),
             });
             pending.extend(held(&children, path, depth + 1));
@@ -191,7 +214,7 @@ fn held<'a>(
         .get(path)
         .into_iter()
         .flat_map(|folders| folders.iter().rev())
-        .map(|(path, groups)| (*path, *groups, depth))
+        .map(|(path, count)| (*path, *count, depth))
         .collect()
 }
 

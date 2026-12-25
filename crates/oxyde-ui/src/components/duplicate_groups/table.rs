@@ -100,7 +100,7 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
     .min_h_0();
     let dragged_pane = shell.pane_id.to_owned();
     let dragging = matches!(&shell.app.drag_target,
-        Some(DragTarget::DuplicatesV { pane_id, folders: false, .. }) if pane_id == shell.pane_id);
+        Some(DragTarget::DuplicatesV { pane_id, .. }) if pane_id == shell.pane_id);
     div()
         .relative()
         .min_h_0()
@@ -152,7 +152,6 @@ pub(super) fn render(shell: &Shell, window: &Window, cx: &App) -> Div {
                     move |this, track_id, viewport_h, content_h, _| {
                         this.drag_target = Some(DragTarget::DuplicatesV {
                             pane_id: dragged_pane.clone(),
-                            folders: false,
                             viewport_h,
                             content_h,
                             track_id,
@@ -279,7 +278,7 @@ fn render_row(
         i18n.text(if view.shown.listing.roots.several() {
             Message::DuplicateSeveralLocations
         } else {
-            Message::DuplicateSearchedFolder
+            Message::ResultsSearchedFolder
         })
     } else {
         oxyde_core::utils::path_text::display(&group.folder).into()

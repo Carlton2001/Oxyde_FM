@@ -195,6 +195,8 @@ pub struct TabState {
     pub quick_search: Option<crate::app::search::QuickSearchState>,
     /// What a duplicate search found here, kept while the tab shows another location.
     pub(crate) duplicates: Option<crate::app::duplicate_tab::DuplicateResults>,
+    /// What narrows the results of a quick or advanced search.
+    pub(crate) results: Option<crate::app::results::ResultsView>,
     pub search_input: Option<gpui::Entity<crate::components::input::TextInput>>,
     pub search_slide: crate::app::search::SearchInputSlide,
     pub search_text: String,
@@ -309,6 +311,7 @@ pub(crate) struct FileFilters {
     filter_name_regex: bool,
     /// The text of the search field where it filters the list, in lowercase.
     search_text: String,
+    results: crate::app::results::ResultsFilter,
     filter_original_location: String,
     filter_sizes: std::collections::HashSet<SizeCategory>,
     filter_size_range: Option<SizeRange>,

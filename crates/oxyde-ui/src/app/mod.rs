@@ -82,6 +82,7 @@ mod open_many;
 pub(crate) mod open_with;
 mod quit;
 pub(crate) mod remote;
+pub(crate) mod results;
 pub(crate) mod search;
 pub(crate) mod selection;
 mod system_menus;
@@ -156,10 +157,16 @@ pub enum DragTarget {
         content_h: f32,
         track_id: String,
     },
-    /// The thumb of a duplicates tab's groups, or of the folders of its filter.
+    /// The thumb of the folders a search's filter bar shows.
+    ResultFoldersV {
+        pane_id: String,
+        viewport_h: f32,
+        content_h: f32,
+        track_id: String,
+    },
+    /// The thumb of a duplicates tab's groups.
     DuplicatesV {
         pane_id: String,
-        folders: bool,
         viewport_h: f32,
         content_h: f32,
         track_id: String,

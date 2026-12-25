@@ -710,19 +710,28 @@ impl OxydeApp {
                     return true;
                 }
             }
-            DragTarget::DuplicatesV {
-                pane_id,
-                folders,
+            ref target @ (DragTarget::DuplicatesV {
+                ref pane_id,
                 viewport_h,
                 content_h,
-                track_id,
-            } => {
-                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                    if let Some(groups) = self
-                        .state
-                        .find_pane(&pane_id)
-                        .and_then(|pane| pane.active_tab().duplicate_groups())
-                    {
+                ref track_id,
+            }
+            | DragTarget::ResultFoldersV {
+                ref pane_id,
+                viewport_h,
+                content_h,
+                ref track_id,
+            }) => {
+                if let Some(origin) = self.scrollbar_origins.get(track_id) {
+                    let tab = self.state.find_pane(pane_id).map(|pane| pane.active_tab());
+                    let list = if matches!(target, DragTarget::ResultFoldersV { .. }) {
+                        tab.and_then(|tab| tab.folder_tree())
+                            .map(|tree| &tree.scroll)
+                    } else {
+                        tab.and_then(|tab| tab.duplicate_groups())
+                            .map(|groups| &groups.scroll)
+                    };
+                    if let Some(list) = list {
                         let target_px = drag_scrolled(
                             viewport_h,
                             content_h,
@@ -730,11 +739,6 @@ impl OxydeApp {
                             pos.y.as_f32() - origin.y,
                             self.grab_offset,
                         );
-                        let list = if folders {
-                            &groups.folder_scroll
-                        } else {
-                            &groups.scroll
-                        };
                         list.0
                             .borrow()
                             .base_handle
@@ -803,6 +807,7 @@ impl OxydeApp {
                 | DragTarget::FileListH { .. }
                 | DragTarget::BreadcrumbV { .. }
                 | DragTarget::DuplicatesV { .. }
+                | DragTarget::ResultFoldersV { .. }
                 | DragTarget::ContextMenuV { .. } => {
                     if self.move_scrollbar_thumb(&target, pos) {
                         cx.notify();

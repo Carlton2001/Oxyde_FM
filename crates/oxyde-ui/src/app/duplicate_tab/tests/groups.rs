@@ -139,7 +139,7 @@ fn an_ignored_folder_only_hides_the_groups_that_have_no_copy_elsewhere() {
     // The tree still counts it, to be taken back.
     let target = |shown: &Shown| {
         let folder = shown.folders.iter().find(|folder| folder.path == "target");
-        folder.map(|folder| folder.groups)
+        folder.map(|folder| folder.count)
     };
     assert_eq!(target(&without), Some(2));
     // The text must be found in a copy that counts.

@@ -133,7 +133,6 @@ pub(super) fn derive(
         sidebar,
         header: sidebar,
         surface,
-        search_banner: surface,
         border: reach(surface, text, &panes, legibility::BORDER),
         checkbox_border: surface.blend(text_muted.opacity(0.65)),
         text,

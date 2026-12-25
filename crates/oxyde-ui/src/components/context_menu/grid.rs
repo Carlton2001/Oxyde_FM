@@ -229,14 +229,14 @@ fn filter_items(
             }
         })
         .collect();
-    if tab.has_column_filters() {
+    if tab.is_filtered() {
         let (h, pid) = (handle, pane_id.to_string());
         items.push(dropdown::DropdownItem::separator());
         items.push(
             dropdown::DropdownItem::new(
                 i18n.text(Message::FilterClearAll).to_string(),
                 move |_, cx| {
-                    h.update(cx, |this, cx| this.clear_column_filters(&pid, cx));
+                    h.update(cx, |this, cx| this.clear_filters(&pid, cx));
                 },
             )
             .stay_open(true),

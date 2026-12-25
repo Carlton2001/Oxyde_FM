@@ -49,36 +49,7 @@ pub(super) fn render_details_file_list(
         &active_tab.load_status,
         TabLoadStatus::Error(Message::PathAccessDenied)
     );
-    let empty_message = if !files.is_empty() {
-        None
-    } else if !active_tab.files.is_empty() {
-        Some(cx.i18n().text(Message::EmptyFiltered).to_string())
-    } else {
-        match &active_tab.load_status {
-            TabLoadStatus::Loading if active_tab.is_duplicates() => {
-                Some(active_tab.duplicates_progress(cx.i18n()).to_string())
-            }
-            TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
-            TabLoadStatus::Ready => Some(
-                cx.i18n()
-                    .text(if active_tab.is_duplicates() {
-                        active_tab.no_duplicates_message()
-                    } else if active_tab.quick_search.is_some() {
-                        Message::QuickSearchEmpty
-                    } else {
-                        Message::FolderEmpty
-                    })
-                    .to_string(),
-            ),
-            TabLoadStatus::Error(message) => Some(cx.i18n().text(*message).to_string()),
-            TabLoadStatus::ArchiveLimit(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-            TabLoadStatus::ArchiveListing(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-        }
-    };
+    let empty_message = super::filter_status::list_message(active_tab, cx.i18n());
 
     let pane_size = view.pane_sizes.get(&pane_id).cloned().unwrap_or(Size {
         width: view.list_width,
@@ -107,11 +78,9 @@ pub(super) fn render_details_file_list(
     let estimated_v_h = (pane_size.height
         - rem_pixels(crate::style::TAB_BAR_HEIGHT).as_f32()
         - rem_pixels(crate::style::NAV_BAR_HEIGHT).as_f32()
-        - if active_tab.quick_search_query().is_some() {
-            logical(32.0)
-        } else {
-            0.0
-        }
+        - active_tab
+            .results()
+            .map_or(0.0, |results| results.bar_height.get())
         - crate::style::column_header_height()
         - status_bar_height()
         - h_track)
@@ -289,7 +258,7 @@ pub(super) fn render_details_file_list(
                                 let selected_paths = selected_paths.clone();
                                 let action_target = action_target.clone();
                                 let drag_selection = drag_selection.clone();
-                                let copies = active_tab.listed_copies();
+                                let folders = active_tab.result_folders();
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
@@ -322,6 +291,7 @@ pub(super) fn render_details_file_list(
                                                         p_id_for_list.clone(),
                                                         h_inner.clone(),
                                                         crate::style::row_height(),
+                                                        folders.as_ref(),
                                                         cx,
                                                     )
                                                 }
@@ -362,7 +332,7 @@ pub(super) fn render_details_file_list(
                                                     is_dir,
                                                     is_selected,
                                                     is_action_target,
-                                                    copies: copies.as_ref(),
+                                                    folders: folders.as_ref(),
                                                     has_subdirectories,
                                                     p_id,
                                                     h,

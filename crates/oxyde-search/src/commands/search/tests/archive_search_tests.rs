@@ -54,6 +54,7 @@ fn archive_search_warns_and_keeps_results_after_multiple_skipped_archives() {
                 assert!(!limited);
                 break;
             }
+            QuickSearchEvent::ArchiveSearched { path, .. } => panic!("{}", path.display()),
             QuickSearchEvent::Failed(error)
             | QuickSearchEvent::ContentSkipped { detail: error, .. } => panic!("{error}"),
         }
@@ -98,6 +99,7 @@ fn archive_search_warning_preserves_the_limit_kind_and_threshold() {
                 assert!(!limited);
                 break;
             }
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Batch(batch) => assert!(batch.is_empty()),
             QuickSearchEvent::Failed(error)
             | QuickSearchEvent::ContentSkipped { detail: error, .. } => panic!("{error}"),
@@ -525,15 +527,62 @@ fn split_rar_search_uses_the_io_worker_in_the_background() {
             .recv_timeout(std::time::Duration::from_secs(30))
             .unwrap()
     };
+    let QuickSearchEvent::ArchiveSearched { path, stamp } = next() else {
+        panic!("missing RAR stamp")
+    };
+    // Either volume may be read first: both give the member.
+    assert_eq!(stamp.length, std::fs::metadata(&path).unwrap().len());
     let QuickSearchEvent::Batch(entries) = next() else {
         panic!("missing RAR results")
     };
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].name, "last.txt");
     assert_eq!(entries[0].size, 4);
-    assert!(entries[0].archive_path.is_some());
+    assert_eq!(entries[0].archive_path.as_deref(), Some(&path));
     assert!(matches!(
         next(),
         QuickSearchEvent::Finished { limited: true }
     ));
+}
+
+#[test]
+fn an_archive_tells_its_stamp_before_what_it_holds() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("papers.zip");
+    metadata_fixture(&path, &[("match.txt", tar::EntryType::Regular)], 123);
+    // Holding nothing found, this one is not told.
+    let other = temp.path().join("other.zip");
+    metadata_fixture(&other, &[("none.txt", tar::EntryType::Regular)], 123);
+    let receiver = advanced_search(
+        temp.path().to_string_lossy().into_owned(),
+        AdvancedSearchOptions {
+            query: "match".into(),
+            archives: true,
+            ..Default::default()
+        },
+        100,
+        true,
+        true,
+        Arc::new(AtomicBool::new(false)),
+    );
+    let mut searched = Vec::new();
+    let mut found = Vec::new();
+    for event in receiver {
+        match event {
+            QuickSearchEvent::ArchiveSearched { path, stamp } => {
+                assert!(found.is_empty());
+                searched.push((path, stamp));
+            }
+            QuickSearchEvent::Batch(batch) => found.extend(batch),
+            QuickSearchEvent::Finished { .. } => break,
+            _ => panic!("unexpected search event"),
+        }
+    }
+    let metadata = std::fs::metadata(&path).unwrap();
+    let stamp = crate::models::FileStamp::from_metadata(&metadata).unwrap();
+    assert_eq!(searched, [(path.clone(), stamp)]);
+    let archives = searched.into_iter().collect();
+    let again = read_again(temp.path(), &found, &archives, &AtomicBool::new(false)).unwrap();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].path, found[0].path);
 }

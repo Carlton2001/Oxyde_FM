@@ -575,7 +575,7 @@ fn clear_all_row(
     cx: &Context<OxydeApp>,
 ) -> impl IntoElement {
     let action: crate::components::popup::keyboard::Action = Rc::new(move |_, cx| {
-        h.update(cx, |this, cx| this.clear_column_filters(&pane_id, cx));
+        h.update(cx, |this, cx| this.clear_filters(&pane_id, cx));
     });
     let click = action.clone();
     let row = div()

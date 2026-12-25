@@ -59,7 +59,7 @@ fn coming_back_to_the_results_brings_their_filters_back() {
     tab.search_text.clear();
     tab.clear_column_filters();
     assert!(!tab.filters_duplicates());
-    tab.duplicate_groups_mut().unwrap().toggle_ignored("a");
+    tab.duplicate_groups_mut().unwrap().tree.toggle_ignored("a");
     assert!(tab.filters_duplicates());
 }
 

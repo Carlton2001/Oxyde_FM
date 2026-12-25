@@ -3,7 +3,6 @@
 use super::view::{GroupWidths, WidthsKey};
 use super::{OxydeApp, TabState};
 use crate::app::layout::measurements::{column_text_width, size_column_text};
-use crate::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::format::{date_format, format_date, format_number};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::style::metadata_column_width;
@@ -62,70 +61,22 @@ impl OxydeApp {
         }
     }
 
+    /// Its Enter and Escape go to the groups.
     fn add_duplicate_filter_field(
         &mut self,
         tab_id: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(handle) = self.handle.clone() else {
-            return;
-        };
         let Some(text) = self.tab_mut(tab_id).map(|tab| tab.search_text.clone()) else {
             return;
         };
-        let (change, enter, escape) = (handle.clone(), handle.clone(), handle.clone());
-        let id = tab_id.to_owned();
-        let to_groups = |handle: Entity<Self>| {
-            move |window: &mut Window, cx: &mut App| {
-                handle.update(cx, |this, cx| window.focus(&this.regions.groups, cx))
-            }
-        };
-        let input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                cx.i18n().text(Message::DuplicateFilter),
-                text,
-                move |text, _, cx| {
-                    let text = text.to_owned();
-                    change.update(cx, |this, cx| this.change_search_text(&id, text, cx));
-                },
-                to_groups(enter),
-                to_groups(escape),
-                move |input, selected, position, window, cx| {
-                    handle.update(cx, |this, cx| {
-                        this.open_text_context_menu(input, selected, position, window, cx)
-                    });
-                },
-                TextInputOptions {
-                    appearance: InputAppearance::Embedded,
-                    clearable: true,
-                    search: true,
-                    ..Default::default()
-                },
-                window,
-            )
+        let (id, groups) = (tab_id.to_owned(), self.regions.groups.clone());
+        let input = self.new_results_field(text, groups, window, cx, move |this, text, cx| {
+            this.change_search_text(&id, text, cx)
         });
         if let Some(tab) = self.tab_mut(tab_id) {
-            tab.search_input = Some(input);
-        }
-    }
-
-    /// Gives the keyboard to the filter field of the duplicates shown in `pane_id`.
-    pub(in crate::app) fn focus_duplicate_filter(
-        &mut self,
-        pane_id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let input = self
-            .state
-            .find_pane(pane_id)
-            .and_then(|pane| pane.active_tab().search_input.clone());
-        if let Some(input) = input {
-            self.activate_pane(pane_id, cx);
-            window.focus(&input.read(cx).focus_handle.clone(), cx);
-            cx.notify();
+            tab.search_input = input;
         }
     }
 

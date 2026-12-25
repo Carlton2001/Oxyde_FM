@@ -4,6 +4,7 @@
 //! folder with the same selection gets the items its next listing has.
 use super::OxydeApp;
 use gpui::Context;
+use oxyde_core::utils::path_text::encode;
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -184,26 +185,50 @@ pub(super) fn created_paths(operations: &FileOperationManager, op_id: &str) -> V
     match detail.op_type {
         FileOpType::Compress | FileOpType::Extract => detail.destination.into_iter().collect(),
         FileOpType::Copy | FileOpType::Move => {
-            let (Some(items), Some(states)) = (
-                operations.operation_items(op_id),
-                operations.operation_item_states(op_id),
-            ) else {
-                return Vec::new();
-            };
-            items
-                .sources
-                .iter()
-                .zip(states.outcomes)
-                .filter(|(_, outcome)| *outcome == ItemOutcome::Completed)
-                .filter_map(|(source, _)| {
-                    items
-                        .destinations
-                        .get(source)
-                        .cloned()
-                        .or_else(|| Some(detail.destination.as_ref()?.join(source.file_name()?)))
-                })
-                .collect()
+            let items = transferred_items(operations, op_id, detail.destination.as_deref());
+            items.into_iter().map(|(_, created)| created).collect()
         }
         _ => Vec::new(),
     }
+}
+
+/// The items `op_id` moved, from and to, as listings write their paths. Blocking.
+pub(super) fn moved_items(operations: &FileOperationManager, op_id: &str) -> Vec<(String, String)> {
+    let Some(detail) = operations
+        .operation_detail(op_id)
+        .filter(|detail| detail.op_type == FileOpType::Move)
+    else {
+        return Vec::new();
+    };
+    transferred_items(operations, op_id, detail.destination.as_deref())
+        .iter()
+        .map(|(from, to)| (encode(from), encode(to)))
+        .collect()
+}
+
+/// Each item `op_id` copied or moved to `destination`, and what it created there.
+fn transferred_items(
+    operations: &FileOperationManager,
+    op_id: &str,
+    destination: Option<&Path>,
+) -> Vec<(PathBuf, PathBuf)> {
+    let (Some(items), Some(states)) = (
+        operations.operation_items(op_id),
+        operations.operation_item_states(op_id),
+    ) else {
+        return Vec::new();
+    };
+    items
+        .sources
+        .iter()
+        .zip(states.outcomes)
+        .filter(|(_, outcome)| *outcome == ItemOutcome::Completed)
+        .filter_map(|(source, _)| {
+            let created = match items.destinations.get(source) {
+                Some(created) => created.clone(),
+                None => destination?.join(source.file_name()?),
+            };
+            Some((source.clone(), created))
+        })
+        .collect()
 }

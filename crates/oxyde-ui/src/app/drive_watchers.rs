@@ -916,6 +916,7 @@ fn redirect_tabs(
             tab.reset_folder_sizes();
             tab.path = fallback.to_owned();
             tab.search_revision = tab.search_revision.wrapping_add(1);
+            tab.results = None;
             tab.search_input = None;
             tab.search_text.clear();
             tab.pending_reveal = None;
@@ -1065,10 +1066,8 @@ mod tests {
             root: root.clone(),
             query: "us".into(),
             running: true,
-            limited: false,
-            archive_warnings: Default::default(),
-            content_warnings: Default::default(),
             cancellation: Arc::new(super::super::search::SearchCancellation(token.clone())),
+            ..Default::default()
         });
         tab.back_stack.push(tab.path.clone());
         let mut state = super::super::WorkspaceState::new();

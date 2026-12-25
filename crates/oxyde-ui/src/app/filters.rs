@@ -147,9 +147,27 @@ impl OxydeApp {
         self.reset_filter_panel(cx);
     }
 
-    /// Removes every column filter of the active tab of `pane_id`.
-    pub(crate) fn clear_column_filters(&mut self, pane_id: &str, cx: &mut Context<Self>) {
-        self.change_filters(pane_id, cx, TabState::clear_column_filters);
+    /// Shows every entry of the active tab of `pane_id` again: its column filters, the text
+    /// and the folders of its filter bar and the text searched in the trash go.
+    pub(crate) fn clear_filters(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        let Some(tab) = self.state.find_pane(pane_id).map(|pane| pane.active_tab()) else {
+            return;
+        };
+        let id = tab.id.clone();
+        if tab.is_duplicates() {
+            self.clear_duplicate_filters(&id, cx);
+            return;
+        }
+        if tab.filters_in_place() {
+            self.clear_quick_search(&id, cx);
+        }
+        self.clear_results_text(&id, cx);
+        self.change_filters(pane_id, cx, |tab| {
+            tab.clear_column_filters();
+            if let Some(results) = tab.results_mut() {
+                results.tree.take_all_back();
+            }
+        });
         self.reset_filter_panel(cx);
     }
 }

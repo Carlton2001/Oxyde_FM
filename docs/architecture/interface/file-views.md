@@ -23,7 +23,7 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 - Selected entries take the `selected` fill. One is outlined (muted in the inactive pane): the target of single-item actions (`TabState::action_target`).
 - It is the cursor while selected, else the first selected shown. A right click on a selected entry moves it there.
 - Arrows, Home, End, pages select; Shift extends; Ctrl moves the cursor alone, Ctrl+Space toggles it, Ctrl+Shift adds the range.
-- Ctrl+Enter opens selected folders in tabs, Shift+Enter in windows. Escape on quick search results returns to the folder.
+- Ctrl+Enter opens selected folders in tabs, Shift+Enter in windows. Escape on search results empties the text filtering them, then returns to the folder.
 - F2 renames one item inline, or opens [batch rename](../files/batch-rename.md) for several.
 
 ### Pointer

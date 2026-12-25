@@ -2,7 +2,7 @@ use super::presentation::{
     action_target_border, drag_handle, file_type_display, network_category, selection_checkbox,
     size_histogram, size_loading,
 };
-use crate::app::duplicate_tab::ListedCopies;
+use crate::app::results::ResultFolders;
 use crate::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
 use crate::components::icons::render_file_icon;
 use crate::components::tooltip::hover::SharedTooltipExt;
@@ -25,8 +25,8 @@ pub(super) struct DetailsRowParams<'a> {
     pub(super) is_selected: bool,
     /// The entry Rename and F2 act on within the selection: the only outlined row.
     pub(super) is_action_target: bool,
-    /// In a duplicates tab, what tells the copies apart.
-    pub(super) copies: Option<&'a ListedCopies>,
+    /// In a search, where each entry is from the folder searched.
+    pub(super) folders: Option<&'a ResultFolders>,
     pub(super) has_subdirectories: bool,
     pub(super) p_id: String,
     pub(super) h: Entity<OxydeApp>,
@@ -65,7 +65,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         is_dir,
         is_selected,
         is_action_target,
-        copies,
+        folders,
         has_subdirectories,
         p_id,
         h,
@@ -446,11 +446,11 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                         .px(rems(0.5))
                         .text_color(theme.text_muted)
                         .truncate()
-                        // The end of the path often tells copies apart.
-                        .when(copies.is_some(), |cell| cell.text_ellipsis_middle())
+                        // The end of the path often tells the entries apart.
+                        .when(folders.is_some(), |cell| cell.text_ellipsis_middle())
                         .text_size(rems(0.75))
-                        .child(match copies {
-                            Some(copies) => copies.folder(&path, cx.i18n()),
+                        .child(match folders {
+                            Some(folders) => folders.of(&path, cx.i18n()),
                             None => super::presentation::parent_folder(file),
                         }),
                 )

@@ -387,6 +387,7 @@ filter-title-modified = Filtra per data di modifica
 filter-title-deleted = Filtra per data di eliminazione
 filter-right-click = Clic destro per filtrare
 filter-summary-name = Nome: { $value }
+filter-summary-text = Testo: { $value }
 filter-hidden = { $count ->
     [one] { $number } nascosto
    *[other] { $number } nascosti
@@ -599,9 +600,15 @@ tool-search = Ricerca avanzata
 
 quick-search = Ricerca rapida
 
-quick-search-title = Cerca «{ $query }» in { $folder }
+quick-search-title = «{ $query }» in { $folder }
 
-quick-search-results = Risultati della ricerca
+search-title-all = Ricerca in { $folder }
+
+search-criterion-content = Contenuto: { $value }
+
+search-criterion-this-folder = Senza sottocartelle
+
+search-criterion-archives = Archivi inclusi
 
 quick-search-running = Ricerca in corso…
 
@@ -611,9 +618,7 @@ quick-search-empty = Nessun risultato
 
 quick-search-failed = Impossibile cercare
 
-quick-search-clear = Cancella
-
-quick-search-stop = Interrompi ricerca
+quick-search-close = Chiudi la ricerca
 
 open-file-location = Apri percorso file
 
@@ -1275,19 +1280,21 @@ duplicate-searched-in = Duplicati in { $folders }
 
 duplicate-skip-managed = Ignora le cartelle di sistema e delle applicazioni
 
-duplicate-edit = Modifica…
+results-edit = Modifica…
 
-duplicate-stop = Interrompi
+results-stop = Interrompi
 
-duplicate-stopped = Ricerca interrotta.
+results-stopped = Ricerca interrotta.
 
-duplicate-filter = Filtra i risultati…
+results-folders = Cartelle
+
+results-filter = Filtra i risultati…
 
 duplicate-column-copies = Copie
 
 duplicate-common-folder = Posizione comune
 
-duplicate-searched-folder = (cartella esaminata)
+results-searched-folder = (cartella esaminata)
 
 duplicate-several-locations = (più posizioni)
 
@@ -1305,7 +1312,11 @@ duplicate-names-of = { $count ->
    *[other] { $number } nomi per un solo file di { $size }
     }
 
-duplicate-ignored = Ignorata: { $folder }
+results-ignored = Ignorata: { $folder }
+
+results-ignored-hint = I risultati di questa cartella sono nascosti. Fai clic per mostrarli di nuovo.
+
+results-no-folders = Tutti i risultati sono direttamente nella cartella esaminata.
 
 duplicate-ignored-hint = Le copie di questa cartella non contano: un gruppo resta solo se ne ha una altrove. Fai clic per contarle di nuovo.
 

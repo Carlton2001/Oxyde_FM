@@ -160,6 +160,7 @@ impl OxydeApp {
         if renames.is_empty() {
             return;
         }
+        self.follow_in_results(renames);
         for state in self.workspaces_mut() {
             state.layout.visit_panes_mut(&mut |pane| {
                 let active = pane.active_tab_index;
@@ -170,11 +171,9 @@ impl OxydeApp {
                             first = Some(to);
                         }
                     }
-                    if let Some(first) = first.filter(|_| index == active) {
-                        let parent = std::path::Path::new(first).parent();
-                        if parent == Some(std::path::Path::new(&tab.path)) {
-                            tab.pending_rename_reveal = Some(first.clone());
-                        }
+                    if let Some(first) = first.filter(|path| index == active && tab.can_list(path))
+                    {
+                        tab.pending_rename_reveal = Some(first.clone());
                     }
                 }
             });

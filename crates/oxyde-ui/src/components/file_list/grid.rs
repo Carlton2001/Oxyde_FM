@@ -92,36 +92,7 @@ pub(super) fn render_grid_file_list(
         &tab.load_status,
         TabLoadStatus::Error(Message::PathAccessDenied)
     );
-    let empty_message = if !files.is_empty() {
-        None
-    } else if !tab.files.is_empty() {
-        Some(cx.i18n().text(Message::EmptyFiltered).to_string())
-    } else {
-        match &tab.load_status {
-            TabLoadStatus::Loading if tab.is_duplicates() => {
-                Some(tab.duplicates_progress(cx.i18n()).to_string())
-            }
-            TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
-            TabLoadStatus::Ready => Some(
-                cx.i18n()
-                    .text(if tab.is_duplicates() {
-                        tab.no_duplicates_message()
-                    } else if tab.quick_search.is_some() {
-                        Message::QuickSearchEmpty
-                    } else {
-                        Message::FolderEmpty
-                    })
-                    .to_string(),
-            ),
-            TabLoadStatus::Error(message) => Some(cx.i18n().text(*message).to_string()),
-            TabLoadStatus::ArchiveLimit(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-            TabLoadStatus::ArchiveListing(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-        }
-    };
+    let empty_message = super::filter_status::list_message(tab, cx.i18n());
     let folders = presentation.folders;
     let file_count = files.len().saturating_sub(folders);
     let mut folder_args = FluentArgs::new();
@@ -217,7 +188,7 @@ pub(super) fn render_grid_file_list(
             let folder_subdirectory_flags = folder_subdirectory_flags.clone();
             let hovered_card = hovered_card.clone();
             let cloud_badges = view.cloud_badge_snapshot();
-            let copies = tab.listed_copies();
+            let result_folders = tab.result_folders();
             move |range: std::ops::Range<usize>, cx: &mut App| {
                 range
                     .map(|row_index| {
@@ -236,6 +207,7 @@ pub(super) fn render_grid_file_list(
                                     pane_id.clone(),
                                     handle.clone(),
                                     crate::style::row_height(),
+                                    result_folders.as_ref(),
                                     cx,
                                 ))
                             }
@@ -280,9 +252,9 @@ pub(super) fn render_grid_file_list(
                                 render_grid_card(
                                     GridCardParams {
                                         file,
-                                        copy_folder: copies
+                                        found_in: result_folders
                                             .as_ref()
-                                            .map(|copies| copies.folder(&path, cx.i18n())),
+                                            .map(|folders| folders.of(&path, cx.i18n())),
                                         path,
                                         name,
                                         is_dir,

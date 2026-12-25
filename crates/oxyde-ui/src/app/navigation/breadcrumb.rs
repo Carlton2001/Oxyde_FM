@@ -104,6 +104,11 @@ impl OxydeApp {
             .layout
             .find_pane(&pane_id)
             .map(|pane| pane.active_tab().path.clone())
+            // Of a search, the folder it ran in: its own location is no path to read.
+            .map(|path| match crate::app::search::parse_search_path(&path) {
+                Some((root, _)) => root,
+                None => path,
+            })
         else {
             return;
         };

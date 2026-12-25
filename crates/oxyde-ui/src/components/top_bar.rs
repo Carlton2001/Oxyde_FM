@@ -189,9 +189,12 @@ pub fn render_top_bar(
     let redo_tooltip = history_state.redo.map(|operation| {
         super::history_actions::operation_label(_cx.i18n(), Message::RedoOperation, operation)
     });
-    // The duplicates have a filter field of their own.
-    let shows_quick_search =
-        !is_network_neighborhood && !current_path.starts_with("::{") && !active_tab.is_duplicates();
+    let is_search = active_tab.is_search();
+    // The other searches are changed in the windows of their criteria.
+    let shows_quick_search = !is_network_neighborhood
+        && !current_path.starts_with("::{")
+        && !active_tab.is_duplicates()
+        && !active_tab.is_advanced_search();
     // The actions bar below takes the folder and selection actions; the navigation,
     // the Recycle Bin's and the quick search's stay here.
     let action_bar = view.action_bar_shown();
@@ -216,8 +219,8 @@ pub fn render_top_bar(
         .w_full()
         .flex()
         .items_center()
-        // The quick search's cell closes the bar at its right edge, as the duplicates' Modify.
-        .when(!shows_quick_search && !active_tab.is_duplicates(), |bar| bar
+        // The quick search's cell closes the bar at its right edge, as a search's buttons.
+        .when(!shows_quick_search && !is_search, |bar| bar
             .pr(rems(0.25))
             .when(view.breadcrumb_editing && view.breadcrumb_pane_id.as_deref() == Some(pane_id.as_str()), |bar| bar.pr(rems(0.5))))
         .bg(theme.surface)
@@ -402,8 +405,8 @@ pub fn render_top_bar(
                         && view.editing_view.is_some()
                         && view.breadcrumb_pane_id.as_deref() == Some(pane_id.as_str())),
                     |bar| {
-                    if active_tab.is_duplicates() {
-                        return bar.child(view.render_duplicates_location(&pane_id, _cx));
+                    if is_search {
+                        return bar.child(view.render_search_location(&pane_id, _cx));
                     }
                     let separator = if current_path.contains("://") { '/' } else { std::path::MAIN_SEPARATOR };
                     let mut accumulated_path = if current_path.starts_with("\\\\") || current_path.starts_with("//") {
@@ -740,11 +743,11 @@ pub fn render_top_bar(
                 )
         ))
         .when(is_trash_path, |bar| bar.child(div().flex_1().min_w_0()))
+        .when(is_search, |bar| {
+            bar.child(view.render_search_controls(&pane_id, _cx))
+        })
         .when(shows_quick_search, |bar| {
             bar.child(view.render_quick_search_control(&pane_id, _cx))
-        })
-        .when(active_tab.is_duplicates(), |bar| {
-            bar.child(view.render_duplicates_controls(&pane_id, _cx))
         })
 }
 

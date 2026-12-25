@@ -2,7 +2,6 @@
 //! and what keeps its list true without searching again.
 mod comparison;
 mod consulted;
-mod folders;
 mod groups;
 mod keys;
 mod last_copy;
@@ -12,10 +11,8 @@ mod opening;
 mod view;
 
 pub(crate) use consulted::LostFiles;
-pub(crate) use folders::{is_ignored, Folder, Roots};
 pub(crate) use groups::{Group, GroupColumn};
 pub(crate) use keys::group_size_text;
-pub(crate) use listing::ListedCopies;
 pub(crate) use view::{GroupWidths, GroupsView};
 
 use super::search::{QuickSearchState, SearchCancellation};
@@ -210,7 +207,7 @@ impl TabState {
     /// Why a duplicates tab without error lists nothing.
     pub(crate) fn no_duplicates_message(&self) -> Message {
         match self.shown_duplicates().map(|results| &results.stage) {
-            Some(Stage::Stopped) => Message::DuplicateStopped,
+            Some(Stage::Stopped) => Message::ResultsStopped,
             _ => Message::DuplicateEmpty,
         }
     }
@@ -224,13 +221,9 @@ impl TabState {
     /// The token of what the tab lists, which leaving the location cancels.
     fn duplicates_token(&mut self, token: Arc<AtomicBool>, running: bool) {
         self.quick_search = Some(QuickSearchState {
-            root: String::new(),
-            query: String::new(),
             running,
-            limited: false,
-            archive_warnings: Default::default(),
-            content_warnings: Default::default(),
             cancellation: Arc::new(SearchCancellation(token)),
+            ..Default::default()
         });
     }
 }
@@ -305,10 +298,7 @@ impl OxydeApp {
             hidden: self.show_hidden,
             system: self.show_system,
         };
-        self.pending_file_requests.remove(tab_id);
-        if let Some(listing) = self.listing_cancels.remove(tab_id) {
-            listing.store(true, Ordering::Release);
-        }
+        self.forget_listing(tab_id);
         let Some(handle) = self.handle.clone() else {
             return;
         };
@@ -409,7 +399,7 @@ impl OxydeApp {
         .detach();
     }
 
-    fn stop_duplicate_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
+    pub(super) fn stop_duplicate_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
         if let Some(tab) = self.tab_mut(tab_id) {
             if let Some(results) = tab.shown_duplicates_mut() {
                 if let Stage::Searching(search) = &results.stage {

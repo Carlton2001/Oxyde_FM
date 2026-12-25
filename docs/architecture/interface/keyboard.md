@@ -19,6 +19,7 @@ F6 and Tab (Shift reverses) cycle the sidebar, the settings, then each pane's pa
 - From the sidebar or settings, window commands work (`Command::of_window`), file commands do not.
 - Sidebar (`app/sidebar_keys.rs`): Up, Down, Home, End, pages; Enter or Space activates; Right and Left unfold and fold; Menu or Shift+F10 opens the context menu.
 - Groups of duplicates (`duplicate_tab/keys.rs`): Up, Down, Home, End, pages select a group and list its copies; Enter goes to the copies; Escape empties the filter, then goes to the copies. Ctrl+F reaches the filter, whose Enter and Escape return to the groups. The table takes the keyboard when a search ends.
+- Search results (`app/keyboard.rs`): Ctrl+F reaches the filter of an advanced search; on quick results it reopens the quick search. Enter and Escape in the filter return to the files, where Escape empties it, then leaves the search.
 - Settings rows are walked like menus; Left and Right change steppers.
 - Tab in the path field completes first, then leaves.
 

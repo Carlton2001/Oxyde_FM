@@ -18,7 +18,8 @@ mod thumbnails;
 use cloud_status::cloud_status_icon;
 pub(crate) use cloud_status::cloud_status_message;
 pub(crate) use filters::{
-    filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry, FilterFacets,
+    bounds, filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry,
+    FilterFacets,
 };
 pub(crate) use group_header::badge;
 pub(crate) use presentation::{
@@ -38,7 +39,10 @@ fn status_bar_height() -> f32 {
     rem_pixels(STATUS_BAR_HEIGHT).as_f32()
 }
 
-pub(crate) fn protected_folder_message(message: String, theme: &crate::theme::OxydeTheme) -> Div {
+pub(crate) fn protected_folder_message(
+    message: SharedString,
+    theme: &crate::theme::OxydeTheme,
+) -> Div {
     div()
         .flex()
         .flex_col()

@@ -1,16 +1,16 @@
-//! What the column filters hide, in both views: a chip in the status bar and a way out of
-//! a list they empty.
+//! What the filters hide, in both views: a chip in the status bar and a way out of a list
+//! they empty.
 use crate::app::OxydeApp;
 use crate::components::dialog::button;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::elements::button::ButtonVariant;
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::theme::OxydeTheme;
-use crate::workspace::TabState;
+use crate::workspace::{TabLoadStatus, TabState};
 use gpui::prelude::*;
 use gpui::*;
 
-/// « 12 hidden », clearing the filters when clicked, while a column filter is set, its tooltip listing them.
+/// « 12 hidden », clearing the filters when clicked, while a filter is set, its tooltip listing them.
 pub(super) fn chip(
     tab: &TabState,
     pane_id: &str,
@@ -19,7 +19,7 @@ pub(super) fn chip(
     cx: &App,
 ) -> Option<impl IntoElement> {
     // The duplicates say what their filters hide above their groups.
-    if !tab.has_column_filters() || tab.is_duplicates() {
+    if tab.is_duplicates() || !tab.is_filtered() {
         return None;
     }
     let hidden = tab.files.len().saturating_sub(tab.filtered_files().len());
@@ -55,7 +55,7 @@ pub(super) fn chip(
                 cx.i18n().text(Message::FilterClearAll)
             )))
             .on_click(move |_, _, cx| {
-                handle.update(cx, |this, cx| this.clear_column_filters(&pane_id, cx))
+                handle.update(cx, |this, cx| this.clear_filters(&pane_id, cx))
             })
             .child(
                 svg()
@@ -83,15 +83,43 @@ pub(super) fn chip(
     )
 }
 
-/// The empty list's message, with « Clear filters » when the column filters emptied it.
+/// Why the list shows nothing, `None` when it shows entries.
+pub(super) fn list_message(tab: &TabState, i18n: &I18n) -> Option<SharedString> {
+    if !tab.filtered_files().is_empty() {
+        return None;
+    }
+    if !tab.files.is_empty() {
+        return Some(i18n.text(Message::EmptyFiltered));
+    }
+    Some(match &tab.load_status {
+        TabLoadStatus::Loading if tab.is_duplicates() => tab.duplicates_progress(i18n),
+        TabLoadStatus::Loading if tab.is_search() => i18n.text(Message::QuickSearchRunning),
+        TabLoadStatus::Loading => i18n.text(Message::FolderLoading),
+        TabLoadStatus::Ready => i18n.text(match &tab.quick_search {
+            _ if tab.is_duplicates() => tab.no_duplicates_message(),
+            Some(search) if search.stopped => Message::ResultsStopped,
+            Some(_) => Message::QuickSearchEmpty,
+            None => Message::FolderEmpty,
+        }),
+        TabLoadStatus::Error(message) => i18n.text(*message),
+        TabLoadStatus::ArchiveLimit(failure) => {
+            crate::format::error_detail(&failure.to_string(), i18n).into()
+        }
+        TabLoadStatus::ArchiveListing(failure) => {
+            crate::format::error_detail(&failure.to_string(), i18n).into()
+        }
+    })
+}
+
+/// The empty list's message, with « Clear filters » when the filters emptied it.
 pub(super) fn empty_message(
-    message: String,
+    message: SharedString,
     tab: &TabState,
     pane_id: &str,
     handle: Entity<OxydeApp>,
     cx: &App,
 ) -> AnyElement {
-    if tab.files.is_empty() || !tab.filtered_files().is_empty() || !tab.has_column_filters() {
+    if tab.files.is_empty() || !tab.filtered_files().is_empty() || !tab.is_filtered() {
         return div().child(message).into_any_element();
     }
     let pane_id = pane_id.to_string();
@@ -107,9 +135,7 @@ pub(super) fn empty_message(
                 cx.i18n().text(Message::FilterClearAll),
                 ButtonVariant::Secondary,
             )
-            .on_press(move |_, cx| {
-                handle.update(cx, |this, cx| this.clear_column_filters(&pane_id, cx))
-            }),
+            .on_press(move |_, cx| handle.update(cx, |this, cx| this.clear_filters(&pane_id, cx))),
         )
         .into_any_element()
 }

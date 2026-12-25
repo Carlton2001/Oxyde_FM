@@ -19,6 +19,7 @@ fn collect(root: &Path, options: AdvancedSearchOptions) -> (Vec<FileEntry>, Vec<
         {
             QuickSearchEvent::Batch(batch) => files.extend(batch),
             QuickSearchEvent::ArchiveSkipped { detail, .. } => warnings.push(detail),
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { limited } => {
                 assert!(!limited);
                 return (files, warnings);

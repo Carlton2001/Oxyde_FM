@@ -1,15 +1,15 @@
 //! What a duplicates tab shows: its table of groups, the group selected in it, whose copies
 //! the list below holds, and what filters and sorts them.
 use super::consulted::LostFiles;
-use super::folders::{is_ignored, unfolded, Folder};
 use super::groups::{Criteria, Group, GroupColumn, GroupId, Listing, Shown};
 use super::SearchCancellation;
+use crate::app::results::FolderTree;
 use crate::format::DateFormat;
 use crate::i18n::Language;
-use crate::workspace::SortDirection;
+use crate::workspace::{FileFilters, SortDirection};
 use gpui::{ScrollStrategy, UniformListScrollHandle};
 use std::cell::Cell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -35,10 +35,12 @@ pub(crate) struct GroupsView {
     /// What the search found and is still there, as last read.
     pub(super) listing: Arc<Listing>,
     pub(crate) shown: Arc<Shown>,
-    pub(super) criteria: Criteria,
-    expanded: BTreeSet<String>,
-    /// The folders of the filter's tree that no folded one hides.
-    pub(crate) folder_rows: Arc<Vec<usize>>,
+    /// The column filters and the text of the tab, as it had them on its results.
+    pub(super) filters: FileFilters,
+    pub(super) text: String,
+    column: GroupColumn,
+    direction: SortDirection,
+    pub(crate) tree: FolderTree,
     pub(crate) selected: Option<GroupId>,
     /// What another program took from it.
     pub(super) lost: Option<LostFiles>,
@@ -62,7 +64,6 @@ pub(crate) struct GroupsView {
     pub(super) unread: bool,
     pub(super) reading: bool,
     pub(crate) scroll: UniformListScrollHandle,
-    pub(crate) folder_scroll: UniformListScrollHandle,
     pub(crate) share: f32,
     /// Top and height of the table and the list together, as last painted.
     pub(crate) area: Rc<Cell<(f32, f32)>>,
@@ -75,16 +76,11 @@ impl Default for GroupsView {
         Self {
             listing: Default::default(),
             shown: Default::default(),
-            criteria: Criteria {
-                filters: Default::default(),
-                text: String::new(),
-                ignored: BTreeSet::new(),
-                column: GroupColumn::Size,
-                direction: SortDirection::Descending,
-                folders: false,
-            },
-            expanded: BTreeSet::new(),
-            folder_rows: Default::default(),
+            filters: Default::default(),
+            text: String::new(),
+            column: GroupColumn::Size,
+            direction: SortDirection::Descending,
+            tree: FolderTree::default(),
             selected: None,
             lost: None,
             one_file: Default::default(),
@@ -98,7 +94,6 @@ impl Default for GroupsView {
             unread: false,
             reading: false,
             scroll: UniformListScrollHandle::new(),
-            folder_scroll: UniformListScrollHandle::new(),
             share: TABLE_SHARE,
             area: Default::default(),
             widths: GroupWidths::default(),
@@ -117,30 +112,30 @@ impl GroupsView {
             followed: None,
             reading: false,
             scroll: UniformListScrollHandle::new(),
-            folder_scroll: UniformListScrollHandle::new(),
+            tree: self.tree.for_another_tab(),
             area: Default::default(),
             ..self.clone()
         }
     }
 
     pub(crate) fn column(&self) -> GroupColumn {
-        self.criteria.column
+        self.column
     }
 
     pub(crate) fn direction(&self) -> SortDirection {
-        self.criteria.direction
+        self.direction
     }
 
-    pub(crate) fn ignored(&self) -> &BTreeSet<String> {
-        &self.criteria.ignored
-    }
-
-    pub(crate) fn shows_folders(&self) -> bool {
-        self.criteria.folders
-    }
-
-    pub(crate) fn is_unfolded(&self, folder: &Folder) -> bool {
-        self.expanded.contains(&folder.path)
+    /// What decides the groups shown and their order, for them to be prepared.
+    pub(super) fn criteria(&self) -> Criteria {
+        Criteria {
+            filters: self.filters.clone(),
+            text: self.text.clone(),
+            ignored: self.tree.ignored().clone(),
+            column: self.column,
+            direction: self.direction,
+            folders: self.tree.is_open(),
+        }
     }
 
     /// The group whose copies are listed below.
@@ -168,7 +163,7 @@ impl GroupsView {
     /// another program took its copies: nothing is selected until the user goes on.
     /// Sorted again, the table shows its first groups; filtered, the selected one; with the
     /// files read again, it does not move.
-    pub(super) fn show(&mut self, shown: Shown) {
+    pub(super) fn show(&mut self, mut shown: Shown) {
         let filtered = Arc::ptr_eq(&shown.listing, &self.shown.listing)
             && shown.groups.len() != self.shown.groups.len();
         let sorted = std::mem::take(&mut self.sorted);
@@ -176,8 +171,8 @@ impl GroupsView {
         let gone = self
             .selected
             .is_some_and(|id| shown.listing.group(id).is_none());
+        self.tree.list(std::mem::take(&mut shown.folders));
         self.shown = Arc::new(shown);
-        self.unfold_rows();
         if self.position().is_none() {
             if let Some(lost) = self.lost_group_mut().filter(|_| !sorted && !filtered) {
                 lost.row = position.unwrap_or(lost.row);
@@ -253,37 +248,15 @@ impl GroupsView {
 
     /// Sorts by `column`, the other way when it already is.
     pub(super) fn sort(&mut self, column: GroupColumn) {
-        self.criteria.direction = if self.criteria.column != column {
+        self.direction = if self.column != column {
             column.first_direction()
-        } else if self.criteria.direction == SortDirection::Ascending {
+        } else if self.direction == SortDirection::Ascending {
             SortDirection::Descending
         } else {
             SortDirection::Ascending
         };
-        self.criteria.column = column;
+        self.column = column;
         self.sorted = true;
-    }
-
-    /// Leaves `folder` out with those it holds, or takes it back. One left out with the
-    /// folder that holds it only comes back with that one.
-    pub(super) fn toggle_ignored(&mut self, folder: &str) {
-        let ignored = &mut self.criteria.ignored;
-        if ignored.remove(folder) || is_ignored(folder, ignored) {
-            return;
-        }
-        ignored.retain(|inner| !super::folders::within(inner, folder));
-        ignored.insert(folder.to_owned());
-    }
-
-    pub(super) fn toggle_unfolded(&mut self, folder: &str) {
-        if !self.expanded.remove(folder) {
-            self.expanded.insert(folder.to_owned());
-        }
-        self.unfold_rows();
-    }
-
-    fn unfold_rows(&mut self) {
-        self.folder_rows = Arc::new(unfolded(&self.shown.folders, &self.expanded));
     }
 
     pub(super) fn edge(&self) -> f32 {

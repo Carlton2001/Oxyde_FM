@@ -1,8 +1,6 @@
 //! What a duplicates tab shows instead of a folder: the table of groups under its filters,
 //! then the copies of the selected group in the ordinary file list, each under its title.
 mod copies_header;
-mod filter_bar;
-mod folders;
 mod groups_header;
 mod lost_files;
 mod table;
@@ -11,6 +9,7 @@ use crate::app::duplicate_tab::GroupsView;
 use crate::app::{DragTarget, OxydeApp};
 use crate::components::dialog::button;
 use crate::components::file_list::render_file_list;
+use crate::components::results_bar::ResultsBar;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::elements::button::ButtonVariant;
 use crate::elements::resize_separator::resize_separator;
@@ -130,11 +129,16 @@ pub(crate) fn render(
         .when(shell.is_active_pane(), |body| {
             body.child(div().absolute().size_0().track_focus(&app.regions.groups))
         })
-        .child(filter_bar::render(&shell, cx))
-        .children(filter_bar::ignored(&shell, cx))
-        .when(view.shows_folders(), |body| {
-            body.child(folders::render(&shell, cx))
-        })
+        .children(
+            ResultsBar::new(
+                app,
+                tab,
+                pane_id,
+                handle.clone(),
+                app.regions.groups.clone(),
+            )
+            .map(|bar| bar.render(cx)),
+        )
         .child(groups_header::render(&shell, cx));
     let explanation = lost_files::explanation(&shell, cx);
     if view.shown.groups.is_empty() {

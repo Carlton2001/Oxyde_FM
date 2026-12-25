@@ -62,7 +62,6 @@ fn secondary_information_remains_readable_on_its_surfaces() {
             theme.sidebar,
             theme.header,
             theme.menu_surface,
-            theme.search_banner,
         ] {
             let ratio = contrast(theme.text_muted, background);
             assert!(ratio >= 4.5, "{id:?} secondary text: {ratio:.2}");

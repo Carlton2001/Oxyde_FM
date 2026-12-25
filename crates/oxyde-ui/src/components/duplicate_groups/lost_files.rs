@@ -1,7 +1,8 @@
 //! What another program took from the group consulted: said over its copies, or in their
 //! place once the group has none left.
 use super::Shell;
-use crate::app::duplicate_tab::{LostFiles, Roots};
+use crate::app::duplicate_tab::LostFiles;
+use crate::app::results::Roots;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::format::format_number;
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};

@@ -4,11 +4,11 @@ use super::{
     content_pool::{with_content_pool, ContentPool},
     criteria::SearchParams,
     disk_turns::{Disks, MAX_READERS},
-    entry_metadata, file_contains_content, search_archive, AdvancedSearchOptions, ContentFile,
-    Indexer, QuickSearchEvent, Stop,
+    entry_metadata, file_contains_content, found_entry, search_archive, AdvancedSearchOptions,
+    ContentFile, Indexer, QuickSearchEvent, Stop,
 };
 use crate::{
-    models::FileEntry,
+    models::{FileEntry, FileStamp},
     utils::{archive::is_archive, visibility},
 };
 use std::{
@@ -49,7 +49,6 @@ struct Candidate {
     metadata: Metadata,
     hidden: bool,
     system: bool,
-    modified: Option<u64>,
     /// `None` while its content is being read.
     matches: Option<std::io::Result<bool>>,
 }
@@ -217,7 +216,6 @@ impl Search<'_> {
             metadata,
             hidden,
             system,
-            modified,
         })
     }
 
@@ -273,28 +271,10 @@ impl Results<'_> {
         }
         let m = &candidate.metadata;
         if matches {
-            self.batch.push(
-                FileEntry {
-                    content_stamp: crate::models::FileStamp::for_entry(path, m),
-                    created: m
-                        .created()
-                        .ok()
-                        .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-                        .and_then(|duration| duration.as_millis().try_into().ok()),
-                    name: candidate.name,
-                    path: crate::utils::path_text::encode(path),
-                    is_dir: m.is_dir(),
-                    size: if m.is_dir() { 0 } else { m.len() },
-                    modified: candidate.modified.unwrap_or_default(),
-                    is_hidden: candidate.hidden,
-                    is_system: candidate.system,
-                    is_symlink: candidate.entry.file_type().is_symlink(),
-                    mode: crate::models::file_entry::unix_mode(m),
-                    is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(m),
-                    ..Default::default()
-                }
-                .with_cloud_status(self.cloud_status.as_ref().and_then(|probe| probe(path, m))),
-            );
+            let flags = (candidate.hidden, candidate.system, false);
+            let cloud_status = self.cloud_status.as_ref();
+            self.batch
+                .push(found_entry(path, candidate.name, m, flags, cloud_status));
         }
         if self.search.searches_archive(path, m) {
             match search_archive(
@@ -303,7 +283,14 @@ impl Results<'_> {
                 self.search.params,
                 self.search.cancellation,
             ) {
-                Ok(entries) => self.batch.extend(entries),
+                Ok(entries) if entries.is_empty() => {}
+                Ok(entries) => {
+                    if let Some(stamp) = FileStamp::for_entry(path, m) {
+                        let path = path.to_path_buf();
+                        self.send(QuickSearchEvent::ArchiveSearched { path, stamp })?;
+                    }
+                    self.batch.extend(entries);
+                }
                 Err(_) if self.cancelled() => return Err(Ended),
                 Err(error) => {
                     log::warn!("Archive search skipped {}: {error}", path.display());

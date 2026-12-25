@@ -1,3 +1,4 @@
+use crate::app::results::ResultFolders;
 use crate::app::{GroupSelection, OxydeApp};
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::date_groups::GroupKey;
@@ -15,11 +16,18 @@ pub(super) fn render(
     pane_id: String,
     handle: Entity<OxydeApp>,
     height: f32,
+    // Of a search: its groups by location read as its Location column.
+    folders: Option<&ResultFolders>,
     cx: &mut App,
 ) -> AnyElement {
     let theme = *OxydeTheme::global(cx);
     let checkbox = selection_checkbox(&group, selection, &pane_id, handle.clone(), theme, cx);
     let label_id = SharedString::from(format!("group-label-{pane_id}-{group:?}"));
+    let whole = group.label(cx.i18n());
+    let label = match (&group, folders) {
+        (GroupKey::Origin(_), Some(folders)) => folders.name(&whole, cx.i18n()).into(),
+        _ => whole.clone(),
+    };
     let mut args = FluentArgs::new();
     args.set("count", count);
     args.set("number", format_number(count as u64, cx.i18n().language()));
@@ -47,8 +55,8 @@ pub(super) fn render(
                 .id(label_id)
                 .min_w_0()
                 .truncate()
-                .fixed_tooltip(Tooltip::text(group.label(cx.i18n())))
-                .child(group.label(cx.i18n())),
+                .fixed_tooltip(Tooltip::text(whole))
+                .child(label),
         )
         .child(badge(
             cx.i18n().text_with_args(Message::DateGroupCount, &args),

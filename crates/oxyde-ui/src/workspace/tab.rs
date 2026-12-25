@@ -13,16 +13,6 @@ mod prepared_sort_tests;
 mod archive_watcher_tests;
 
 impl TabState {
-    pub(crate) fn quick_search_query(&self) -> Option<&str> {
-        self.quick_search
-            .as_ref()
-            .map(|search| search.query.as_str())
-            .or_else(|| {
-                let query = self.search_text.trim();
-                (self.path == "trash://" && !query.is_empty()).then_some(query)
-            })
-    }
-
     /// Whether the search field filters what is listed rather than searching a folder.
     pub(crate) fn filters_in_place(&self) -> bool {
         self.path == "trash://"
@@ -151,6 +141,7 @@ impl TabState {
             id,
             quick_search: None,
             duplicates: None,
+            results: None,
             search_input: None,
             search_slide: Default::default(),
             search_text: String::new(),

@@ -16,19 +16,34 @@ mod content;
 mod content_pool;
 mod criteria;
 mod disk_turns;
+mod found;
 mod utf16_text;
 use content::{text_reader_contains_content, ContentPattern};
 pub use criteria::ArchiveSearchLimitation;
 use criteria::{SearchParams, SearchPattern};
 #[cfg(feature = "test-support")]
 pub use disk_turns::search_as_on_an_internal_ssd_for_tests;
+pub use found::read_again;
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {
     Batch(Vec<FileEntry>),
-    ArchiveSkipped { path: String, detail: String },
-    ContentSkipped { path: String, detail: String },
-    Finished { limited: bool },
+    /// Some of the next entries are in this archive, as it was when it was read.
+    ArchiveSearched {
+        path: PathBuf,
+        stamp: crate::models::FileStamp,
+    },
+    ArchiveSkipped {
+        path: String,
+        detail: String,
+    },
+    ContentSkipped {
+        path: String,
+        detail: String,
+    },
+    Finished {
+        limited: bool,
+    },
     Failed(String),
 }
 
@@ -235,6 +250,40 @@ fn entry_metadata(entry: &walkdir::DirEntry) -> walkdir::Result<std::fs::Metadat
 #[cfg(test)]
 static METADATA_READS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
+/// An entry as a search lists it. `flags` tell whether it is hidden, then a system one.
+fn found_entry(
+    path: &Path,
+    name: String,
+    metadata: &std::fs::Metadata,
+    (hidden, system, _): (bool, bool, bool),
+    cloud_status: Option<&crate::platform::CloudStatusProbe>,
+) -> FileEntry {
+    let milliseconds = |time: SystemTime| {
+        let elapsed = time.duration_since(SystemTime::UNIX_EPOCH).ok()?;
+        u64::try_from(elapsed.as_millis()).ok()
+    };
+    FileEntry {
+        content_stamp: crate::models::FileStamp::for_entry(path, metadata),
+        created: metadata.created().ok().and_then(milliseconds),
+        name,
+        path: crate::utils::path_text::encode(path),
+        is_dir: metadata.is_dir(),
+        is_hidden: hidden,
+        is_system: system,
+        is_symlink: metadata.file_type().is_symlink(),
+        mode: crate::models::file_entry::unix_mode(metadata),
+        is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(metadata),
+        size: if metadata.is_dir() { 0 } else { metadata.len() },
+        modified: metadata
+            .modified()
+            .ok()
+            .and_then(milliseconds)
+            .unwrap_or_default(),
+        ..FileEntry::default()
+    }
+    .with_cloud_status(cloud_status.and_then(|probe| probe(path, metadata)))
+}
+
 pub fn quick_search(
     root: String,
     query: String,
@@ -308,44 +357,15 @@ pub fn quick_search(
             let name = entry.file_name().to_string_lossy().into_owned();
             if pattern.matches(&name) {
                 if let Ok(metadata) = entry_metadata(&entry) {
-                    let (hidden, system, _) =
-                        attributes.borrow_mut().of(entry.path(), &metadata, &name);
-                    batch.push(
-                        FileEntry {
-                            content_stamp: crate::models::FileStamp::for_entry(
-                                entry.path(),
-                                &metadata,
-                            ),
-                            created: metadata
-                                .created()
-                                .ok()
-                                .and_then(|time| time.duration_since(SystemTime::UNIX_EPOCH).ok())
-                                .and_then(|duration| duration.as_millis().try_into().ok()),
-                            name,
-                            path: crate::utils::path_text::encode(entry.path()),
-                            is_dir: metadata.is_dir(),
-                            is_hidden: hidden,
-                            is_system: system,
-                            is_symlink: entry.file_type().is_symlink(),
-                            mode: crate::models::file_entry::unix_mode(&metadata),
-                            is_cloud_placeholder: crate::models::file_entry::is_cloud_placeholder(
-                                &metadata,
-                            ),
-                            size: if metadata.is_dir() { 0 } else { metadata.len() },
-                            modified: metadata
-                                .modified()
-                                .unwrap_or(SystemTime::UNIX_EPOCH)
-                                .duration_since(SystemTime::UNIX_EPOCH)
-                                .unwrap_or_default()
-                                .as_millis() as u64,
-                            ..FileEntry::default()
-                        }
-                        .with_cloud_status(
-                            cloud_status
-                                .as_ref()
-                                .and_then(|probe| probe(entry.path(), &metadata)),
-                        ),
-                    );
+                    let flags = attributes.borrow_mut().of(entry.path(), &metadata, &name);
+                    let cloud_status = cloud_status.as_ref();
+                    batch.push(found_entry(
+                        entry.path(),
+                        name,
+                        &metadata,
+                        flags,
+                        cloud_status,
+                    ));
                     count += 1;
                 }
             }

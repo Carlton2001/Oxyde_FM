@@ -24,12 +24,33 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 | --- | --- |
 | Path completion | Up to 12 folders after 150 ms; Up/Down, Tab and click keep editing, Enter submits; no virtual completion |
 | Quick search | Recursive names, `*` and `?`, starts after 350 ms or Enter; no content, no archives |
-| Advanced search | Criteria in its window, results in the originating panel |
+| Advanced search | Criteria in its window, which closes once the search starts; results in the originating panel |
 | Archive search | Names and metadata through a worker; unsupported criteria are flagged |
 | Duplicates | Criteria in its window, results in a tab of the main window; name and size by default |
 
-- Results come in bounded batches; Stop keeps them. The view offers no new folder or paste; Open location reveals the file.
+- Results come in bounded batches; Stop keeps them, and the navigation bar says so. The view offers no new folder or paste; Open location reveals the file.
 - Archives are indexed by [`index_archive_contents`](../../../crates/oxyde-archive/src/commands/archive.rs): the listing worker, or the I/O worker for split RAR. An unreadable archive emits `ArchiveSkipped`; cancel is not reported as one.
+
+### Results
+
+Quick, advanced and duplicate searches show their results the same way. [`app/results`](../../../crates/oxyde-ui/src/app/results.rs) holds what they share, and [`results_bar`](../../../crates/oxyde-ui/src/components/results_bar.rs) draws the strip above the list.
+
+- The navigation bar tells what was searched and where in place of a path, then the criteria the title leaves out, and what the results lack (`navigation_bar.rs`, `search/summary.rs`). Progress takes the place of the criteria while the search runs. They give way first when room is short; the tooltip holds everything.
+- It ends with Stop while the search runs, "Modify" and a cross back to the folder searched. A pane under 560 px shows icons only.
+- "Modify" opens the Advanced Search window on the search shown, a quick one included. File choosers do not offer it.
+- A press on the blank of the bar types a path, from the folder searched.
+- The strip filters what was found and never searches again: a text, sizes, types and folders. "Clear filters" also clears the column filters.
+- The text matches names and paths from the searched folder; `*` and `?` make it a pattern.
+- Folders unfolds a tree of the folders holding results, each with its count. A folder unchecked is ignored with all it holds, and stays named in the strip.
+- Paths start at the searched folder: in the Location column, on cards, and in the headings of groups by location (`ResultFolders`).
+- Filtering runs off the UI thread with the other filters (`FileFilters`). Searching something else drops the filters.
+- A finished quick or advanced search keeps the files it found with its tab ([`results/found.rs`](../../../crates/oxyde-ui/src/app/results/found.rs)). Back and Forward show them again at once, with their filters, selection and scroll position.
+- A finished operation, F5 or a return reads those files again (`read_again`) and never searches. What is gone leaves the list, and an undo brings it back; an edited file stays without its criteria being checked again. New files show only in a new search.
+- An archive is listed again only when it was written since the search read it (`ArchiveSearched`).
+- What Oxyde renames or moves stays among the results, under its new name or folder. One renamed or moved by another program leaves the list.
+- These search again: Enter in the quick search, "Modify" then Search, a change of the hidden files, system files or result limit settings, and F5 on a search stopped or failed.
+- A refresh asked while the search runs waits for its end, then reads its files again.
+- A press among the files takes the keyboard from the filter field (`press_leaves_results_field`), so that Delete reaches the file selected.
 
 ## Duplicates
 
@@ -49,12 +70,12 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 
 - The criteria window lists the drives and the folders side by side, so that both show without scrolling.
 - The criteria window closes once its search starts, after the main window came forward. A search reuses the Duplicates tab, whose "Modify" opens that window again on the tab's locations and options, beside the folders of the open tabs.
-- The navigation bar says where the search ran in place of a path, the files it could not read, Stop while it runs and "Modify" (`navigation_bar.rs`). The progress shows in the list's place.
+- The navigation bar and the strip are those of [every search](#results), without the cross: the tab holds nothing else. The progress shows in the list's place.
 - The tab is not a folder's list: a table of groups on top, and under it the copies of the selected group, one group at a time, each under a strip that says what it lists ([`duplicate_groups`](../../../crates/oxyde-ui/src/components/duplicate_groups.rs)). Those copies are the ordinary file list, with its views, sort, selection, menus and operations.
 - `Listing` (`groups.rs`) holds everything found; `Listing::shown` filters and sorts the groups off the UI thread, by criteria kept in `GroupsView`. A change while it runs only runs it again (`refresh_duplicate_groups`).
-- Text, size, type and date keep a group by any one of its copies, and never hide copies of a group shown. The text matches names and paths from the searched folder; `*` and `?` make it a pattern. The tab's column filters serve the groups (`FileFilters::of_list` leaves the copies unfiltered), and their panel counts everything found (`filterable_files`).
-- A folder unchecked in Folders is ignored with all it holds: a group stays only by a copy elsewhere. Each folder counts the groups that have a copy in it, whatever is ignored.
-- Paths start at the searched folder, or at its name when several were searched (`Roots`).
+- Text, size, type and date keep a group by any one of its copies, and never hide copies of a group shown. The tab's column filters serve the groups (`FileFilters::of_list` leaves the copies unfiltered), and their panel counts everything found (`filterable_files`).
+- With a folder ignored, a group stays only by a copy elsewhere. Each folder counts the groups that have a copy in it, whatever is ignored.
+- When several folders were searched, paths start at the name of theirs (`Roots`).
 - "Single file" marks a group whose names are all hard links to one file: deleting one frees nothing (`is_one_file`, read in the background after the table shows).
 - `TabState::duplicates` keeps the files found while the tab is elsewhere. A finished operation, F5 or a return reads those files again (`still_duplicated`) and never searches.
 - Only the group consulted is live (`consulted.rs`); the others are not, on purpose. The folders of its copies are watched (32 at most), and its files are read when it opens and when those folders change. Once one is gone or changed, everything found is read again.

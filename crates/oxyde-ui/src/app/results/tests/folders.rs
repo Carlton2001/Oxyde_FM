@@ -84,7 +84,7 @@ fn a_folder_counts_each_group_once_and_the_busiest_come_first() {
     let tree = tree(&[&["b/x", "b/y"], &["b/x", "a"], &["c", ""]]);
     let seen: Vec<_> = tree
         .iter()
-        .map(|folder| (folder.path.as_str(), folder.depth, folder.groups))
+        .map(|folder| (folder.path.as_str(), folder.depth, folder.count))
         .collect();
     assert_eq!(
         seen,
@@ -112,4 +112,19 @@ fn only_unfolded_folders_show_what_they_hold() {
     // Unfolded under a folded one, a folder still waits for it.
     let hidden = BTreeSet::from(["a/b".to_owned()]);
     assert_eq!(paths(&tree, &unfolded(&tree, &hidden)), ["a", "e"]);
+}
+
+#[test]
+fn a_folder_goes_by_the_name_its_files_show() {
+    let i18n = I18n::for_language(crate::i18n::Language::French);
+    let folders = ResultFolders(Arc::new(roots(&["/home/me"])));
+    assert_eq!(folders.name("/home/me/a/b", &i18n), "a/b");
+    assert_eq!(
+        folders.name("/home/me", &i18n),
+        folders.of("/home/me/x", &i18n)
+    );
+    // The root of a volume ends with its separator.
+    let disk = ResultFolders(Arc::new(roots(&["/"])));
+    assert_eq!(disk.name("/etc", &i18n), "etc");
+    assert_eq!(disk.name("/", &i18n), folders.name("/home/me", &i18n));
 }

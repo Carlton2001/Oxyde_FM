@@ -387,6 +387,7 @@ filter-title-modified = Filtrar por fecha de modificación
 filter-title-deleted = Filtrar por fecha de eliminación
 filter-right-click = Clic derecho para filtrar
 filter-summary-name = Nombre: { $value }
+filter-summary-text = Texto: { $value }
 filter-hidden = { $count ->
     [one] { $number } oculto
    *[other] { $number } ocultos
@@ -599,9 +600,15 @@ tool-search = búsqueda avanzada
 
 quick-search = Búsqueda rápida
 
-quick-search-title = Buscar «{ $query }» en { $folder }
+quick-search-title = «{ $query }» en { $folder }
 
-quick-search-results = Resultados de búsqueda
+search-title-all = Búsqueda en { $folder }
+
+search-criterion-content = Contenido: { $value }
+
+search-criterion-this-folder = Sin subcarpetas
+
+search-criterion-archives = Archivos comprimidos incluidos
 
 quick-search-running = Buscando…
 
@@ -611,9 +618,7 @@ quick-search-empty = Sin resultados
 
 quick-search-failed = No se pudo buscar
 
-quick-search-clear = Borrar
-
-quick-search-stop = Detener búsqueda
+quick-search-close = Cerrar la búsqueda
 
 open-file-location = Abrir ubicación del archivo
 
@@ -1275,19 +1280,21 @@ duplicate-searched-in = Duplicados en { $folders }
 
 duplicate-skip-managed = Omitir las carpetas del sistema y de las aplicaciones
 
-duplicate-edit = Modificar…
+results-edit = Modificar…
 
-duplicate-stop = Detener
+results-stop = Detener
 
-duplicate-stopped = Búsqueda detenida.
+results-stopped = Búsqueda detenida.
 
-duplicate-filter = Filtrar los resultados…
+results-folders = Carpetas
+
+results-filter = Filtrar los resultados…
 
 duplicate-column-copies = Copias
 
 duplicate-common-folder = Ubicación común
 
-duplicate-searched-folder = (carpeta examinada)
+results-searched-folder = (carpeta examinada)
 
 duplicate-several-locations = (varias ubicaciones)
 
@@ -1305,7 +1312,11 @@ duplicate-names-of = { $count ->
    *[other] { $number } nombres para un solo archivo de { $size }
     }
 
-duplicate-ignored = Ignorada: { $folder }
+results-ignored = Ignorada: { $folder }
+
+results-ignored-hint = Los resultados de esta carpeta están ocultos. Haga clic para volver a mostrarlos.
+
+results-no-folders = Todos los resultados están directamente en la carpeta examinada.
 
 duplicate-ignored-hint = Las copias de esta carpeta no cuentan: un grupo solo permanece si tiene una en otra parte. Haga clic para volver a contarlas.
 

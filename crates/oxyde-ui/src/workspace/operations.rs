@@ -319,19 +319,21 @@ impl WorkspaceState {
                     tab.duplicates
                         .as_ref()
                         .and_then(|found| found.for_another_tab()),
+                    tab.results_for_another_tab(),
                 )
             })
         } else {
             None
         };
 
-        if let Some((path, view_mode, group_mode, duplicates)) = duplicate {
+        if let Some((path, view_mode, group_mode, duplicates, results)) = duplicate {
             self.add_tab(pane_id, path, true);
             if let Some(pane) = self.find_pane_mut(pane_id) {
                 let tab = pane.active_tab_mut();
                 tab.view_mode = view_mode;
                 tab.group_mode = group_mode;
                 tab.duplicates = duplicates;
+                tab.results = results;
             }
             self.find_pane(pane_id).map(|pane| pane.active_tab_index)
         } else {

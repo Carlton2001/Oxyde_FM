@@ -387,6 +387,7 @@ filter-title-modified = Nach Änderungsdatum filtern
 filter-title-deleted = Nach Löschdatum filtern
 filter-right-click = Rechtsklick zum Filtern
 filter-summary-name = Name: { $value }
+filter-summary-text = Text: { $value }
 filter-hidden = { $count ->
     [one] { $number } ausgeblendet
    *[other] { $number } ausgeblendet
@@ -599,9 +600,15 @@ tool-search = Erweiterte Suche
 
 quick-search = Schnellsuche
 
-quick-search-title = „{ $query }“ in { $folder } suchen
+quick-search-title = „{ $query }“ in { $folder }
 
-quick-search-results = Suchergebnisse
+search-title-all = Suche in { $folder }
+
+search-criterion-content = Inhalt: { $value }
+
+search-criterion-this-folder = Ohne Unterordner
+
+search-criterion-archives = Einschließlich Archive
 
 quick-search-running = Suche läuft…
 
@@ -611,9 +618,7 @@ quick-search-empty = Keine Ergebnisse
 
 quick-search-failed = Suche nicht möglich
 
-quick-search-clear = Leeren
-
-quick-search-stop = Suche beenden
+quick-search-close = Suche schließen
 
 open-file-location = Dateipfad öffnen
 
@@ -1275,19 +1280,21 @@ duplicate-searched-in = Duplikate in { $folders }
 
 duplicate-skip-managed = System- und Anwendungsordner überspringen
 
-duplicate-edit = Bearbeiten…
+results-edit = Bearbeiten…
 
-duplicate-stop = Beenden
+results-stop = Beenden
 
-duplicate-stopped = Suche beendet.
+results-stopped = Suche beendet.
 
-duplicate-filter = Ergebnisse filtern…
+results-folders = Ordner
+
+results-filter = Ergebnisse filtern…
 
 duplicate-column-copies = Kopien
 
 duplicate-common-folder = Gemeinsamer Ort
 
-duplicate-searched-folder = (durchsuchter Ordner)
+results-searched-folder = (durchsuchter Ordner)
 
 duplicate-several-locations = (mehrere Orte)
 
@@ -1305,7 +1312,11 @@ duplicate-names-of = { $count ->
    *[other] { $number } Namen für eine einzige Datei von { $size }
     }
 
-duplicate-ignored = Ignoriert: { $folder }
+results-ignored = Ignoriert: { $folder }
+
+results-ignored-hint = Ergebnisse in diesem Ordner sind ausgeblendet. Klicken Sie, um sie wieder anzuzeigen.
+
+results-no-folders = Alle Ergebnisse liegen direkt im durchsuchten Ordner.
 
 duplicate-ignored-hint = Kopien in diesem Ordner zählen nicht: Eine Gruppe bleibt nur, wenn sie anderswo eine hat. Klicken Sie, um sie wieder mitzuzählen.
 

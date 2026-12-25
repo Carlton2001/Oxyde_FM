@@ -249,6 +249,7 @@ impl OxydeApp {
                 path if crate::app::duplicate_tab::is_duplicates_path(path) => {
                     TabIcon::Svg("icons/files.svg")
                 }
+                _ if tab_data.is_search() => TabIcon::Svg("icons/search.svg"),
                 _ => {
                     if let Some(drive) = self
                         .places

@@ -1,6 +1,6 @@
 //! The groups a duplicate search found, as the table of its tab lists them: what each says
 //! of its files, and which ones the filters show, in what order. Built off the UI thread.
-use super::folders::{is_ignored, shared_folder, Folder, FolderCounts, Roots};
+use crate::app::results::{is_ignored, shared_folder, Folder, FolderCounts, Roots, Text};
 use crate::workspace::{resolve_native_kinds, FileFilters, SortDirection};
 use oxyde_core::utils::compare_natural;
 use oxyde_platform_api::models::{DuplicateContent, FileEntry};
@@ -41,7 +41,7 @@ impl Group {
 pub(crate) struct Listing {
     pub(crate) entries: Arc<Vec<FileEntry>>,
     pub(crate) groups: Vec<Group>,
-    pub(crate) roots: Roots,
+    pub(crate) roots: Arc<Roots>,
     /// The files of the largest group.
     pub(crate) most_copies: usize,
     /// A group has files of different sizes, found by their name alone.
@@ -52,7 +52,7 @@ impl Listing {
     /// Blocking: it asks the system for the kind of each extension.
     pub(super) fn new(mut entries: Vec<FileEntry>, roots: &[String]) -> Self {
         resolve_native_kinds(&mut entries);
-        let roots = Roots::new(roots);
+        let roots = Arc::new(Roots::new(roots));
         let mut members: BTreeMap<GroupId, Vec<usize>> = BTreeMap::new();
         for (index, entry) in entries.iter().enumerate() {
             let member = entry.duplicate.unwrap_or_default();
@@ -220,35 +220,6 @@ pub(crate) struct Shown {
     /// The files of those groups.
     pub(crate) files: usize,
     pub(crate) folders: Vec<Folder>,
-}
-
-/// The text of the filter field, a pattern once it holds `*` or `?`, as in quick search.
-struct Text {
-    text: String,
-    pattern: Option<glob::Pattern>,
-}
-
-impl Text {
-    fn new(text: &str) -> Self {
-        let text = text.trim().to_lowercase();
-        let pattern = text
-            .contains(['*', '?'])
-            .then(|| glob::Pattern::new(&text).ok())
-            .flatten();
-        Self { text, pattern }
-    }
-
-    /// Whether the name of `file`, or its path from the search's start, holds the text.
-    fn matches(&self, file: &FileEntry, roots: &Roots) -> bool {
-        if self.text.is_empty() {
-            return true;
-        }
-        let path = roots.relative(&file.path).to_lowercase();
-        match &self.pattern {
-            Some(pattern) => pattern.matches(&file.name.to_lowercase()) || pattern.matches(&path),
-            None => path.contains(&self.text) || file.name.to_lowercase().contains(&self.text),
-        }
-    }
 }
 
 #[cfg(test)]

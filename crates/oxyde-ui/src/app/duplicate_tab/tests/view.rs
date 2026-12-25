@@ -92,21 +92,6 @@ fn a_column_sorts_its_own_way_first_then_the_other() {
 }
 
 #[test]
-fn leaving_a_folder_out_covers_those_it_holds() {
-    let mut view = GroupsView::default();
-    let ignored = |view: &GroupsView| view.ignored().iter().cloned().collect::<Vec<_>>();
-    view.toggle_ignored("target/debug");
-    view.toggle_ignored("doc");
-    view.toggle_ignored("target");
-    assert_eq!(ignored(&view), ["doc", "target"]);
-    // It only comes back with the one it was left out with.
-    view.toggle_ignored("target/debug");
-    assert_eq!(ignored(&view), ["doc", "target"]);
-    view.toggle_ignored("target");
-    assert_eq!(ignored(&view), ["doc"]);
-}
-
-#[test]
 fn the_separator_leaves_room_on_both_sides() {
     let mut view = GroupsView::default();
     view.area.set((100.0, 400.0));

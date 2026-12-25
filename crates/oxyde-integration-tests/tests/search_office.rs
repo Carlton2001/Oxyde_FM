@@ -122,6 +122,9 @@ fn find(root: &Path, options: AdvancedSearchOptions) -> (Vec<String>, Vec<(Strin
             QuickSearchEvent::ArchiveSkipped { detail, .. } => {
                 panic!("Unexpected archive warning: {detail}")
             }
+            QuickSearchEvent::ArchiveSearched { path, .. } => {
+                panic!("Unexpected archive: {}", path.display())
+            }
         }
     }
 }

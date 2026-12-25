@@ -132,6 +132,7 @@ fn search(root: &Path, content: &str, limit: usize) -> (usize, usize, u64, f64, 
                 skipped += 1;
                 warnings.update(path.as_bytes());
             }
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { .. } => {}
             QuickSearchEvent::Failed(error) => panic!("{error}"),
         }

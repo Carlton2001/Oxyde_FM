@@ -49,10 +49,10 @@ pub(super) fn tab(entries: Vec<FileEntry>, options: DuplicateSearchOptions) -> T
 pub(super) fn filter(tab: &mut TabState) {
     let (filters, text) = (FileFilters::from_tab(tab), tab.search_text.clone());
     let view = &mut tab.duplicates.as_mut().unwrap().view;
-    view.criteria.filters = filters;
-    view.criteria.text = text;
+    view.filters = filters;
+    view.text = text;
     let today = chrono::Local::now().date_naive();
-    let shown = view.listing.shown(&view.criteria, today);
+    let shown = view.listing.shown(&view.criteria(), today);
     view.show(shown);
 }
 
@@ -177,7 +177,7 @@ fn an_empty_list_tells_a_stopped_search_from_one_without_duplicates() {
     let mut tab = tab(Vec::new(), Default::default());
     assert_eq!(tab.no_duplicates_message(), Message::DuplicateEmpty);
     tab.duplicates.as_mut().unwrap().stage = Stage::Stopped;
-    assert_eq!(tab.no_duplicates_message(), Message::DuplicateStopped);
+    assert_eq!(tab.no_duplicates_message(), Message::ResultsStopped);
 }
 
 #[test]

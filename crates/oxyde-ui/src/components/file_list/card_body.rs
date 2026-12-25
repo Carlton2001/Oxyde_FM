@@ -30,7 +30,7 @@ const NAME_OVERLAY_LINES: usize = 4;
 
 pub(super) struct CardBody<'a> {
     pub(super) file: &'a FileEntry,
-    pub(super) copy_folder: Option<String>,
+    pub(super) found_in: Option<String>,
     pub(super) path: String,
     pub(super) name: String,
     pub(super) is_dir: bool,
@@ -59,10 +59,10 @@ impl CardBody<'_> {
         self.file.is_hidden || self.file.is_system
     }
 
-    /// What stands under the name: the type, or a duplicate's folder, which tells it from
-    /// the other copies.
+    /// What stands under the name: the type, or the folder of a file found, which its icon
+    /// does not tell.
     fn kind(&self, cx: &App) -> String {
-        if let Some(folder) = &self.copy_folder {
+        if let Some(folder) = &self.found_in {
             folder.clone()
         } else if network_entry(self.file) {
             network_category(self.file, cx.i18n())
@@ -170,9 +170,7 @@ impl CardBody<'_> {
                 self.theme.text_muted
             })
             .text_ellipsis()
-            .when(self.copy_folder.is_some(), |line| {
-                line.text_ellipsis_middle()
-            })
+            .when(self.found_in.is_some(), |line| line.text_ellipsis_middle())
             .overflow_hidden()
             .when(self.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
             .child(kind)

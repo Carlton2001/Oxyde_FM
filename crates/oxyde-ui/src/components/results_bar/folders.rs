@@ -1,7 +1,7 @@
-//! The folders holding duplicates, the busiest first. Unchecked, a folder is left out: a
-//! group only stays by a copy it has elsewhere.
-use super::Shell;
-use crate::app::duplicate_tab::{is_ignored, Folder};
+//! The folders holding what was found, the busiest first. Unchecked, a folder is left out: its
+//! files hide, and a group of duplicates only stays by a copy it has elsewhere.
+use super::ResultsBar;
+use crate::app::results::{is_ignored, Folder};
 use crate::app::DragTarget;
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
@@ -20,7 +20,7 @@ const ROWS: usize = 8;
 /// How a folder of the tree stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Standing {
-    /// Its copies count.
+    /// Its files show, or its copies count.
     Kept,
     /// Folders in it are left out.
     Partial,
@@ -53,16 +53,19 @@ struct Row<'a> {
     index: usize,
 }
 
-pub(super) fn render(shell: &Shell, cx: &App) -> AnyElement {
+pub(super) fn render(bar: &ResultsBar, cx: &App) -> AnyElement {
     let theme = *cx.theme();
-    let view = shell.view;
-    let (rows, shown) = (view.folder_rows.clone(), view.shown.clone());
+    let (rows, folders) = (bar.tree.rows.clone(), bar.tree.folders.clone());
     let count = rows.len();
     let row_height = crate::style::row_height();
     let viewport = count.min(ROWS) as f32 * row_height;
+    if count == 0 && bar.tab.filtered_files().is_empty() {
+        // Nothing found yet, or all of it hidden: the list says so.
+        return div().into_any_element();
+    }
     if count == 0 {
         // Every file is in the searched folder itself.
-        return shell
+        return bar
             .takes_keyboard(div())
             .flex_none()
             .h(crate::style::ROW_HEIGHT)
@@ -72,45 +75,50 @@ pub(super) fn render(shell: &Shell, cx: &App) -> AnyElement {
             .bg(theme.surface)
             .text_size(rems(0.75))
             .text_color(theme.text_muted)
-            .child(cx.i18n().text(Message::DuplicateNoFolders))
+            .child(cx.i18n().text(if bar.tab.is_duplicates() {
+                Message::DuplicateNoFolders
+            } else {
+                Message::ResultsNoFolders
+            }))
             .into_any_element();
     }
-    let (handle, pane) = (shell.handle.clone(), shell.pane_id.to_owned());
-    let list = uniform_list(shell.id("folder-rows"), count, move |range, _, cx| {
+    let (handle, pane) = (bar.handle.clone(), bar.pane_id.to_owned());
+    let keyboard = bar.keyboard.clone();
+    let list = uniform_list(bar.id("folder-rows"), count, move |range, _, cx| {
         let app = handle.read(cx);
         let Some(tab) = app.state.find_pane(&pane).map(|pane| pane.active_tab()) else {
             return Vec::new();
         };
-        let Some(view) = tab.duplicate_groups() else {
+        let Some(tree) = tab.folder_tree() else {
             return Vec::new();
         };
         range
             .filter_map(|row| {
                 let index = *rows.get(row)?;
-                let folder = shown.folders.get(index)?;
+                let folder = folders.get(index)?;
                 Some(render_row(
                     Row {
                         folder,
-                        standing: Standing::of(&folder.path, view.ignored()),
-                        unfolded: view.is_unfolded(folder),
+                        standing: Standing::of(&folder.path, tree.ignored()),
+                        unfolded: tree.is_unfolded(folder),
                         index,
                     },
                     &pane,
                     &tab.id,
                     &handle,
+                    &keyboard,
                     cx,
                 ))
             })
             .collect::<Vec<_>>()
     })
-    .track_scroll(&view.folder_scroll)
+    .track_scroll(&bar.tree.scroll)
     .size_full();
-    let base = view.folder_scroll.0.borrow().base_handle.clone();
-    let dragged_pane = shell.pane_id.to_owned();
-    let dragging = matches!(&shell.app.drag_target,
-        Some(DragTarget::DuplicatesV { pane_id, folders: true, .. }) if pane_id == shell.pane_id);
-    shell
-        .takes_keyboard(div())
+    let base = bar.tree.scroll.0.borrow().base_handle.clone();
+    let dragged_pane = bar.pane_id.to_owned();
+    let dragging = matches!(&bar.app.drag_target,
+        Some(DragTarget::ResultFoldersV { pane_id, .. }) if pane_id == bar.pane_id);
+    bar.takes_keyboard(div())
         .relative()
         .flex_none()
         .h(px(viewport))
@@ -125,19 +133,18 @@ pub(super) fn render(shell: &Shell, cx: &App) -> AnyElement {
                 .w(px(crate::components::scrollbar::track_width()))
                 .child(render_scrollbar(
                     theme,
-                    shell.handle.clone(),
+                    bar.handle.clone(),
                     ScrollbarAxis::Vertical,
                     viewport,
                     count as f32 * row_height,
                     -base.offset().y.as_f32(),
                     dragging,
-                    format!("duplicate-folders-{}", shell.pane_id),
+                    format!("results-folders-{}", bar.pane_id),
                     None,
                     base,
                     move |this, track_id, viewport_h, content_h, _| {
-                        this.drag_target = Some(DragTarget::DuplicatesV {
+                        this.drag_target = Some(DragTarget::ResultFoldersV {
                             pane_id: dragged_pane.clone(),
-                            folders: true,
                             viewport_h,
                             content_h,
                             track_id,
@@ -153,6 +160,7 @@ fn render_row(
     pane_id: &str,
     tab_id: &str,
     handle: &Entity<crate::app::OxydeApp>,
+    keyboard: &FocusHandle,
     cx: &App,
 ) -> AnyElement {
     let theme: OxydeTheme = *cx.theme();
@@ -164,11 +172,12 @@ fn render_row(
     } = row;
     let above = standing == Standing::IgnoredAbove;
     let left_out = above || standing == Standing::Ignored;
-    let id = |part: &str| SharedString::from(format!("duplicate-folder-{part}-{pane_id}-{index}"));
+    let id = |part: &str| SharedString::from(format!("results-folder-{part}-{pane_id}-{index}"));
     let (unfold, unfold_tab, unfold_path) =
         (handle.clone(), tab_id.to_owned(), folder.path.clone());
     let (ignore, ignore_tab, ignore_path) =
         (handle.clone(), tab_id.to_owned(), folder.path.clone());
+    let keyboard = keyboard.clone();
     div()
         .id(id("row"))
         .h(crate::style::ROW_HEIGHT)
@@ -189,7 +198,7 @@ fn render_row(
                 MouseButton::Left,
                 move |_, _, cx| {
                     ignore.update(cx, |this, cx| {
-                        this.toggle_ignored_duplicates(&ignore_tab, &ignore_path, cx)
+                        this.toggle_ignored_folder(&ignore_tab, &ignore_path, cx)
                     })
                 },
             )
@@ -209,9 +218,9 @@ fn render_row(
                         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                             // The press stays on the chevron: the folder keeps its check.
                             cx.stop_propagation();
+                            window.focus(&keyboard, cx);
                             unfold.update(cx, |this, cx| {
-                                window.focus(&this.regions.groups, cx);
-                                this.toggle_duplicate_folder(&unfold_tab, &unfold_path, cx)
+                                this.toggle_unfolded_folder(&unfold_tab, &unfold_path, cx)
                             });
                         })
                         .child(
@@ -250,7 +259,7 @@ fn render_row(
                 // The name's size: a smaller one would sit on another line.
                 .text_color(theme.text_muted)
                 .tabular_figures()
-                .child(format_number(folder.groups as u64, cx.i18n().language())),
+                .child(format_number(folder.count as u64, cx.i18n().language())),
         )
         .into_any_element()
 }

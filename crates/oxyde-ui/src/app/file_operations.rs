@@ -506,8 +506,10 @@ impl OxydeApp {
                         OpStatus::Completed => {
                             // What it created is read off the UI thread: a large copy
                             // has many sources.
-                            let tracked =
-                                handle.update(&mut cx, |this, _| this.tracks_created_items(&op_id));
+                            let (tracked, follows) = handle.update(&mut cx, |this, _| {
+                                let follows = op_type == FileOpType::Move && this.keeps_results();
+                                (this.tracks_created_items(&op_id), follows)
+                            });
                             let created = if tracked {
                                 let (operations, id) = (operations.clone(), op_id.clone());
                                 tokio::task::spawn_blocking(move || {
@@ -518,9 +520,20 @@ impl OxydeApp {
                             } else {
                                 Vec::new()
                             };
+                            let moved = if follows {
+                                let (operations, id) = (operations.clone(), op_id.clone());
+                                tokio::task::spawn_blocking(move || {
+                                    super::created_selection::moved_items(&operations, &id)
+                                })
+                                .await
+                                .unwrap_or_default()
+                            } else {
+                                Vec::new()
+                            };
                             handle.update(&mut cx, |this, cx| {
                                 this.reporting_from(origin, |this| {
                                     this.resume_viewers_after_deletion(&op_id, false, cx);
+                                    this.follow_in_results(&moved);
                                     this.refresh_all_tabs(cx);
                                     this.created_items_ended(&op_id, created, cx);
                                     this.refresh_sidebars();

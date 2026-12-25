@@ -525,14 +525,12 @@ impl OxydeApp {
         let mut inputs = Vec::new();
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut |pane| {
-                inputs.extend(pane.tabs.iter().filter_map(|tab| {
-                    let placeholder = if tab.is_duplicates() {
-                        Message::DuplicateFilter
-                    } else {
-                        Message::QuickSearch
-                    };
-                    Some((tab.search_input.clone()?, placeholder))
-                }));
+                for tab in &pane.tabs {
+                    let query = tab.search_input.as_ref().filter(|_| !tab.is_duplicates());
+                    inputs.extend(query.cloned().map(|input| (input, Message::QuickSearch)));
+                    let filter = tab.results_field().cloned();
+                    inputs.extend(filter.map(|input| (input, Message::ResultsFilter)));
+                }
             });
         }
         for (input, placeholder) in inputs {
