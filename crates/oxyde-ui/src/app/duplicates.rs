@@ -16,6 +16,8 @@ use gpui::{FocusHandle, ScrollHandle, Subscription, Task, WeakEntity};
 pub struct DuplicateWindow {
     owner: WeakEntity<OxydeApp>,
     locations: locations::Locations,
+    /// What was last checked for the active pane.
+    followed: Vec<String>,
     /// The locations' one Tab stop, and the entry its arrows reached.
     locations_focus: FocusHandle,
     location_cursor: usize,

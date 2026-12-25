@@ -58,7 +58,7 @@ fn removing_drops_a_folder_and_its_check_but_keeps_drives() {
     let mut locations = locations();
     let path = folder("Photos");
     locations.add_folder(path.clone(), LocationKind::Added);
-    locations.select(ROOT);
+    locations.toggle(ROOT);
     locations.remove(&path);
     locations.remove(ROOT);
     assert_eq!(locations.folders().count(), 0);
@@ -91,5 +91,27 @@ fn a_search_to_change_checks_its_own_locations_alone() {
     locations.select_only(vec![asked.clone(), ROOT.into()]);
     assert!(!locations.is_selected(&kept));
     assert_eq!(locations.selected_paths(), vec![ROOT.to_string(), asked]);
-    assert!(locations.lists(&kept));
+    assert_eq!(locations.folders().count(), 2);
+}
+
+#[test]
+fn a_folder_listed_only_is_not_checked() {
+    let mut locations = locations();
+    let (active, other) = (folder("Photos"), folder("Music"));
+    for path in [&active, &other] {
+        locations.list_folder(path.clone(), LocationKind::Tab);
+    }
+    assert!(!locations.has_selection());
+    locations.select_only(vec![active.clone()]);
+    assert_eq!(locations.selected_paths(), vec![active.clone()]);
+    // Checked alone, a folder goes before those already listed.
+    locations.select_only(vec![other.clone()]);
+    let listed: Vec<_> = locations.folders().map(|l| l.path.clone()).collect();
+    assert_eq!(listed, [other, active.clone()]);
+    locations.select_only(vec![active.clone()]);
+    // Listing it again leaves its check alone, and gives the row it has.
+    let again = format!("{active}{}", std::path::MAIN_SEPARATOR);
+    assert_eq!(locations.list_folder(again, LocationKind::Tab), active);
+    assert_eq!(locations.selected_paths(), vec![active]);
+    assert_eq!(locations.folders().count(), 2);
 }

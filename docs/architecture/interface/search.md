@@ -59,6 +59,8 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - Locations list the open tabs' folders of all windows, then added folders. A drive's root checks its drive. A warning shows once two drives are checked.
 - Comparing content requires equal size. Overlapping roots are deduplicated; `$Recycle.Bin` is excluded unless a root is inside.
 - Hidden and system files are searched when the listings show them.
+- Only the active pane's folder is checked, or the folders its search looked in, and comes first in the list. From the Trash, the network or an archive, nothing is.
+- Asked again while open, the window checks the active pane's folder if it changed, and otherwise keeps what the user checked (`follow_tabs`).
 - System and application folders are skipped by default (`Platform::is_managed_folder`: Windows, program files, `AppData`, package stores), unless a root is inside one.
 - Content is compared by full BLAKE3 hash. Files over 4,096 bytes are first filtered by their first, then last 4,096 bytes.
 - A file whose size or date changed since the scan leaves its group, checked after reading and again when building the list: users delete on the strength of it.

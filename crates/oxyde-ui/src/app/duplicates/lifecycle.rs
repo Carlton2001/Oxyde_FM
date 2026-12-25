@@ -1,7 +1,11 @@
+use super::super::duplicate_tab::parse_duplicates_path;
+use super::super::search::parse_search_path;
 use super::super::OxydeApp;
 use super::criteria::Criteria;
+use super::locations::{searchable_folder, TabFolders};
 use super::DuplicateWindow;
 use crate::i18n::{I18nContext, Message};
+use crate::workspace::TabState;
 use gpui::*;
 use oxyde_platform_api::models::DriveInfo;
 use oxyde_search::commands::duplicates::DuplicateSearchOptions;
@@ -27,8 +31,9 @@ impl OxydeApp {
         self.open_duplicate_criteria(None, window, cx);
     }
 
-    /// Opens the window, or brings it forward, with the folders of the open tabs listed:
-    /// checked, unless `edited`, a search to change, has its own locations and options.
+    /// Opens the window, or brings it forward, with the folders of the open tabs listed and
+    /// that of the active pane checked, unless `edited`, a search to change, has its own
+    /// locations and options.
     pub(crate) fn open_duplicate_criteria(
         &mut self,
         edited: Option<(Vec<String>, DuplicateSearchOptions)>,
@@ -36,12 +41,12 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.context_menus.clear();
-        let folders = self.tab_folders();
+        let tabs = self.tab_folders();
         for handle in cx.windows() {
             if let Some(handle) = handle.downcast::<DuplicateWindow>() {
                 cx.defer(move |cx| {
                     let _ = handle.update(cx, |this, window, cx| {
-                        this.add_tab_folders(folders, cx);
+                        this.follow_tabs(tabs, cx);
                         if let Some(edited) = edited {
                             this.edit(edited, cx);
                         }
@@ -109,8 +114,8 @@ impl OxydeApp {
                 },
                 move |window, cx| {
                     cx.new(|cx| {
-                        let mut view =
-                            DuplicateWindow::new(owner, drives, folders, criteria, window, cx);
+                        let mut view = DuplicateWindow::new(owner, drives, criteria, window, cx);
+                        view.follow_tabs(tabs, cx);
                         if let Some(edited) = edited {
                             view.edit(edited, cx);
                         }
@@ -125,16 +130,16 @@ impl OxydeApp {
         cx.notify();
     }
 
-    /// The folders of the open tabs, in every main window, the active one first.
-    fn tab_folders(&self) -> Vec<String> {
+    /// The folders of the open tabs, in every main window.
+    fn tab_folders(&self) -> TabFolders {
         let active = self
             .state
             .find_pane(&self.state.active_pane_id)
             .map(|pane| pane.active_tab());
         let mut folders: Vec<String> = Vec::new();
-        let mut add = |tab: &crate::workspace::TabState| {
+        let mut add = |tab: &TabState| {
             if tab.archive_root.is_none()
-                && super::locations::searchable_folder(&tab.path)
+                && searchable_folder(&tab.path)
                 && !folders
                     .iter()
                     .any(|folder| crate::paths::paths_match(folder, &tab.path))
@@ -150,15 +155,31 @@ impl OxydeApp {
                 .layout
                 .visit_panes(&mut |pane| pane.tabs.iter().for_each(&mut add));
         }
-        folders
+        TabFolders {
+            active: active.map(searched_from).unwrap_or_default(),
+            open: folders,
+        }
     }
+}
+
+/// Where a search for duplicates starts from `tab`: the folder it lists, or those its own
+/// search looked in. Nowhere from the trash, the network or an archive.
+fn searched_from(tab: &TabState) -> Vec<String> {
+    if let Some((roots, _)) = parse_duplicates_path(&tab.path) {
+        return roots;
+    }
+    let searched = parse_search_path(&tab.path).map(|(root, _)| root);
+    let folder = searched.unwrap_or_else(|| tab.path.clone());
+    if tab.archive_root.is_some() || !searchable_folder(&folder) {
+        return Vec::new();
+    }
+    vec![folder]
 }
 
 impl DuplicateWindow {
     fn new(
         owner: WeakEntity<OxydeApp>,
         drives: Vec<DriveInfo>,
-        folders: Vec<String>,
         criteria: Criteria,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -171,14 +192,6 @@ impl DuplicateWindow {
                 Self::disk_label(drive, cx),
                 crate::components::icons::drive_icon_path(drive),
             );
-        }
-        for folder in folders {
-            locations.add_folder(folder, super::locations::LocationKind::Tab);
-        }
-        if !locations.has_selection() {
-            if let Some(drive) = drives.first() {
-                locations.select(&drive.path);
-            }
         }
         crate::components::tool_window::install_icon("icons/files.svg", window);
         let closing = owner.clone();
@@ -212,6 +225,7 @@ impl DuplicateWindow {
         Self {
             owner,
             locations,
+            followed: Vec::new(),
             criteria,
             // The window's Tab follows GPUI's order: only such handles are stops.
             locations_focus: cx.focus_handle().tab_stop(true),
@@ -235,7 +249,7 @@ impl DuplicateWindow {
         (roots, options): (Vec<String>, DuplicateSearchOptions),
         cx: &mut Context<Self>,
     ) {
-        self.locations.select_only(roots);
+        self.check_only(roots);
         self.criteria = options.into();
         cx.notify();
     }
@@ -253,3 +267,7 @@ impl DuplicateWindow {
             .to_string()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/lifecycle.rs"]
+mod tests;
