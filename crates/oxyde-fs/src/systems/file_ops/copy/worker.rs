@@ -45,7 +45,6 @@ struct WaitingMove {
 }
 
 /// Moves whose copies are flushed together, then whose sources are removed.
-#[derive(Default)]
 struct MoveBatch {
     moves: std::collections::VecDeque<WaitingMove>,
     volumes: Pending,
@@ -58,6 +57,15 @@ impl MoveBatch {
     const FILES: usize = 32;
     const BYTES: u64 = 256 << 20;
     const AGE: std::time::Duration = std::time::Duration::from_secs(1);
+
+    fn new(volumes: Pending) -> Self {
+        Self {
+            moves: Default::default(),
+            volumes,
+            bytes: 0,
+            started: None,
+        }
+    }
 
     fn full(&self) -> bool {
         self.moves.len() >= Self::FILES
@@ -98,7 +106,7 @@ impl FileOperationManager {
         );
 
         let _priority_guard = RestoreNormalPriority;
-        let mut batch = MoveBatch::default();
+        let mut batch = MoveBatch::new(durability.another());
         // Stops on cancellation or another worker's failure; waits during a pause.
         let checkpoint = || loop {
             if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
@@ -395,8 +403,14 @@ impl FileOperationManager {
                         output,
                     });
                     if batch.full() {
-                        Self::finish_moves(&mut batch, &operation, &processed_files, &checkpoint)
-                            .inspect_err(|message| {
+                        Self::finish_moves(
+                            &mut batch,
+                            &destination_tree,
+                            &operation,
+                            &processed_files,
+                            &checkpoint,
+                        )
+                        .inspect_err(|message| {
                             error_share.lock().unwrap().get_or_insert(message.clone());
                         })?;
                     }
@@ -409,15 +423,21 @@ impl FileOperationManager {
         idle.end();
         // Copies already kept still lose their source, stopped or not: once flushed,
         // removing it completes the move as the user asked.
-        let finished = Self::finish_moves(&mut batch, &operation, &processed_files, &|| loop {
-            if cancel.load(Ordering::Relaxed)
-                || error_share.lock().unwrap().is_some()
-                || !pause.load(Ordering::Relaxed)
-            {
-                return Ok(());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        })
+        let finished = Self::finish_moves(
+            &mut batch,
+            &destination_tree,
+            &operation,
+            &processed_files,
+            &|| loop {
+                if cancel.load(Ordering::Relaxed)
+                    || error_share.lock().unwrap().is_some()
+                    || !pause.load(Ordering::Relaxed)
+                {
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            },
+        )
         .inspect_err(|message| {
             error_share.lock().unwrap().get_or_insert(message.clone());
         });
@@ -428,6 +448,7 @@ impl FileOperationManager {
     /// A move that fails stays a copy, with its source.
     fn finish_moves(
         batch: &mut MoveBatch,
+        destination_tree: &DestinationTree,
         operation: &Mutex<FileOperation>,
         processed_files: &AtomicUsize,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
@@ -440,11 +461,14 @@ impl FileOperationManager {
         {
             let _writing =
                 crate::systems::copy_stages::enter(crate::systems::copy_stages::CopyStage::Writing);
-            batch.volumes.flush().map_err(|error| {
-                // Not removed: their copies may not be on the device.
-                batch.moves.clear();
-                format!("Cannot write the moved files to their device: {error}")
-            })?;
+            batch
+                .volumes
+                .flush_in(|flush| destination_tree.each_folder(flush))
+                .map_err(|error| {
+                    // Not removed: their copies may not be on the device.
+                    batch.moves.clear();
+                    format!("Cannot write the moved files to their device: {error}")
+                })?;
         }
         while let Some(waiting) = batch.moves.pop_front() {
             let WaitingMove {

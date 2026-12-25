@@ -68,6 +68,32 @@ impl DestinationTree {
         self.root.directory()
     }
 
+    /// Every folder held: the destination, then those created or merged into.
+    pub(super) fn each_folder(
+        &self,
+        visit: &mut dyn FnMut(&File) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let held: Vec<_> = self.directories.lock().unwrap().values().cloned().collect();
+        visit(self.root.directory())?;
+        held.iter().try_for_each(|folder| visit(folder))
+    }
+
+    /// Leaves the attributes just given to the last of the `created` folders held here, and
+    /// with them those of the others, to the flush of `pending`.
+    #[cfg(target_os = "linux")]
+    pub(super) fn record_folders(
+        &self,
+        created: &[PathBuf],
+        pending: &super::copy_durability::Pending,
+    ) -> io::Result<()> {
+        let directories = self.directories.lock().unwrap();
+        created
+            .iter()
+            .rev()
+            .find_map(|path| directories.get(path))
+            .map_or(Ok(()), |folder| pending.record(folder))
+    }
+
     pub fn path(&self) -> &Path {
         self.root.resolved_directory()
     }

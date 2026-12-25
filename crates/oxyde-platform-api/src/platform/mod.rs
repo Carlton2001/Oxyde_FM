@@ -1343,6 +1343,11 @@ pub trait Platform: Send + Sync {
     fn sync_volume(&self, _file: &std::fs::File) -> std::io::Result<()> {
         Ok(())
     }
+    /// Whether a new file or folder flushed by itself, then the folders that name it, is
+    /// found again after a power cut, without flushing the rest of its volume.
+    fn flushes_alone(&self, _file: &std::fs::File) -> bool {
+        false
+    }
     /// Removes the opened source after a verified copy has been published.
     fn remove_open_file(&self, file: &std::fs::File, path: &std::path::Path)
         -> std::io::Result<()>;

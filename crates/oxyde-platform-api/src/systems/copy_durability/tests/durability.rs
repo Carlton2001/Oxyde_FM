@@ -44,7 +44,7 @@ fn pending_volumes_flush_once_through_their_last_file_and_are_then_forgotten() {
     assert_eq!(pending.volumes.lock().unwrap().len(), 1);
     let flushed = std::cell::RefCell::new(Vec::new());
     pending
-        .flush_with(|file| {
+        .flush_volumes(|file| {
             flushed.borrow_mut().push(file.metadata()?.len());
             Ok(())
         })
@@ -63,6 +63,6 @@ fn a_failed_flush_is_reported() {
         .record(&File::create_new(root.path().join("a")).unwrap())
         .unwrap();
     assert!(pending
-        .flush_with(|_| Err(io::Error::other("device gone")))
+        .flush_volumes(|_| Err(io::Error::other("device gone")))
         .is_err());
 }

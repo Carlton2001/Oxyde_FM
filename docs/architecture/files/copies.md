@@ -19,9 +19,10 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 
 `copy_durability.rs`, `copy/worker.rs`.
 
-- A batch's new files are flushed by one `syncfs` per destination volume before the operation ends: per-file `fsync` made small files several times slower.
+- Up to 32 new files and folders are flushed one by one (`fsync`) before the operation ends, with the folders that name them, on ext4, XFS and Btrfs (`Platform::flushes_alone`). `syncfs` would also wait for all that other programs are writing to the volume: 20 s for a 20 KB file.
+- Beyond, and on other file systems, one `syncfs` per destination volume: per-file `fsync` made many small files several times slower.
 - A replacement is flushed before its rename, and a single copy outside a batch (Undo, Redo, archives) before it is kept.
-- A move removes sources in batches (32 files, 256 MiB or one second), only after `syncfs` of their destination volumes. Files already copied when it stops still lose their source.
+- A move removes sources in batches (32 files, 256 MiB or one second), only after the same flush. Files already copied when it stops still lose their source. The folders it created are flushed again once they have their attributes, before the source folders go.
 
 ## Cross-volume verification
 

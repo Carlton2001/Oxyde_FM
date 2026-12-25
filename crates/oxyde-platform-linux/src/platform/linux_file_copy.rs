@@ -156,6 +156,21 @@ pub(super) fn copy(
     })
 }
 
+/// Whether `fsync` alone keeps a new file, its name and its new parents: on ext4, XFS and
+/// Btrfs, whose log also holds what the file depends on. FAT, exFAT and the NTFS drivers
+/// have no such log for it, and a server answers for itself. A descriptor that only locates
+/// its folder (`O_PATH`) cannot be flushed.
+#[allow(
+    clippy::unnecessary_cast,
+    reason = "`f_type` is narrower on 32-bit targets"
+)]
+pub(super) fn flushes_alone(file: &File) -> bool {
+    const LOGGED: [i64; 3] = [0xEF53, 0x5846_5342, 0x9123_683E];
+    rustix::fs::fstatfs(file).is_ok_and(|status| LOGGED.contains(&(status.f_type as i64)))
+        && rustix::fs::fcntl_getfl(file)
+            .is_ok_and(|flags| !flags.contains(rustix::fs::OFlags::PATH))
+}
+
 /// Shares the whole source's blocks with the output on the volumes that can (Btrfs, XFS):
 /// nothing is read nor written.
 fn share_blocks(
@@ -274,3 +289,7 @@ fn mode(source: &std::fs::Metadata, output: &std::fs::Metadata) -> u32 {
 #[cfg(test)]
 #[path = "linux_file_copy/tests/copy.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "linux_file_copy/tests/flush.rs"]
+mod flush_tests;

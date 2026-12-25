@@ -824,7 +824,11 @@ impl FileOperationManager {
         };
 
         let error_captured = Arc::new(Mutex::new(None));
-        let durability = Arc::new(crate::systems::copy_durability::Pending::default());
+        let durability = {
+            let locked = op.lock().unwrap();
+            let items = num_tasks + locked.created_dirs.len() + locked.created_links.len();
+            Arc::new(crate::systems::copy_durability::Pending::for_items(items))
+        };
 
         // Never sent on: it disconnects when the last worker ends, even by a panic.
         let (working, ended) = std::sync::mpsc::channel::<()>();
@@ -941,8 +945,17 @@ impl FileOperationManager {
         Self::restore_created_directories(op, &destination_tree, &directory_sources);
         {
             let _writing = copy_stages.enter(crate::systems::copy_stages::CopyStage::Writing);
+            // A move flushed its files before their folders took their attributes, and the
+            // source folders that still hold them are about to go.
+            #[cfg(target_os = "linux")]
+            if is_move && deferred_moves.is_none() {
+                let created = op.lock().unwrap().created_dirs.clone();
+                destination_tree
+                    .record_folders(&created, &durability)
+                    .map_err(|error| format!("Cannot hold a created folder: {error}"))?;
+            }
             durability
-                .flush()
+                .flush_in(|flush| destination_tree.each_folder(flush))
                 .map_err(|error| format!("Cannot write the copies to their device: {error}"))?;
         }
 

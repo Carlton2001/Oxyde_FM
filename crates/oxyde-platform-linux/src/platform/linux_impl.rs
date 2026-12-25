@@ -631,6 +631,9 @@ impl Platform for LinuxPlatform {
     fn sync_volume(&self, file: &std::fs::File) -> std::io::Result<()> {
         rustix::fs::syncfs(file).map_err(Into::into)
     }
+    fn flushes_alone(&self, file: &std::fs::File) -> bool {
+        super::linux_file_copy::flushes_alone(file)
+    }
     fn remove_open_file(
         &self,
         file: &std::fs::File,

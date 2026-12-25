@@ -3,7 +3,9 @@
 //! followed by `sync`: per-file flushes cost several times the copy of small files
 //! on Btrfs and NTFS. A move still removes no source before its copy is flushed.
 //!
-//! Linux leaves the files to the page cache until `syncfs`. Windows writes each file
+//! Linux leaves the files to the page cache until `syncfs`, which also waits for what every
+//! other program is writing to the volume: a few files are flushed one by one instead, with
+//! the folders that name them, where the file system allows it. Windows writes each file
 //! and its metadata to the device at once, and shares only the flush of the device's
 //! own cache, asked through the last file written: that flush covers the whole device.
 use crate::platform::platform;
@@ -62,6 +64,9 @@ pub fn take_back() -> bool {
 #[derive(Default)]
 pub struct Pending {
     volumes: Mutex<HashMap<u64, File>>,
+    /// Whether files are kept to be flushed themselves, rather than their whole volume.
+    few: bool,
+    files: Mutex<Vec<File>>,
     since: Mutex<Option<Instant>>,
 }
 
@@ -69,10 +74,37 @@ impl Pending {
     /// Longest wait of a Windows copy in the device's own cache. The last one also stays
     /// closed to other programs until then: its handle, kept for the flush, shares nothing.
     const AGE: Duration = Duration::from_millis(250);
+    /// Files and folders worth flushing one by one: about 1 ms each on an idle SSD, where
+    /// the volume takes 3 to 10 ms for any number.
+    pub const FEW: usize = 32;
+
+    /// For an operation that writes `items` files and folders in all.
+    pub fn for_items(items: usize) -> Self {
+        Self {
+            few: items <= Self::FEW,
+            ..Self::default()
+        }
+    }
+
+    /// Another batch of the same operation.
+    pub fn another(&self) -> Self {
+        Self {
+            few: self.few,
+            ..Self::default()
+        }
+    }
 
     /// Remembers the volume holding `file`, a copy whose flush was deferred. Windows
     /// flushes through this handle, which must be the one that wrote the file.
     pub fn record(&self, file: &File) -> io::Result<()> {
+        if self.few && platform().flushes_alone(file) {
+            let file = file.try_clone()?;
+            self.files
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(file);
+            return Ok(());
+        }
         let volume = volume(file)?;
         let file = file.try_clone()?;
         let previous = {
@@ -105,12 +137,40 @@ impl Pending {
         Ok(())
     }
 
-    /// Flushes every volume recorded since the last call.
+    /// Flushes every copy recorded since the last call, for a caller that holds no folder.
     pub fn flush(&self) -> io::Result<()> {
-        self.flush_with(|file| platform().sync_volume(file))
+        self.flush_in(|_| Ok(()))
     }
 
-    fn flush_with(&self, sync: impl Fn(&File) -> io::Result<()>) -> io::Result<()> {
+    /// Flushes every copy recorded since the last call. `folders` gives each folder that
+    /// may name one of them, asked only when they are flushed one by one.
+    pub fn flush_in(
+        &self,
+        folders: impl FnOnce(&mut dyn FnMut(&File) -> io::Result<()>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let files = std::mem::take(&mut *self.files.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut result = Ok(());
+        for file in &files {
+            result = result.and(file.sync_all());
+        }
+        if let Some(last) = files.last() {
+            // A folder held without the right to read it cannot be flushed.
+            let mut whole = false;
+            result = result.and(folders(&mut |folder| {
+                if platform().flushes_alone(folder) {
+                    return folder.sync_all();
+                }
+                whole = true;
+                Ok(())
+            }));
+            if whole {
+                result = result.and(platform().sync_volume(last));
+            }
+        }
+        result.and(self.flush_volumes(|file| platform().sync_volume(file)))
+    }
+
+    fn flush_volumes(&self, sync: impl Fn(&File) -> io::Result<()>) -> io::Result<()> {
         // First: a copy recorded from here on starts a new wait.
         *self.since.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let volumes = std::mem::take(&mut *self.volumes.lock().unwrap_or_else(|e| e.into_inner()));
