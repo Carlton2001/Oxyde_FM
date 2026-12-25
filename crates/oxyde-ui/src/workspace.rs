@@ -27,6 +27,7 @@ pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
 pub(crate) use tab::created_items::CreatedItems;
+pub(crate) use tab::SelectionSnapshot;
 pub(crate) use tool_panes::is_tool_path;
 mod tree;
 mod viewer;
@@ -193,6 +194,10 @@ pub enum SizeCategory {
 #[derive(Clone)]
 pub struct TabState {
     pub quick_search: Option<crate::app::search::QuickSearchState>,
+    /// What a duplicate search found here, kept while the tab shows another location.
+    pub(crate) duplicates: Option<crate::app::duplicate_tab::DuplicateResults>,
+    /// What narrows the results of a quick or advanced search.
+    pub(crate) results: Option<crate::app::results::ResultsView>,
     pub search_input: Option<gpui::Entity<crate::components::input::TextInput>>,
     pub search_slide: crate::app::search::SearchInputSlide,
     pub search_text: String,
@@ -268,7 +273,7 @@ pub struct TabState {
     pub collapsed_groups: std::collections::HashSet<crate::date_groups::GroupKey>,
     pub cached_filtered_files: std::sync::Arc<Vec<FileEntry>>,
     presentation_cache: std::cell::RefCell<Option<std::sync::Arc<presentation::Presentation>>>,
-    selection_cache: std::cell::RefCell<Option<std::rc::Rc<tab::SelectionSnapshot>>>,
+    selection_cache: std::cell::RefCell<Option<std::rc::Rc<SelectionSnapshot>>>,
     filter_flags_cache: std::cell::RefCell<Option<filters::FlagScan>>,
     filter_cache_revision: u64,
     /// The order the last preparation left `files` in. Valid for that vector only:
@@ -299,13 +304,15 @@ pub enum TabLoadStatus {
     ArchiveListing(oxyde_core::models::error::ArchiveListingFailure),
 }
 
-#[derive(Clone, PartialEq)]
-struct FileFilters {
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct FileFilters {
     admission: Option<std::sync::Arc<admission::Admission>>,
     filter_types: std::collections::HashSet<String>,
     filter_name: String,
     filter_name_regex: bool,
-    trash_search: String,
+    /// The text of the search field where it filters the list, in lowercase.
+    search_text: String,
+    results: crate::app::results::ResultsFilter,
     filter_original_location: String,
     filter_sizes: std::collections::HashSet<SizeCategory>,
     filter_size_range: Option<SizeRange>,

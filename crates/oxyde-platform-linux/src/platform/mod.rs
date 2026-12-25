@@ -35,6 +35,7 @@ mod linux_instance;
 mod linux_io_priority;
 mod linux_library;
 mod linux_links;
+mod linux_managed_folders;
 mod linux_media;
 mod linux_mime;
 mod linux_mount_place;

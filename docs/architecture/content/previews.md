@@ -22,6 +22,7 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 - The RAM hint reads no file, blocks on no lock and never publishes unvalidated pixels.
 - Videos and tooltips without preview change at once.
 - Between two cards, the gap keeps the session and dims the previous picture; leaving the list hides it at once.
+- An item that goes away under a still pointer never reports a leave. Its region's container finds it missing from the frame (`leave_vanished`) and ends its hover as a leave would; the item that takes its place may follow.
 
 ## Presentation
 

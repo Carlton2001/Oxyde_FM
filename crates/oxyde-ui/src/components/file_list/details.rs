@@ -1,23 +1,19 @@
 use super::details_row::{render_details_row, DetailsRowParams};
 use super::group_header::render as group_header;
 use super::headers::render_headers;
-use super::presentation::status_actions;
 use super::status_bar_height;
 use crate::app::FileDropTargetExt;
 use crate::app::GroupSelection;
 use crate::app::{ContextMenuContent, ContextMenuInstance, DragTarget, FileDragData, OxydeApp};
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
-use crate::components::tooltip::NativeTooltipExt;
-use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
 use crate::date_groups::DisplayRow;
-use crate::format::{format_number, format_size};
-use crate::i18n::{FluentArgs, I18nContext, Language, Message};
+use crate::i18n::{I18nContext, Language, Message};
 use crate::scale::{logical, rem_pixels};
 use crate::style::DetailsColumnWidths;
 use crate::style::TabularFigures;
 use crate::theme::OxydeTheme;
-use crate::workspace::{PaneState, TabLoadStatus, ViewMode};
+use crate::workspace::{PaneState, TabLoadStatus};
 use gpui::prelude::*;
 use gpui::*;
 
@@ -49,31 +45,7 @@ pub(super) fn render_details_file_list(
         &active_tab.load_status,
         TabLoadStatus::Error(Message::PathAccessDenied)
     );
-    let empty_message = if !files.is_empty() {
-        None
-    } else if !active_tab.files.is_empty() {
-        Some(cx.i18n().text(Message::EmptyFiltered).to_string())
-    } else {
-        match &active_tab.load_status {
-            TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
-            TabLoadStatus::Ready => Some(
-                cx.i18n()
-                    .text(if active_tab.quick_search.is_some() {
-                        Message::QuickSearchEmpty
-                    } else {
-                        Message::FolderEmpty
-                    })
-                    .to_string(),
-            ),
-            TabLoadStatus::Error(message) => Some(cx.i18n().text(*message).to_string()),
-            TabLoadStatus::ArchiveLimit(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-            TabLoadStatus::ArchiveListing(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-        }
-    };
+    let empty_message = super::filter_status::list_message(active_tab, cx.i18n());
 
     let pane_size = view.pane_sizes.get(&pane_id).cloned().unwrap_or(Size {
         width: view.list_width,
@@ -102,11 +74,9 @@ pub(super) fn render_details_file_list(
     let estimated_v_h = (pane_size.height
         - rem_pixels(crate::style::TAB_BAR_HEIGHT).as_f32()
         - rem_pixels(crate::style::NAV_BAR_HEIGHT).as_f32()
-        - if active_tab.quick_search_query().is_some() {
-            logical(32.0)
-        } else {
-            0.0
-        }
+        - active_tab
+            .results()
+            .map_or(0.0, |results| results.bar_height.get())
         - crate::style::column_header_height()
         - status_bar_height()
         - h_track)
@@ -150,30 +120,6 @@ pub(super) fn render_details_file_list(
     let displayed_files = files.len().saturating_sub(displayed_folders);
     // A drag carries only what the filters show, never a hidden or vanished entry.
     let drag_selection = selection.shown.clone();
-    let selected_folders = selection.folders;
-    let selected_files = selection.file_count;
-    let selected_bytes = selection.bytes;
-    let selection_summary = if drag_selection.is_empty() {
-        None
-    } else {
-        let mut args = FluentArgs::new();
-        args.set("count", drag_selection.len());
-        args.set(
-            "number",
-            format_number(drag_selection.len() as u64, language),
-        );
-        args.set("folder_count", selected_folders);
-        args.set("file_count", selected_files);
-        args.set("folders", format_number(selected_folders as u64, language));
-        args.set("files", format_number(selected_files as u64, language));
-        args.set("size", format_size(selected_bytes, false, false, language));
-        let message = match (selected_folders, selected_files) {
-            (0, _) => Message::SelectedFiles,
-            (_, 0) => Message::SelectedFolders,
-            _ => Message::SelectedMixed,
-        };
-        Some(cx.i18n().text_with_args(message, &args))
-    };
     let inline_rename = view.inline_rename;
     let inline_rename_path = view.editing_path.clone();
     let inline_rename_view = view.editing_view.clone();
@@ -284,6 +230,7 @@ pub(super) fn render_details_file_list(
                                 let selected_paths = selected_paths.clone();
                                 let action_target = action_target.clone();
                                 let drag_selection = drag_selection.clone();
+                                let folders = active_tab.result_folders();
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
@@ -316,6 +263,7 @@ pub(super) fn render_details_file_list(
                                                         p_id_for_list.clone(),
                                                         h_inner.clone(),
                                                         crate::style::row_height(),
+                                                        folders.as_ref(),
                                                         cx,
                                                     )
                                                 }
@@ -356,6 +304,7 @@ pub(super) fn render_details_file_list(
                                                     is_dir,
                                                     is_selected,
                                                     is_action_target,
+                                                    folders: folders.as_ref(),
                                                     has_subdirectories,
                                                     p_id,
                                                     h,
@@ -482,13 +431,15 @@ pub(super) fn render_details_file_list(
                     background_menu(handle.clone(), pane_id.clone()),
                 ),
         )
-        .child(super::selection_button::render(
-            view,
-            &pane_id,
-            handle.clone(),
-            theme,
-            cx,
-        ))
+        .when(!active_tab.is_duplicates(), |list| {
+            list.child(super::selection_button::render(
+                view,
+                &pane_id,
+                handle.clone(),
+                theme,
+                cx,
+            ))
+        })
         // 3. Gutters interactifs
         .child(
             div()
@@ -722,6 +673,8 @@ pub(super) fn render_details_file_list(
                 .justify_center()
                 .text_color(theme.text_muted)
                 .text_size(rems(0.8125))
+                // A search's progress stays still while it counts.
+                .when(active_tab.is_duplicates(), |empty| empty.tabular_figures())
                 .child(if protected_folder {
                     super::protected_folder_message(message, &theme).into_any_element()
                 } else {
@@ -736,72 +689,14 @@ pub(super) fn render_details_file_list(
         );
     }
 
-    let count_label = |count: usize, message| {
-        let mut args = FluentArgs::new();
-        args.set("count", count);
-        args.set("number", format_number(count as u64, language));
-        cx.i18n().text_with_args(message, &args)
-    };
-    let folders_label = count_label(displayed_folders, Message::StatusFolders);
-    let files_label = count_label(displayed_files, Message::StatusFiles);
-    container = container.child(
-        div()
-            .occlude()
-            .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .absolute()
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .h(px(status_bar_height()))
-            .flex()
-            .items_center()
-            .gap_3()
-            .px_3()
-            // The action cells span the bar's height.
-            .pr_0()
-            .bg(theme.header)
-            .rounded_br(status_corner)
-            .border_t(rems(0.0625))
-            .border_color(theme.border)
-            .text_size(rems(0.75))
-            .text_color(theme.text)
-            .tabular_figures()
-            .child(folders_label)
-            .child(files_label)
-            .children(super::filter_status::chip(
-                active_tab,
-                &pane_id,
-                handle.clone(),
-                theme,
-                cx,
-            ))
-            .when_some(selection_summary, |bar, summary| {
-                bar.child("•").child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "file-selection-summary-{pane_id}"
-                        )))
-                        .min_w_0()
-                        .text_ellipsis()
-                        .overflow_hidden()
-                        .text_color(theme.accent)
-                        .fixed_tooltip(Tooltip::text(summary.clone()))
-                        .child(summary),
-                )
-            })
-            .child(div().flex_1())
-            .child(status_actions(
-                &pane_id,
-                active_tab.show_size_histogram,
-                active_tab.is_grouped(),
-                ViewMode::Details,
-                status_corner,
-                handle.clone(),
-                theme,
-                cx,
-            )),
-    );
+    container = container.child(super::status_bar::render(
+        view,
+        active_tab,
+        &pane_id,
+        (displayed_folders, displayed_files),
+        handle.clone(),
+        cx,
+    ));
 
     container.into_any_element()
 }

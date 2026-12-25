@@ -671,6 +671,11 @@ impl Platform for LinuxPlatform {
         super::linux_bulk_expand::excluded(path, name)
     }
 
+    fn is_managed_folder(&self, path: &std::path::Path) -> bool {
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        super::linux_managed_folders::is_managed(path, home.as_deref())
+    }
+
     fn trash_original_path(&self, _id: &std::path::Path) -> Option<std::path::PathBuf> {
         None
     }

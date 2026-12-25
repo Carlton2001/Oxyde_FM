@@ -70,6 +70,7 @@ pub(crate) use toasts::ToastKind;
 pub(crate) mod advanced_search;
 pub(crate) mod archive_password;
 pub(crate) mod archive_protection;
+pub(crate) mod duplicate_tab;
 pub(crate) mod duplicates;
 pub(crate) mod file_chooser;
 mod folder_handler;
@@ -81,6 +82,7 @@ mod open_many;
 pub(crate) mod open_with;
 mod quit;
 pub(crate) mod remote;
+pub(crate) mod results;
 pub(crate) mod search;
 pub(crate) mod selection;
 mod system_menus;
@@ -154,6 +156,30 @@ pub enum DragTarget {
         viewport_h: f32,
         content_h: f32,
         track_id: String,
+    },
+    /// The thumb of the folders a search's filter bar shows.
+    ResultFoldersV {
+        pane_id: String,
+        viewport_h: f32,
+        content_h: f32,
+        track_id: String,
+    },
+    /// The thumbs of a duplicates tab's groups.
+    DuplicatesV {
+        pane_id: String,
+        viewport_h: f32,
+        content_h: f32,
+        track_id: String,
+    },
+    DuplicatesH {
+        pane_id: String,
+        viewport_w: f32,
+        content_w: f32,
+        track_id: String,
+    },
+    /// The separator between a duplicates tab's groups and the copies below.
+    DuplicatesResize {
+        pane_id: String,
     },
     PaneResize {
         split_id: String,

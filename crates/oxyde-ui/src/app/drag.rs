@@ -667,14 +667,27 @@ impl OxydeApp {
                     }
                 }
             }
-            DragTarget::FileListH {
-                pane_id,
+            ref target @ (DragTarget::FileListH {
+                ref pane_id,
                 viewport_w,
                 content_w,
-                track_id,
-            } => {
-                if let Some(origin) = self.scrollbar_origins.get(&track_id) {
-                    if let Some(pane) = self.state.layout.find_pane_mut(&pane_id) {
+                ref track_id,
+            }
+            | DragTarget::DuplicatesH {
+                ref pane_id,
+                viewport_w,
+                content_w,
+                ref track_id,
+            }) => {
+                if let Some(origin) = self.scrollbar_origins.get(track_id) {
+                    let tab = self.state.find_pane(pane_id).map(|pane| pane.active_tab());
+                    let scroll = if matches!(target, DragTarget::DuplicatesH { .. }) {
+                        tab.and_then(|tab| tab.duplicate_groups())
+                            .map(|groups| &groups.scroll_h)
+                    } else {
+                        tab.map(|tab| &tab.list_scroll_h)
+                    };
+                    if let Some(scroll) = scroll {
                         let target_px = drag_scrolled(
                             viewport_w,
                             content_w,
@@ -682,9 +695,7 @@ impl OxydeApp {
                             pos.x.as_f32() - origin.x,
                             self.grab_offset,
                         );
-                        pane.active_tab_mut()
-                            .list_scroll_h
-                            .set_offset(Point::new(px(-target_px), px(0.0)));
+                        scroll.set_offset(Point::new(px(-target_px), px(0.0)));
                         return true;
                     }
                 }
@@ -708,6 +719,43 @@ impl OxydeApp {
                         .base_handle
                         .set_offset(Point::new(px(0.0), px(-target_px)));
                     return true;
+                }
+            }
+            ref target @ (DragTarget::DuplicatesV {
+                ref pane_id,
+                viewport_h,
+                content_h,
+                ref track_id,
+            }
+            | DragTarget::ResultFoldersV {
+                ref pane_id,
+                viewport_h,
+                content_h,
+                ref track_id,
+            }) => {
+                if let Some(origin) = self.scrollbar_origins.get(track_id) {
+                    let tab = self.state.find_pane(pane_id).map(|pane| pane.active_tab());
+                    let list = if matches!(target, DragTarget::ResultFoldersV { .. }) {
+                        tab.and_then(|tab| tab.folder_tree())
+                            .map(|tree| &tree.scroll)
+                    } else {
+                        tab.and_then(|tab| tab.duplicate_groups())
+                            .map(|groups| &groups.scroll)
+                    };
+                    if let Some(list) = list {
+                        let target_px = drag_scrolled(
+                            viewport_h,
+                            content_h,
+                            viewport_h,
+                            pos.y.as_f32() - origin.y,
+                            self.grab_offset,
+                        );
+                        list.0
+                            .borrow()
+                            .base_handle
+                            .set_offset(Point::new(px(0.0), px(-target_px)));
+                        return true;
+                    }
                 }
             }
             DragTarget::ContextMenuV {
@@ -769,10 +817,17 @@ impl OxydeApp {
                 | DragTarget::FileListV { .. }
                 | DragTarget::FileListH { .. }
                 | DragTarget::BreadcrumbV { .. }
+                | DragTarget::DuplicatesV { .. }
+                | DragTarget::DuplicatesH { .. }
+                | DragTarget::ResultFoldersV { .. }
                 | DragTarget::ContextMenuV { .. } => {
                     if self.move_scrollbar_thumb(&target, pos) {
                         cx.notify();
                     }
+                }
+                DragTarget::DuplicatesResize { pane_id } => {
+                    self.resize_duplicate_groups(&pane_id, pos.y.as_f32() - self.grab_offset);
+                    cx.notify();
                 }
                 DragTarget::PaneResize {
                     split_id,

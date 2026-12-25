@@ -29,8 +29,9 @@ pub fn with_grid_sort(
         pane_id,
         i18n,
     )];
-    // The network neighbourhood filters nothing, as its headers show.
-    if tab.path != "__network_vincinity__" {
+    // The network neighbourhood filters nothing, as its headers show, and the duplicates
+    // filter their groups, above the copies.
+    if tab.path != "__network_vincinity__" && !tab.is_duplicates() {
         entries.push(submenu(
             Message::FilterBy,
             dropdown::IconName::Funnel,
@@ -228,14 +229,14 @@ fn filter_items(
             }
         })
         .collect();
-    if tab.has_column_filters() {
+    if tab.is_filtered() {
         let (h, pid) = (handle, pane_id.to_string());
         items.push(dropdown::DropdownItem::separator());
         items.push(
             dropdown::DropdownItem::new(
                 i18n.text(Message::FilterClearAll).to_string(),
                 move |_, cx| {
-                    h.update(cx, |this, cx| this.clear_column_filters(&pid, cx));
+                    h.update(cx, |this, cx| this.clear_filters(&pid, cx));
                 },
             )
             .stay_open(true),

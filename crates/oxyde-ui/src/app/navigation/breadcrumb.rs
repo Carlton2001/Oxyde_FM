@@ -1,4 +1,13 @@
 use super::*;
+use crate::workspace::TabState;
+
+impl TabState {
+    /// Whether the navigation bar shows a path, to edit or to type another over: the trash
+    /// has its actions there, a search its title.
+    pub(in crate::app) fn has_path(&self) -> bool {
+        self.path != "trash://" && !self.is_search()
+    }
+}
 
 impl OxydeApp {
     /// A chevron's press: lists the folder before it, or closes its open or pending menu.
@@ -103,13 +112,12 @@ impl OxydeApp {
             .state
             .layout
             .find_pane(&pane_id)
-            .map(|pane| pane.active_tab().path.clone())
+            .map(|pane| pane.active_tab())
+            .filter(|tab| tab.has_path())
+            .map(|tab| tab.path.clone())
         else {
             return;
         };
-        if path == "trash://" {
-            return;
-        }
         let Some(handle) = self.handle.clone() else {
             return;
         };
@@ -360,6 +368,9 @@ async fn validate_path_in_background(
     .await
     .unwrap_or(false)
 }
+#[cfg(test)]
+#[path = "breadcrumb/tests/has_path.rs"]
+mod has_path_tests;
 #[cfg(test)]
 #[path = "breadcrumb/tests/validation.rs"]
 mod tests;

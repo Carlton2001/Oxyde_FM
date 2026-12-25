@@ -640,9 +640,16 @@ pub(crate) fn pane_actions(
     let mut items = with_terminal_action(items, h.clone(), path, i18n);
     history_actions::insert_menu_items(&mut items, i18n, h, view);
     if path.starts_with("search://") {
+        // Duplicates are not selected whole: a copy of each has to stay.
+        let whole: &[Message] = if crate::app::duplicate_tab::is_duplicates_path(path) {
+            &[Message::SelectAll, Message::InvertSelection]
+        } else {
+            &[]
+        };
         items.retain(|item| {
             ![Message::Paste, Message::Properties, Message::MoreOptions]
                 .iter()
+                .chain(whole)
                 .any(|message| item.label == i18n.text(*message).as_ref())
         });
     } else if in_archive {

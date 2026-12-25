@@ -182,7 +182,8 @@ impl OxydeApp {
                         app.finish_pointer_drag(cx);
                         ghost::close(cx);
                         if feedback.delete_sources {
-                            app.queue_trash_delete(paths, false, cx);
+                            let tab = origin.as_ref().map(|(_, tab)| tab.clone());
+                            app.delete_dropped(paths, tab.as_deref(), cx);
                         }
                         if feedback.cancelled {
                             if let Some((pane, tab)) =

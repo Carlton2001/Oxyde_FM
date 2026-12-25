@@ -113,6 +113,7 @@ fn find_with(
                 }
                 QuickSearchEvent::ArchiveSkipped { path, .. }
                 | QuickSearchEvent::ContentSkipped { path, .. } => found.skipped.push(path),
+                QuickSearchEvent::ArchiveSearched { .. } => {}
                 QuickSearchEvent::Finished { limited } => found.limited = Some(limited),
                 QuickSearchEvent::Failed(error) => panic!("{error}"),
             }

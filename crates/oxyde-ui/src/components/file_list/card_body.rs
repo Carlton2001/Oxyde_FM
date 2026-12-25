@@ -30,6 +30,7 @@ const NAME_OVERLAY_LINES: usize = 4;
 
 pub(super) struct CardBody<'a> {
     pub(super) file: &'a FileEntry,
+    pub(super) found_in: Option<String>,
     pub(super) path: String,
     pub(super) name: String,
     pub(super) is_dir: bool,
@@ -58,8 +59,12 @@ impl CardBody<'_> {
         self.file.is_hidden || self.file.is_system
     }
 
+    /// What stands under the name: the type, or the folder of a file found, which its icon
+    /// does not tell.
     fn kind(&self, cx: &App) -> String {
-        if network_entry(self.file) {
+        if let Some(folder) = &self.found_in {
+            folder.clone()
+        } else if network_entry(self.file) {
             network_category(self.file, cx.i18n())
         } else if self.file.is_dir {
             cx.i18n().text(Message::FileTypeFolder).to_uppercase()
@@ -165,6 +170,7 @@ impl CardBody<'_> {
                 self.theme.text_muted
             })
             .text_ellipsis()
+            .when(self.found_in.is_some(), |line| line.text_ellipsis_middle())
             .overflow_hidden()
             .when(self.dimmed(), |d| d.opacity(HIDDEN_OPACITY))
             .child(kind)

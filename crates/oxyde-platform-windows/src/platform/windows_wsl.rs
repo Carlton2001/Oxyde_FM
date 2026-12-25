@@ -75,6 +75,7 @@ pub(super) fn entries() -> Vec<FileEntry> {
             original_path: None,
             deleted_time: None,
             mode: None,
+            duplicate: None,
         })
         .collect()
 }

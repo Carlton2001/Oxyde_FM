@@ -73,7 +73,12 @@ impl OxydeApp {
         for (id, size) in &panes {
             let previous = self.pane_sizes.get(id);
             if previous.is_some_and(|old| (old.height - size.height).abs() > 1.0) {
-                if let Some(pane) = self.state.find_pane_mut(id) {
+                // The copies of a duplicates tab only have a part of the pane.
+                if let Some(pane) = self
+                    .state
+                    .find_pane_mut(id)
+                    .filter(|pane| !pane.active_tab().is_duplicates())
+                {
                     pane.active_tab_mut().keep_cursor_visible(*size);
                 }
             }

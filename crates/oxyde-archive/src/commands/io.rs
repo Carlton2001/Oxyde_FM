@@ -74,6 +74,7 @@ async fn list_dir_impl(
                 network_details: None,
                 deleted_time: Some(t.deleted_time as i64),
                 mode: None,
+                duplicate: None,
             })
             .collect();
         return Ok(entries);

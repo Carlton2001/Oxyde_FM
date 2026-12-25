@@ -163,6 +163,7 @@ fn list_seven_zip(
                         network_details: None,
                         deleted_time: None,
                         mode: None,
+                        duplicate: None,
                     });
                 }
             }

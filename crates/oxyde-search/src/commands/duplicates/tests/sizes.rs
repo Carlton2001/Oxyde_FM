@@ -17,7 +17,9 @@ fn name_only_groups_keep_each_real_size_and_a_deterministic_minimum() {
                 by_name: true,
                 by_size: false,
                 by_content: false,
+                ..Default::default()
             },
+            EVERYTHING,
         ))
         .unwrap();
     assert_eq!(groups.len(), 1);

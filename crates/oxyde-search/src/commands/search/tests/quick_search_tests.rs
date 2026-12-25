@@ -17,6 +17,7 @@ fn advanced(root: &std::path::Path, options: AdvancedSearchOptions) -> Vec<FileE
         {
             QuickSearchEvent::Batch(batch) => results.extend(batch),
             QuickSearchEvent::ArchiveSkipped { .. } => {}
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { .. } => return results,
             QuickSearchEvent::Failed(error)
             | QuickSearchEvent::ContentSkipped { detail: error, .. } => panic!("{error}"),
@@ -154,6 +155,7 @@ fn advanced_stream_respects_limit_and_content_regex() {
         {
             QuickSearchEvent::Batch(batch) => count += batch.len(),
             QuickSearchEvent::ArchiveSkipped { .. } => {}
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { limited } => {
                 assert!(limited);
                 assert_eq!(count, 2);
@@ -184,6 +186,7 @@ fn collect(
         match event {
             QuickSearchEvent::Batch(batch) => files.extend(batch),
             QuickSearchEvent::ArchiveSkipped { .. } => {}
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { limited } => return (files, limited),
             QuickSearchEvent::Failed(error)
             | QuickSearchEvent::ContentSkipped { detail: error, .. } => panic!("{error}"),

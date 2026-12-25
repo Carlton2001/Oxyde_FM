@@ -38,10 +38,7 @@ impl OxydeApp {
             .state
             .find_pane(&self.state.active_pane_id)
             .map(|pane| pane.active_tab().path.clone())
-            .filter(|path| {
-                !crate::workspace::is_tool_path(path)
-                    && super::search::parse_search_path(path).is_none()
-            });
+            .filter(|path| !crate::workspace::is_tool_path(path) && !path.starts_with("search://"));
         let state = match shown {
             Some(path) => crate::workspace::WorkspaceState::with_tab(
                 crate::workspace::TabState::new(crate::workspace::new_tab_id(), path),

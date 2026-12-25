@@ -15,7 +15,6 @@ pub struct OxydeTheme {
     pub sidebar: Hsla,           // Sidebar et panneaux latéraux
     pub header: Hsla,            // TopBar / TabBar
     pub surface: Hsla,           // Éléments de surface (Dropdowns, Modals)
-    pub search_banner: Hsla,     // Barre des résultats, distincte de la navigation et des colonnes
     pub border: Hsla,            // Bordures subtiles
     pub checkbox_border: Hsla,   // Contour neutre des cases vides
     pub text: Hsla,              // Texte principal
@@ -78,7 +77,6 @@ impl OxydeTheme {
             self.sidebar,
             self.header,
             self.surface,
-            self.search_banner,
             self.menu_surface,
             self.tab_active,
         ]

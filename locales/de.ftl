@@ -387,6 +387,7 @@ filter-title-modified = Nach Änderungsdatum filtern
 filter-title-deleted = Nach Löschdatum filtern
 filter-right-click = Rechtsklick zum Filtern
 filter-summary-name = Name: { $value }
+filter-summary-text = Text: { $value }
 filter-hidden = { $count ->
     [one] { $number } ausgeblendet
    *[other] { $number } ausgeblendet
@@ -599,9 +600,17 @@ tool-search = Erweiterte Suche
 
 quick-search = Schnellsuche
 
-quick-search-title = „{ $query }“ in { $folder } suchen
+quick-search-title = „{ $query }“ in { $folder }
 
-quick-search-results = Suchergebnisse
+search-title = Suche nach „{ $query }“ in { $folder }
+
+search-title-all = Suche in { $folder }
+
+search-criterion-content = Inhalt: { $value }
+
+search-criterion-this-folder = Ohne Unterordner
+
+search-criterion-archives = Einschließlich Archive
 
 quick-search-running = Suche läuft…
 
@@ -611,9 +620,7 @@ quick-search-empty = Keine Ergebnisse
 
 quick-search-failed = Suche nicht möglich
 
-quick-search-clear = Leeren
-
-quick-search-stop = Suche beenden
+quick-search-close = Suche schließen
 
 open-file-location = Dateipfad öffnen
 
@@ -1244,10 +1251,6 @@ duplicate-remove-folder = Aus der Liste entfernen
 
 duplicate-warning = Die Auswahl mehrerer Laufwerke kann die Suche erheblich verlangsamen.
 
-duplicate-filter = Ergebnisse filtern...
-
-duplicate-idle = Konfigurieren Sie die Suche und klicken Sie auf Suchen.
-
 duplicate-empty = Keine Duplikate gefunden.
 
 duplicate-scanning = Dateien werden durchsucht: { $current }
@@ -1264,9 +1267,6 @@ duplicate-files = { $file_count ->
    *[other] { $file_number } Dateien
     }
 
-duplicate-group = Gruppe { $index }
-
-duplicate-failed = Suche fehlgeschlagen: { $error }
 duplicate-unreadable = { $count ->
     [one] { $number } Datei konnte nicht gelesen werden und wurde nicht verglichen.
    *[other] { $number } Dateien konnten nicht gelesen werden und wurden nicht verglichen.
@@ -1276,7 +1276,104 @@ duplicate-size-range = { $min } – { $max }
 
 duplicate-disk = Datenträger Nr. { $disk }
 
-duplicate-go-to-folder = Klicken, um zum Ordner zu wechseln
+duplicate-tab-title = Duplikate
+
+duplicate-searched-in = Duplikate in { $folders }
+
+duplicate-skip-managed = System- und Anwendungsordner überspringen
+
+results-edit = Bearbeiten…
+
+results-stop = Beenden
+
+results-stopped = Suche beendet.
+
+results-folders = Ordner
+
+results-filter = Ergebnisse filtern…
+
+duplicate-column-copies = Kopien
+
+duplicate-common-folder = Gemeinsamer Ort
+
+results-searched-folder = (durchsuchter Ordner)
+
+duplicate-several-locations = (mehrere Orte)
+
+duplicate-single-file = eine einzige Datei
+
+duplicate-single-file-hint = Mehrere Namen derselben Datei auf dem Datenträger (Hardlinks): Einen davon zu löschen, gibt keinen Speicherplatz frei.
+
+duplicate-copies-of = { $count ->
+    [one] { $number } Kopie zu { $size }
+   *[other] { $number } Kopien zu je { $size }
+    }
+
+duplicate-names-of = { $count ->
+    [one] { $number } Name für eine einzige Datei von { $size }
+   *[other] { $number } Namen für eine einzige Datei von { $size }
+    }
+
+results-ignored = Ignoriert: { $folder }
+
+results-ignored-hint = Ergebnisse in diesem Ordner sind ausgeblendet. Klicken Sie, um sie wieder anzuzeigen.
+
+results-no-folders = Alle Ergebnisse liegen direkt im durchsuchten Ordner.
+
+duplicate-ignored-hint = Kopien in diesem Ordner zählen nicht: Eine Gruppe bleibt nur, wenn sie anderswo eine hat. Klicken Sie, um sie wieder mitzuzählen.
+
+duplicate-no-folders = Alle Kopien liegen direkt im durchsuchten Ordner.
+
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } von { $group_count } Duplikatgruppe
+   *[other] { $shown } von { $group_count } Duplikatgruppen
+    }
+
+duplicate-group-files = Dateien der Gruppe „{ $name }“
+
+duplicate-lost-file = „{ $name }“ ist nicht mehr in { $folder }
+
+duplicate-changed-file = „{ $name }“ wurde in { $folder } geändert
+
+duplicate-lost-files = { $count ->
+    [one] { $number } Datei dieser Gruppe ist verschwunden oder wurde geändert
+   *[other] { $number } Dateien dieser Gruppe sind verschwunden oder wurden geändert
+    }
+
+duplicate-group-over = Diese Gruppe hat keine Duplikate mehr.
+
+duplicate-identical = Identischer Inhalt
+
+duplicate-different = Unterschiedlicher Inhalt
+
+duplicate-compare = Inhalt vergleichen
+
+duplicate-comparing = Vergleich läuft…
+
+duplicate-compare-stop = Vergleich beenden
+
+duplicate-compare-failed = Inhalt kann nicht verglichen werden
+
+duplicate-last-copy-title = Löschen verweigert
+
+duplicate-last-copy = { $count ->
+    [one] Von „{ $name }“ bliebe keine Kopie übrig.
+   *[other] Von { $number } Dateien bliebe keine Kopie übrig.
+    }
+
+duplicate-last-copy-hint = { $count ->
+    [one] Heben Sie die Auswahl mindestens einer Kopie auf, um fortzufahren.
+   *[other] Heben Sie die Auswahl mindestens einer Kopie jeder Datei auf, um fortzufahren.
+    }
+
+duplicate-last-copy-files = Ausgewählte letzte Kopien
+
+duplicate-last-copy-more = { $count ->
+    [one] und { $number } weitere
+   *[other] und { $number } weitere
+    }
+
+duplicate-last-copy-unknown = Löschen verweigert: Es ließ sich nicht prüfen, ob eine Kopie übrig bliebe
 
 folder-size-empty = Leer
 folder-size-provisional-description =

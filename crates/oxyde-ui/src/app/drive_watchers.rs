@@ -5,7 +5,7 @@ use gpui::*;
 mod absences;
 mod changes;
 pub(super) use changes::{take_size_changes, SizeChanges};
-pub use changes::{DirectoryWatcher, WatcherChanges};
+pub use changes::{DirectoryChanges, DirectoryWatcher, WatcherChanges};
 use std::collections::{HashMap, HashSet};
 #[cfg(test)]
 use std::sync::{Arc, Mutex};
@@ -600,6 +600,9 @@ impl OxydeApp {
                             cx.notify();
                         });
                     }
+                    h.update(&mut cx, |this, cx| {
+                        this.follow_consulted_groups(&changed, cx)
+                    });
                 }
             }
         }));
@@ -723,6 +726,7 @@ impl OxydeApp {
                     })
                     .map(|tab| tab.watched_path()),
             );
+            needed.extend(pane.tabs.iter().flat_map(|tab| tab.consulted_folders()));
         };
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut visit);
@@ -901,12 +905,18 @@ fn redirect_tabs(
         for (index, tab) in pane.tabs.iter_mut().enumerate() {
             tab.back_stack.retain(|path| !affected(path));
             tab.forward_stack.retain(|path| !affected(path));
+            // Reads its files again: those of the drive are gone, for now.
+            if tab.is_duplicates() {
+                requests.push((pane.id.clone(), index, tab.path.clone()));
+                continue;
+            }
             if !affected(&tab.path) {
                 continue;
             }
             tab.reset_folder_sizes();
             tab.path = fallback.to_owned();
             tab.search_revision = tab.search_revision.wrapping_add(1);
+            tab.results = None;
             tab.search_input = None;
             tab.search_text.clear();
             tab.pending_reveal = None;
@@ -1056,10 +1066,8 @@ mod tests {
             root: root.clone(),
             query: "us".into(),
             running: true,
-            limited: false,
-            archive_warnings: Default::default(),
-            content_warnings: Default::default(),
             cancellation: Arc::new(super::super::search::SearchCancellation(token.clone())),
+            ..Default::default()
         });
         tab.back_stack.push(tab.path.clone());
         let mut state = super::super::WorkspaceState::new();

@@ -169,19 +169,25 @@ impl OxydeApp {
                 footer.child(self.range_editor(panel.column, range, h.clone(), theme, window, cx));
         }
         if let Some(tab) = tab {
-            footer = footer
-                .child(crate::elements::separator::horizontal(theme.menu_border))
-                // Clear filters, as the grid view's menu offers, once another column filters too.
-                .when(other_column_set(tab, panel.column), |footer| {
-                    footer.child(clear_all_row(panel.pane_id.clone(), h.clone(), theme, cx))
-                })
-                .child(keep_row(
+            // Clear filters, as the grid view's menu offers, once another column filters too.
+            let clear = other_column_set(tab, panel.column)
+                .then(|| clear_all_row(panel.pane_id.clone(), h.clone(), theme, cx));
+            // The filters of the duplicates are for them alone.
+            let keep = (!tab.is_duplicates()).then(|| {
+                keep_row(
                     tab.keep_filters,
                     panel.pane_id.clone(),
                     h.clone(),
                     theme,
                     cx,
-                ));
+                )
+            });
+            if clear.is_some() || keep.is_some() {
+                footer = footer
+                    .child(crate::elements::separator::horizontal(theme.menu_border))
+                    .children(clear)
+                    .children(keep);
+            }
         }
 
         GenericDropdown {
@@ -569,7 +575,7 @@ fn clear_all_row(
     cx: &Context<OxydeApp>,
 ) -> impl IntoElement {
     let action: crate::components::popup::keyboard::Action = Rc::new(move |_, cx| {
-        h.update(cx, |this, cx| this.clear_column_filters(&pane_id, cx));
+        h.update(cx, |this, cx| this.clear_filters(&pane_id, cx));
     });
     let click = action.clone();
     let row = div()

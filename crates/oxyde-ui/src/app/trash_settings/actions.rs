@@ -229,6 +229,7 @@ impl OxydeApp {
             if paths.is_empty() {
                 return;
             }
+            let last_copies = self.last_copy_check(pane.active_tab());
             if paths
                 .iter()
                 .any(|path| self.is_read_only_location(&pane_id, path))
@@ -239,6 +240,15 @@ impl OxydeApp {
             let confirm = self.config.confirm_delete;
             self.trash_delete_check_pending = true;
             cx.spawn(async move |this, cx| {
+                if let Some(check) = last_copies {
+                    if let Some(refusal) = check.refusal(&paths, cx).await {
+                        let _ = this.update(cx, |this, cx| {
+                            this.trash_delete_check_pending = false;
+                            this.report_refusal(refusal, cx);
+                        });
+                        return;
+                    }
+                }
                 let snapshot = paths.clone();
                 // Where nothing can be recycled, ask for the permanent deletion at
                 // once rather than failing to recycle and asking again.

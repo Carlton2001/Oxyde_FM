@@ -271,6 +271,7 @@ filter-title-modified = Filter by date modified
 filter-title-deleted = Filter by date deleted
 filter-right-click = Right-click to filter
 filter-summary-name = Name: { $value }
+filter-summary-text = Text: { $value }
 filter-hidden = { $count ->
     [one] { $number } hidden
    *[other] { $number } hidden
@@ -426,14 +427,17 @@ title-tools = Search
 tool-sizes = Calculate sizes
 tool-search = Advanced search
 quick-search = Quick search
-quick-search-title = Search “{ $query }” in { $folder }
-quick-search-results = Search results
+quick-search-title = “{ $query }” in { $folder }
+search-title = Search for “{ $query }” in { $folder }
+search-title-all = Search in { $folder }
+search-criterion-content = Content: { $value }
+search-criterion-this-folder = Without subfolders
+search-criterion-archives = Archives included
 quick-search-running = Searching…
 quick-search-limited = Result limit reached
 quick-search-empty = No results
 quick-search-failed = Unable to search
-quick-search-clear = Clear
-quick-search-stop = Stop searching
+quick-search-close = Close search
 open-file-location = Open file location
 column-location = Location
 column-state = State
@@ -964,8 +968,6 @@ duplicate-add-folder-title = Add a folder to the search
 duplicate-add-folder-accept = Add
 duplicate-remove-folder = Remove from the list
 duplicate-warning = Selecting several drives can considerably slow down the search.
-duplicate-filter = Filter results…
-duplicate-idle = Configure the search and click Search.
 duplicate-empty = No duplicates found.
 duplicate-scanning = Scanning files: { $current }
 duplicate-hashing = Comparing content: { $current } / { $total }
@@ -977,15 +979,72 @@ duplicate-files = { $file_count ->
     [one] { $file_number } file
    *[other] { $file_number } files
     }
-duplicate-group = Group { $index }
-duplicate-failed = Search failed: { $error }
 duplicate-unreadable = { $count ->
     [one] { $number } file could not be read and was not compared.
    *[other] { $number } files could not be read and were not compared.
     }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disk #{ $disk }
-duplicate-go-to-folder = Click to go to the folder
+duplicate-tab-title = Duplicates
+duplicate-searched-in = Duplicates in { $folders }
+duplicate-skip-managed = Skip system and application folders
+results-edit = Edit…
+results-stop = Stop
+results-stopped = Search stopped.
+results-folders = Folders
+results-filter = Filter results…
+duplicate-column-copies = Copies
+duplicate-common-folder = Common location
+results-searched-folder = (searched folder)
+duplicate-several-locations = (several locations)
+duplicate-single-file = single file
+duplicate-single-file-hint = Several names of the same file on the disk (hard links): deleting one frees no space.
+duplicate-copies-of = { $count ->
+    [one] { $number } copy of { $size }
+   *[other] { $number } copies of { $size }
+    }
+duplicate-names-of = { $count ->
+    [one] { $number } name for a single file of { $size }
+   *[other] { $number } names for a single file of { $size }
+    }
+results-ignored = Ignored: { $folder }
+results-ignored-hint = Results in this folder are hidden. Click to show them again.
+results-no-folders = All the results are directly in the searched folder.
+duplicate-ignored-hint = Copies in this folder do not count: a group only stays if it has one elsewhere. Click to count them again.
+duplicate-no-folders = All the copies are directly in the searched folder.
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } of { $group_count } duplicate group
+   *[other] { $shown } of { $group_count } duplicate groups
+    }
+duplicate-group-files = Files in group “{ $name }”
+duplicate-lost-file = “{ $name }” is no longer in { $folder }
+duplicate-changed-file = “{ $name }” was modified in { $folder }
+duplicate-lost-files = { $count ->
+    [one] { $number } file of this group is gone or was modified
+   *[other] { $number } files of this group are gone or were modified
+    }
+duplicate-group-over = This group has no duplicates left.
+duplicate-identical = Identical content
+duplicate-different = Different content
+duplicate-compare = Compare content
+duplicate-comparing = Comparing…
+duplicate-compare-stop = Stop comparing
+duplicate-compare-failed = Unable to compare the content
+duplicate-last-copy-title = Deletion refused
+duplicate-last-copy = { $count ->
+    [one] No copy of “{ $name }” would remain.
+   *[other] No copy of { $number } files would remain.
+    }
+duplicate-last-copy-hint = { $count ->
+    [one] Deselect at least one copy to continue.
+   *[other] Deselect at least one copy of each to continue.
+    }
+duplicate-last-copy-files = Last copies selected
+duplicate-last-copy-more = { $count ->
+    [one] and { $number } more
+   *[other] and { $number } more
+    }
+duplicate-last-copy-unknown = Deletion refused: unable to check that a copy would remain
 folder-size-empty = Empty
 folder-size-provisional-description =
     Size awaiting an update.

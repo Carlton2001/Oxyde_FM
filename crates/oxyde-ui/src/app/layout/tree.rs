@@ -16,6 +16,9 @@ fn ends_layout(node: &crate::workspace::LayoutNode, pane_id: &str) -> Option<boo
     }
 }
 
+/// The width of a pane from which its bars have room for words.
+const WORDED_FROM: f32 = 560.0;
+
 impl OxydeApp {
     /// Radius of a pane's bottom right corner: the sidebar keeps it away from the left one.
     pub(crate) fn pane_corner(&self, pane_id: &str) -> Pixels {
@@ -24,6 +27,19 @@ impl OxydeApp {
         } else {
             px(0.0)
         }
+    }
+
+    /// Whether the bars of `pane_id` have room for words: in a narrow pane, icons and numbers
+    /// leave it to what they cannot say.
+    pub(crate) fn words_bars(&self, pane_id: &str) -> bool {
+        self.pane_spans(pane_id, WORDED_FROM)
+    }
+
+    /// Whether `pane_id` is at least `width` wide, or not measured yet.
+    pub(crate) fn pane_spans(&self, pane_id: &str, width: f32) -> bool {
+        self.pane_sizes
+            .get(pane_id)
+            .is_none_or(|size| size.width >= crate::scale::logical(width))
     }
 
     pub(crate) fn render_layout_node(

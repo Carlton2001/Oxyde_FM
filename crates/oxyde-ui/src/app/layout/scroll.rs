@@ -42,6 +42,16 @@ impl OxydeApp {
             if let Some(x) = clamped(offset.x, max_h_offset) {
                 active_tab.list_scroll_h.set_offset(Point::new(x, offset.y));
             }
+            if let Some(groups) = active_tab.duplicate_groups() {
+                let width = crate::components::duplicate_groups::content_width(
+                    pane_size.width,
+                    groups.widths,
+                );
+                let offset = groups.scroll_h.offset();
+                if let Some(x) = clamped(offset.x, width - pane_size.width) {
+                    groups.scroll_h.set_offset(Point::new(x, offset.y));
+                }
+            }
         });
 
         // Clamp Breadcrumb scroll

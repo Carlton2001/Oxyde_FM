@@ -94,6 +94,7 @@ pub fn list_network_entries(
                 original_path: None,
                 deleted_time: None,
                 mode: None,
+                duplicate: None,
             }
         })
         .collect())

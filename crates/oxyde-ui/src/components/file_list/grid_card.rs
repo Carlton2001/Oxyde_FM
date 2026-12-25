@@ -12,6 +12,8 @@ use oxyde_platform_api::models::FileEntry;
 
 pub(super) struct GridCardParams<'a> {
     pub(super) file: &'a FileEntry,
+    /// In a search, the folder of the entry from the one searched.
+    pub(super) found_in: Option<String>,
     pub(super) path: String,
     pub(super) name: String,
     pub(super) is_dir: bool,
@@ -46,6 +48,7 @@ pub(super) struct GridCardParams<'a> {
 pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stateful<Div> {
     let GridCardParams {
         file,
+        found_in,
         path,
         name,
         is_dir,
@@ -223,6 +226,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         .when(grid, |card| card.child(hover_tracker(&h, &pid, &path)));
     let body = CardBody {
         file,
+        found_in,
         path: path.clone(),
         name,
         is_dir,

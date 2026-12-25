@@ -22,6 +22,8 @@ pub(crate) struct Request {
     filters: FileFilters,
     calendar: CalendarReference,
     keep_folder_sizes: bool,
+    /// The filter bar shows the folders of what a search found.
+    count_folders: bool,
     /// `source` is already in this request's order, its kinds resolved.
     sorted: bool,
 }
@@ -29,6 +31,7 @@ pub(crate) struct Prepared {
     request: Request,
     files: Arc<Vec<FileEntry>>,
     filtered: Arc<Vec<FileEntry>>,
+    folders: Option<Vec<crate::app::results::Folder>>,
     /// The column values, `None` when the files are those of the tab.
     columns: Option<(HashSet<String>, HashSet<(u64, bool, bool)>)>,
     /// `columns` holds only the appended files' values, added to the tab's.
@@ -50,10 +53,12 @@ impl Request {
                 self.direction,
             ));
             let filtered = self.filters.snapshot(&files, self.calendar.today);
+            let folders = self.folders_of(&files);
             return Prepared {
                 request: self,
                 files,
                 filtered,
+                folders,
                 columns: Some(columns),
                 columns_appended: true,
                 changed_sizes: Vec::new(),
@@ -133,15 +138,22 @@ impl Request {
             }
         }
         let filtered = self.filters.snapshot(&files, self.calendar.today);
+        let folders = self.folders_of(&files);
         let columns = (!unchanged).then(|| column_values(&files));
         Prepared {
             request: self,
             files,
             filtered,
+            folders,
             columns,
             columns_appended: false,
             changed_sizes,
         }
+    }
+
+    fn folders_of(&self, files: &[FileEntry]) -> Option<Vec<crate::app::results::Folder>> {
+        self.count_folders
+            .then(|| self.filters.count_folders(files, self.calendar.today))
     }
 }
 impl TabState {
@@ -163,9 +175,10 @@ impl TabState {
             update,
             column: self.sort_column,
             direction: self.sort_direction,
-            filters: FileFilters::from_tab(self),
+            filters: FileFilters::of_list(self),
             calendar: CalendarReference::current(),
             keep_folder_sizes: self.show_size_histogram,
+            count_folders: self.results().is_some_and(|results| results.tree.is_open()),
             sorted: self
                 .files_sorted
                 .as_ref()
@@ -201,6 +214,9 @@ impl TabState {
             self.folder_sizes.flash_updated_size(path);
         }
         self.cached_filtered_files = result.filtered;
+        if let (Some(folders), Some(results)) = (result.folders, self.results_mut()) {
+            results.tree.list(folders);
+        }
         self.presentation_cache.get_mut().take();
         if let Some((types, sizes)) = result.columns {
             if result.columns_appended {

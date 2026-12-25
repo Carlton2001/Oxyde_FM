@@ -1,6 +1,6 @@
 //! The locations as one list from the keyboard: a single Tab stop whose cursor Up, Down,
-//! Home and End move over the folders, « Add a folder… » and the drives, outlined while
-//! the keyboard holds the list. Space or Enter checks the location under it, or asks for
+//! Home and End move over the drives, the folders and « Add a folder… », Left and Right
+//! going from one column to the other, outlined while the keyboard holds the list. Space or Enter checks the location under it, or asks for
 //! a folder on « Add a folder… »; Delete removes a folder.
 use super::DuplicateWindow;
 use gpui::*;
@@ -12,8 +12,9 @@ pub(super) enum LocationEntry {
     Add,
 }
 
-/// The entry Up, Down, Home or End reaches from `current` among `count` entries.
-pub(super) fn step(current: usize, count: usize, key: &str) -> Option<usize> {
+/// The entry an arrow, Home or End reaches from `current` among `count` entries, of which
+/// the first `drives` are in the left column.
+pub(super) fn step(current: usize, count: usize, drives: usize, key: &str) -> Option<usize> {
     let last = count.checked_sub(1)?;
     let current = current.min(last);
     Some(match key {
@@ -21,19 +22,23 @@ pub(super) fn step(current: usize, count: usize, key: &str) -> Option<usize> {
         "down" => (current + 1).min(last),
         "home" => 0,
         "end" => last,
+        // The other column has an entry about as high, its last one if it is shorter.
+        "left" if drives > 0 && current >= drives => (current - drives).min(drives - 1),
+        "right" if current < drives => (drives + current).min(last),
+        "left" | "right" => current,
         _ => return None,
     })
 }
 
 impl DuplicateWindow {
-    /// The folders, « Add a folder… », then the drives.
+    /// The drives, the folders, then « Add a folder… ».
     pub(super) fn location_entries(&self) -> Vec<LocationEntry> {
         let location = |path: &String| LocationEntry::Location(path.clone());
         self.locations
-            .folders()
+            .drives()
+            .chain(self.locations.folders())
             .map(|l| location(&l.path))
             .chain([LocationEntry::Add])
-            .chain(self.locations.drives().map(|l| location(&l.path)))
             .collect()
     }
 
@@ -57,7 +62,8 @@ impl DuplicateWindow {
         }
         let entries = self.location_entries();
         let key = keystroke.key.as_str();
-        if let Some(target) = step(self.location_cursor, entries.len(), key) {
+        let drives = self.locations.drives().count();
+        if let Some(target) = step(self.location_cursor, entries.len(), drives, key) {
             self.location_cursor = target;
             cx.notify();
             return true;
@@ -67,16 +73,14 @@ impl DuplicateWindow {
         };
         match (key, entry) {
             ("space" | "enter", LocationEntry::Add) => self.choose_folder(window, cx),
-            ("space" | "enter", LocationEntry::Location(path)) if !self.running => {
-                self.locations.toggle(path)
-            }
+            ("space" | "enter", LocationEntry::Location(path)) => self.locations.toggle(path),
             // Drives stay listed: only a folder leaves the list.
             ("delete", LocationEntry::Location(path))
-                if !self.running && self.locations.folders().any(|l| &l.path == path) =>
+                if self.locations.folders().any(|l| &l.path == path) =>
             {
                 self.locations.remove(path)
             }
-            ("space" | "enter" | "delete", _) => {}
+            ("delete", _) => {}
             _ => return false,
         }
         cx.notify();

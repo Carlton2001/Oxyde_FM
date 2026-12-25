@@ -14,7 +14,9 @@ fn search(paths: Vec<PathBuf>, criteria: u8) -> (Vec<DuplicateGroup>, usize) {
                 by_name: criteria & 1 != 0,
                 by_size: criteria & 2 != 0,
                 by_content: criteria & 4 != 0,
+                ..Default::default()
             },
+            EVERYTHING,
         ))
         .unwrap();
     let scanned = state.1.lock().unwrap().current;

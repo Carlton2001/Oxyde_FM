@@ -1,17 +1,13 @@
 use super::grid_card::{render_grid_card, GridCardParams};
 use super::group_header::render as group_header;
-use super::presentation::status_actions;
 use super::status_bar_height;
 use crate::app::GroupSelection;
 use crate::app::{ContextMenuContent, ContextMenuInstance, DragTarget, OxydeApp};
 use crate::app::{FileDragData, FileDropTargetExt};
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
-use crate::components::tooltip::NativeTooltipExt;
-use crate::components::tooltip::Tooltip;
 use crate::components::{pane_context_menu_items, with_grid_sort};
 use crate::date_groups::DisplayRow;
-use crate::format::{format_number, format_size};
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{I18nContext, Message};
 use crate::scale::logical;
 use crate::style::TabularFigures;
 use crate::theme::{OxydeTheme, ThemeContext};
@@ -49,7 +45,6 @@ pub(super) fn render_grid_file_list(
     let folder_subdirectory_flags = view.folder_has_subdirs.clone();
     let active = view.state.active_pane_id == pane_id;
     let theme = *cx.theme();
-    let lang = cx.i18n().language();
     let pane_width = view
         .pane_sizes
         .get(&pane_id)
@@ -92,39 +87,9 @@ pub(super) fn render_grid_file_list(
         &tab.load_status,
         TabLoadStatus::Error(Message::PathAccessDenied)
     );
-    let empty_message = if !files.is_empty() {
-        None
-    } else if !tab.files.is_empty() {
-        Some(cx.i18n().text(Message::EmptyFiltered).to_string())
-    } else {
-        match &tab.load_status {
-            TabLoadStatus::Loading => Some(cx.i18n().text(Message::FolderLoading).to_string()),
-            TabLoadStatus::Ready => Some(
-                cx.i18n()
-                    .text(if tab.quick_search.is_some() {
-                        Message::QuickSearchEmpty
-                    } else {
-                        Message::FolderEmpty
-                    })
-                    .to_string(),
-            ),
-            TabLoadStatus::Error(message) => Some(cx.i18n().text(*message).to_string()),
-            TabLoadStatus::ArchiveLimit(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-            TabLoadStatus::ArchiveListing(failure) => {
-                Some(crate::format::error_detail(&failure.to_string(), cx.i18n()))
-            }
-        }
-    };
+    let empty_message = super::filter_status::list_message(tab, cx.i18n());
     let folders = presentation.folders;
     let file_count = files.len().saturating_sub(folders);
-    let mut folder_args = FluentArgs::new();
-    folder_args.set("count", folders);
-    folder_args.set("number", format_number(folders as u64, lang));
-    let mut file_args = FluentArgs::new();
-    file_args.set("count", file_count);
-    file_args.set("number", format_number(file_count as u64, lang));
     let contents = if let Some(message) = empty_message {
         div()
             .id(SharedString::from(format!("file-grid-empty-{pane_id}")))
@@ -137,6 +102,8 @@ pub(super) fn render_grid_file_list(
             .when(protected_folder, |empty| empty.items_center())
             .text_color(theme.text_muted)
             .text_size(rems(0.8125))
+            // A search's progress stays still while it counts.
+            .when(tab.is_duplicates(), |empty| empty.tabular_figures())
             .child(if protected_folder {
                 super::protected_folder_message(message, &theme).into_any_element()
             } else {
@@ -210,6 +177,7 @@ pub(super) fn render_grid_file_list(
             let folder_subdirectory_flags = folder_subdirectory_flags.clone();
             let hovered_card = hovered_card.clone();
             let cloud_badges = view.cloud_badge_snapshot();
+            let result_folders = tab.result_folders();
             move |range: std::ops::Range<usize>, cx: &mut App| {
                 range
                     .map(|row_index| {
@@ -228,6 +196,7 @@ pub(super) fn render_grid_file_list(
                                     pane_id.clone(),
                                     handle.clone(),
                                     crate::style::row_height(),
+                                    result_folders.as_ref(),
                                     cx,
                                 ))
                             }
@@ -272,6 +241,9 @@ pub(super) fn render_grid_file_list(
                                 render_grid_card(
                                     GridCardParams {
                                         file,
+                                        found_in: result_folders
+                                            .as_ref()
+                                            .map(|folders| folders.of(&path, cx.i18n())),
                                         path,
                                         name,
                                         is_dir,
@@ -603,13 +575,15 @@ pub(super) fn render_grid_file_list(
             theme.background
         })
         .child(contents)
-        .child(super::selection_button::render(
-            view,
-            &pane_id,
-            handle.clone(),
-            theme,
-            cx,
-        ))
+        .when(!tab.is_duplicates(), |list| {
+            list.child(super::selection_button::render(
+                view,
+                &pane_id,
+                handle.clone(),
+                theme,
+                cx,
+            ))
+        })
         .when_some(
             match &view.drag_target {
                 Some(DragTarget::SelectionRectangle {
@@ -636,85 +610,12 @@ pub(super) fn render_grid_file_list(
             },
             |root, overlay| root.child(overlay),
         )
-        .child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom_0()
-                .h(px(status_bar_height()))
-                .occlude()
-                .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
-                .on_scroll(|_, _, cx| cx.stop_propagation())
-                .min_w_0()
-                .flex_none()
-                .overflow_hidden()
-                .flex()
-                .items_center()
-                .gap_3()
-                .px_3()
-                // The action cells span the bar's height.
-                .pr_0()
-                .bg(theme.header)
-                .rounded_br(status_corner)
-                .border_t(rems(0.0625))
-                .border_color(theme.border)
-                .text_size(rems(0.75))
-                .text_color(theme.text)
-                .tabular_figures()
-                .child(
-                    cx.i18n()
-                        .text_with_args(Message::StatusFolders, &folder_args),
-                )
-                .child(cx.i18n().text_with_args(Message::StatusFiles, &file_args))
-                .children(super::filter_status::chip(
-                    tab,
-                    &pane_id,
-                    handle.clone(),
-                    theme,
-                    cx,
-                ))
-                .when(!selected.is_empty(), |bar| {
-                    let (folder_count, file_count, size) =
-                        (selection.folders, selection.file_count, selection.bytes);
-                    let count = selection.shown.len();
-                    let mut args = FluentArgs::new();
-                    args.set("count", count);
-                    args.set("number", format_number(count as u64, lang));
-                    args.set("folder_count", folder_count);
-                    args.set("file_count", file_count);
-                    args.set("folders", format_number(folder_count as u64, lang));
-                    args.set("files", format_number(file_count as u64, lang));
-                    args.set("size", format_size(size, false, false, lang));
-                    let message = match (folder_count, file_count) {
-                        (0, _) => Message::SelectedFiles,
-                        (_, 0) => Message::SelectedFolders,
-                        _ => Message::SelectedMixed,
-                    };
-                    let summary = cx.i18n().text_with_args(message, &args);
-                    bar.child("•").child(
-                        div()
-                            .id(SharedString::from(format!(
-                                "file-selection-summary-{pane_id}"
-                            )))
-                            .min_w_0()
-                            .text_ellipsis()
-                            .overflow_hidden()
-                            .text_color(theme.accent)
-                            .fixed_tooltip(Tooltip::text(summary.clone()))
-                            .child(summary),
-                    )
-                })
-                .child(div().flex_1())
-                .child(status_actions(
-                    &pane_id,
-                    tab.show_size_histogram,
-                    tab.is_grouped(),
-                    tab.view_mode,
-                    status_corner,
-                    handle.clone(),
-                    theme,
-                    cx,
-                )),
-        )
+        .child(super::status_bar::render(
+            view,
+            tab,
+            &pane_id,
+            (folders, file_count),
+            handle.clone(),
+            cx,
+        ))
 }

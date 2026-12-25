@@ -28,11 +28,55 @@ struct Notice {
     note: Option<SharedString>,
     cause: Option<String>,
     locations: Vec<String>,
+    locations_label: Message,
     more: Option<SharedString>,
     hint: Option<SharedString>,
 }
 
+/// Files named by a refused deletion, the others being counted.
+const SHOWN_LAST_COPIES: usize = 5;
+
+/// A deletion refused because it would leave no copy: `detail` lists a file per line.
+fn last_copy(detail: &str, i18n: &I18n) -> Notice {
+    use oxyde_core::utils::path_text::display;
+    let paths: Vec<&str> = detail.lines().collect();
+    let counted = |count: usize| {
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        args.set("number", format_number(count as u64, i18n.language()));
+        args
+    };
+    let mut args = counted(paths.len());
+    args.set(
+        "name",
+        paths
+            .first()
+            .and_then(|path| std::path::Path::new(path).file_name())
+            .map(|name| display(&name.to_string_lossy()))
+            .unwrap_or_default(),
+    );
+    let omitted = paths.len().saturating_sub(SHOWN_LAST_COPIES);
+    Notice {
+        title: i18n.text(Message::DuplicateLastCopyTitle),
+        heading: i18n.text_with_args(Message::DuplicateLastCopy, &args),
+        note: None,
+        cause: None,
+        locations: paths
+            .iter()
+            .take(SHOWN_LAST_COPIES)
+            .map(|path| display(path))
+            .collect(),
+        locations_label: Message::DuplicateLastCopyFiles,
+        more: (omitted > 0)
+            .then(|| i18n.text_with_args(Message::DuplicateLastCopyMore, &counted(omitted))),
+        hint: Some(i18n.text_with_args(Message::DuplicateLastCopyHint, &args)),
+    }
+}
+
 fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
+    if key == Message::DuplicateLastCopy {
+        return last_copy(detail, i18n);
+    }
     if let Some((failure, _)) =
         oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
     {
@@ -42,6 +86,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
             note: None,
             cause: Some(crate::format::format_failure(&failure, i18n)),
             locations: Vec::new(),
+            locations_label: Message::ArchiveRecoveryLocations,
             more: None,
             hint: Some(i18n.text(Message::FormatFailedHint)),
         };
@@ -75,6 +120,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
                 .iter()
                 .map(|path| display_paths(path))
                 .collect(),
+            locations_label: Message::ArchiveRecoveryLocations,
             more,
             hint: Some(i18n.text(hint)),
         };
@@ -104,6 +150,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
             note,
             cause: Some(error_detail(cause, i18n)),
             locations: Vec::new(),
+            locations_label: Message::ArchiveRecoveryLocations,
             more: None,
             hint: retry.then(|| i18n.text(Message::DeleteRetryHint)),
         };
@@ -120,6 +167,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
         note: None,
         cause: (!detail.trim().is_empty()).then(|| error_detail(detail, i18n)),
         locations: Vec::new(),
+        locations_label: Message::ArchiveRecoveryLocations,
         more: None,
         hint: None,
     }
@@ -152,11 +200,7 @@ fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement>
         paragraphs.push(confirmation::detail(note, theme));
     }
     if !notice.locations.is_empty() {
-        let mut list = panel(
-            theme,
-            theme.text_muted,
-            i18n.text(Message::ArchiveRecoveryLocations),
-        );
+        let mut list = panel(theme, theme.text_muted, i18n.text(notice.locations_label));
         for location in notice.locations {
             list = list.child(div().child(location));
         }
@@ -205,6 +249,12 @@ pub(super) fn render_notice(
     let theme = *cx.theme();
     let notice = notice(key, &detail, retry, cx.i18n());
     let title = notice.title.clone();
+    // A refusal destroyed nothing and failed nothing.
+    let (icon, tone) = if key == Message::DuplicateLastCopy {
+        ("icons/files.svg", Tone::Neutral)
+    } else {
+        ("icons/circle-x.svg", Tone::Danger)
+    };
     let paragraphs = paragraphs(notice, cx.i18n(), theme);
     let keyboard = owner.clone();
     let close = owner.clone();
@@ -229,16 +279,9 @@ pub(super) fn render_notice(
     let modal = Modal::new(
         "operation-notice",
         title,
-        confirmation::body(
-            "icons/circle-x.svg",
-            Tone::Danger,
-            SharedString::default(),
-            paragraphs,
-            None,
-            theme,
-        ),
+        confirmation::body(icon, tone, SharedString::default(), paragraphs, None, theme),
     )
-    .title_icon("icons/circle-x.svg")
+    .title_icon(icon)
     .on_close(move |_, cx| dismiss(&close, cx))
     .button(
         dialog::button(

@@ -70,7 +70,9 @@ fn groups_around_the_partial_hash_size_match_a_byte_comparison() {
                 by_name: false,
                 by_size: true,
                 by_content: true,
+                ..Default::default()
             },
+            EVERYTHING,
         ))
         .unwrap();
     let sizes: Vec<u64> = groups.iter().map(|group| group.size).collect();
@@ -165,6 +167,7 @@ fn published(files: Vec<ScannedFile>, criteria: (bool, bool, bool)) -> Vec<Vec<S
         by_name: criteria.0,
         by_size: criteria.1,
         by_content: criteria.2,
+        ..Default::default()
     };
     publish(
         vec![(files[0].size, files)],

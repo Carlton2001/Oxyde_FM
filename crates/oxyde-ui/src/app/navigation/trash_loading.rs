@@ -151,5 +151,6 @@ fn file_entry(entry: TrashEntry) -> FileEntry {
         files_count: None,
         network_details: None,
         mode: None,
+        duplicate: None,
     }
 }

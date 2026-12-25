@@ -12,6 +12,10 @@ mod sorting_session_tests;
 #[path = "tests/restore.rs"]
 mod restore_tests;
 
+#[cfg(test)]
+#[path = "tests/duplicates_session.rs"]
+mod duplicates_session_tests;
+
 /// What restoring a layout checks across its panes: one Viewer and one settings tab
 /// at most, each alone in its pane, and tab identifiers that name one tab each.
 #[derive(Default)]
@@ -21,27 +25,51 @@ struct Restore {
     ids: std::collections::HashSet<String>,
 }
 
+/// The tabs a session keeps, with their places: a duplicate search does not start again by
+/// itself, on whole drives, at the next launch. A pane holding nothing else keeps its first
+/// tab, which opens home.
+fn saved_tabs(pane: &PaneState) -> impl Iterator<Item = (usize, &TabState)> {
+    let only_duplicates = pane.tabs.iter().all(TabState::is_duplicates);
+    pane.tabs
+        .iter()
+        .enumerate()
+        .filter(move |(index, tab)| !tab.is_duplicates() || (only_duplicates && *index == 0))
+}
+
+/// The places of a history to come back to later, duplicate searches left out.
+pub(super) fn without_duplicates(places: &[String]) -> Vec<String> {
+    places
+        .iter()
+        .filter(|path| !crate::app::duplicate_tab::is_duplicates_path(path))
+        .cloned()
+        .collect()
+}
+
 impl SavedLayoutNode {
     fn from_layout(layout: &LayoutNode) -> Self {
         match layout {
             LayoutNode::Pane(pane) => Self::Pane {
                 id: pane.id.clone(),
-                tabs: pane
-                    .tabs
-                    .iter()
-                    .map(|tab| SavedTab {
+                active_tab_index: saved_tabs(pane)
+                    .position(|(index, _)| index >= pane.active_tab_index)
+                    .unwrap_or_else(|| saved_tabs(pane).count().saturating_sub(1)),
+                tabs: saved_tabs(pane)
+                    .map(|(_, tab)| SavedTab {
                         id: tab.id.clone(),
-                        path: tab.path.clone(),
+                        path: if tab.is_duplicates() {
+                            WorkspaceState::home_location()
+                        } else {
+                            tab.path.clone()
+                        },
                         view_mode: tab.view_mode,
                         grouping: tab.group_mode,
                         sort_column: tab.sort_column,
                         sort_direction: tab.sort_direction,
-                        back_stack: tab.back_stack.clone(),
-                        forward_stack: tab.forward_stack.clone(),
+                        back_stack: without_duplicates(&tab.back_stack),
+                        forward_stack: without_duplicates(&tab.forward_stack),
                         archive_root: tab.archive_root.clone(),
                     })
                     .collect(),
-                active_tab_index: pane.active_tab_index,
             },
             LayoutNode::Split {
                 id,

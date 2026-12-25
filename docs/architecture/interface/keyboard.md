@@ -13,11 +13,13 @@ F1 opens the settings on the shortcuts page, embedded at build time from `docs/g
 
 ## Main window regions
 
-F6 and Tab (Shift reverses) cycle the sidebar, the settings, then each pane's path and files (`app/regions.rs`). Each region is one stop, arrows move inside it, Escape returns to the files.
+F6 and Tab (Shift reverses) cycle the sidebar, the settings, then each pane's path and files, with a Duplicates tab's groups between them (`app/regions.rs`). The Trash and search results have no path to reach. Each region is one stop, arrows move inside it, Escape returns to the files.
 
 - A click in the sidebar or settings leaves the keyboard to the file list, except on a settings drop-down.
 - From the sidebar or settings, window commands work (`Command::of_window`), file commands do not.
 - Sidebar (`app/sidebar_keys.rs`): Up, Down, Home, End, pages; Enter or Space activates; Right and Left unfold and fold; Menu or Shift+F10 opens the context menu.
+- Groups of duplicates (`duplicate_tab/keys.rs`): Up, Down, Home, End, pages select a group and list its copies; Enter goes to the copies; Escape empties the filter, then goes to the copies. Ctrl+F reaches the filter, whose Enter and Escape return to the groups. The table takes the keyboard when a search ends.
+- Search results (`app/keyboard.rs`): Ctrl+F reaches the filter of an advanced search; on quick results it reopens the quick search. Enter and Escape in the filter return to the files, where Escape empties it, then leaves the search.
 - Settings rows are walked like menus; Left and Right change steppers.
 - Tab in the path field completes first, then leaves.
 
@@ -41,7 +43,7 @@ GPUI already clicks a focused element on Space and Enter.
 | Window | Specific keys |
 | --- | --- |
 | Properties | Ctrl+Tab, Ctrl+Page Up/Down or arrows change tab; Permissions stops in reading order |
-| Duplicates locations, results | One stop each: arrows move, Enter or Space acts, Delete removes a folder, Left and Right fold |
+| Duplicates locations | One stop: arrows move, Left and Right between drives and folders, Enter or Space checks, Delete removes a folder |
 | Operations | Up, Down, Home, End choose the operation |
 | Theme window | Themes and color vision are one stop each |
 | Conflicts | Filters are one stop (Left, Right); Up, Down move the list |

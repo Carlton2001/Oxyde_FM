@@ -306,7 +306,7 @@ impl OxydeApp {
     }
 
     /// After a filter is cleared, its fields read empty and the custom range folds.
-    pub(super) fn reset_filter_panel(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::app) fn reset_filter_panel(&mut self, cx: &mut Context<Self>) {
         let Some(panel) = self.filter_panel_mut() else {
             return;
         };

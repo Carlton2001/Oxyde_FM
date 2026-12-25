@@ -31,10 +31,14 @@ impl TypeSelect {
 }
 
 impl OxydeApp {
-    /// Handles a printable key without Control or Alt. Returns whether it was used.
-    /// Whether `text` starts a path rather than a name, typed first (`path_start`).
+    /// Whether `text` starts a path rather than a name, typed first (`path_start`) where the
+    /// bar has a path.
     pub(super) fn starts_path(&self, text: &str) -> bool {
         path_start(text, cfg!(target_os = "windows"))
+            && self
+                .state
+                .find_pane(&self.state.active_pane_id)
+                .is_some_and(|pane| pane.active_tab().has_path())
             && (self.type_select.prefix.is_empty()
                 || self
                     .type_select
@@ -42,6 +46,7 @@ impl OxydeApp {
                     .is_none_or(|last| last.elapsed() > RESET_DELAY))
     }
 
+    /// Handles a printable key without Control or Alt. Returns whether it was used.
     pub(super) fn type_select(&mut self, text: &str, cx: &mut Context<Self>) -> bool {
         use crate::date_groups::{display_rows, DisplayRow};
         if text.is_empty() || text.chars().any(char::is_control) {

@@ -179,6 +179,16 @@ pub(crate) fn filter_entries_from(
         .collect()
 }
 
+/// « 1 MB – 5 MB », or the one bound set.
+pub(crate) fn bounds(low: Option<String>, high: Option<String>) -> String {
+    match (low, high) {
+        (Some(low), Some(high)) => format!("{low} – {high}"),
+        (Some(low), None) => format!("≥ {low}"),
+        (None, Some(high)) => format!("≤ {high}"),
+        (None, None) => String::new(),
+    }
+}
+
 /// What the filter of `column` keeps, as a header's tooltip reads it; `None` when unset.
 pub(crate) fn filter_summary(
     tab: &TabState,
@@ -197,12 +207,6 @@ pub(crate) fn filter_summary(
         } else {
             text
         }
-    };
-    let bounds = |low: Option<String>, high: Option<String>| match (low, high) {
-        (Some(low), Some(high)) => format!("{low} – {high}"),
-        (Some(low), None) => format!("≥ {low}"),
-        (None, Some(high)) => format!("≤ {high}"),
-        (None, None) => String::new(),
     };
     let text = match column {
         FilterColumn::Name => tab.filter_name.clone(),
@@ -268,14 +272,34 @@ pub(crate) fn filter_summary(
     (!text.is_empty()).then_some(text)
 }
 
-/// One line per set filter, its column named, for the status bar's tooltip.
-pub(crate) fn filters_summary(
+/// One line per set filter, its column named, for the tooltip that tells what they hide.
+pub(super) fn filters_summary(
     tab: &TabState,
     i18n: &I18n,
     format: crate::format::DateFormat,
 ) -> String {
     let trash = tab.path == "trash://";
-    [
+    let line = |message: Message, name: &str, value: String| {
+        let mut args = crate::i18n::FluentArgs::new();
+        args.set(name.to_owned(), value);
+        i18n.text_with_args(message, &args).to_string()
+    };
+    let (text, ignored) = match tab.results() {
+        Some(results) => (results.text(), Some(results.tree.ignored())),
+        None if tab.is_duplicates() => (
+            tab.search_text.trim(),
+            tab.folder_tree().map(|tree| tree.ignored()),
+        ),
+        None if trash => (tab.search_text.trim(), None),
+        None => ("", None),
+    };
+    let text =
+        (!text.is_empty()).then(|| line(Message::FilterSummaryText, "value", text.to_owned()));
+    let ignored = ignored.into_iter().flatten().map(|folder| {
+        let folder = oxyde_core::utils::path_text::display(folder);
+        line(Message::ResultsIgnored, "folder", folder)
+    });
+    let columns = [
         (FilterColumn::Name, Message::FilterSummaryName),
         (
             FilterColumn::Location,
@@ -294,12 +318,13 @@ pub(crate) fn filters_summary(
     .into_iter()
     .filter_map(|(column, message)| {
         let value = filter_summary(tab, column, i18n, format)?;
-        let mut args = crate::i18n::FluentArgs::new();
-        args.set("value", value);
-        Some(i18n.text_with_args(message, &args).to_string())
-    })
-    .collect::<Vec<_>>()
-    .join("\n")
+        Some(line(message, "value", value))
+    });
+    text.into_iter()
+        .chain(columns)
+        .chain(ignored)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn value_of(

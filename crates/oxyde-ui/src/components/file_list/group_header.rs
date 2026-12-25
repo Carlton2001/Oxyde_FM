@@ -1,3 +1,4 @@
+use crate::app::results::ResultFolders;
 use crate::app::{GroupSelection, OxydeApp};
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::date_groups::GroupKey;
@@ -15,12 +16,18 @@ pub(super) fn render(
     pane_id: String,
     handle: Entity<OxydeApp>,
     height: f32,
+    // Of a search: its groups by location read as its Location column.
+    folders: Option<&ResultFolders>,
     cx: &mut App,
 ) -> AnyElement {
     let theme = *OxydeTheme::global(cx);
     let checkbox = selection_checkbox(&group, selection, &pane_id, handle.clone(), theme, cx);
-    let toggle_group = group.clone();
     let label_id = SharedString::from(format!("group-label-{pane_id}-{group:?}"));
+    let whole = group.label(cx.i18n());
+    let label = match (&group, folders) {
+        (GroupKey::Origin(_), Some(folders)) => folders.name(&whole, cx.i18n()).into(),
+        _ => whole.clone(),
+    };
     let mut args = FluentArgs::new();
     args.set("count", count);
     args.set("number", format_number(count as u64, cx.i18n().language()));
@@ -40,52 +47,69 @@ pub(super) fn render(
         .border_b(rems(0.0625))
         .border_color(theme.border)
         .hover(|style| style.bg(theme.control_hover))
-        .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-            cx.stop_propagation();
-            handle.update(cx, |view, cx| {
-                view.finish_pointer_drag(cx);
-                view.activate_pane(&pane_id, cx);
-                if let Some(pane) = view.state.find_pane_mut(&pane_id) {
-                    let groups = &mut pane.active_tab_mut().collapsed_groups;
-                    if !groups.remove(&toggle_group) {
-                        groups.insert(toggle_group.clone());
-                    }
-                }
-                cx.notify();
-            });
-        })
+        .on_mouse_down(MouseButton::Left, toggle(group.clone(), pane_id, handle))
         .child(checkbox)
-        .child(
-            svg()
-                .path(if collapsed {
-                    "icons/chevron-right.svg"
-                } else {
-                    "icons/chevron-down.svg"
-                })
-                .size(rems(1.0))
-                .text_color(theme.accent),
-        )
+        .child(chevron(collapsed, theme))
         .child(
             div()
                 .id(label_id)
                 .min_w_0()
                 .truncate()
-                .fixed_tooltip(Tooltip::text(group.label(cx.i18n())))
-                .child(group.label(cx.i18n())),
+                .fixed_tooltip(Tooltip::text(whole))
+                .child(label),
         )
-        .child(
-            div()
-                .flex_none()
-                .rounded_sm()
-                .border(rems(0.0625))
-                .border_color(theme.border)
-                .px(rems(0.375))
-                .text_size(rems(0.75))
-                .text_color(theme.text_muted)
-                .tabular_figures()
-                .child(cx.i18n().text_with_args(Message::DateGroupCount, &args)),
-        )
+        .child(badge(
+            cx.i18n().text_with_args(Message::DateGroupCount, &args),
+            theme,
+        ))
         .into_any_element()
+}
+
+/// Folds or unfolds a group, on the press as the list's other rows.
+fn toggle(
+    group: GroupKey,
+    pane_id: String,
+    handle: Entity<OxydeApp>,
+) -> impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static {
+    move |_, _, cx| {
+        cx.stop_propagation();
+        handle.update(cx, |view, cx| {
+            view.finish_pointer_drag(cx);
+            view.activate_pane(&pane_id, cx);
+            if let Some(pane) = view.state.find_pane_mut(&pane_id) {
+                let groups = &mut pane.active_tab_mut().collapsed_groups;
+                if !groups.remove(&group) {
+                    groups.insert(group.clone());
+                }
+            }
+            cx.notify();
+        });
+    }
+}
+
+fn chevron(collapsed: bool, theme: OxydeTheme) -> Svg {
+    svg()
+        .path(if collapsed {
+            "icons/chevron-right.svg"
+        } else {
+            "icons/chevron-down.svg"
+        })
+        .size(rems(1.0))
+        .flex_none()
+        .text_color(theme.accent)
+}
+
+pub(crate) fn badge(text: SharedString, theme: OxydeTheme) -> Div {
+    div()
+        .flex_none()
+        .rounded_sm()
+        .border(rems(0.0625))
+        .border_color(theme.border)
+        .px(rems(0.375))
+        .text_size(rems(0.75))
+        .text_color(theme.text_muted)
+        .tabular_figures()
+        .child(text)
 }
 
 fn selection_checkbox(

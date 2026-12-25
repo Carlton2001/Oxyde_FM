@@ -8,18 +8,21 @@ mod grid;
 mod grid_card;
 mod grid_scroll;
 mod group_header;
-mod headers;
+pub(crate) mod headers;
 mod item_menu;
 mod presentation;
 mod scroll_top;
 mod selection_button;
+mod status_bar;
 mod thumbnails;
 
 use cloud_status::cloud_status_icon;
 pub(crate) use cloud_status::cloud_status_message;
+pub(crate) use filter_status::hidden_button;
 pub(crate) use filters::{
-    filter_entries_from, filter_facets, filter_summary, filters_summary, FilterEntry, FilterFacets,
+    bounds, filter_entries_from, filter_facets, filter_summary, FilterEntry, FilterFacets,
 };
+pub(crate) use group_header::badge;
 pub(crate) use presentation::{
     file_type_display, file_type_label, network_category, network_entry,
 };
@@ -37,7 +40,10 @@ fn status_bar_height() -> f32 {
     rem_pixels(STATUS_BAR_HEIGHT).as_f32()
 }
 
-pub(crate) fn protected_folder_message(message: String, theme: &crate::theme::OxydeTheme) -> Div {
+pub(crate) fn protected_folder_message(
+    message: SharedString,
+    theme: &crate::theme::OxydeTheme,
+) -> Div {
     div()
         .flex()
         .flex_col()

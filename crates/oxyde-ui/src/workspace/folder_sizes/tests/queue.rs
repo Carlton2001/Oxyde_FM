@@ -462,3 +462,22 @@ fn profile_grouped_folder_size_publication() {
         "publication: 2000 rows / 128 results; individual={individual:?}; grouped={grouped:?}"
     );
 }
+
+#[test]
+fn only_a_folder_measures_its_subfolders() {
+    let tab = |path: &str| TabState::new("tab".into(), path.into());
+    assert!(tab("/home").measures_folders());
+    assert!(tab("C:\\").measures_folders());
+    for path in [
+        "search://[\"/home\",\"photo\"]",
+        "search://[\"duplicates\",[\"/home\"]]",
+        "trash://",
+        "__network_vincinity__",
+        "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}",
+    ] {
+        assert!(!tab(path).measures_folders(), "{path}");
+    }
+    let mut archive = tab("/home/files.zip");
+    archive.archive_root = Some("/home/files.zip".into());
+    assert!(!archive.measures_folders());
+}

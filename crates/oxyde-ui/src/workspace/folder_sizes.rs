@@ -245,6 +245,15 @@ impl FolderSizes {
 }
 
 impl TabState {
+    /// Whether the tab lists a folder whose subfolders are measured on demand: not what a
+    /// search found, the trash, the network nor an archive.
+    pub(crate) fn measures_folders(&self) -> bool {
+        !self.path.contains("://")
+            && !self.path.starts_with("::{")
+            && self.path != "__network_vincinity__"
+            && self.archive_root.is_none()
+    }
+
     pub(crate) fn refresh_folder_sizes(&mut self) {
         if !self.show_size_histogram {
             return;

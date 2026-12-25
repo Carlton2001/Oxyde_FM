@@ -253,7 +253,7 @@ impl WorkspaceState {
                 let Some(pane) = self.find_pane(pane_id) else {
                     return;
                 };
-                let path = if pane.tabs[0].is_tool() {
+                let path = if pane.tabs[0].is_tool() || pane.tabs[0].is_duplicates() {
                     if cfg!(target_os = "windows") {
                         "C:/".into()
                     } else {
@@ -310,18 +310,30 @@ impl WorkspaceState {
             return None;
         }
         let duplicate = if let Some(pane) = self.find_pane(pane_id) {
-            pane.tabs
-                .get(tab_idx)
-                .map(|tab| (tab.path.clone(), tab.view_mode, tab.group_mode))
+            pane.tabs.get(tab_idx).map(|tab| {
+                (
+                    tab.path.clone(),
+                    tab.view_mode,
+                    tab.group_mode,
+                    // Listed again rather than searched again.
+                    tab.duplicates
+                        .as_ref()
+                        .and_then(|found| found.for_another_tab()),
+                    tab.results_for_another_tab(),
+                )
+            })
         } else {
             None
         };
 
-        if let Some((path, view_mode, group_mode)) = duplicate {
+        if let Some((path, view_mode, group_mode, duplicates, results)) = duplicate {
             self.add_tab(pane_id, path, true);
             if let Some(pane) = self.find_pane_mut(pane_id) {
-                pane.active_tab_mut().view_mode = view_mode;
-                pane.active_tab_mut().group_mode = group_mode;
+                let tab = pane.active_tab_mut();
+                tab.view_mode = view_mode;
+                tab.group_mode = group_mode;
+                tab.duplicates = duplicates;
+                tab.results = results;
             }
             self.find_pane(pane_id).map(|pane| pane.active_tab_index)
         } else {

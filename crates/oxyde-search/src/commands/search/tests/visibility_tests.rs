@@ -9,6 +9,7 @@ fn results(receiver: std::sync::mpsc::Receiver<QuickSearchEvent>) -> Vec<FileEnt
             .expect("search completion")
         {
             QuickSearchEvent::Batch(batch) => files.extend(batch),
+            QuickSearchEvent::ArchiveSearched { .. } => {}
             QuickSearchEvent::Finished { limited } => {
                 assert!(!limited);
                 return files;

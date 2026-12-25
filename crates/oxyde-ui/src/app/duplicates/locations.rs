@@ -74,9 +74,14 @@ impl Locations {
     /// Lists `path` as a folder and checks it. A drive's root checks that drive, and
     /// a folder already listed is checked again rather than listed twice.
     pub(super) fn add_folder(&mut self, path: String, kind: LocationKind) {
+        let listed = self.list_folder(path, kind);
+        self.selected.insert(listed);
+    }
+
+    /// Lists `path` as a folder unless it is already, and gives the path it is listed by.
+    pub(super) fn list_folder(&mut self, path: String, kind: LocationKind) -> String {
         if let Some(listed) = self.items.iter().find(|l| paths_match(&l.path, &path)) {
-            self.selected.insert(listed.path.clone());
-            return;
+            return listed.path.clone();
         }
         // The deepest drive holding the folder: `/mnt/usb/x` is not on `/`.
         let drive = self
@@ -88,14 +93,14 @@ impl Locations {
             .max_by_key(|l| l.path.len());
         let (disk, drive_icon) =
             drive.map_or((String::new(), ""), |d| (d.disk.clone(), d.drive_icon));
-        self.selected.insert(path.clone());
         self.items.push(Location {
-            path,
+            path: path.clone(),
             label: String::new(),
             disk,
             drive_icon,
             kind,
         });
+        path
     }
 
     /// Takes a folder off the list. Drives stay: they are only unchecked.
@@ -114,14 +119,16 @@ impl Locations {
         }
     }
 
-    pub(super) fn select(&mut self, path: &str) {
-        if let Some(listed) = self.items.iter().find(|l| paths_match(&l.path, path)) {
-            self.selected.insert(listed.path.clone());
+    /// Checks `paths` alone, listing the folders among them that were not. They come before
+    /// the other folders, where a long list shows them.
+    pub(super) fn select_only(&mut self, paths: Vec<String>) {
+        self.selected.clear();
+        for path in paths {
+            self.add_folder(path, LocationKind::Added);
         }
-    }
-
-    pub(super) fn lists(&self, path: &str) -> bool {
-        self.items.iter().any(|l| paths_match(&l.path, path))
+        let selected = &self.selected;
+        self.items
+            .sort_by_key(|l| l.kind != LocationKind::Drive && !selected.contains(&l.path));
     }
 
     pub(super) fn is_selected(&self, path: &str) -> bool {
@@ -166,25 +173,37 @@ pub(super) fn searchable_folder(path: &str) -> bool {
             .any(|root| paths_match(path, root))
 }
 
+/// The folders of the tabs the window opens beside.
+pub(super) struct TabFolders {
+    /// Those of every open tab, the active one first.
+    pub(super) open: Vec<String>,
+    /// That of the active pane, or those its search looked in.
+    pub(super) active: Vec<String>,
+}
+
 impl DuplicateWindow {
-    /// Lists the folders of tabs opened since the window was, checked.
-    pub(super) fn add_tab_folders(&mut self, folders: Vec<String>, cx: &mut Context<Self>) {
-        if self.running {
-            return;
+    /// Lists the folders of the open tabs and checks those of the active pane alone. Asked
+    /// again from the same place, or from one without a folder, the window keeps what the
+    /// user checked.
+    pub(super) fn follow_tabs(&mut self, tabs: TabFolders, cx: &mut Context<Self>) {
+        for folder in tabs.open {
+            self.locations.list_folder(folder, LocationKind::Tab);
         }
-        for folder in folders {
-            if !self.locations.lists(&folder) {
-                self.locations.add_folder(folder, LocationKind::Tab);
-            }
+        if !tabs.active.is_empty() && tabs.active != self.followed {
+            self.check_only(tabs.active);
         }
         cx.notify();
     }
 
+    /// Checks `paths` alone, in view.
+    pub(super) fn check_only(&mut self, paths: Vec<String>) {
+        self.locations.select_only(paths.clone());
+        self.sources_scroll.set_offset(Default::default());
+        self.followed = paths;
+    }
+
     /// Asks for a folder to add, in Oxyde's chooser above this window.
     pub(super) fn choose_folder(&mut self, window: &Window, cx: &mut Context<Self>) {
-        if self.running {
-            return;
-        }
         let start = self
             .locations
             .folders()
@@ -202,10 +221,8 @@ impl DuplicateWindow {
             owner.choose_folder(title, accept, start, window, cx, move |_, folder, cx| {
                 let folder = oxyde_core::utils::path_text::encode(&folder);
                 let _ = this.update(cx, |this, cx| {
-                    if !this.running {
-                        this.locations.add_folder(folder, LocationKind::Added);
-                        cx.notify();
-                    }
+                    this.locations.add_folder(folder, LocationKind::Added);
+                    cx.notify();
                 });
             });
         });

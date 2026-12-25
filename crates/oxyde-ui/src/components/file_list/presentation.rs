@@ -172,6 +172,14 @@ pub(crate) fn file_type_label(f: &FileEntry) -> String {
         .unwrap_or_else(|| "Fichier".to_string())
 }
 
+/// Where the entry is, or was before the Trash.
+pub(super) fn parent_folder(file: &FileEntry) -> String {
+    std::path::Path::new(file.original_path.as_deref().unwrap_or(&file.path))
+        .parent()
+        .map(|parent| parent.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
 pub(crate) fn file_type_display(f: &FileEntry, i18n: &crate::i18n::I18n) -> String {
     let message = if network_entry(f) {
         Some(Message::SidebarNetwork)
@@ -285,12 +293,13 @@ pub(super) fn selection_checkbox(
 }
 
 /// The buttons closing the status bar, full-height cells parted by separators: the
-/// size bars, the grouping menu, then the switch between details, tiles and grid. The last
+/// folder sizes unless `sizes` is `None` (the list has none to measure), the grouping menu
+/// unless `grouped` is `None` (duplicates have groups of their own), then the switch between details, tiles and grid. The last
 /// cell reaches the bar's edge: `corner` rounds it where the bar meets the window's corner.
 pub(super) fn status_actions(
     pane_id: &str,
-    sizes_active: bool,
-    grouped: bool,
+    sizes: Option<bool>,
+    grouped: Option<bool>,
     active_mode: ViewMode,
     corner: Pixels,
     handle: Entity<OxydeApp>,
@@ -302,16 +311,14 @@ pub(super) fn status_actions(
         .flex()
         .flex_none()
         .items_center()
-        .child(sizes_button(
-            pane_id,
-            sizes_active,
-            handle.clone(),
-            theme,
-            cx,
-        ))
-        .child(crate::elements::separator::vertical(theme.border))
-        .child(grouping_button(pane_id, grouped, handle.clone(), theme))
-        .child(crate::elements::separator::vertical(theme.border))
+        .when_some(sizes, |bar, active| {
+            bar.child(sizes_button(pane_id, active, handle.clone(), theme, cx))
+                .child(crate::elements::separator::vertical(theme.border))
+        })
+        .when_some(grouped, |bar, grouped| {
+            bar.child(grouping_button(pane_id, grouped, handle.clone(), theme))
+                .child(crate::elements::separator::vertical(theme.border))
+        })
         .child(view_mode_switch(
             pane_id,
             active_mode,

@@ -6,17 +6,20 @@ use crate::theme::ThemeContext;
 use crate::workspace::remember_place;
 use gpui::prelude::*;
 use gpui::*;
+use oxyde_platform_api::models::FileStamp;
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
 };
 
+#[derive(Default)]
 pub struct SearchCancellation(pub Arc<AtomicBool>);
 
 #[derive(Clone)]
 pub struct SearchInputSlide {
     pub(super) expanded: bool,
-    pub(super) hover_suppressed: bool,
     pub(super) from: f32,
     pub(super) started: std::time::Instant,
     pub(super) revision: u64,
@@ -26,7 +29,6 @@ impl Default for SearchInputSlide {
     fn default() -> Self {
         Self {
             expanded: false,
-            hover_suppressed: false,
             from: 0.0,
             started: std::time::Instant::now(),
             revision: 0,
@@ -175,19 +177,25 @@ mod tests {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct QuickSearchState {
     pub root: String,
     pub query: String,
     pub running: bool,
+    /// The user stopped it before its end.
+    pub stopped: bool,
     pub limited: bool,
+    /// The archives some results are in, as the search read them.
+    pub archives: HashMap<PathBuf, FileStamp>,
     pub archive_warnings: ArchiveSearchWarnings,
     pub content_warnings: ContentSearchWarnings,
     pub cancellation: Arc<SearchCancellation>,
 }
 
 mod content_warnings;
+mod summary;
 pub use content_warnings::ContentSearchWarnings;
+pub use summary::search_label;
 
 #[derive(Clone, Default)]
 pub struct ArchiveSearchWarnings {
@@ -198,9 +206,6 @@ pub struct ArchiveSearchWarnings {
 #[cfg(test)]
 #[path = "search/tests/archive_limitations.rs"]
 mod archive_limitation_tests;
-#[cfg(test)]
-#[path = "search/tests/label.rs"]
-mod label_tests;
 
 impl ArchiveSearchWarnings {
     fn record(&mut self, path: String, detail: String) {
@@ -339,39 +344,14 @@ pub fn parse_search_path(path: &str) -> Option<(String, String)> {
         })
 }
 
-/// The text a search shows: its name pattern, or for an advanced search on the content
-/// alone, the content searched.
-fn shown_query(path: &str, query: &str) -> String {
-    if query.is_empty() {
-        if let Some((_, options)) = super::advanced_search::parse_advanced_path(path) {
-            return options.content;
-        }
-    }
-    query.to_owned()
-}
-
-pub fn search_label(path: &str, i18n: &crate::i18n::I18n) -> Option<String> {
-    let (root, query) = parse_search_path(path)?;
-    let query = shown_query(path, &query);
-    let mut args = FluentArgs::new();
-    args.set("query", query);
-    args.set(
-        "folder",
-        std::path::Path::new(&root)
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or(root),
-    );
-    Some(
-        i18n.text_with_args(Message::QuickSearchTitle, &args)
-            .to_string(),
-    )
-}
-
 impl OxydeApp {
+    /// The quick search at the end of the bar, after `controls`, those of the search shown.
+    /// They are part of it: a press on one must not fold the field, which would slide the
+    /// button from under the pointer and lose the click.
     pub(crate) fn render_quick_search_control(
         &self,
         pane_id: &str,
+        controls: Option<AnyElement>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tab = self.state.find_pane(pane_id).expect("pane").active_tab();
@@ -384,15 +364,13 @@ impl OxydeApp {
         let slide_revision = tab.search_slide.revision;
         let outside_handle = handle.clone();
         let outside_id = id.clone();
-        let hover_handle = handle.clone();
-        let hover_id = id.clone();
-        let hover_pane = pane_id.clone();
         div()
             .id(SharedString::from(format!("quick-search-control-{id}")))
             .h_full()
             .flex()
             .flex_none()
             .items_center()
+            .children(controls)
             // Collapsed, the separator meets the magnifier; the field brings its own gap.
             .child(crate::elements::separator::vertical(theme.border).mr_0())
             .when_some(tab.search_input.clone(), |bar, input| {
@@ -436,29 +414,9 @@ impl OxydeApp {
                     "icons/search.svg",
                     theme.text,
                 ))
-                .on_hover(move |hovered, window, cx| {
-                    hover_handle.update(cx, |this, cx| {
-                        let Some(tab) = this.tab_mut(&hover_id) else {
-                            return;
-                        };
-                        if !*hovered {
-                            tab.search_slide.hover_suppressed = false;
-                        } else if !tab.search_slide.expanded
-                            && !tab.search_slide.hover_suppressed
-                            && this.context_menus.is_empty()
-                        {
-                            // Passing over the icon must not make its pane the
-                            // active one: the Viewer follows that pane.
-                            this.expand_quick_search(&hover_pane, false, window, cx);
-                        }
-                    });
-                })
                 .on_click(move |_, window, cx| {
                     handle.update(cx, |this, cx| {
                         if expanded {
-                            if let Some(tab) = this.tab_mut(&id) {
-                                tab.search_slide.hover_suppressed = true;
-                            }
                             this.collapse_quick_search(&id, cx);
                             window.focus(&this.focus_handle, cx);
                         } else {
@@ -470,167 +428,36 @@ impl OxydeApp {
             .when(expanded, |control| {
                 control.on_mouse_down_out(move |_, window, cx| {
                     outside_handle.update(cx, |this, cx| {
-                        if !this.context_menus.is_empty() {
+                        // In the trash, only the field tells what the list is filtered by.
+                        let told = this.tab_mut(&outside_id).is_some_and(|tab| {
+                            tab.filters_in_place() && !tab.search_text.trim().is_empty()
+                        });
+                        if told || !this.context_menus.is_empty() {
                             return;
                         }
-                        let focused = this
-                            .tab_mut(&outside_id)
-                            .and_then(|tab| tab.search_input.as_ref())
-                            .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
-                        this.collapse_quick_search(&outside_id, cx);
-                        if focused {
-                            window.focus(&this.focus_handle, cx);
-                        }
+                        this.leave_quick_search(&outside_id, window, cx);
                     });
                 })
             })
             .into_any_element()
     }
-    pub(crate) fn render_quick_search_banner(
-        &self,
-        pane_id: &str,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let tab = self.state.find_pane(pane_id).expect("pane").active_tab();
-        let search = tab.quick_search.as_ref();
-        let query = shown_query(&tab.path, tab.quick_search_query().expect("search query"));
-        let root = search.map_or(tab.path.as_str(), |search| search.root.as_str());
-        let running = search.is_some_and(|search| search.running);
-        let limited = search.is_some_and(|search| search.limited);
-        let empty_warnings = ArchiveSearchWarnings::default();
-        let warnings = search.map_or(&empty_warnings, |search| &search.archive_warnings);
-        let empty_content_warnings = ContentSearchWarnings::default();
-        let content_warnings =
-            search.map_or(&empty_content_warnings, |search| &search.content_warnings);
-        let theme = *cx.theme();
-        let handle = cx.entity();
-        let id = tab.id.clone();
-        let stop_handle = handle.clone();
-        let stop_id = id.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(rems(0.75))
-            .px(rems(1.0))
-            .h(rems(2.0))
-            .flex_none()
-            .bg(theme.search_banner)
-            .border_b(rems(0.0625))
-            .border_color(theme.border)
-            .text_size(rems(0.8125))
-            .child(
-                svg()
-                    .path("icons/search.svg")
-                    .size(rems(1.0))
-                    .text_color(theme.accent),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .rounded_sm()
-                    .border(rems(0.0625))
-                    .border_color(theme.border)
-                    .bg(theme.surface)
-                    .px(rems(0.375))
-                    .py(rems(0.125))
-                    .text_size(rems(0.625))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(theme.text_muted)
-                    .child(cx.i18n().text(Message::QuickSearchResults).to_uppercase()),
-            )
-            .when(!query.is_empty(), |bar| {
-                bar.child(
-                    div()
-                        .id(SharedString::from(format!("search-query-{id}")))
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme.accent)
-                        .fixed_tooltip(crate::components::tooltip::Tooltip::text(root.to_owned()))
-                        .child(format!("'{query}'")),
-                )
-            })
-            .child(div().flex_1())
-            .when(warnings.count > 0, |bar| {
-                bar.child(
-                    div()
-                        .id(SharedString::from(format!("search-archive-warning-{id}")))
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme.warning_text)
-                        .fixed_tooltip(crate::components::tooltip::Tooltip::text(
-                            warnings.detail(cx.i18n()),
-                        ))
-                        .child(warnings.label(cx.i18n())),
-                )
-            })
-            .when(content_warnings.count > 0, |bar| {
-                bar.child(
-                    div()
-                        .id(SharedString::from(format!("search-content-warning-{id}")))
-                        .min_w_0()
-                        .truncate()
-                        .text_color(theme.warning_text)
-                        .fixed_tooltip(crate::components::tooltip::Tooltip::text(
-                            content_warnings.detail(cx.i18n()),
-                        ))
-                        .child(content_warnings.label(cx.i18n())),
-                )
-            })
-            .when(running || limited, |bar| {
-                bar.child(
-                    div()
-                        .id(SharedString::from(format!("search-status-{stop_id}")))
-                        .text_color(theme.text_muted)
-                        .when(running, |status| {
-                            status
-                                .fixed_tooltip(crate::components::tooltip::Tooltip::text(
-                                    cx.i18n().text(Message::QuickSearchStop).to_string(),
-                                ))
-                                .on_click(move |_, _, cx| {
-                                    stop_handle.update(cx, |this, cx| {
-                                        this.stop_quick_search(&stop_id, cx)
-                                    });
-                                })
-                        })
-                        .child(cx.i18n().text(if running {
-                            Message::QuickSearchRunning
-                        } else {
-                            Message::QuickSearchLimited
-                        })),
-                )
-            })
-            .child(
-                div().flex_none().child(
-                    crate::elements::button::Button::new(SharedString::from(format!(
-                        "clear-search-{id}"
-                    )))
-                    .icon("icons/x.svg")
-                    .label(cx.i18n().text(Message::QuickSearchClear))
-                    // Match the banner text rather than the dialog button size.
-                    .label_size(13.0)
-                    .on_click(move |window, cx| {
-                        handle.update(cx, |this, cx| {
-                            this.clear_quick_search(&id, cx);
-                            window.focus(&this.focus_handle, cx);
-                        });
-                    }),
-                ),
-            )
-            .into_any_element()
-    }
 
-    fn stop_quick_search(&mut self, id: &str, cx: &mut Context<Self>) {
+    pub(super) fn stop_quick_search(&mut self, id: &str, cx: &mut Context<Self>) {
         if let Some(tab) = self.tab_mut(id) {
             tab.search_revision = tab.search_revision.wrapping_add(1);
             if let Some(search) = &mut tab.quick_search {
                 search.cancellation.0.store(true, Ordering::Relaxed);
                 search.running = false;
+                search.stopped = true;
             }
             tab.load_status = crate::workspace::TabLoadStatus::Ready;
+            if tab.keep_found() {
+                self.read_results_again(id, cx);
+            }
         }
         cx.notify();
     }
-    fn search_tab_location(&mut self, tab_id: &str) -> Option<(String, usize)> {
+    pub(super) fn search_tab_location(&mut self, tab_id: &str) -> Option<(String, usize)> {
         if !self.enter_window_of_tab(tab_id) {
             return None;
         }
@@ -642,24 +469,21 @@ impl OxydeApp {
         });
         found
     }
+    /// Unfolds and focuses the field.
     pub(crate) fn open_quick_search(
         &mut self,
         pane_id: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.expand_quick_search(pane_id, true, window, cx);
-    }
-
-    /// Expands and focuses the field; `activate` also makes its pane the active
-    /// one, which a hover leaves to the first keystroke.
-    fn expand_quick_search(
-        &mut self,
-        pane_id: &str,
-        activate: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+        // Their criteria are changed in their windows: here, their results are filtered.
+        if self.state.find_pane(pane_id).is_some_and(|pane| {
+            let tab = pane.active_tab();
+            tab.is_duplicates() || tab.is_advanced_search()
+        }) {
+            self.focus_results_field(pane_id, window, cx);
+            return;
+        }
         let Some(pane) = self.state.find_pane(pane_id) else {
             return;
         };
@@ -669,9 +493,7 @@ impl OxydeApp {
             if let Some(tab) = self.tab_mut(&tab_id) {
                 tab.search_slide.set_expanded(true);
             }
-            if activate {
-                self.activate_pane(pane_id, cx);
-            }
+            self.activate_pane(pane_id, cx);
             window.focus(&focus, cx);
             cx.notify();
             return;
@@ -695,7 +517,7 @@ impl OxydeApp {
                     });
                 },
                 move |_, cx| {
-                    enter.update(cx, |this, cx| this.submit_quick_search(&enter_id, cx));
+                    enter.update(cx, |this, cx| this.submit_quick_search(&enter_id, true, cx));
                 },
                 move |window, cx| {
                     escape.update(cx, |this, cx| {
@@ -721,34 +543,40 @@ impl OxydeApp {
             tab.search_slide = Default::default();
             tab.search_slide.set_expanded(true);
         }
-        if activate {
-            self.activate_pane(pane_id, cx);
-        }
+        self.activate_pane(pane_id, cx);
         window.focus(&focus, cx);
         cx.notify();
     }
 
-    fn change_search_text(&mut self, tab_id: &str, text: String, cx: &mut Context<Self>) {
-        // Typing is a deliberate use of this pane's search.
-        self.enter_window_of_tab(tab_id);
-        let mut owner = None;
-        self.state.layout.visit_panes(&mut |pane| {
-            if pane.tabs.iter().any(|tab| tab.id == tab_id) {
-                owner = Some(pane.id.clone());
-            }
-        });
-        if let Some(pane_id) = owner {
+    /// Typing in a field of the tab `tab_id` is a deliberate use of its pane.
+    pub(super) fn activate_pane_of_tab(&mut self, tab_id: &str, cx: &mut Context<Self>) {
+        if let Some((pane_id, _)) = self.search_tab_location(tab_id) {
             self.activate_pane(&pane_id, cx);
         }
+    }
+
+    pub(super) fn change_search_text(
+        &mut self,
+        tab_id: &str,
+        text: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.activate_pane_of_tab(tab_id, cx);
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
         tab.search_text = text;
-        if tab.path == "trash://" {
+        if tab.is_duplicates() {
+            self.refresh_duplicate_groups(tab_id, cx);
+            return;
+        }
+        let filters = tab.filters_in_place();
+        if filters {
             tab.invalidate_preparation();
         }
         tab.search_revision = tab.search_revision.wrapping_add(1);
-        if let Some(search) = &tab.quick_search {
+        let running = |search: &&QuickSearchState| search.running && !filters;
+        if let Some(search) = tab.quick_search.as_ref().filter(running) {
             search.cancellation.0.store(true, Ordering::Relaxed);
         }
         let revision = tab.search_revision;
@@ -762,12 +590,29 @@ impl OxydeApp {
                     .tab_mut(&id)
                     .is_some_and(|tab| tab.search_revision == revision)
                 {
-                    this.submit_quick_search(&id, cx);
+                    this.submit_quick_search(&id, false, cx);
                 }
             });
         })
         .detach();
         cx.notify();
+    }
+
+    /// Folds the field, and gives the files the keyboard it held.
+    pub(super) fn leave_quick_search(
+        &mut self,
+        tab_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let focused = self
+            .tab_mut(tab_id)
+            .and_then(|tab| tab.search_input.as_ref())
+            .is_some_and(|input| input.read(cx).focus_handle.is_focused(window));
+        self.collapse_quick_search(tab_id, cx);
+        if focused {
+            window.focus(&self.focus_handle, cx);
+        }
     }
 
     fn collapse_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
@@ -777,12 +622,14 @@ impl OxydeApp {
         cx.notify();
     }
 
-    fn submit_quick_search(&mut self, tab_id: &str, cx: &mut Context<Self>) {
+    /// Searches the text typed. The search already shown only runs again once over, and
+    /// `again` asked for.
+    fn submit_quick_search(&mut self, tab_id: &str, again: bool, cx: &mut Context<Self>) {
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
-        // Keep the trash location and item identities: only displayed names filter.
-        if tab.path == "trash://" {
+        // Keep the trash listed: only what is displayed filters.
+        if tab.filters_in_place() {
             self.prepare_current_tab(tab_id.to_owned(), cx);
             cx.notify();
             return;
@@ -797,10 +644,9 @@ impl OxydeApp {
             .unwrap_or_else(|| tab.path.clone());
         let path = search_path(&root, &query);
         if tab.path == path
-            && tab
-                .quick_search
-                .as_ref()
-                .is_some_and(|search| !search.cancellation.0.load(Ordering::Relaxed))
+            && tab.quick_search.as_ref().is_some_and(|search| {
+                !search.cancellation.0.load(Ordering::Relaxed) && (search.running || !again)
+            })
         {
             return;
         }
@@ -810,6 +656,8 @@ impl OxydeApp {
         tab.forward_stack.clear();
         tab.reset_folder_sizes();
         tab.path = path.clone();
+        // Searched on purpose: nothing of the same search done before is taken up.
+        tab.results = None;
         tab.clear_column_filters();
         tab.list_scroll = UniformListScrollHandle::new();
         tab.list_scroll_h.set_offset(point(px(0.0), px(0.0)));
@@ -825,11 +673,15 @@ impl OxydeApp {
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
+        if tab.is_duplicates() {
+            self.clear_duplicate_text(tab_id, cx);
+            return;
+        }
         let root = parse_search_path(&tab.path).map(|(root, _)| root);
         tab.search_revision = tab.search_revision.wrapping_add(1);
         tab.search_text.clear();
         tab.search_input = None;
-        if tab.path == "trash://" {
+        if tab.filters_in_place() {
             self.prepare_current_tab(tab_id.to_owned(), cx);
             cx.notify();
             return;
@@ -851,6 +703,7 @@ impl OxydeApp {
                     remember_place(&mut tab.back_stack, tab.path.clone());
                     tab.forward_stack.clear();
                     tab.reset_folder_sizes();
+                    tab.leave_results();
                     tab.path = root.clone();
                     tab.clear_files();
                     tab.selected_paths.clear();
@@ -864,7 +717,15 @@ impl OxydeApp {
         cx.notify();
     }
 
-    pub(crate) fn request_quick_search(
+    /// The folder `tab_id` was being listed for is left.
+    pub(super) fn forget_listing(&mut self, tab_id: &str) {
+        self.pending_file_requests.remove(tab_id);
+        if let Some(listing) = self.listing_cancels.remove(tab_id) {
+            listing.store(true, Ordering::Release);
+        }
+    }
+
+    pub(super) fn request_quick_search(
         &mut self,
         pane_id: &str,
         index: usize,
@@ -874,6 +735,7 @@ impl OxydeApp {
         let Some((root, query)) = parse_search_path(&path) else {
             return;
         };
+        let asked = self.asked();
         let Some(tab) = self
             .state
             .find_pane_mut(pane_id)
@@ -892,11 +754,10 @@ impl OxydeApp {
             root: root.clone(),
             query: query.clone(),
             running: true,
-            limited: false,
-            archive_warnings: ArchiveSearchWarnings::default(),
-            content_warnings: ContentSearchWarnings::default(),
             cancellation: Arc::new(SearchCancellation(cancellation.clone())),
+            ..Default::default()
         });
+        tab.start_results(&root, asked);
         tab.search_text = query.clone();
         tab.files = Default::default();
         tab.update_cache();
@@ -904,10 +765,7 @@ impl OxydeApp {
         tab.selection_anchor = None;
         tab.load_status = crate::workspace::TabLoadStatus::Loading;
         let id = tab.id.clone();
-        self.pending_file_requests.remove(&id);
-        if let Some(listing) = self.listing_cancels.remove(&id) {
-            listing.store(true, std::sync::atomic::Ordering::Release);
-        }
+        self.forget_listing(&id);
         let receiver = if let Some(options) = options {
             oxyde_search::commands::search::advanced_search(
                 root,
@@ -996,10 +854,16 @@ impl OxydeApp {
                     {
                         return;
                     }
+                    let mut outdated = false;
                     for event in events {
                         use oxyde_search::commands::search::QuickSearchEvent;
                         match event {
                             QuickSearchEvent::Batch(_) => {}
+                            QuickSearchEvent::ArchiveSearched { path, stamp } => {
+                                if let Some(search) = &mut tab.quick_search {
+                                    search.archives.insert(path, stamp);
+                                }
+                            }
                             QuickSearchEvent::ArchiveSkipped { path, detail } => {
                                 if let Some(search) = &mut tab.quick_search {
                                     search.archive_warnings.record(path, detail);
@@ -1016,6 +880,7 @@ impl OxydeApp {
                                     search.limited = limited;
                                 }
                                 tab.load_status = crate::workspace::TabLoadStatus::Ready;
+                                outdated = tab.keep_found();
                             }
                             QuickSearchEvent::Failed(error) => {
                                 log::warn!("Quick search failed: {error}");
@@ -1027,6 +892,9 @@ impl OxydeApp {
                                 );
                             }
                         }
+                    }
+                    if outdated {
+                        this.read_results_again(&id, cx);
                     }
                     cx.notify();
                 })

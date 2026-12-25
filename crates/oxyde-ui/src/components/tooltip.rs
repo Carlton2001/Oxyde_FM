@@ -410,14 +410,6 @@ impl Tooltip {
         }
     }
 
-    pub fn duplicate_result(name: String, location: String, cx: &mut App) -> AnyView {
-        cx.new(|_| DuplicateResultTooltip {
-            name: name.into(),
-            location,
-        })
-        .into()
-    }
-
     fn new_for_file(
         name: String,
         path: String,
@@ -454,11 +446,6 @@ impl Tooltip {
 struct DriveTooltip {
     name: SharedString,
     drive: oxyde_platform_api::models::DriveInfo,
-}
-
-struct DuplicateResultTooltip {
-    name: SharedString,
-    location: String,
 }
 
 #[derive(Clone)]

@@ -15,7 +15,7 @@
 
 ### Operations window
 
-Master-detail, with the Duplicates window's layout and a `tool_window::footer`.
+Master-detail, with a `tool_window::footer`.
 
 - Left: running then finished operations. The list is resizable (width saved as `operations_list_width`, double click restores) and reads `list_summaries()`, which clones no sources.
 - It opens on the operation asked for, else the newest running one.

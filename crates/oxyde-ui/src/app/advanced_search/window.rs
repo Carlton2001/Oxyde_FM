@@ -25,7 +25,7 @@ pub(crate) fn close_advanced_search_windows(cx: &mut App) -> bool {
 
 /// Whether the window stays open for the folder chooser it asked for, which then comes
 /// forward: Windows would destroy the chooser with it.
-fn keeps_open(owner: &WeakEntity<OxydeApp>, window: &Window, cx: &mut App) -> bool {
+pub(super) fn keeps_open(owner: &WeakEntity<OxydeApp>, window: &Window, cx: &mut App) -> bool {
     let id = window.window_handle().window_id();
     crate::app::file_chooser::keeps_open_for_chooser(owner, id, cx)
 }

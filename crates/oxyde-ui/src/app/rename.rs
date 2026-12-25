@@ -428,7 +428,7 @@ impl OxydeApp {
                         _ => false,
                     };
                     if let Ok(Ok(())) = &result {
-                        let parent = std::path::Path::new(&renamed_path).parent();
+                        this.follow_in_results(&[(path_for_check.clone(), renamed_path.clone())]);
                         // The session's tabs too, kept while a file chooser is alone.
                         for state in this.workspaces_mut() {
                             state.layout.visit_panes_mut(&mut |pane| {
@@ -436,7 +436,7 @@ impl OxydeApp {
                                 for (index, tab) in pane.tabs.iter_mut().enumerate() {
                                     if tab.follow_renamed_item(&path_for_check, &renamed_path)
                                         && index == active
-                                        && parent == Some(std::path::Path::new(&tab.path))
+                                        && tab.can_list(&renamed_path)
                                     {
                                         tab.pending_rename_reveal = Some(renamed_path.clone());
                                     }

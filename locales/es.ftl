@@ -387,6 +387,7 @@ filter-title-modified = Filtrar por fecha de modificación
 filter-title-deleted = Filtrar por fecha de eliminación
 filter-right-click = Clic derecho para filtrar
 filter-summary-name = Nombre: { $value }
+filter-summary-text = Texto: { $value }
 filter-hidden = { $count ->
     [one] { $number } oculto
    *[other] { $number } ocultos
@@ -599,9 +600,17 @@ tool-search = búsqueda avanzada
 
 quick-search = Búsqueda rápida
 
-quick-search-title = Buscar «{ $query }» en { $folder }
+quick-search-title = «{ $query }» en { $folder }
 
-quick-search-results = Resultados de búsqueda
+search-title = Búsqueda de «{ $query }» en { $folder }
+
+search-title-all = Búsqueda en { $folder }
+
+search-criterion-content = Contenido: { $value }
+
+search-criterion-this-folder = Sin subcarpetas
+
+search-criterion-archives = Archivos comprimidos incluidos
 
 quick-search-running = Buscando…
 
@@ -611,9 +620,7 @@ quick-search-empty = Sin resultados
 
 quick-search-failed = No se pudo buscar
 
-quick-search-clear = Borrar
-
-quick-search-stop = Detener búsqueda
+quick-search-close = Cerrar la búsqueda
 
 open-file-location = Abrir ubicación del archivo
 
@@ -1244,10 +1251,6 @@ duplicate-remove-folder = Quitar de la lista
 
 duplicate-warning = Seleccionar varias unidades puede ralentizar considerablemente la búsqueda.
 
-duplicate-filter = Filtrar resultados...
-
-duplicate-idle = Configure la búsqueda y haga clic en Buscar.
-
 duplicate-empty = No se encontraron duplicados.
 
 duplicate-scanning = Analizando archivos: { $current }
@@ -1264,9 +1267,6 @@ duplicate-files = { $file_count ->
    *[other] { $file_number } archivos
     }
 
-duplicate-group = Grupo { $index }
-
-duplicate-failed = La búsqueda ha fallado: { $error }
 duplicate-unreadable = { $count ->
     [one] No se pudo leer { $number } archivo y no se ha comparado.
    *[other] No se pudieron leer { $number } archivos y no se han comparado.
@@ -1276,7 +1276,104 @@ duplicate-size-range = { $min } – { $max }
 
 duplicate-disk = Disco n.º { $disk }
 
-duplicate-go-to-folder = Haga clic para ir a la carpeta
+duplicate-tab-title = Duplicados
+
+duplicate-searched-in = Duplicados en { $folders }
+
+duplicate-skip-managed = Omitir las carpetas del sistema y de las aplicaciones
+
+results-edit = Modificar…
+
+results-stop = Detener
+
+results-stopped = Búsqueda detenida.
+
+results-folders = Carpetas
+
+results-filter = Filtrar los resultados…
+
+duplicate-column-copies = Copias
+
+duplicate-common-folder = Ubicación común
+
+results-searched-folder = (carpeta examinada)
+
+duplicate-several-locations = (varias ubicaciones)
+
+duplicate-single-file = un solo archivo
+
+duplicate-single-file-hint = Varios nombres de un mismo archivo en el disco (enlaces físicos): eliminar uno no libera espacio.
+
+duplicate-copies-of = { $count ->
+    [one] { $number } copia de { $size }
+   *[other] { $number } copias de { $size }
+    }
+
+duplicate-names-of = { $count ->
+    [one] { $number } nombre para un solo archivo de { $size }
+   *[other] { $number } nombres para un solo archivo de { $size }
+    }
+
+results-ignored = Ignorada: { $folder }
+
+results-ignored-hint = Los resultados de esta carpeta están ocultos. Haga clic para volver a mostrarlos.
+
+results-no-folders = Todos los resultados están directamente en la carpeta examinada.
+
+duplicate-ignored-hint = Las copias de esta carpeta no cuentan: un grupo solo permanece si tiene una en otra parte. Haga clic para volver a contarlas.
+
+duplicate-no-folders = Todas las copias están directamente en la carpeta examinada.
+
+duplicate-groups-shown = { $groups ->
+    [one] { $shown } de { $group_count } grupo de duplicados
+   *[other] { $shown } de { $group_count } grupos de duplicados
+    }
+
+duplicate-group-files = Archivos del grupo «{ $name }»
+
+duplicate-lost-file = «{ $name }» ya no está en { $folder }
+
+duplicate-changed-file = «{ $name }» se ha modificado en { $folder }
+
+duplicate-lost-files = { $count ->
+    [one] { $number } archivo de este grupo ha desaparecido o se ha modificado
+   *[other] { $number } archivos de este grupo han desaparecido o se han modificado
+    }
+
+duplicate-group-over = Este grupo ya no tiene duplicados.
+
+duplicate-identical = Contenido idéntico
+
+duplicate-different = Contenido diferente
+
+duplicate-compare = Comparar el contenido
+
+duplicate-comparing = Comparando…
+
+duplicate-compare-stop = Detener la comparación
+
+duplicate-compare-failed = No se pudo comparar el contenido
+
+duplicate-last-copy-title = Eliminación rechazada
+
+duplicate-last-copy = { $count ->
+    [one] No quedaría ninguna copia de «{ $name }».
+   *[other] No quedaría ninguna copia de { $number } archivos.
+    }
+
+duplicate-last-copy-hint = { $count ->
+    [one] Anule la selección de al menos una copia para continuar.
+   *[other] Anule la selección de al menos una copia de cada uno para continuar.
+    }
+
+duplicate-last-copy-files = Últimas copias seleccionadas
+
+duplicate-last-copy-more = { $count ->
+    [one] y { $number } más
+   *[other] y { $number } más
+    }
+
+duplicate-last-copy-unknown = Eliminación rechazada: no se pudo comprobar que quedaría una copia
 
 folder-size-empty = Vacío
 folder-size-provisional-description =

@@ -742,6 +742,7 @@ impl OxydeApp {
             let tab_idx = pane.active_tab_index;
             let active_tab = pane.active_tab_mut();
             active_tab.reset_folder_sizes();
+            active_tab.leave_results();
             let previous = std::mem::replace(&mut active_tab.path, path.clone());
             // Within the same archive the root is known before the listing: until it
             // arrives, the tab still watches the archive's folder, not a path inside it.
@@ -842,8 +843,12 @@ impl OxydeApp {
         if crate::workspace::is_tool_path(&path) {
             return;
         }
+        if super::duplicate_tab::is_duplicates_path(&path) {
+            self.request_duplicates(pane_id, tab_idx, path, cx);
+            return;
+        }
         if path.starts_with("search://") {
-            self.request_quick_search(pane_id, tab_idx, path, cx);
+            self.request_results(pane_id, tab_idx, path, cx);
             return;
         }
         let Some(tab_id) = self
@@ -1123,6 +1128,20 @@ impl OxydeApp {
         })
         .detach();
     }
+    /// The refresh button: as F5, on every tab shown.
+    pub(crate) fn refresh_shown_tabs(&mut self, cx: &mut Context<Self>) {
+        self.for_each_main_window(cx, |this, _| {
+            let mut shown = Vec::new();
+            this.state
+                .layout
+                .visit_panes(&mut |pane| shown.push(pane.active_tab().id.clone()));
+            for id in shown {
+                this.retry_unfinished_search(&id);
+            }
+        });
+        self.refresh_all(cx);
+    }
+
     pub fn refresh_all(&mut self, cx: &mut Context<Self>) {
         // Refreshing should update filesystem contents without resetting the users'
         // filters, selection, scroll position, or loading state on each tab.

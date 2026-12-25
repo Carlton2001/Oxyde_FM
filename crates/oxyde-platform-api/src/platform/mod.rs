@@ -1382,6 +1382,9 @@ pub trait Platform: Send + Sync {
     fn empty_trash(&self) -> Result<(), String>;
     /// Prevent recursive sidebar expansion into OS-managed branches.
     fn bulk_expand_excluded(&self, path: &str, name: &str) -> bool;
+    /// Whether the system or the installed applications fill the folder at `path`. Only that
+    /// folder itself: one inside it is not told apart from any other. Reads no disk.
+    fn is_managed_folder(&self, path: &std::path::Path) -> bool;
 
     fn recycle_bin_usage(&self) -> Result<(u64, u64), String>;
     fn recycle_bin_config(

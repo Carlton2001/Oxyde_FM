@@ -78,7 +78,7 @@ pub fn render_title_bar(
         false,
     )
     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-        refresh_handle.update(cx, |view, cx| view.refresh_all(cx));
+        refresh_handle.update(cx, |view, cx| view.refresh_shown_tabs(cx));
     });
     let panel_handle = handle.clone();
     let new_panel = action_button(

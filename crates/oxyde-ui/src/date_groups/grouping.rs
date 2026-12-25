@@ -19,6 +19,7 @@ pub enum GroupMode {
     Deleted,
 }
 impl GroupMode {
+    /// Those the menus offer.
     pub const ALL: [Self; 8] = [
         Self::None,
         Self::Date,

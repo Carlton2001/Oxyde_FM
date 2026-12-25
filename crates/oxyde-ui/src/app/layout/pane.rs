@@ -1,9 +1,38 @@
 use super::ThemeContext;
 use crate::app::OxydeApp;
+use crate::components::results_bar::ResultsBar;
 use gpui::prelude::*;
 use gpui::*;
 
 impl OxydeApp {
+    /// What narrows the results of a quick or advanced search, over their list: the one of
+    /// the duplicates is over their groups.
+    fn render_results_bar(
+        &self,
+        pane_id: &str,
+        handle: Entity<Self>,
+        cx: &App,
+    ) -> Option<impl IntoElement> {
+        let tab = self.state.find_pane(pane_id)?.active_tab();
+        let height = tab.results()?.bar_height.clone();
+        let bar = ResultsBar::new(self, tab, pane_id, handle, self.focus_handle.clone())?;
+        Some(
+            bar.render(cx)
+                .relative()
+                .border_b(rems(0.0625))
+                .border_color(cx.theme().border)
+                // The list under it takes the rest of the pane.
+                .child(
+                    canvas(
+                        move |bounds, _, _| height.set(bounds.size.height.as_f32()),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_full(),
+                ),
+        )
+    }
+
     pub(crate) fn render_pane(
         &self,
         pane: &crate::workspace::PaneState,
@@ -28,13 +57,17 @@ impl OxydeApp {
             .h_full()
             .flex()
             .flex_col()
-            // A press among a pane's files gives them back the keyboard the sidebar, the
-            // settings or the Viewer held: a file's own press stops before the root would take it.
+            // A press among a pane's files gives them back the keyboard the sidebar, the settings,
+            // the Viewer or a filter field held: a file's own press stops before the root would
+            // take it.
             .when(!pane.active_tab().is_tool(), |container| {
-                let h = handle.clone();
-                container.capture_any_mouse_down(move |_, window, cx| {
+                let (h, pressed) = (handle.clone(), p_id.clone());
+                container.capture_any_mouse_down(move |event, window, cx| {
                     h.update(cx, |this, cx| {
-                        if this.regions.sidebar.is_focused(window)
+                        // The groups of a duplicates tab take it back when pressed.
+                        if this.press_leaves_results_field(&pressed, event.position, window, cx)
+                            || this.regions.sidebar.is_focused(window)
+                            || this.regions.groups.is_focused(window)
                             || this.regions.settings.is_focused(window)
                             || this
                                 .viewers
@@ -62,9 +95,7 @@ impl OxydeApp {
                     .when(!pane.active_tab().is_tool(), |content| {
                         content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
                     })
-                    .when(pane.active_tab().quick_search_query().is_some(), |pane| {
-                        pane.child(self.render_quick_search_banner(&p_id, cx))
-                    })
+                    .children(self.render_results_bar(&p_id, handle.clone(), cx))
                     .map(|content| {
                         if pane.active_tab().is_viewer() {
                             content.when_some(
@@ -74,6 +105,14 @@ impl OxydeApp {
                         } else if pane.active_tab().is_settings() {
                             content.child(crate::components::settings::render_settings_pane(
                                 self,
+                                handle.clone(),
+                                window,
+                                cx,
+                            ))
+                        } else if pane.active_tab().is_duplicates() {
+                            content.child(crate::components::duplicate_groups::render(
+                                self,
+                                &p_id,
                                 handle.clone(),
                                 window,
                                 cx,

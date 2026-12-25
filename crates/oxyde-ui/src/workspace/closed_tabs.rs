@@ -1,6 +1,7 @@
 //! Recently closed tabs, reopened most recent first.
 
 use super::history::keep_nearest;
+use super::snapshots::without_duplicates;
 use super::{PaneState, TabState, WorkspaceState};
 use std::collections::VecDeque;
 
@@ -49,7 +50,8 @@ impl ClosedTabs {
 }
 
 impl WorkspaceState {
-    /// Remember a tab of `pane_id` at `index` before it closes. A tool is not a location.
+    /// Remember a tab of `pane_id` at `index` before it closes. A tool is not a location,
+    /// and a duplicate search is long to run again.
     pub(super) fn remember_closed_tab(&mut self, pane_id: &str, index: usize) {
         let Some(closed) = self.closed_tab(pane_id, index) else {
             return;
@@ -61,7 +63,7 @@ impl WorkspaceState {
 
     fn closed_tab(&self, pane_id: &str, index: usize) -> Option<ClosedTab> {
         let tab = self.find_pane(pane_id)?.tabs.get(index)?;
-        if tab.is_tool() {
+        if tab.is_tool() || tab.is_duplicates() {
             return None;
         }
         Some(ClosedTab {
@@ -72,8 +74,8 @@ impl WorkspaceState {
             group_mode: tab.group_mode,
             sort_column: tab.sort_column,
             sort_direction: tab.sort_direction,
-            back_stack: tab.back_stack.clone(),
-            forward_stack: tab.forward_stack.clone(),
+            back_stack: without_duplicates(&tab.back_stack),
+            forward_stack: without_duplicates(&tab.forward_stack),
         })
     }
 

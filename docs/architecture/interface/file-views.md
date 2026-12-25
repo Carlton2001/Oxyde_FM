@@ -23,7 +23,7 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 - Selected entries take the `selected` fill. One is outlined (muted in the inactive pane): the target of single-item actions (`TabState::action_target`).
 - It is the cursor while selected, else the first selected shown. A right click on a selected entry moves it there.
 - Arrows, Home, End, pages select; Shift extends; Ctrl moves the cursor alone, Ctrl+Space toggles it, Ctrl+Shift adds the range.
-- Ctrl+Enter opens selected folders in tabs, Shift+Enter in windows. Escape on quick search results returns to the folder.
+- Ctrl+Enter opens selected folders in tabs, Shift+Enter in windows. Escape on search results empties the text filtering them, then returns to the folder.
 - F2 renames one item inline, or opens [batch rename](../files/batch-rename.md) for several.
 
 ### Pointer
@@ -39,7 +39,8 @@ Pasted, dropped, compressed or extracted items become the selection in the panes
 - Each filterable header reserves its funnel, shown on hover, lit while filtering. Left click sorts; right click on the header opens the filter panel (`column_filter.rs`).
 - The panel offers a search or name field (regex switch), values with counts, Custom… bounds for size and date, and "Keep when changing folders".
 - Counts are faceted over the other columns' filters (`visit_faceted`, cached per `filter_revision`). Filtering runs in background preparation (`FileFilters`).
-- The status bar shows "N hidden" with a clear button.
+- The status bar (`status_bar.rs`) shows "N hidden" as one of its full-height buttons; a press clears the filters.
+- In a pane under 560 px (`words_bars`), that button keeps only its number and a count of zero goes. The selection is cut short first, then the counts, never the buttons.
 - The panel is excluded from the context menu scroll clamp.
 
 ## Grid and tiles

@@ -75,7 +75,8 @@ pub(super) fn render_headers(
     // on the header opens the filter; the tooltip says so, under what the filter keeps.
     let hint = i18n.text(Message::FilterRightClick).to_string();
     let filter = |column: FilterColumn, active: bool| {
-        Some(HeaderFilter {
+        // The filters of a duplicates tab are those of its groups, above.
+        (!tab.is_duplicates()).then(|| HeaderFilter {
             pane_id: pane_id.clone(),
             column,
             active,
@@ -208,12 +209,12 @@ pub(super) fn render_headers(
 }
 
 /// The filter a header cell opens.
-struct HeaderFilter {
-    pane_id: String,
-    column: FilterColumn,
+pub(crate) struct HeaderFilter {
+    pub(crate) pane_id: String,
+    pub(crate) column: FilterColumn,
     /// The filter hides entries: the funnel stays lit.
-    active: bool,
-    tooltip: String,
+    pub(crate) active: bool,
+    pub(crate) tooltip: String,
 }
 
 /// Opens the filter panel under its header cell, or closes it when it is already open there.
@@ -241,7 +242,7 @@ fn open_filter(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn header_cell(
+pub(crate) fn header_cell(
     label: &str,
     width: f32,
     is_active: bool,

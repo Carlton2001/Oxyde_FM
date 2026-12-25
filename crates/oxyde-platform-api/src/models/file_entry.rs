@@ -83,5 +83,6 @@ pub fn file_entry_from_metadata(path: &Path, metadata: &std::fs::Metadata) -> Fi
         network_details: None,
         deleted_time: None,
         mode: unix_mode(target.as_ref().unwrap_or(metadata)),
+        duplicate: None,
     }
 }
