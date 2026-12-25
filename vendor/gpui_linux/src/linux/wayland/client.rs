@@ -711,11 +711,14 @@ impl WaylandClientStatePtr {
     }
 
     pub fn activation_context(&self) -> Option<ActivationContext> {
-        self.0
-            .upgrade()?
-            .borrow()
+        let client = self.0.upgrade()?;
+        let state = client.borrow();
+        // Oxyde: a menu closed since took the latest press with it. The window holding the
+        // keyboard speaks for the user as well.
+        state
             .serial_tracker
             .activation_context()
+            .or_else(|| state.serial_tracker.keyboard_activation_context())
     }
 
     /// Oxyde: the action a release over this client's windows takes with no key held. The
@@ -741,13 +744,18 @@ impl WaylandClientStatePtr {
 
     /// Oxyde: during a drag of this client's, Mutter takes the keyboard and the pointer,
     /// so a token references no interaction and only marks the window as demanding
-    /// attention. `window` then activates at the keyboard's return, with its entry.
+    /// attention. The same goes for a click in a menu, whose surface is destroyed before
+    /// the token is used. `window` then activates at the keyboard's return, with its entry.
     pub fn defer_activation(&self, window: &WaylandWindowStatePtr) -> bool {
         let Some(client) = self.0.upgrade() else {
             return false;
         };
         let mut state = client.borrow_mut();
-        if state.external_drag.is_none() {
+        let in_popup = match &state.keyboard_focused_window {
+            Some(focused) => popup_owner(focused).is_some(),
+            None => state.keyboard_return_window.is_some(),
+        };
+        if state.external_drag.is_none() && !in_popup {
             return false;
         }
         state.pending_activation = Some(window.clone());
@@ -2302,11 +2310,16 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     .collect();
                 state.serial_tracker.keep_keys(&down);
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
-                // Oxyde: the keyboard is back after a drag: the window it asked for activates.
-                if let Some(window) = state
-                    .pending_activation
-                    .take()
-                    .filter(|window| state.windows.contains_key(&window.surface().id()))
+                // Oxyde: the keyboard is back after a drag or a menu: the window it asked for
+                // activates. The Enter of a menu's parent, closing too, is not yet that.
+                if state
+                    .keyboard_focused_window
+                    .as_ref()
+                    .is_some_and(|entered| popup_owner(entered).is_none())
+                    && let Some(window) = state
+                        .pending_activation
+                        .take()
+                        .filter(|window| state.windows.contains_key(&window.surface().id()))
                 {
                     let context = state.serial_tracker.keyboard_activation_context();
                     window.request_activation(context);
