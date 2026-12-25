@@ -333,10 +333,11 @@ has_vulkan_driver() {
     return 1
 }
 
+# Whether GVfs has the program named, which its distributions keep in different folders.
 has_gvfs() {
-    local directory
+    local program=$1 directory
     for directory in /usr/libexec /usr/lib/gvfs /usr/libexec/gvfs /usr/lib/x86_64-linux-gnu/gvfs; do
-        [[ -x $directory/gvfsd ]] && return 0
+        [[ -x $directory/$program ]] && return 0
     done
     return 1
 }
@@ -357,7 +358,8 @@ required|lib libfontconfig.so.1|fonts|fontconfig|fontconfig|libfontconfig1|libfo
 required|cmd xdg-open|opening files in another application|xdg-utils|xdg-utils|xdg-utils|xdg-utils
 recommended|lib libpoppler-glib.so.8|PDF previews|poppler-glib|poppler-glib|libpoppler-glib8|libpoppler-glib8t64
 recommended|lib libgstapp-1.0.so.0|audio and video previews|gstreamer1-plugins-base gstreamer1-plugins-good|gst-plugins-base gst-plugins-good|gstreamer-plugins-base gstreamer-plugins-good|gstreamer1.0-plugins-base gstreamer1.0-plugins-good
-recommended|gvfs|network locations|gvfs gvfs-fuse gvfs-smb|gvfs gvfs-smb|gvfs gvfs-backends gvfs-fuse|gvfs gvfs-fuse gvfs-backends
+recommended|gvfs gvfsd|network locations|gvfs gvfs-fuse gvfs-smb|gvfs gvfs-smb|gvfs gvfs-backends gvfs-fuse|gvfs gvfs-fuse gvfs-backends
+recommended|gvfs gvfsd-mtp|phones and cameras|gvfs-fuse gvfs-mtp gvfs-gphoto2|gvfs-mtp gvfs-gphoto2|gvfs-backends gvfs-fuse|gvfs-fuse gvfs-backends
 recommended|cmd udisksctl|mounting volumes|udisks2|udisks2|udisks2|udisks2
 recommended|cmd gpgv|checking the signature of updates|gnupg2|gnupg|gpg2|gpgv
 recommended|cmd wl-copy|copying files to other applications under Wayland|wl-clipboard|wl-clipboard|wl-clipboard|wl-clipboard
@@ -369,7 +371,7 @@ probe() {
         cmd\ *) command -v "${1#cmd }" >/dev/null ;;
         lib\ *) has_library "${1#lib }" ;;
         vulkan) has_vulkan_driver ;;
-        gvfs) has_gvfs ;;
+        gvfs\ *) has_gvfs "${1#gvfs }" ;;
     esac
 }
 

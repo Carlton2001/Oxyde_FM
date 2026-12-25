@@ -28,6 +28,8 @@ Recommends:     gstreamer1-plugins-base
 Recommends:     gstreamer1-plugins-good
 Recommends:     gvfs
 Recommends:     gvfs-fuse
+Recommends:     gvfs-gphoto2
+Recommends:     gvfs-mtp
 Recommends:     gvfs-smb
 Recommends:     poppler-glib
 Recommends:     udisks2

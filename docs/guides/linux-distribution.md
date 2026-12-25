@@ -119,6 +119,7 @@ GIO, libseccomp, Vulkan, Wayland, Fontconfig, poppler and GStreamer load at runt
 | PDF | `poppler-glib` | `libpoppler-glib8t64` | recommended |
 | Video and audio | `gstreamer1-plugins-base`, `-good` | `gstreamer1.0-plugins-base`, `-good`, `libgstreamer-plugins-base1.0-0` | recommended |
 | Network | `gvfs`, `gvfs-fuse`, `gvfs-smb` | `gvfs`, `gvfs-fuse`, `gvfs-backends` | recommended |
+| Phones and cameras | `gvfs-mtp`, `gvfs-gphoto2` | `gvfs-backends` | recommended |
 | Volumes | `udisks2` | `udisks2` | recommended |
 
 Confinement is required because Oxyde otherwise decodes without it, with only a log warning. Each recommended item removes only its own feature.
