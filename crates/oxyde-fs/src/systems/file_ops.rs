@@ -133,6 +133,7 @@ pub struct FileOperation {
     pub moved_dirs: Vec<(PathBuf, PathBuf)>,
     pub copied_files: Vec<(PathBuf, PathBuf)>,
     pub copied_file_hashes: Vec<(PathBuf, String)>,
+    shared_copies: Vec<crate::models::content::SharedCopy>,
     copied_file_identities: Vec<(PathBuf, crate::models::transaction::HistoryFileIdentity)>,
     copied_directory_identities: Vec<(
         PathBuf,
@@ -232,6 +233,7 @@ impl FileOperation {
             moved_dirs: Vec::new(),
             copied_files: Vec::new(),
             copied_file_hashes: Vec::new(),
+            shared_copies: Vec::new(),
             copied_file_identities: Vec::new(),
             copied_directory_identities: Vec::new(),
             created_links: Vec::new(),
@@ -312,6 +314,7 @@ impl FileOperation {
             moved_dirs: Vec::new(),
             copied_files: Vec::new(),
             copied_file_hashes: Vec::new(),
+            shared_copies: Vec::new(),
             copied_file_identities: Vec::new(),
             copied_directory_identities: Vec::new(),
             created_links: Vec::new(),
@@ -370,6 +373,7 @@ impl FileOperation {
             self.created_dirs.clear();
             self.overwritten_files.clear();
             self.copied_file_hashes.clear();
+            self.shared_copies.clear();
             self.copied_file_identities.clear();
             self.copied_directory_identities.clear();
             self.created_links.clear();

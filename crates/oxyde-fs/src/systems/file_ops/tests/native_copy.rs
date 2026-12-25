@@ -199,11 +199,11 @@ fn explicit_replace_preserves_overwrite_policy_without_a_backup() {
     );
     assert!(operation.created_files.is_empty());
     assert_eq!(std::fs::read_dir(&target_dir).unwrap().count(), 1);
-    assert_eq!(operation.copied_file_hashes.len(), 1);
-    assert_eq!(
-        operation.copied_file_hashes[0].1,
-        blake3::hash(b"new contents").to_hex().to_string()
-    );
+    // A volume that shares blocks leaves nothing to hash.
+    match operation.copied_file_hashes.as_slice() {
+        [(_, hash)] => assert_eq!(*hash, blake3::hash(b"new contents").to_hex().to_string()),
+        hashes => assert_eq!((hashes.len(), operation.shared_copies.len()), (0, 1)),
+    }
 }
 
 #[cfg(target_os = "windows")]

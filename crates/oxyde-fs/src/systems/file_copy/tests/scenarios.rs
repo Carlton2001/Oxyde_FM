@@ -192,12 +192,18 @@ fn redo_copy_rejects_changed_sources_and_cancels_verification_before_writing() {
     let source = root.path().join("source");
     let destination = root.path().join("destination");
     fs::write(&source, vec![0x42; 256 * 1024]).unwrap();
-    let error = copy_verified(&source, &destination, "old hash", &mut |_| Ok(())).unwrap_err();
+    let error = copy_verified(
+        &source,
+        &destination,
+        &CopiedContent::Hash("old hash".into()),
+        &mut |_| Ok(()),
+    )
+    .unwrap_err();
     assert!(
         matches!(crate::models::CommandError::from(error), crate::models::CommandError::HistoryCopy(failure) if failure.issue == crate::models::error::HistoryCopyIssue::SourceChanged)
     );
     assert!(!destination.exists());
-    let expected = blake3::hash(&vec![0x42; 256 * 1024]).to_hex().to_string();
+    let expected = CopiedContent::Hash(blake3::hash(&vec![0x42; 256 * 1024]).to_hex().to_string());
     let mut calls = 0;
     let error = copy_verified(&source, &destination, &expected, &mut |_| {
         calls += 1;
@@ -230,7 +236,7 @@ fn redo_copy_never_keeps_a_hash_mismatch() {
         false,
         None,
         None,
-        Some("expected journal hash"),
+        Some(&CopiedContent::Hash("expected journal hash".into())),
         parents,
         &mut |_| Ok(()),
         None,
@@ -266,7 +272,7 @@ fn redo_copy_stays_in_its_resolved_source_after_junction_retargeting() {
     junction(&template, &outside);
     let retarget = Retarget::new(&link, &template);
     let destination = root.path().join("destination");
-    let expected = blake3::hash(b"verified source").to_hex().to_string();
+    let expected = CopiedContent::Hash(blake3::hash(b"verified source").to_hex().to_string());
     copy_verified_with_checkpoint(
         &link.join("source"),
         &destination,
@@ -299,7 +305,7 @@ fn redo_copy_keeps_the_verified_source_when_replacement_is_attempted() {
     let destination = root.path().join("destination");
     let displaced = root.path().join("displaced");
     fs::write(&source, b"verified contents").unwrap();
-    let expected = blake3::hash(b"verified contents").to_hex().to_string();
+    let expected = CopiedContent::Hash(blake3::hash(b"verified contents").to_hex().to_string());
     let mut blocked = false;
     let result = copy_verified_with_checkpoint(
         &source,

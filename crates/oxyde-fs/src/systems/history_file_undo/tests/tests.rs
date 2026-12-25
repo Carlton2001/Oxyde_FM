@@ -83,16 +83,16 @@ fn copy_identity_is_rechecked_after_planning_before_the_native_move() {
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
+        ) -> io::Result<Proof> {
             if from == self.selected {
                 fs::rename(from, &self.saved)?;
                 fs::write(from, b"moved content")?;
             }
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+            NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
         }
     }
     let fixture = Fixture::new();
@@ -349,16 +349,16 @@ fn move_partial_output_is_rechecked_after_planning_and_completed_moves_roll_back
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
+        ) -> io::Result<Proof> {
             if from == self.partial {
                 fs::rename(from, &self.saved)?;
                 fs::write(from, b"partial content")?;
             }
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+            NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
         }
     }
     let fixture = Fixture::new();
@@ -392,14 +392,14 @@ fn move_undo_rechecks_identity_after_plan_before_publication() {
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
+        ) -> io::Result<Proof> {
             fs::rename(from, &self.0)?;
             fs::write(from, b"moved content")?;
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+            NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
         }
     }
     let fixture = Fixture::new();
@@ -479,6 +479,7 @@ impl Fixture {
             trash_metadata_backups: None,
             moved_dirs: Some(vec![]),
             copied_files: Some(vec![]),
+            shared_copies: None,
             copied_file_hashes: Some(vec![
                 (
                     name(&destination),
@@ -541,12 +542,12 @@ impl<F: Fn(&Path) -> io::Result<()>> UndoIo for FaultIo<F> {
         &self,
         from: &Path,
         to: &Path,
-        hash: &str,
+        proof: &Proof,
         parents: (&HeldParents, &HeldParents),
         identity: Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-    ) -> io::Result<()> {
-        NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+    ) -> io::Result<Proof> {
+        NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
     }
     fn before_create_dir(&self, path: &Path) -> io::Result<()> {
         NativeIo.before_create_dir(path)
@@ -616,16 +617,16 @@ fn undo_keeps_a_directory_absent_from_the_initial_capture() {
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)?;
+        ) -> io::Result<Proof> {
+            let proof = NativeIo.move_file(from, to, proof, parents, identity, journal_identity)?;
             if !self.0.exists() {
                 fs::create_dir(&self.0)?;
             }
-            Ok(())
+            Ok(proof)
         }
     }
     let mut fixture = Fixture::new();
@@ -932,12 +933,12 @@ fn undo_directory_creation_stays_in_the_initial_junction_parent() {
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+        ) -> io::Result<Proof> {
+            NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
         }
         fn before_create_dir(&self, _path: &Path) -> io::Result<()> {
             self.0.apply();
@@ -1071,12 +1072,12 @@ fn source_directory_error_removes_only_parents_created_by_undo() {
             &self,
             from: &Path,
             to: &Path,
-            hash: &str,
+            proof: &Proof,
             parents: (&HeldParents, &HeldParents),
             identity: Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-        ) -> io::Result<()> {
-            NativeIo.move_file(from, to, hash, parents, identity, journal_identity)
+        ) -> io::Result<Proof> {
+            NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
         }
         fn before_create_dir(&self, path: &Path) -> io::Result<()> {
             if path == self.0 {

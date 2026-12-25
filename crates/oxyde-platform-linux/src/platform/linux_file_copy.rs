@@ -119,10 +119,8 @@ pub(super) fn copy(
     let mut writeback = Writeback::new(destination_parent);
     let size = metadata.len();
     let shared = share_blocks(input, &output, size, progress)?;
+    // Shared blocks are not reported written: there may be nothing to read back.
     let mut copied = if shared { size } else { 0 };
-    if shared {
-        written(&output, size, size);
-    }
     let mut advance = |copied: u64| {
         written(&output, copied.min(size), size);
         writeback.advance(&output, copied);

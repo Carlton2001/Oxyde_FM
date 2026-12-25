@@ -11,7 +11,7 @@ How a file is copied on Linux, cross-volume moves included. Exclusive creation, 
 ## Transfer
 
 - Read through the verified descriptor when the caller provides one: a file substituted after the check is never copied.
-- On Btrfs and XFS, the copy first tries to share the source's blocks whole (`FICLONE`): nothing is written. It is still read once, for the hash Undo needs.
+- On Btrfs and XFS, the copy first tries to share the source's blocks whole (`FICLONE`): nothing is written, and nothing is read back: the copy could only be compared with itself. Undo and Redo then [rely on the state of both files](undo.md#proof-of-a-copy) instead of a hash. A copy out of an archive's temporary view is still read once, for its hash.
 - Otherwise the kernel copies (`copy_file_range`), with a fallback loop where refused (ntfs-3g, FAT, old kernels). Pause, cancel and progress are checked between chunks.
 - `Writeback` sends pages to the device during the copy. An SSD is never waited for: the final flush only finds the last ones. Any other device keeps two windows of pages at most, so progress follows it.
 

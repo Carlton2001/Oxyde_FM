@@ -1,4 +1,5 @@
 use super::{redo_last_action, undo_last_action};
+use crate::models::content::CopiedContent;
 use crate::models::transaction::{Transaction, TransactionDetails, TransactionType};
 use crate::models::HistoryManager;
 use crate::systems::file_ops::history_redo::copy_files;
@@ -75,6 +76,7 @@ fn undo_copy_preserves_a_replacement_with_identical_contents() {
             trash_metadata_backups: None,
             moved_dirs: None,
             copied_files: Some(vec![(name(&source), name(&destination))]),
+            shared_copies: None,
             copied_file_hashes: Some(vec![(
                 name(&destination),
                 blake3::hash(b"same contents").to_hex().to_string(),
@@ -179,6 +181,7 @@ fn redo_copy_rejects_incomplete_or_changed_journals_and_can_retry() {
                 trash_metadata_backups: None,
                 moved_dirs: None,
                 copied_files: Some(vec![(name(&source), name(&destination))]),
+                shared_copies: None,
                 copied_file_hashes: Some(if missing_hash {
                     vec![]
                 } else {
@@ -250,12 +253,12 @@ fn redo_copy_rolls_back_earlier_outputs_when_a_later_source_changed() {
             (
                 first.clone(),
                 first_destination.clone(),
-                blake3::hash(b"first copy").to_hex().to_string(),
+                CopiedContent::Hash(blake3::hash(b"first copy").to_hex().to_string()),
             ),
             (
                 second.clone(),
                 second_destination.clone(),
-                blake3::hash(b"old second copy").to_hex().to_string(),
+                CopiedContent::Hash(blake3::hash(b"old second copy").to_hex().to_string()),
             ),
         ],
         &mut (),
@@ -324,6 +327,7 @@ fn undo_copy_directory_error_preserves_outputs_and_allows_retry() {
             trash_metadata_backups: None,
             moved_dirs: None,
             copied_files: Some(vec![(name(&source), name(&destination))]),
+            shared_copies: None,
             copied_file_hashes: Some(vec![(
                 name(&destination),
                 blake3::hash(b"copied content").to_hex().to_string(),
@@ -368,12 +372,12 @@ fn redo_copy_rolls_back_new_files_when_a_later_destination_conflicts() {
             (
                 first_source,
                 first_destination.clone(),
-                blake3::hash(b"new file").to_hex().to_string(),
+                CopiedContent::Hash(blake3::hash(b"new file").to_hex().to_string()),
             ),
             (
                 second_source,
                 second_destination.clone(),
-                blake3::hash(b"source version").to_hex().to_string(),
+                CopiedContent::Hash(blake3::hash(b"source version").to_hex().to_string()),
             ),
         ],
         &mut (),
@@ -430,6 +434,7 @@ fn undo_copy_removes_its_verified_output_without_shell_trash() {
                 source.to_string_lossy().into_owned(),
                 destination.to_string_lossy().into_owned(),
             )]),
+            shared_copies: None,
             copied_file_hashes: Some(vec![(destination.to_string_lossy().into_owned(), hash)]),
         },
     ));

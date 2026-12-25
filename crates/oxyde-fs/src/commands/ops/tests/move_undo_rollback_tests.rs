@@ -108,6 +108,7 @@ fn details(source: &std::path::Path, destination: &std::path::Path) -> Transacti
         trash_metadata_backups: None,
         moved_dirs: Some(vec![]),
         copied_files: Some(vec![]),
+        shared_copies: None,
         copied_file_hashes: Some(vec![(
             destination.to_string_lossy().into_owned(),
             blake3::hash(b"moving file").to_hex().to_string(),

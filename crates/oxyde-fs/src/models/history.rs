@@ -373,6 +373,7 @@ mod tests {
                 trash_metadata_backups: None,
                 moved_dirs: None,
                 copied_files: None,
+                shared_copies: None,
                 copied_file_hashes: None,
             },
         )

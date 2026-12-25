@@ -293,6 +293,7 @@ impl FileOperationManager {
                             .map(|(path, hash)| (path.to_string_lossy().into_owned(), hash.clone()))
                             .collect(),
                     ),
+                    shared_copies: Some(locked.shared_copies.clone()),
                     copied_file_identities: Some(
                         locked
                             .copied_file_identities

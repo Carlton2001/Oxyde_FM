@@ -1,4 +1,5 @@
 //! Verified history moves; copy only when the filesystem reports a volume boundary.
+use crate::models::content::FileStamp;
 use crate::platform::platform;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -70,6 +71,28 @@ impl MoveIo for NativeIo {
     }
 }
 
+/// What shows, beyond its identity, that a file is still as history knows it.
+#[derive(Clone, Debug)]
+pub(super) enum Proof {
+    /// Moved without being copied: its content was never read.
+    Unread,
+    /// The BLAKE3 of its bytes, to be read again.
+    Hash(String),
+    /// Its state since its content was proved.
+    Stamp(FileStamp),
+}
+
+impl Proof {
+    /// Whether `file`, whose identity the caller checked, still holds the content proved.
+    pub fn holds(&self, file: &mut File) -> io::Result<bool> {
+        match self {
+            Self::Unread => Ok(false),
+            Self::Hash(expected) => Ok(hash(file)? == *expected),
+            Self::Stamp(expected) => Ok(FileStamp::of(file)? == Some(*expected)),
+        }
+    }
+}
+
 pub(super) fn hash(file: &mut File) -> io::Result<String> {
     hash_with(file, &mut || Ok(()))
 }
@@ -127,14 +150,30 @@ fn move_with(
     .map(|_| ())
 }
 
+/// Returns the proof the file has at its destination.
 pub(super) fn move_file_with_identity(
     source: &Path,
     destination: &Path,
-    expected: &str,
+    proof: &Proof,
     identity: crate::models::transaction::HistoryFileIdentity,
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
-) -> io::Result<()> {
+) -> io::Result<Proof> {
+    let expected = match proof {
+        Proof::Unread => return Err(move_identity_failure(source, false)),
+        Proof::Hash(expected) => expected,
+        Proof::Stamp(stamp) => {
+            return move_stamped(
+                source,
+                destination,
+                stamp,
+                identity,
+                source_parents,
+                destination_parents,
+            )
+            .map(Proof::Stamp)
+        }
+    };
     move_bound(
         &NativeIo,
         source,
@@ -144,7 +183,38 @@ pub(super) fn move_file_with_identity(
         source_parents,
         destination_parents,
     )
-    .map(|_| ())
+    .map(Proof::Hash)
+}
+
+/// Renames a file nothing wrote since `stamp`, without reading it.
+fn move_stamped(
+    source: &Path,
+    destination: &Path,
+    stamp: &FileStamp,
+    identity: crate::models::transaction::HistoryFileIdentity,
+    source_parents: &super::path_parents::HeldParents,
+    destination_parents: &super::path_parents::HeldParents,
+) -> io::Result<FileStamp> {
+    let source = source_parents.resolved_path(source)?;
+    let destination = destination_parents.resolved_path(destination)?;
+    let original = source_parents.open_file(&source)?;
+    if !identity.matches(&original)? {
+        return Err(super::file_copy::identity_changed(&source));
+    }
+    if FileStamp::of(&original)? != Some(*stamp) {
+        return Err(changed_since(&source));
+    }
+    destination_parents.rename(&original, &source, &destination, false)?;
+    // Written during the rename, it keeps a stamp that proves nothing: the caller, which
+    // must know the file has moved, then preserves it.
+    Ok(stamp.renamed(&original).ok().flatten().unwrap_or(*stamp))
+}
+
+fn changed_since(source: &Path) -> io::Error {
+    io::Error::other(format!(
+        "Cannot move a file changed since the operation: {}",
+        source.display()
+    ))
 }
 
 fn move_bound(
@@ -241,10 +311,7 @@ fn move_bound_controlled(
     }
     let original_hash = hash(&mut original)?;
     if expected.is_some_and(|expected| expected != original_hash) {
-        return Err(io::Error::other(format!(
-            "Cannot move a file changed since the operation: {}",
-            source.display()
-        )));
+        return Err(changed_since(&source));
     }
     if !native_attempted {
         match ops.rename(&original, &source, &destination, destination_parents) {

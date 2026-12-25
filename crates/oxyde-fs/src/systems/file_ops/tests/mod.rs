@@ -34,6 +34,8 @@ mod native_copy;
 mod open_file_limit;
 mod progress;
 mod scheduler;
+#[cfg(target_os = "linux")]
+mod shared_copies;
 mod transfer_safety;
 #[cfg(target_os = "linux")]
 mod unread_access;

@@ -111,7 +111,7 @@ impl ArchiveMoveSources {
         // Verify the entire batch before any source deletion. Windows denies data
         // writes/replacement throughout verification, publication and removal.
         for entry in &mut self.entries {
-            entry.source.verify(&entry.output.hash, checkpoint)?;
+            entry.source.verify_copy(&entry.output, checkpoint)?;
         }
         self.verified = true;
         Ok(())
@@ -249,7 +249,9 @@ mod tests {
         let mut moves = ArchiveMoveSources::default();
         record(&mut moves, &first, &root.path().join("first-output"));
         record(&mut moves, &second, &root.path().join("second-output"));
-        moves.entries[1].output.hash = blake3::hash(b"different").to_hex().to_string();
+        moves.entries[1].output.content = crate::models::content::CopiedContent::Hash(
+            blake3::hash(b"different").to_hex().to_string(),
+        );
         assert!(moves.remove_matching(&|_| true, &mut || Ok(())).is_err());
         assert!(moves.verify_all(&mut || Ok(())).is_err());
         assert!(moves

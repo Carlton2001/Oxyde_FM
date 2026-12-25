@@ -3,6 +3,7 @@
 //! while its output is read; a large one is read behind the native copy, on the pages just
 //! brought into memory, and compared by hash.
 use super::copy_hash::{self, Beside, EarlyHash, Verified};
+use crate::models::content::{FileStamp, SharedContent};
 use crate::platform::platform;
 use std::cell::{Cell, RefCell};
 use std::fs::File;
@@ -18,6 +19,9 @@ pub(super) enum Compare {
     Copy,
     /// Compares both and keeps the proof for the source's removal.
     Move,
+    /// As `Copy`, from a temporary view that goes with the operation: only a hash can
+    /// prove the copy later.
+    View,
 }
 
 /// What any write to a file changes, the change time above all. Windows has only the
@@ -101,6 +105,23 @@ impl<'a> Reading<'a> {
         if let Some(following) = following.as_ref() {
             following.advance(bytes, bytes == size);
         }
+    }
+
+    /// Both files, when `output` shares the source's own blocks and nothing wrote either
+    /// since: reading them would compare those blocks with themselves. None where that
+    /// cannot be told, or when a hash is wanted all the same.
+    pub fn shared_with(&self, output: &File) -> io::Result<Option<SharedContent>> {
+        if self.compare == Compare::View {
+            return Ok(None);
+        }
+        let stamps = (FileStamp::of(self.source)?, FileStamp::of(output)?);
+        let (Some(source), Some(copy)) = stamps else {
+            return Ok(None);
+        };
+        Ok(
+            (copy.dated_as(&source) && State::of(self.source)? == self.before)
+                .then_some(SharedContent { source, copy }),
+        )
     }
 
     /// The copy shares the source's own blocks: reading both would compare them with

@@ -3,15 +3,23 @@
 //! its folders and its rollback, and waits for it. It records no history entry: the
 //! Redo moves its own.
 use super::{FileOpType, FileOperation, FileOperationManager, OpStatus};
+use crate::models::content::{CopiedContent, SharedCopy};
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::{CommandError, HistoryManager};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-/// Source, destination and recorded hash of each file.
-pub(crate) type RedoCopyFiles = Vec<(PathBuf, PathBuf, String)>;
-pub(crate) type RedoCopyIdentities = Vec<(String, HistoryFileIdentity)>;
+/// Source, destination and recorded content of each file.
+pub(crate) type RedoCopyFiles = Vec<(PathBuf, PathBuf, CopiedContent)>;
+
+/// What proves the files copied again.
+#[derive(Default)]
+pub(crate) struct RedoneCopies {
+    pub identities: Vec<(String, HistoryFileIdentity)>,
+    pub hashes: Vec<(String, String)>,
+    pub shared: Vec<SharedCopy>,
+}
 
 /// Where a Redo shows its copy.
 pub struct RedoCopyPanel {
@@ -28,7 +36,7 @@ pub struct RedoCopyPanel {
 pub(super) struct RedoCopy(Arc<Job>);
 struct Job {
     files: Mutex<Option<RedoCopyFiles>>,
-    result: Mutex<Option<Result<RedoCopyIdentities, CommandError>>>,
+    result: Mutex<Option<Result<RedoneCopies, CommandError>>>,
 }
 impl std::fmt::Debug for RedoCopy {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -48,7 +56,7 @@ impl RedoCopyPanel {
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,
         files: RedoCopyFiles,
-    ) -> Result<RedoCopyIdentities, CommandError> {
+    ) -> Result<RedoneCopies, CommandError> {
         let job = RedoCopy(Arc::new(Job {
             files: Mutex::new(Some(files)),
             result: Mutex::new(None),
@@ -149,14 +157,14 @@ impl CopyObserver for Shown<'_> {
     }
 }
 
-/// Copies each file checked against its recorded hash; on an error, removes the outputs
+/// Copies each file checked against its recorded content; on an error, removes the outputs
 /// already published, and only those whose content and identity are still theirs.
 pub(crate) fn copy_files(
     files: RedoCopyFiles,
     observer: &mut dyn CopyObserver,
-) -> Result<RedoCopyIdentities, CommandError> {
-    let mut published: Vec<(PathBuf, String, Option<HistoryFileIdentity>)> = Vec::new();
-    let mut identities = Vec::new();
+) -> Result<RedoneCopies, CommandError> {
+    let mut published: Vec<(PathBuf, CopiedContent, Option<HistoryFileIdentity>)> = Vec::new();
+    let mut redone = RedoneCopies::default();
     for (source, destination, expected) in files {
         observer.start(&source);
         let result = (|| {
@@ -171,23 +179,30 @@ pub(crate) fn copy_files(
             )
         })();
         match result {
-            Ok((hash, identity)) => {
-                if let Some(identity) = identity {
-                    identities.push((destination.to_string_lossy().into_owned(), identity));
+            Ok((content, identity)) => {
+                let path = destination.to_string_lossy().into_owned();
+                match &content {
+                    CopiedContent::Hash(hash) => redone.hashes.push((path.clone(), hash.clone())),
+                    CopiedContent::Shared(content) => redone.shared.push(SharedCopy {
+                        source,
+                        path: destination.clone(),
+                        content: *content,
+                    }),
                 }
-                published.push((destination, hash, identity));
+                if let Some(identity) = identity {
+                    redone.identities.push((path, identity));
+                }
+                published.push((destination, content, identity));
                 observer.finished();
             }
             Err(error) => {
                 let rollback_errors: Vec<_> = published
                     .iter()
                     .rev()
-                    .filter_map(|(path, hash, identity)| {
-                        crate::systems::file_copy::remove_verified_output_identity(
-                            path, hash, *identity,
-                        )
-                        .err()
-                        .map(|error| format!("{}: {error}", path.display()))
+                    .filter_map(|(path, content, identity)| {
+                        crate::systems::file_copy::remove_copied_output(path, content, *identity)
+                            .err()
+                            .map(|error| format!("{}: {error}", path.display()))
                     })
                     .collect();
                 return Err(if rollback_errors.is_empty() {
@@ -201,5 +216,5 @@ pub(crate) fn copy_files(
             }
         }
     }
-    Ok(identities)
+    Ok(redone)
 }

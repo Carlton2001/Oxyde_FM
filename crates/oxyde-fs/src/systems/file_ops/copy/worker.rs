@@ -2,6 +2,7 @@ use super::super::idle_workers::IdleWorkers;
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
 };
+use crate::models::content::{CopiedContent, SharedCopy};
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
 use crate::systems::copied_source::CopiedSource;
@@ -106,6 +107,7 @@ impl FileOperationManager {
         );
 
         let _priority_guard = RestoreNormalPriority;
+        let from_view = !operation.lock().unwrap().archive_path_mappings.is_empty();
         let mut batch = MoveBatch::new(durability.another());
         // Stops on cancellation or another worker's failure; waits during a pause.
         let checkpoint = || loop {
@@ -241,6 +243,8 @@ impl FileOperationManager {
                     Compare::Move
                 } else if platform().on_network(source_file) {
                     Compare::No
+                } else if from_view {
+                    Compare::View
                 } else {
                     Compare::Copy
                 };
@@ -371,9 +375,18 @@ impl FileOperationManager {
                 if let Some(identity) = moved_identity {
                     journal.moved_file_identities.push((dest.clone(), identity));
                 }
-                journal
-                    .copied_file_hashes
-                    .push((dest.clone(), output.hash.clone()));
+                match &output.content {
+                    CopiedContent::Hash(hash) => {
+                        journal
+                            .copied_file_hashes
+                            .push((dest.clone(), hash.clone()));
+                    }
+                    CopiedContent::Shared(content) => journal.shared_copies.push(SharedCopy {
+                        source: src.to_path_buf(),
+                        path: dest.clone(),
+                        content: *content,
+                    }),
+                }
                 if let Some(identity) = copied_identity {
                     journal
                         .copied_file_identities

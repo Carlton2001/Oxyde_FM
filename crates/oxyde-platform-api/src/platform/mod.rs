@@ -1309,7 +1309,7 @@ pub trait Platform: Send + Sync {
     /// `copy_file_with_progress`, also telling `written`, with the creation handle,
     /// how many bytes of the main stream are written and its size, after each part:
     /// those bytes may be read back, and the last call, before the final flush,
-    /// reports the whole stream.
+    /// reports the whole stream. Never called when the copy shares the source's blocks.
     #[allow(clippy::too_many_arguments)]
     fn copy_file_observed(
         &self,

@@ -1,3 +1,4 @@
+use crate::models::content::CopiedContent;
 use crate::models::{
     get_file_entry_from_path, CommandError, ConflictEntry, HistoryManager, Transaction,
     TransactionType,
@@ -456,12 +457,24 @@ async fn redo(
                         .rev()
                         .map(|(path, hash)| (path, hash))
                         .collect();
-                    let files: Vec<(PathBuf, PathBuf, String)> = files
+                    let shared: std::collections::HashMap<&std::path::Path, _> = tx
+                        .details
+                        .shared_copies
+                        .iter()
+                        .flatten()
+                        .map(|copy| (copy.path.as_path(), copy.content))
+                        .collect();
+                    let files: Vec<(PathBuf, PathBuf, CopiedContent)> = files
                         .iter()
                         .map(|(source, destination)| {
-                            let hash = hashes
+                            let content = hashes
                                 .get(destination)
-                                .map(|hash| (*hash).clone())
+                                .map(|hash| CopiedContent::Hash((*hash).clone()))
+                                .or_else(|| {
+                                    shared
+                                        .get(std::path::Path::new(destination))
+                                        .map(|content| CopiedContent::Shared(*content))
+                                })
                                 .ok_or_else(|| {
                                     CommandError::HistoryCopy(
                                         crate::models::error::HistoryCopyFailure {
@@ -471,7 +484,7 @@ async fn redo(
                                         },
                                     )
                                 })?;
-                            Ok((PathBuf::from(source), PathBuf::from(destination), hash))
+                            Ok((PathBuf::from(source), PathBuf::from(destination), content))
                         })
                         .collect::<Result<_, CommandError>>()?;
                     for (source, destination, _) in &files {
@@ -554,7 +567,11 @@ async fn redo(
                             }
                         };
                         match copied {
-                            Ok(identities) => tx.details.copied_file_identities = Some(identities),
+                            Ok(redone) => {
+                                tx.details.copied_file_identities = Some(redone.identities);
+                                tx.details.copied_file_hashes = Some(redone.hashes);
+                                tx.details.shared_copies = Some(redone.shared);
+                            }
                             Err(error) => {
                                 let error = match crate::systems::history_links::remove(&links) {
                                     Ok(()) => error,

@@ -8,7 +8,7 @@ Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The
 
 | Operation | Recorded by | Undo |
 | --- | --- | --- |
-| Copy | `systems/file_ops/execution.rs` (`oxyde-fs`) | Removes what the copy created, each file checked against its hash and identity |
+| Copy | `systems/file_ops/execution.rs` (`oxyde-fs`) | Removes what the copy created, each file checked against its [proof](#proof-of-a-copy) and identity |
 | Copy out of an archive into a folder | same | As a copy, then the entry goes with no Redo: its sources were a temporary view |
 | Move | same | Moves items back, folders and links included |
 | Move to the trash | same, and `history_delete.rs` on Windows | [Restores](trash.md#restoring) the items |
@@ -32,7 +32,7 @@ The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_o
 
 ## Guarantees
 
-The journal records what each operation did (items created, moved or copied, with identities and hashes), not its request.
+The journal records what each operation did (items created, moved or copied, with identities and proofs of content), not its request.
 
 - Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
 - A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
@@ -40,6 +40,19 @@ The journal records what each operation did (items created, moved or copied, wit
 - Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low.
 - One Undo or Redo runs at a time; further presses are ignored.
 - A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`, Linux only).
+
+### Proof of a copy
+
+A copy read back has a BLAKE3 hash. One that shares its source's blocks (Btrfs, XFS) was never read: the journal keeps the state of both files instead (`models/content.rs`): identity, size, modification date and change time. It is used only where the kernel alone sets the change time (`ChangeProof::Kernel`), so a write shows even when a program puts the date back.
+
+| | With a hash | With the state of both files |
+| --- | --- | --- |
+| Undo, copy untouched | Reads it once | Reads nothing |
+| Undo, copy touched (permissions, name, date) | Reads it once | Compares it with its source, and keeps it if the source is gone or was touched too |
+| Undo, content changed | Refused | Refused |
+| Redo | Reads the source, refused if its content changed | Refused if the source was touched at all, permissions included |
+
+On Linux, a copy read once by Undo is then followed by its state: setting it aside and removing it read nothing more.
 
 ### Redo of a copy
 

@@ -910,6 +910,7 @@ pub(super) fn new_folder_transaction(
             moved_dirs: None,
             copied_files: None,
             copied_file_hashes: None,
+            shared_copies: None,
         },
     )
 }

@@ -25,6 +25,8 @@ pub struct TransactionDetails {
     pub moved_dirs: Option<Vec<(String, String)>>,
     pub copied_files: Option<Vec<(String, String)>>,
     pub copied_file_hashes: Option<Vec<(String, String)>>,
+    /// Copies without a hash, as they share their source's blocks.
+    pub shared_copies: Option<Vec<super::content::SharedCopy>>,
     pub copied_file_identities: Option<Vec<(String, HistoryFileIdentity)>>,
     pub copied_directory_identities: Option<Vec<(String, HistoryDirectoryIdentity)>>,
     pub created_links: Option<Vec<HistoryLink>>,

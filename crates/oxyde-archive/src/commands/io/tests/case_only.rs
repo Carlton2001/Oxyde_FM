@@ -97,6 +97,7 @@ fn case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames() {
                 trash_metadata_backups: None,
                 moved_dirs: None,
                 copied_files: None,
+                shared_copies: None,
                 copied_file_hashes: None,
                 copied_file_identities: None,
                 copied_directory_identities: None,

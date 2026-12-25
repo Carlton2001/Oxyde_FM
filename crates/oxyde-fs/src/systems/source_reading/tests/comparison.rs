@@ -1,5 +1,7 @@
 use super::*;
 use std::io::Write;
+#[cfg(target_os = "linux")]
+use std::os::unix::fs::FileExt;
 
 /// Small, then large enough to be followed on a helper thread.
 const LENGTHS: [usize; 2] = [70_000, (9 << 20) + 7];
@@ -186,4 +188,44 @@ fn nothing_is_read_without_a_comparison() {
         .unwrap()
         .is_none());
     assert!(Reading::start(None, Compare::Copy).unwrap().is_none());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn shared_blocks_need_no_hash_unless_a_file_moved_or_the_source_is_a_view() {
+    let content = vec![5; LENGTHS[0]];
+    let dated = |file: &File, source: &File| {
+        let modified = source.metadata().unwrap().modified().unwrap();
+        file.set_times(std::fs::FileTimes::new().set_modified(modified))
+            .unwrap();
+    };
+    let source = file_of(&content);
+    let output = file_of(&content);
+    dated(output.as_file(), source.as_file());
+    if FileStamp::of(source.as_file()).unwrap().is_none() {
+        return;
+    }
+    let shared = |reading: &Reading<'_>| reading.shared_with(output.as_file()).unwrap();
+    let start = |compare| {
+        Reading::start(Some(source.as_file()), compare)
+            .unwrap()
+            .unwrap()
+    };
+    assert!(shared(&start(Compare::View)).is_none());
+    let content = shared(&start(Compare::Move)).unwrap();
+    assert_eq!(shared(&start(Compare::Copy)), Some(content));
+
+    // The source, written during the copy.
+    let reading = start(Compare::Copy);
+    source.as_file().write_all(b"more").unwrap();
+    dated(output.as_file(), source.as_file());
+    assert!(shared(&reading).is_none());
+
+    // The copy, written since it took the source's date.
+    let output = file_of(&vec![5; LENGTHS[0] + 4]);
+    dated(output.as_file(), source.as_file());
+    let reading = start(Compare::Copy);
+    assert!(reading.shared_with(output.as_file()).unwrap().is_some());
+    output.as_file().write_all_at(b"x", 0).unwrap();
+    assert!(reading.shared_with(output.as_file()).unwrap().is_none());
 }

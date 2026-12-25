@@ -1,3 +1,4 @@
+pub mod content;
 pub mod history;
 pub mod transaction;
 pub use file_entry::*;

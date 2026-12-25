@@ -274,7 +274,7 @@ fn what_is_written_is_reported_up_to_the_whole_and_can_be_read_back() {
     std::fs::write(&source, &content).unwrap();
     let parent = File::open(root.path()).unwrap();
     let mut reported = Vec::new();
-    copy(
+    let transferred = copy(
         &source,
         &root.path().join("copy"),
         None,
@@ -290,6 +290,11 @@ fn what_is_written_is_reported_up_to_the_whole_and_can_be_read_back() {
         &mut |_| Ok(()),
     )
     .unwrap();
+    // Shared blocks were never written.
+    if transferred == super::super::Transferred::Shared {
+        assert!(reported.is_empty());
+        return;
+    }
     assert!(reported.is_sorted());
     assert_eq!(reported.last(), Some(&(content.len() as u64)));
 }

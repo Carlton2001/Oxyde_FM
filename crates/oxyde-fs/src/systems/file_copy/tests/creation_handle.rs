@@ -2,6 +2,10 @@ use super::*;
 use std::fs;
 use std::io::{Read, Seek};
 
+fn hash_of(content: &[u8]) -> CopiedContent {
+    CopiedContent::Hash(blake3::hash(content).to_hex().to_string())
+}
+
 fn copied(
     content: &[u8],
     shared_output: bool,
@@ -32,7 +36,7 @@ fn a_copy_is_verified_through_its_creation_handle_which_shares_nothing() {
     // Several hash buffers, read by position from the asynchronous handle.
     let content: Vec<u8> = (0..300 * 1024).map(|index| (index % 251) as u8).collect();
     let (_root, destination, output) = copied(&content, false);
-    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    assert_eq!(output.content, hash_of(&content));
     assert_eq!(fs::read(&destination).unwrap_err().raw_os_error(), Some(32));
     drop(output);
     assert_eq!(fs::read(&destination).unwrap(), content);
@@ -41,7 +45,7 @@ fn a_copy_is_verified_through_its_creation_handle_which_shares_nothing() {
 #[test]
 fn an_empty_copy_is_verified_through_its_creation_handle() {
     let (_root, destination, output) = copied(b"", false);
-    assert_eq!(output.hash, blake3::hash(b"").to_hex().to_string());
+    assert_eq!(output.content, hash_of(b""));
     drop(output);
     assert_eq!(fs::read(&destination).unwrap(), b"");
 }
@@ -64,7 +68,7 @@ fn a_large_copy_is_verified_while_the_native_copy_finishes() {
         .map(|index| (index % 251) as u8)
         .collect();
     let (_root, destination, output) = copied(&content, false);
-    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    assert_eq!(output.content, hash_of(&content));
     drop(output);
     assert_eq!(fs::read(&destination).unwrap(), content);
 }
@@ -101,7 +105,7 @@ fn a_large_copy_with_an_alternate_stream_and_readonly_is_verified() {
         Compare::Copy,
     )
     .unwrap();
-    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    assert_eq!(output.content, hash_of(&content));
     drop(output);
     assert_eq!(fs::read(&destination).unwrap(), content);
     assert_eq!(
@@ -161,7 +165,7 @@ fn a_copy_flushed_by_windows_is_verified_as_it_is_written() {
         .map(|index| (index % 233) as u8)
         .collect();
     let (_root, destination, output) = copied(&content, false);
-    assert_eq!(output.hash, blake3::hash(&content).to_hex().to_string());
+    assert_eq!(output.content, hash_of(&content));
     drop(output);
     assert_eq!(fs::read(&destination).unwrap(), content);
 }

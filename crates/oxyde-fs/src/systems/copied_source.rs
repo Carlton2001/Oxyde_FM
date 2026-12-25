@@ -1,6 +1,7 @@
 //! Keep initial Move sources and published copies held until source deletion.
 use super::file_copy::CopiedFile;
 use super::source_reading::{SourceRead, State};
+use crate::models::content::{CopiedContent, FileStamp};
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
@@ -79,6 +80,24 @@ impl CopiedSource {
         }
         Ok(())
     }
+    /// Verifies this source against its kept copy.
+    pub fn verify_copy(
+        &mut self,
+        output: &CopiedFile,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let shared = match &output.content {
+            CopiedContent::Hash(hash) => return self.verify(hash, checkpoint),
+            CopiedContent::Shared(shared) => shared,
+        };
+        // Its blocks are the copy's as long as nothing wrote it.
+        if FileStamp::of(&self.file)? == Some(shared.source) {
+            super::copy_stages::verified(shared.source.length());
+            return Ok(());
+        }
+        let (copied, _) = super::copy_hash::hash_uncounted(&output.file, checkpoint)?;
+        self.verify(&copied, checkpoint)
+    }
     /// Requires successful verification while retaining this same source handle.
     pub fn remove_verified(self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
         checkpoint()?;
@@ -92,7 +111,7 @@ impl CopiedSource {
     ) -> io::Result<()> {
         // The copied file remains held throughout verification/deletion; it
         // cannot be replaced or written through an incompatible Windows handle.
-        self.verify(&output.hash, checkpoint)?;
+        self.verify_copy(&output, checkpoint)?;
         self.remove_verified(checkpoint)?;
         drop(output.file);
         Ok(())
@@ -173,7 +192,7 @@ mod tests {
         let held = CopiedSource::open(&source).unwrap();
         let output = CopiedFile {
             file: platform().open_file_for_move(&destination).unwrap(),
-            hash,
+            content: CopiedContent::Hash(hash),
             source: None,
             _parents: super::super::path_parents::HeldParents::new(&destination).unwrap(),
         };

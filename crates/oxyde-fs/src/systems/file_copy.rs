@@ -1,6 +1,8 @@
 //! Copy a file into a new output, verified by re-reading it, then kept.
 use super::copy_diagnostics::{Phase, Timer};
+use super::history_move::Proof;
 use super::source_reading::{Compare, Reading, SourceRead};
+use crate::models::content::{CopiedContent, FileStamp};
 use crate::platform::{platform, Transferred};
 use std::io;
 use std::path::Path;
@@ -11,16 +13,20 @@ pub fn copy(
     replace: bool,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<String> {
-    copy_with_source(source, destination, replace, None, progress).map(|output| output.hash)
+    match copy_with_source(source, destination, replace, None, progress)?.content {
+        CopiedContent::Hash(hash) => Ok(hash),
+        CopiedContent::Shared(_) => Err(io::Error::other("Copy was not read back")),
+    }
 }
 
+/// Copies a source again, still as `expected` recorded it. Returns what proves the new copy.
 pub(crate) fn copy_verified(
     source: &Path,
     destination: &Path,
-    expected: &str,
+    expected: &CopiedContent,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<(
-    String,
+    CopiedContent,
     Option<crate::models::transaction::HistoryFileIdentity>,
 )> {
     copy_verified_with_checkpoint(source, destination, expected, &mut || Ok(()), progress)
@@ -29,11 +35,11 @@ pub(crate) fn copy_verified(
 fn copy_verified_with_checkpoint(
     source: &Path,
     destination: &Path,
-    expected: &str,
+    expected: &CopiedContent,
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
 ) -> io::Result<(
-    String,
+    CopiedContent,
     Option<crate::models::transaction::HistoryFileIdentity>,
 )> {
     let source_parents = super::path_parents::HeldParents::new(source)?;
@@ -41,7 +47,17 @@ fn copy_verified_with_checkpoint(
     // Read access only: Copy must not require DELETE permission on its source.
     // Windows keeps this ordinary file unchanged through hashing and publication.
     let mut original = platform().open_archive_source(&resolved, false)?;
-    if super::history_move::hash_with(&mut original, &mut || progress(0))? != expected {
+    let (unchanged, compare) = match expected {
+        CopiedContent::Hash(expected) => (
+            super::history_move::hash_with(&mut original, &mut || progress(0))? == *expected,
+            Compare::No,
+        ),
+        CopiedContent::Shared(shared) => (
+            FileStamp::of(&original)? == Some(shared.source),
+            Compare::Copy,
+        ),
+    };
+    if !unchanged {
         return Err(history_source_changed(source));
     }
     checkpoint()?;
@@ -57,7 +73,7 @@ fn copy_verified_with_checkpoint(
         progress,
         None,
         false,
-        Compare::No,
+        compare,
     )
     .map(|output| {
         let identity = crate::models::transaction::HistoryFileIdentity::from_file(&output.file)
@@ -68,7 +84,7 @@ fn copy_verified_with_checkpoint(
                 )
             })
             .ok();
-        (output.hash, identity)
+        (output.content, identity)
     })
 }
 
@@ -143,7 +159,7 @@ fn write_output(
 
 pub(super) struct CopiedFile {
     pub file: std::fs::File,
-    pub hash: String,
+    pub content: CopiedContent,
     /// The source's own content, when it was compared and did not change meanwhile.
     pub source: Option<SourceRead>,
     pub(super) _parents: super::path_parents::HeldParents,
@@ -229,7 +245,7 @@ fn copy_with_parents_checked(
     replace: bool,
     held_source: Option<&std::fs::File>,
     source_parents: Option<&super::path_parents::HeldParents>,
-    expected: Option<&str>,
+    expected: Option<&CopiedContent>,
     destination_parents: super::path_parents::HeldParents,
     progress: &mut dyn FnMut(u64) -> io::Result<()>,
     before_replace: Option<&mut dyn FnMut() -> io::Result<bool>>,
@@ -292,40 +308,65 @@ fn copy_with_parents_checked(
         (Some(_), Some(accessed)) => Ok(accessed),
         _ => metadata.accessed(),
     };
-    let verified = match early {
-        Some(early) => early.finish(length, &mut check)?,
-        None => None,
+    let shared = match (&reading, transferred) {
+        (Some(reading), Transferred::Shared) => reading.shared_with(&output)?,
+        _ => None,
     };
-    let verified = match verified {
-        Some(verified) => verified,
+    let (content, source_read) = match shared {
+        Some(shared) => {
+            drop(verifying);
+            super::copy_stages::verified(length);
+            (CopiedContent::Shared(shared), None)
+        }
         None => {
-            let beside = match (&reading, transferred) {
-                (Some(reading), Transferred::Bytes) => reading.beside(length),
-                _ => None,
+            let verified = match early {
+                Some(early) => early.finish(length, &mut check)?,
+                None => None,
             };
-            super::copy_hash::hash_beside(&output, beside.as_ref(), &mut check)?
+            let verified = match verified {
+                Some(verified) => verified,
+                None => {
+                    let beside = match (&reading, transferred) {
+                        (Some(reading), Transferred::Bytes) => reading.beside(length),
+                        _ => None,
+                    };
+                    super::copy_hash::hash_beside(&output, beside.as_ref(), &mut check)?
+                }
+            };
+            // The stage shown for a move is then its source's.
+            let verifying = (compare != Compare::Move).then_some(verifying);
+            let source_read = match (reading, transferred) {
+                (None, _) => None,
+                (Some(reading), Transferred::Shared) => reading.shared(&verified.hash)?,
+                (Some(reading), Transferred::Bytes) => {
+                    reading.compare(&output, &verified, &mut check)?
+                }
+            };
+            drop(verifying);
+            (CopiedContent::Hash(verified.hash), source_read)
         }
     };
-    // The stage shown for a move is then its source's.
-    let verifying = (compare != Compare::Move).then_some(verifying);
-    let source_read = match (reading, transferred) {
-        (None, _) => None,
-        (Some(reading), Transferred::Shared) => reading.shared(&verified.hash)?,
-        (Some(reading), Transferred::Bytes) => reading.compare(&output, &verified, &mut check)?,
-    };
-    let hash = verified.hash;
-    drop(verifying);
     drop(hash_timer);
-    if let Err(error) =
-        accessed.and_then(|accessed| platform().restore_access_date(&output, accessed))
-    {
-        log::warn!(
-            "Access date not kept for {}: {error}",
-            destination.display()
-        );
+    // A shared copy was not read, and setting a date would move its change time.
+    if matches!(content, CopiedContent::Hash(_)) {
+        if let Err(error) =
+            accessed.and_then(|accessed| platform().restore_access_date(&output, accessed))
+        {
+            log::warn!(
+                "Access date not kept for {}: {error}",
+                destination.display()
+            );
+        }
     }
     let checks_timer = Timer::start(Phase::Checks);
-    if expected.is_some_and(|expected| expected != hash) {
+    let as_expected = match (expected, held_source) {
+        (None, _) => true,
+        (Some(CopiedContent::Shared(shared)), Some(held)) => {
+            FileStamp::of(held)? == Some(shared.source)
+        }
+        (Some(expected), _) => *expected == content,
+    };
+    if !as_expected {
         // Not kept: unexpected bytes are removed with the output.
         return Err(history_source_changed(&source));
     }
@@ -349,7 +390,7 @@ fn copy_with_parents_checked(
     timing.published = true;
     Ok(CopiedFile {
         file: output,
-        hash,
+        content,
         source: source_read,
         _parents: destination_parents,
     })
@@ -358,7 +399,7 @@ fn copy_with_parents_checked(
 #[cfg(all(test, target_os = "windows"))]
 pub(crate) fn remove_verified_output(path: &Path, expected: &str) -> io::Result<()> {
     let parents = super::path_parents::HeldParents::new(path)?;
-    remove_verified_output_checked(path, expected, &parents, None)
+    remove_verified_output_checked(path, &Proof::Hash(expected.into()), &parents, None)
 }
 
 pub(crate) fn remove_verified_output_identity(
@@ -366,6 +407,18 @@ pub(crate) fn remove_verified_output_identity(
     expected: &str,
     identity: Option<crate::models::transaction::HistoryFileIdentity>,
 ) -> io::Result<()> {
+    remove_copied_output(path, &CopiedContent::Hash(expected.into()), identity)
+}
+
+pub(crate) fn remove_copied_output(
+    path: &Path,
+    content: &CopiedContent,
+    identity: Option<crate::models::transaction::HistoryFileIdentity>,
+) -> io::Result<()> {
+    let proof = match content {
+        CopiedContent::Hash(hash) => Proof::Hash(hash.clone()),
+        CopiedContent::Shared(shared) => Proof::Stamp(shared.copy),
+    };
     // Redo rollback must retain an output if its identity could not be captured.
     let identity = identity.ok_or_else(|| {
         io::Error::other(crate::models::error::HistoryIdentityFailure {
@@ -374,12 +427,12 @@ pub(crate) fn remove_verified_output_identity(
         })
     })?;
     let parents = super::path_parents::HeldParents::new(path)?;
-    remove_verified_output_checked(path, expected, &parents, Some(identity))
+    remove_verified_output_checked(path, &proof, &parents, Some(identity))
 }
 
 pub(super) fn remove_verified_output_checked(
     path: &Path,
-    expected: &str,
+    expected: &Proof,
     parents: &super::path_parents::HeldParents,
     identity: Option<crate::models::transaction::HistoryFileIdentity>,
 ) -> io::Result<()> {
@@ -393,7 +446,7 @@ pub(super) fn remove_verified_output_checked(
     let metadata = file.metadata()?;
     if !metadata.is_file()
         || platform().file_attributes(&metadata, "").2
-        || super::history_move::hash(&mut file)? != expected
+        || !expected.holds(&mut file)?
     {
         return Err(io::Error::other(format!(
             "Copied output changed: {}",

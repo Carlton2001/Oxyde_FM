@@ -1,5 +1,5 @@
 //! Reversible Copy/Move Undo effects, retained until every filesystem phase succeeds.
-use super::history_move::hash_file;
+use super::history_move::Proof;
 use super::path_parents::HeldParents;
 use crate::models::transaction::{HistoryDirectoryIdentity, HistoryFileIdentity, HistoryLink};
 use crate::models::{CommandError, TransactionDetails};
@@ -9,16 +9,20 @@ use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
+mod outputs;
+use outputs::{verified_file, verified_outputs};
+
 trait UndoIo {
+    /// Returns the proof the file has at `to`.
     fn move_file(
         &self,
         from: &Path,
         to: &Path,
-        hash: &str,
+        proof: &Proof,
         parents: (&HeldParents, &HeldParents),
         identity: Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-    ) -> io::Result<()>;
+    ) -> io::Result<Proof>;
     fn before_create_dir(&self, _path: &Path) -> io::Result<()> {
         Ok(())
     }
@@ -32,24 +36,32 @@ impl UndoIo for NativeIo {
         &self,
         from: &Path,
         to: &Path,
-        hash: &str,
+        proof: &Proof,
         parents: (&HeldParents, &HeldParents),
         identity: Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
-    ) -> io::Result<()> {
+    ) -> io::Result<Proof> {
         if let Some(identity) = journal_identity {
+            let expected = match proof {
+                Proof::Unread => None,
+                Proof::Hash(expected) => Some(expected.as_str()),
+                Proof::Stamp(_) => {
+                    return Err(super::history_move::move_identity_failure(from, false))
+                }
+            };
             super::history_move::move_file_with_journal_identity(
-                from,
-                to,
-                Some(hash),
-                identity,
-                parents.0,
-                parents.1,
+                from, to, expected, identity, parents.0, parents.1,
             )
-            .map(|_| ())
+            .map(|hash| {
+                if hash.is_empty() {
+                    Proof::Unread
+                } else {
+                    Proof::Hash(hash)
+                }
+            })
         } else if let Some(identity) = identity {
             super::history_move::move_file_with_identity(
-                from, to, hash, identity, parents.0, parents.1,
+                from, to, proof, identity, parents.0, parents.1,
             )
         } else {
             Err(super::history_move::move_identity_failure(from, false))
@@ -62,38 +74,18 @@ struct FileMove {
     journal_identity: Option<crate::models::transaction::HistoryMoveIdentity>,
     from: PathBuf,
     to: PathBuf,
-    hash: String,
+    proof: Proof,
 }
 struct Plan {
     directory_identities: HashMap<PathBuf, HistoryDirectoryIdentity>,
     identities: HashMap<PathBuf, HistoryFileIdentity>,
     files: Vec<FileMove>,
-    discard: Vec<(PathBuf, String)>,
+    discard: Vec<(PathBuf, Proof)>,
     links: Vec<HistoryLink>,
     moved_links: Vec<HistoryLink>,
     source_dirs: Vec<PathBuf>,
     remove_dirs: Vec<PathBuf>,
     source_attributes: super::history_directory_attributes::RecordedDirectories,
-}
-fn verified_file(path: &Path, expected: Option<&String>) -> io::Result<String> {
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file()
-        || metadata.file_type().is_symlink()
-        || platform().file_attributes(&metadata, "").2
-    {
-        return Err(io::Error::other(format!(
-            "Not an ordinary journal file: {}",
-            path.display()
-        )));
-    }
-    let hash = hash_file(path)?;
-    if expected.is_some_and(|expected| expected != &hash) {
-        return Err(io::Error::other(format!(
-            "Cannot undo move; file changed: {}",
-            path.display()
-        )));
-    }
-    Ok(hash)
 }
 /// Accept only the created link itself, still pointing where it was copied to point.
 fn verified_link(link: &HistoryLink, current: &fs::File) -> io::Result<()> {
@@ -187,7 +179,7 @@ impl Plan {
             identities,
             files: vec![],
             source_dirs: vec![],
-            discard: verified_outputs(created, &hashes, &HashSet::new())?,
+            discard: verified_outputs(created, &hashes, details, &HashSet::new())?,
             links,
             moved_links: vec![],
             remove_dirs: sorted_directories(created_dirs),
@@ -242,12 +234,13 @@ impl Plan {
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) => return Err(error),
             }
-            // A native rename records identity, but no copied-content hash.
-            // Moving that same object back must not scan its contents.
-            let hash = if let Some(expected) = hashes.get(&destination) {
-                verified_file(&destination, Some(expected))?
+            // A native rename records identity, but no copied-content hash, and neither does
+            // a copy that shared its source's blocks. Moving that same object back must not
+            // scan its contents.
+            let proof = if let Some(expected) = hashes.get(&destination) {
+                Proof::Hash(verified_file(&destination, Some(expected))?)
             } else {
-                String::new()
+                Proof::Unread
             };
             // Recovery sidecars obey the same proof as user files.
             let identity = move_identities
@@ -271,7 +264,7 @@ impl Plan {
                 journal_identity: Some(identity.clone()),
                 from: destination,
                 to: original,
-                hash,
+                proof,
             });
         }
         let moved_links = details.moved_links.clone().unwrap_or_default();
@@ -295,7 +288,7 @@ impl Plan {
                 &platform().track_source_item(parents.directory(), &link.path)?,
             )?;
         }
-        let discard = verified_outputs(created, &hashes, &moved_targets)?;
+        let discard = verified_outputs(created, &hashes, details, &moved_targets)?;
         let identities: HashMap<_, _> = details
             .copied_file_identities
             .as_deref()
@@ -384,29 +377,6 @@ impl Plan {
         })
     }
 }
-
-fn verified_outputs(
-    created: &[String],
-    hashes: &HashMap<PathBuf, &String>,
-    excluded: &HashSet<PathBuf>,
-) -> io::Result<Vec<(PathBuf, String)>> {
-    let mut outputs = Vec::new();
-    let mut seen = HashSet::new();
-    for path in created.iter().map(PathBuf::from) {
-        if excluded.contains(&path) || !seen.insert(path.clone()) {
-            continue;
-        }
-        let expected = hashes.get(&path).copied().ok_or_else(|| {
-            io::Error::other(format!(
-                "Cannot undo unverified copy/move output: {}",
-                path.display()
-            ))
-        })?;
-        let hash = verified_file(&path, Some(expected))?;
-        outputs.push((path, hash));
-    }
-    Ok(outputs)
-}
 fn sorted_directories(paths: &[String]) -> Vec<PathBuf> {
     let mut paths: Vec<_> = paths
         .iter()
@@ -438,7 +408,7 @@ struct Journal {
     /// The staging folder of each parent and the outputs it holds.
     staged_in: HashMap<PathBuf, (PathBuf, usize)>,
     directories: super::history_directories::Directories,
-    discarded: Vec<(PathBuf, String, Option<HistoryFileIdentity>)>,
+    discarded: Vec<(PathBuf, Proof, Option<HistoryFileIdentity>)>,
     finished: bool,
     recovery_locations: Vec<PathBuf>,
 }
@@ -474,25 +444,26 @@ impl Journal {
         }
         Ok(())
     }
-    fn transfer(&mut self, ops: &impl UndoIo, effect: FileMove) -> io::Result<()> {
+    fn transfer(&mut self, ops: &impl UndoIo, mut effect: FileMove) -> io::Result<Proof> {
         let source = self.directories.file_parents(&effect.from)?;
         let destination = self.directories.file_parents(&effect.to)?;
-        ops.move_file(
+        let proof = ops.move_file(
             &effect.from,
             &effect.to,
-            &effect.hash,
+            &effect.proof,
             (&source, &destination),
             effect.identity,
             effect.journal_identity.as_ref(),
         )?;
+        effect.proof = proof.clone();
         self.effects.push(Effect::Move(effect));
-        Ok(())
+        Ok(proof)
     }
     fn stage(
         &mut self,
         ops: &impl UndoIo,
         path: PathBuf,
-        hash: String,
+        proof: Proof,
         remove_dirs: &[PathBuf],
         identity: Option<HistoryFileIdentity>,
     ) -> io::Result<()> {
@@ -515,20 +486,20 @@ impl Journal {
                 saved
             }
         };
-        self.transfer(
+        let proof = self.transfer(
             ops,
             FileMove {
                 identity,
                 journal_identity: None,
                 from: path,
                 to: saved.clone(),
-                hash: hash.clone(),
+                proof,
             },
         )?;
         // A path identity named the output before staging, not its staged name: the
         // content hash alone then confirms the file before its removal.
         let identity = identity.filter(|identity| !identity.follows_path());
-        self.discarded.push((saved, hash, identity));
+        self.discarded.push((saved, proof, identity));
         Ok(())
     }
     fn restore_link(&mut self, ops: &impl UndoIo, link: HistoryLink) -> io::Result<()> {
@@ -611,14 +582,16 @@ impl Journal {
                         }
                         let source = self.directories.file_parents(&effect.to)?;
                         let destination = self.directories.file_parents(&effect.from)?;
-                        NativeIo.move_file(
-                            &effect.to,
-                            &effect.from,
-                            &effect.hash,
-                            (&source, &destination),
-                            effect.identity,
-                            effect.journal_identity.as_ref(),
-                        )
+                        NativeIo
+                            .move_file(
+                                &effect.to,
+                                &effect.from,
+                                &effect.proof,
+                                (&source, &destination),
+                                effect.identity,
+                                effect.journal_identity.as_ref(),
+                            )
+                            .map(|_| ())
                     })();
                     (effect.to, result)
                 }
@@ -846,9 +819,9 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
         for directory in plan.source_dirs {
             journal.ensure_dir(ops, &directory)?;
         }
-        for (path, hash) in plan.discard {
+        for (path, proof) in plan.discard {
             let identity = plan.identities.get(&path).copied();
-            journal.stage(ops, path, hash, &plan.remove_dirs, identity)?;
+            journal.stage(ops, path, proof, &plan.remove_dirs, identity)?;
         }
         for link in plan.links {
             journal.remove_link(link)?;
