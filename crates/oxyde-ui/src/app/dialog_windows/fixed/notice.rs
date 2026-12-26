@@ -3,13 +3,16 @@ use crate::app::OxydeApp;
 use crate::components::confirmation::{self, Tone};
 use crate::components::dialog;
 use crate::components::modal::Modal;
+use crate::components::scroll_area::scroll_area;
 use crate::elements::button::ButtonVariant;
 use crate::format::{display_paths, error_detail, format_number};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
-use oxyde_core::models::error::{ArchiveRecoveryFailure, DeleteBatchFailure, MountNotEntered};
+use oxyde_core::models::error::{
+    ArchiveRecoveryFailure, DeleteBatchFailure, FilesNotGiven, MountNotEntered,
+};
 
 impl OxydeApp {
     /// Closes the notice shown; the next one queued takes its place.
@@ -35,6 +38,43 @@ struct Notice {
 
 /// Files named by a refused deletion, the others being counted.
 const SHOWN_LAST_COPIES: usize = 5;
+
+/// A longer list scrolls in its panel.
+const UNSCROLLED_LOCATIONS: usize = 8;
+
+/// A transfer that went on without what a phone or a camera did not give.
+fn files_left(left: FilesNotGiven, i18n: &I18n) -> Notice {
+    let (heading, cause) = crate::format::files_not_given(&left, i18n);
+    let omitted = left.failed.saturating_sub(left.names.len());
+    // The originals have other names than the photos the device converted.
+    let hint = if left
+        .first
+        .contains(oxyde_core::models::error::DEVICE_CONVERSION)
+    {
+        Message::FilesNotGivenOriginalsHint
+    } else {
+        Message::FilesNotGivenHint
+    };
+    Notice {
+        title: i18n.text(Message::FilesNotGivenTitle),
+        heading,
+        note: (left.failed < left.total).then(|| i18n.text(Message::FilesNotGivenOthers)),
+        cause: Some(cause),
+        locations: left
+            .names
+            .iter()
+            .map(|name| oxyde_core::utils::path_text::display(name))
+            .collect(),
+        locations_label: Message::FilesNotGivenList,
+        more: (omitted > 0).then(|| {
+            let mut args = FluentArgs::new();
+            args.set("count", omitted);
+            args.set("number", format_number(omitted as u64, i18n.language()));
+            i18n.text_with_args(Message::DuplicateLastCopyMore, &args)
+        }),
+        hint: Some(i18n.text(hint)),
+    }
+}
 
 /// A deletion refused because it would leave no copy: `detail` lists a file per line.
 fn last_copy(detail: &str, i18n: &I18n) -> Notice {
@@ -76,6 +116,9 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
 fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
     if key == Message::DuplicateLastCopy {
         return last_copy(detail, i18n);
+    }
+    if let Some(left) = FilesNotGiven::from_message(detail) {
+        return files_left(left, i18n);
     }
     if let Some((failure, _)) =
         oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
@@ -191,7 +234,12 @@ fn panel(theme: OxydeTheme, tint: Hsla, label: SharedString) -> Div {
         )
 }
 
-fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement> {
+fn paragraphs(
+    notice: Notice,
+    theme: OxydeTheme,
+    window: &mut Window,
+    cx: &mut Context<OxydeApp>,
+) -> Vec<AnyElement> {
     let mut paragraphs = vec![div()
         .font_weight(FontWeight::MEDIUM)
         .child(notice.heading)
@@ -200,10 +248,30 @@ fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement>
         paragraphs.push(confirmation::detail(note, theme));
     }
     if !notice.locations.is_empty() {
-        let mut list = panel(theme, theme.text_muted, i18n.text(notice.locations_label));
-        for location in notice.locations {
-            list = list.child(div().child(location));
-        }
+        let label = cx.i18n().text(notice.locations_label);
+        let mut list = panel(theme, theme.text_muted, label);
+        let scrolled = notice.locations.len() > UNSCROLLED_LOCATIONS;
+        let locations = notice
+            .locations
+            .into_iter()
+            .map(|location| div().child(location));
+        list = if scrolled {
+            list.child(scroll_area(
+                "operation-notice-locations",
+                div().max_h(rems(10.0)),
+                div()
+                    .id("operation-notice-locations")
+                    .flex()
+                    .flex_col()
+                    .gap(rems(0.25))
+                    .children(locations),
+                false,
+                window,
+                cx,
+            ))
+        } else {
+            list.children(locations)
+        };
         if let Some(more) = notice.more {
             list = list.child(
                 div()
@@ -216,9 +284,13 @@ fn paragraphs(notice: Notice, i18n: &I18n, theme: OxydeTheme) -> Vec<AnyElement>
     }
     if let Some(cause) = notice.cause {
         paragraphs.push(
-            panel(theme, theme.error, i18n.text(Message::DeleteFailureCause))
-                .child(div().text_color(theme.error).child(cause))
-                .into_any_element(),
+            panel(
+                theme,
+                theme.error,
+                cx.i18n().text(Message::DeleteFailureCause),
+            )
+            .child(div().text_color(theme.error).child(cause))
+            .into_any_element(),
         );
     }
     if let Some(hint) = notice.hint {
@@ -255,7 +327,7 @@ pub(super) fn render_notice(
     } else {
         ("icons/circle-x.svg", Tone::Danger)
     };
-    let paragraphs = paragraphs(notice, cx.i18n(), theme);
+    let paragraphs = paragraphs(notice, theme, window, cx);
     let keyboard = owner.clone();
     let close = owner.clone();
     let button = owner.clone();

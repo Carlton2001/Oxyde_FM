@@ -1403,6 +1403,15 @@ delete-batch-processed = The other items were deleted. Failed items are marked i
 delete-failure-cause = Cause
 delete-retry-hint = Close the programs using these files, then click Retry.
 delete-failed-title = Deletion incomplete
+files-not-given-title = Transfer incomplete
+files-not-given = { $count ->
+    [one] The device did not provide { $number } of { $total } files.
+   *[other] The device did not provide { $number } of { $total } files.
+    }
+files-not-given-others = The others were transferred.
+files-not-given-list = Missing files
+files-not-given-hint = To get them, copy only the files in this list again.
+files-not-given-originals-hint = Once it is plugged in again, copy only the files in this list. Running the whole transfer again would add the photos in HEIC beside the JPG files already copied.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
 prepare-failed-title = Could not prepare

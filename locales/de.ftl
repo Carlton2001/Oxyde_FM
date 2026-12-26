@@ -1740,6 +1740,15 @@ delete-batch-processed = Die übrigen Elemente wurden gelöscht. Fehlgeschlagene
 delete-failure-cause = Ursache
 delete-retry-hint = Schließen Sie die Programme, die diese Dateien verwenden, und klicken Sie dann auf „Erneut versuchen“.
 delete-failed-title = Löschen unvollständig
+files-not-given-title = Übertragung unvollständig
+files-not-given = { $count ->
+    [one] Das Gerät hat { $number } von { $total } Dateien nicht bereitgestellt.
+   *[other] Das Gerät hat { $number } von { $total } Dateien nicht bereitgestellt.
+    }
+files-not-given-others = Die übrigen wurden übertragen.
+files-not-given-list = Fehlende Dateien
+files-not-given-hint = Um sie zu erhalten, kopieren Sie nur die Dateien dieser Liste erneut.
+files-not-given-originals-hint = Kopieren Sie nach dem erneuten Anschließen nur die Dateien dieser Liste. Die ganze Übertragung zu wiederholen würde die Fotos als HEIC neben den bereits kopierten JPG-Dateien hinzufügen.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

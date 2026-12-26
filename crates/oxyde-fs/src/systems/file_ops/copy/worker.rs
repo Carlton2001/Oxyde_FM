@@ -1,5 +1,6 @@
 use super::super::device_conversion;
 use super::super::idle_workers::IdleWorkers;
+use super::super::left_out::{self, After};
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
 };
@@ -44,6 +45,15 @@ struct WaitingMove {
     destination: PathBuf,
     held: CopiedSource,
     output: CopiedFile,
+}
+
+/// The folder of the phone or camera holding `path`, there as long as the device is.
+fn device_root(path: &std::path::Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(root) = left_out::pretended::root(path) {
+        return Some(root);
+    }
+    platform().device_root(path)
 }
 
 /// Moves whose copies are flushed together, then whose sources are removed.
@@ -109,6 +119,8 @@ impl FileOperationManager {
 
         let _priority_guard = RestoreNormalPriority;
         let from_view = !operation.lock().unwrap().archive_path_mappings.is_empty();
+        // What an archive takes is all there or refused.
+        let into_archive = operation.lock().unwrap().item_tracking_atomic;
         let mut batch = MoveBatch::new(durability.another());
         // Stops on cancellation or another worker's failure; waits during a pause.
         let checkpoint = || loop {
@@ -198,26 +210,50 @@ impl FileOperationManager {
                     })
                     .transpose()
                     .map_err(|error| error.to_string())?;
+                // Goes on without a file its device does not give; ends the batch otherwise.
+                let failed = |error: std::io::Error, message: String, received: u64| {
+                    let after = device_root(src).map_or(After::Stop, |root| {
+                        left_out::after(&error, || root.symlink_metadata().is_ok())
+                    });
+                    let message = match after {
+                        After::Others if !into_archive && !from_view => {
+                            processed_bytes.fetch_sub(received, Ordering::Relaxed);
+                            let mut operation = operation.lock().unwrap();
+                            operation.leave_out(src, selected.size, message);
+                            return Ok(());
+                        }
+                        After::Gone => {
+                            log::warn!("Device lost: {message}");
+                            crate::models::error::PORTABLE_DEVICE_GONE.to_string()
+                        }
+                        After::Others | After::Stop => message,
+                    };
+                    error_share.lock().unwrap().get_or_insert(message.clone());
+                    Err(message)
+                };
                 let source_guard = if is_move || deferred_moves.is_some() {
-                    Some(
-                        crate::systems::copied_source::CopiedSource::open_selected(selected)
-                            .map_err(|error| {
-                                let message = format!("Cannot hold move source {:?}: {error}", src);
-                                let message = device_conversion::explain(message, &error, src);
-                                error_share.lock().unwrap().get_or_insert(message.clone());
-                                message
-                            })?,
-                    )
+                    match crate::systems::copied_source::CopiedSource::open_selected(selected) {
+                        Ok(source) => Some(source),
+                        Err(error) => {
+                            let message = format!("Cannot hold move source {:?}: {error}", src);
+                            let message = device_conversion::explain(message, &error, src);
+                            failed(error, message, 0)?;
+                            continue;
+                        }
+                    }
                 } else {
                     None
                 };
                 let copy_source = if source_guard.is_none() {
-                    Some(selected.open_copy().map_err(|error| {
-                        let message = format!("Cannot hold copy source {:?}: {error}", src);
-                        let message = device_conversion::explain(message, &error, src);
-                        error_share.lock().unwrap().get_or_insert(message.clone());
-                        message
-                    })?)
+                    match selected.open_copy() {
+                        Ok(source) => Some(source),
+                        Err(error) => {
+                            let message = format!("Cannot hold copy source {:?}: {error}", src);
+                            let message = device_conversion::explain(message, &error, src);
+                            failed(error, message, 0)?;
+                            continue;
+                        }
+                    }
                 } else {
                     None
                 };
@@ -251,7 +287,7 @@ impl FileOperationManager {
                 } else {
                     Compare::Copy
                 };
-                let mut output = crate::systems::file_copy::copy_with_parents_observed(
+                let output = crate::systems::file_copy::copy_with_parents_observed(
                     &resolved_source,
                     dest,
                     *replace_existing,
@@ -263,6 +299,7 @@ impl FileOperationManager {
                         {
                             let id = operation.lock().unwrap().id.clone();
                             super::super::item_outcomes::copy_progress_test_hook(&id, src, bytes);
+                            left_out::pretended::read(src, bytes)?;
                         }
                         processed_bytes.fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
                         copied = bytes;
@@ -305,22 +342,23 @@ impl FileOperationManager {
                     // Compressed later into the archive, read in order.
                     deferred_moves.is_some(),
                     compare,
-                )
-                .map_err(|error| {
-                    let message = match error.kind() {
-                        std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
-                        std::io::ErrorKind::StorageFull => "error_disk_full".to_string(),
-                        _ => {
-                            let message = format!("Cannot copy {:?} to {:?}: {error}", src, dest);
-                            device_conversion::explain(message, &error, src)
-                        }
-                    };
-                    let mut shared = error_share.lock().unwrap();
-                    if shared.is_none() {
-                        *shared = Some(message.clone());
+                );
+                let mut output = match output {
+                    Ok(output) => output,
+                    Err(error) => {
+                        let message = match error.kind() {
+                            std::io::ErrorKind::PermissionDenied => "error_access_denied".into(),
+                            std::io::ErrorKind::StorageFull => "error_disk_full".into(),
+                            _ => {
+                                let message =
+                                    format!("Cannot copy {:?} to {:?}: {error}", src, dest);
+                                device_conversion::explain(message, &error, src)
+                            }
+                        };
+                        failed(error, message, copied)?;
+                        continue;
                     }
-                    message
-                })?;
+                };
                 if deferral.as_ref().is_some_and(|deferral| deferral.left()) {
                     let volumes = if source_guard.is_some() && deferred_moves.is_none() {
                         &batch.volumes

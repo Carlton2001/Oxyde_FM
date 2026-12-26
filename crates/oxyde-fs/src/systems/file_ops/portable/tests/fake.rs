@@ -23,6 +23,8 @@ struct State {
     unlisted: Vec<String>,
     /// Whether it moves without transferring.
     relocates: bool,
+    /// Files it does not manage to give, once begun.
+    refused: Vec<String>,
     /// Changes the next file it takes.
     corrupts: bool,
     /// Requests it still answers.
@@ -49,6 +51,7 @@ impl Phone {
             items: Vec::new(),
             unlisted: Vec::new(),
             relocates: true,
+            refused: Vec::new(),
             corrupts: false,
             answers: usize::MAX,
             free: u64::MAX,
@@ -97,6 +100,10 @@ impl Phone {
 
     pub(crate) fn without_moves(&self) {
         self.0.lock().unwrap().relocates = false;
+    }
+    pub(crate) fn refusing(&self, path: &str) {
+        let path = format!("{STORAGE}/{path}");
+        self.0.lock().unwrap().refused.push(path);
     }
     pub(crate) fn corrupting(&self) {
         self.0.lock().unwrap().corrupts = true;
@@ -226,6 +233,17 @@ impl PortableSession for Phone {
                 .clone()
                 .ok_or_else(|| io::ErrorKind::IsADirectory.into())
         })?;
+        if self
+            .0
+            .lock()
+            .unwrap()
+            .refused
+            .iter()
+            .any(|item| item == path)
+        {
+            receive(&content[..content.len() / 2])?;
+            return Err(io::Error::other("the device failed"));
+        }
         content.chunks(1000).try_for_each(receive)
     }
 

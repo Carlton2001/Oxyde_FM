@@ -918,6 +918,9 @@ impl Platform for LinuxPlatform {
         super::linux_gio::iphone_photos(path)
             .is_some_and(|phone| !super::linux_volumes::gives_originals(&phone))
     }
+    fn device_root(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
+        super::linux_gio::device_root(path)
+    }
     fn gives_files_whole(&self, path: &std::path::Path) -> bool {
         super::linux_gio::on_camera(path)
     }

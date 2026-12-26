@@ -152,7 +152,8 @@ impl FileOperationManager {
             resolutions,
             &trash_entries,
             None,
-        );
+        )
+        .and_then(|()| op.lock().unwrap().without_left_out());
         let mut metadata_errors = Vec::new();
         if is_move {
             // Also finalize fully moved entries after a later cancellation/error.
@@ -993,7 +994,7 @@ impl FileOperationManager {
         {
             let mut locked = op.lock().unwrap();
             locked.processed_bytes = locked.total_bytes;
-            locked.processed_files = locked.total_files;
+            locked.processed_files = locked.total_files - locked.left_out_files();
             locked.bytes_per_second = 0;
             // Every file was read back: sizes changed since the plan do not leave it short.
             copy_stages.add_verified(

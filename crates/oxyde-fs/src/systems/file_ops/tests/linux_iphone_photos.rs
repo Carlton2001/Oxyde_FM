@@ -52,6 +52,7 @@ fn copy(source: &Path, target: &Path, stop_after: Option<Duration>) -> (OpStatus
         watched.join().unwrap(),
         after.map(|asked| ended.saturating_duration_since(asked)),
     );
+    println!("not given: {:?}", operation.lock().unwrap().left_out);
     (status, ended - started)
 }
 

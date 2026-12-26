@@ -343,6 +343,35 @@ impl DeleteBatchFailure {
     }
 }
 
+/// Summary of a transfer that went on without the files a phone or a camera did not give.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct FilesNotGiven {
+    pub failed: usize,
+    /// Files of the transfer.
+    pub total: usize,
+    /// Below the folder holding the selection. Fewer than `failed` when there are many.
+    pub names: Vec<String>,
+    /// Why the first one was not given.
+    pub first: String,
+}
+impl FilesNotGiven {
+    const MARKER: &str = "Files not given: ";
+    pub fn from_message(message: &str) -> Option<Self> {
+        serde_json::from_str(message.strip_prefix(Self::MARKER)?).ok()
+    }
+}
+impl fmt::Display for FilesNotGiven {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}{}",
+            Self::MARKER,
+            serde_json::to_string(self).map_err(|_| fmt::Error)?
+        )
+    }
+}
+impl std::error::Error for FilesNotGiven {}
+
 /// Selected Recycle Bin items that were restored or purged by someone else meanwhile.
 #[derive(Clone, Debug)]
 pub struct TrashSelectionUnavailable {

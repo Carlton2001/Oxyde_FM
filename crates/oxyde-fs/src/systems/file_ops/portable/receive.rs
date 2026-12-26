@@ -1,13 +1,16 @@
 //! From a device to a folder of the computer.
 use super::names::{local, Taken};
 use super::{copying, decision, failure, text, Devices, Resolutions, Run};
-use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE};
+use crate::models::error::{
+    COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, PORTABLE_DEVICE_GONE,
+};
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::FileEntry;
 use crate::platform::platform;
 use crate::systems::copy_output::Output;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::destination_tree::DestinationTree;
+use crate::systems::file_ops::left_out::{self, After};
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -17,6 +20,7 @@ use std::time::{Duration, UNIX_EPOCH};
 struct Incoming {
     source: String,
     destination: PathBuf,
+    size: u64,
     modified: u64,
     replace: bool,
 }
@@ -73,6 +77,7 @@ impl Plan {
                 self.files.push(Incoming {
                     source: entry.path,
                     destination,
+                    size: entry.size,
                     modified: entry.modified,
                     replace,
                 });
@@ -140,12 +145,32 @@ pub(super) fn run(
         let source = Path::new(&file.source);
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(source);
-        let received = receive(run, &mut devices, &tree, file, is_move);
-        received.map_err(|error| {
-            let what = copying(source, &file.destination);
-            let what = device_conversion::explain(what(), &error, source);
-            failure(error, || what)
-        })?;
+        let before = run.op.lock().unwrap().processed_bytes;
+        let copied = receive(run, &mut devices, &tree, file, is_move);
+        let hash = match copied {
+            Ok(hash) => hash,
+            Err(error) => {
+                let what = copying(source, &file.destination);
+                let what = device_conversion::explain(what(), &error, source);
+                let after = left_out::after(&error, || devices.entry(&file.source).is_ok());
+                let message = failure(error, || what);
+                match after {
+                    After::Others => {}
+                    After::Gone => return Err(PORTABLE_DEVICE_GONE.into()),
+                    After::Stop => return Err(message),
+                }
+                let mut operation = run.op.lock().unwrap();
+                operation.processed_bytes = before;
+                operation.leave_out(source, file.size, message);
+                continue;
+            }
+        };
+        if is_move {
+            devices
+                .holding(&file.source)
+                .and_then(|device| run.remove_moved(device, &file.source, &hash))
+                .map_err(|error| failure(error, copying(source, &file.destination)))?;
+        }
         run.file_done(source);
     }
     if is_move {
@@ -156,13 +181,14 @@ pub(super) fn run(
     Ok(())
 }
 
+/// Copies `file`, compared with what the device gave. Returns the hash of its content.
 fn receive(
     run: &Run,
     devices: &mut Devices,
     tree: &DestinationTree,
     file: &Incoming,
     is_move: bool,
-) -> io::Result<()> {
+) -> io::Result<String> {
     let parents = tree.file_parents(
         &file.destination,
         &mut || run.checkpoint(),
@@ -217,10 +243,7 @@ fn receive(
     }
     output.keep(&parents, &copied, file.replace)?;
     record(run, file, &copied, expected.clone());
-    if is_move {
-        run.remove_moved(device, &file.source, &expected)?;
-    }
-    Ok(())
+    Ok(expected)
 }
 
 /// What undoing the copy needs to find it unchanged.

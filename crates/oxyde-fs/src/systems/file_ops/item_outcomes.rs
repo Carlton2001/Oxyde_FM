@@ -29,6 +29,14 @@ pub(super) struct ItemProgress {
     removed: bool,
 }
 
+impl ItemProgress {
+    /// One of its files was not transferred, and the others go on.
+    pub(super) fn incomplete(&mut self) {
+        self.started = true;
+        self.failed = true;
+    }
+}
+
 impl FileOperation {
     fn progress_for(&mut self, path: &Path) -> Option<&mut ItemProgress> {
         let root = path

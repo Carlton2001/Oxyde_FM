@@ -1409,6 +1409,15 @@ delete-batch-processed = Les autres éléments ont été supprimés. Ceux en éc
 delete-failure-cause = Cause
 delete-retry-hint = Fermez les programmes qui utilisent ces fichiers, puis cliquez sur Réessayer.
 delete-failed-title = Suppression incomplète
+files-not-given-title = Transfert incomplet
+files-not-given = { $count ->
+    [one] { $number } fichier sur { $total } n’a pas été fourni par l’appareil.
+   *[other] { $number } fichiers sur { $total } n’ont pas été fournis par l’appareil.
+    }
+files-not-given-others = Les autres ont été transférés.
+files-not-given-list = Fichiers manquants
+files-not-given-hint = Pour les obtenir, copiez de nouveau seulement les fichiers de cette liste.
+files-not-given-originals-hint = Une fois l’iPhone rebranché, copiez seulement les fichiers de cette liste : relancer tout le transfert ajouterait les photos en HEIC à côté des JPG déjà copiés.
 transfer-failed-title = Opération interrompue
 transfer-failed-heading = L’opération n’a pas pu aboutir.
 prepare-failed-title = Préparation impossible

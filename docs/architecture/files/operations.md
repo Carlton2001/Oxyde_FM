@@ -103,6 +103,8 @@ Closing Oxyde while an operation or batch rename is running or paused opens the 
 | Unknown | Insufficient proof, old result or uncovered virtual path |
 
 - Real receipts take priority over progress, and a final error removes none. Transfers track descendants and removal of the moved root; deletions track actual confirmation.
+- A transfer from a phone or a camera goes on without a file the device does not give (`file_ops/left_out.rs`), as an iPhone that fails to convert a video. It then ends in error with `FilesNotGiven`: counts, first cause and up to 200 names, listed by the notice. A move leaves these files on the device.
+- It still stops when the device is gone (`Platform::device_root`), the destination is full or refuses writes, or a copy differs from its source. Transfers to an archive also stop: an archive is complete or refused. So do transfers between folders of the computer, and those to a phone.
 - A permanent deletion or move to the trash goes on after a refused item. `DeleteBatchFailure` then lists counts, cause and paths, with Retry on the items still on disk (`app/dialog_windows/fixed/notice.rs`).
 
 ## Turbo

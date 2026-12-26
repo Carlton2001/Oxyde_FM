@@ -684,10 +684,17 @@ pub(super) fn on_device(path: &Path) -> bool {
 }
 
 fn on_device_under(path: &Path, root: &Path) -> bool {
-    path.strip_prefix(root)
-        .ok()
-        .and_then(|inner| inner.iter().next())
-        .is_some_and(device_mount_name)
+    device_root_under(path, root).is_some()
+}
+
+/// The folder where GVfs shows the phone or the camera holding `path`.
+pub(super) fn device_root(path: &Path) -> Option<PathBuf> {
+    device_root_under(path, &fuse_root()?)
+}
+
+fn device_root_under(path: &Path, root: &Path) -> Option<PathBuf> {
+    let mount = path.strip_prefix(root).ok()?.iter().next()?;
+    device_mount_name(mount).then(|| root.join(mount))
 }
 
 /// The name of the mount of GVfs holding `path`, which starts with its protocol.

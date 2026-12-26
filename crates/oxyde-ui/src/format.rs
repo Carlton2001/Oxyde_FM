@@ -5,6 +5,9 @@ use oxyde_config::models::preferences::Language;
 pub struct DateFormatPreference(pub DateFormat);
 mod disks;
 #[cfg(test)]
+#[path = "format/tests/files_not_given.rs"]
+mod files_not_given_tests;
+#[cfg(test)]
 #[path = "format/tests/input.rs"]
 mod input_tests;
 pub mod permissions;
@@ -743,9 +746,34 @@ pub fn format_failure(
     i18n.text(message).to_string()
 }
 
+/// How many files a phone or a camera did not give, then why.
+pub fn files_not_given(
+    left: &oxyde_core::models::error::FilesNotGiven,
+    i18n: &crate::i18n::I18n,
+) -> (gpui::SharedString, String) {
+    use crate::i18n::{FluentArgs, Message};
+    let mut args = FluentArgs::new();
+    args.set("count", left.failed);
+    args.set("number", format_number(left.failed as u64, i18n.language()));
+    args.set("total", format_number(left.total as u64, i18n.language()));
+    let cause = if left
+        .first
+        .contains(oxyde_core::models::error::DEVICE_CONVERSION)
+    {
+        i18n.text(Message::DeviceConversionAdvice).to_string()
+    } else {
+        error_detail(&left.first, i18n)
+    };
+    (i18n.text_with_args(Message::FilesNotGiven, &args), cause)
+}
+
 pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     use crate::i18n::{FluentArgs, Message};
     use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    if let Some(left) = oxyde_core::models::error::FilesNotGiven::from_message(detail) {
+        let (heading, cause) = files_not_given(&left, i18n);
+        return format!("{heading}\n{cause}");
+    }
     if let Some((failure, _)) =
         oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
     {

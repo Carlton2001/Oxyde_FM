@@ -1549,6 +1549,11 @@ pub trait Platform: Send + Sync {
     fn converts_media(&self, _path: &std::path::Path) -> bool {
         false
     }
+    /// The folder under which a phone or a camera shows its files, when `path` is there: gone
+    /// once the device is. None for `is_portable_path`.
+    fn device_root(&self, _path: &std::path::Path) -> Option<std::path::PathBuf> {
+        None
+    }
     /// Whether the files of the device holding `path` are read whole when they are opened,
     /// which nothing stops, while the device answers nothing else.
     fn gives_files_whole(&self, _path: &std::path::Path) -> bool {

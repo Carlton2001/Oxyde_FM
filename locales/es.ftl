@@ -1740,6 +1740,15 @@ delete-batch-processed = Los demás elementos se eliminaron. Los elementos con e
 delete-failure-cause = Causa
 delete-retry-hint = Cierre los programas que usan estos archivos y haga clic en Reintentar.
 delete-failed-title = Eliminación incompleta
+files-not-given-title = Transferencia incompleta
+files-not-given = { $count ->
+    [one] El dispositivo no ha proporcionado { $number } de { $total } archivos.
+   *[other] El dispositivo no ha proporcionado { $number } de { $total } archivos.
+    }
+files-not-given-others = Los demás se han transferido.
+files-not-given-list = Archivos que faltan
+files-not-given-hint = Para obtenerlos, vuelva a copiar solo los archivos de esta lista.
+files-not-given-originals-hint = Cuando vuelva a conectarlo, copie solo los archivos de esta lista. Repetir toda la transferencia añadiría las fotos en HEIC junto a los JPG ya copiados.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
 prepare-failed-title = No se pudo preparar

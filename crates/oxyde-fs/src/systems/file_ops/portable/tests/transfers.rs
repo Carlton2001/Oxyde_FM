@@ -1,5 +1,6 @@
 use super::fake::{Phone, STORAGE};
 use super::*;
+use crate::models::error::FilesNotGiven;
 use crate::models::{ConflictEntry, HistoryManager};
 use crate::systems::file_ops::{FileOpType, ItemOutcome};
 use std::fs;
@@ -190,6 +191,47 @@ fn a_phone_unplugged_during_a_copy_leaves_no_partial_file() {
         for name in expected {
             fs::remove_file(disk.path().join(name)).unwrap();
         }
+    }
+}
+
+#[test]
+fn what_a_phone_does_not_give_does_not_stop_the_others() {
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let phone = Phone::plug();
+        let disk = tempfile::tempdir().unwrap();
+        let album = phone.folder("Album");
+        for name in ["un.jpg", "deux.mov", "trois.jpg"] {
+            phone.file(&format!("Album/{name}"), &long());
+        }
+        phone.refusing("Album/deux.mov");
+        let target = disk.path().to_str().unwrap();
+        let outcome = run(kind.clone(), &[&album], target, &[]);
+        let message = outcome.result.clone().unwrap_err();
+        let left = FilesNotGiven::from_message(&message).expect(&message);
+        assert_eq!((left.failed, left.total), (1, 3));
+        assert_eq!(left.names.len(), 1);
+        assert_eq!(left.names[0].replace('\\', "/"), "Album/deux.mov");
+        assert!(left.first.contains("the device failed"), "{}", left.first);
+        assert_eq!(
+            tree(disk.path()),
+            ["Album/", "Album/trois.jpg", "Album/un.jpg"]
+        );
+        assert_eq!(outcome.items(), [ItemOutcome::Partial]);
+        let on_phone: &[&str] = if kind == FileOpType::Move {
+            &["Album/", "Album/deux.mov"]
+        } else {
+            &[
+                "Album/",
+                "Album/deux.mov",
+                "Album/trois.jpg",
+                "Album/un.jpg",
+            ]
+        };
+        assert_eq!(phone.tree(), on_phone);
+        let op = outcome.op.lock().unwrap();
+        assert_eq!((op.processed_files, op.total_files), (2, 3));
+        assert_eq!(op.processed_bytes, op.total_bytes);
+        assert_eq!(op.copy_stages.verified(), op.verification_total);
     }
 }
 
