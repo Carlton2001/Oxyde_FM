@@ -32,7 +32,7 @@ const SCHEMES: &[&str] = &[
     "smb", "sftp", "ftp", "ftps", "dav", "davs", "dav+sd", "davs+sd", "afp", "nfs", "network",
 ];
 /// An unattended call (listing, unmounting) gives up on a server that does not answer.
-const UNATTENDED: Duration = Duration::from_secs(30);
+pub(super) const UNATTENDED: Duration = Duration::from_secs(30);
 const NO_ANSWER: &str = "The server did not answer in time";
 
 /// Mount types under the FUSE folder that the drive list shows as network shares.
@@ -509,6 +509,46 @@ pub(super) fn children_within(uri: &str, limit: Duration) -> Result<Vec<RemoteCh
         Err(_) if watched.expired => Err(RemoteError::Other(NO_ANSWER.into())),
         result => result,
     }
+}
+
+/// What a place lets be done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Access {
+    pub write: bool,
+    pub delete: bool,
+}
+
+/// None when `uri` does not say it, or not within `limit`.
+pub(super) fn access(uri: &str, limit: Duration) -> Option<Access> {
+    let gio = gio()?;
+    let file = file_for_uri(gio, uri).ok()?;
+    let never = AtomicBool::new(false);
+    let watched = cancellation::watched(gio, &never, Some(limit), |cancellable| {
+        let mut error = std::ptr::null_mut();
+        // SAFETY: a live file; the info and the error are released after use.
+        unsafe {
+            let info = (gio.g_file_query_info)(
+                file.1,
+                c"access::can-write,access::can-delete".as_ptr(),
+                0,
+                cancellable,
+                &mut error,
+            );
+            if !error.is_null() {
+                log::debug!("Access of {uri}: {}", failure(gio, error).message);
+            }
+            let info = Owned::new(gio, info)?;
+            let allowed = |name: &CStr| {
+                ((gio.g_file_info_has_attribute)(info.1, name.as_ptr()) != 0)
+                    .then(|| (gio.g_file_info_get_attribute_boolean)(info.1, name.as_ptr()) != 0)
+            };
+            Some(Access {
+                write: allowed(c"access::can-write")?,
+                delete: allowed(c"access::can-delete")?,
+            })
+        }
+    })?;
+    watched.result
 }
 
 fn enumerate(

@@ -1,12 +1,12 @@
 //! Phones and cameras plugged in, as Nautilus lists them: the volume monitors of GVfs
 //! announce them, and a mounted one is a folder of its FUSE mount, where any program reads
 //! and writes the files.
-use super::kiod;
+use super::{apple, kiod};
 use crate::models::DriveInfo;
-use crate::platform::linux_gio::{self, RemoteMount};
-use crate::platform::{UnmountedVolume, VolumeError, PORTABLE_DRIVE};
+use crate::platform::linux_gio::{self, Access, RemoteMount, UNATTENDED};
+use crate::platform::{RemoteError, UnmountedVolume, VolumeError, WriteProtection, PORTABLE_DRIVE};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use zbus::blocking::Connection;
@@ -15,19 +15,44 @@ use zbus::zvariant::{Structure, Value};
 /// MTP, PTP, then Apple's own protocol. GIO asks them the same way.
 const MONITORS: [&str; 3] = [
     "org.gtk.vfs.MTPVolumeMonitor",
-    "org.gtk.vfs.GPhoto2VolumeMonitor",
+    CAMERAS,
     "org.gtk.vfs.AfcVolumeMonitor",
 ];
+const CAMERAS: &str = "org.gtk.vfs.GPhoto2VolumeMonitor";
 pub(super) const MONITOR: &str = "org.gtk.Private.RemoteVolumeMonitor";
 const PATH: &str = "/org/gtk/Private/RemoteVolumeMonitor";
 /// A survey of the drives waits no longer for a monitor, nor for a phone.
 const ANSWER: Duration = Duration::from_secs(3);
 
-/// Whether each device mounted was found to share something. A phone busy with a transfer
-/// answers late: it is asked until it answers once.
-static SHARING: Mutex<Option<HashMap<PathBuf, bool>>> = Mutex::new(None);
+/// What each device mounted was found to share. A phone busy with a transfer answers late:
+/// it is asked until it answers once.
+static SHARING: Mutex<Option<HashMap<PathBuf, Sharing>>> = Mutex::new(None);
 
-fn sharing<T>(read: impl FnOnce(&mut HashMap<PathBuf, bool>) -> T) -> T {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sharing {
+    Nothing,
+    Files(Access),
+}
+
+impl Sharing {
+    fn of(uri: &str, limit: Duration) -> Result<Self, RemoteError> {
+        if linux_gio::children_within(uri, limit)?.is_empty() {
+            return Ok(Self::Nothing);
+        }
+        // Only a camera answers for all its files: the root of a phone takes none itself.
+        let access = is_camera(uri).then(|| linux_gio::access(uri, limit));
+        Ok(Self::Files(access.flatten().unwrap_or(Access {
+            write: true,
+            delete: true,
+        })))
+    }
+}
+
+fn is_camera(uri: &str) -> bool {
+    uri.starts_with("gphoto2://")
+}
+
+fn sharing<T>(read: impl FnOnce(&mut HashMap<PathBuf, Sharing>) -> T) -> T {
     let mut sharing = SHARING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -46,16 +71,16 @@ pub(super) fn mounted() -> Vec<DriveInfo> {
     mounts
         .into_iter()
         .filter(|mount| {
-            if sharing(|sharing| sharing.get(&mount.path) == Some(&true)) {
+            let known = sharing(|sharing| sharing.get(&mount.path).copied());
+            if matches!(known, Some(Sharing::Files(_))) {
                 return true;
             }
-            match linux_gio::children_within(&mount.uri, ANSWER) {
-                Ok(storages) => {
-                    let shares = !storages.is_empty();
-                    sharing(|sharing| sharing.insert(mount.path.clone(), shares));
-                    shares
+            match Sharing::of(&mount.uri, ANSWER) {
+                Ok(found) => {
+                    sharing(|sharing| sharing.insert(mount.path.clone(), found));
+                    found != Sharing::Nothing
                 }
-                Err(_) => sharing(|sharing| sharing.get(&mount.path) != Some(&false)),
+                Err(_) => known != Some(Sharing::Nothing),
             }
         })
         .map(|mount| as_drive(mount, &plugged))
@@ -96,7 +121,7 @@ pub(super) fn unmounted() -> Vec<UnmountedVolume> {
         .filter(|device| {
             !mounts
                 .iter()
-                .filter(|mount| sharing(|sharing| sharing.get(&mount.path) != Some(&false)))
+                .filter(|mount| !found_empty(&mount.path))
                 .any(|mount| linux_gio::same_location(&mount.uri, &device.uri))
         })
         .map(|device| UnmountedVolume {
@@ -115,6 +140,30 @@ pub(super) fn unmounted() -> Vec<UnmountedVolume> {
         .collect()
 }
 
+fn found_empty(path: &Path) -> bool {
+    sharing(|sharing| sharing.get(path) == Some(&Sharing::Nothing))
+}
+
+/// Adds the cameras that take no file, among those `mounted` just found.
+pub(super) fn protect(protection: &mut WriteProtection) {
+    let mut cameras: Vec<(PathBuf, Access)> = sharing(|sharing| {
+        let found = sharing.iter().filter_map(|(path, found)| match found {
+            Sharing::Files(access) if !access.write => Some((path.clone(), *access)),
+            _ => None,
+        });
+        found.collect()
+    });
+    // The interface compares the answer with the previous one.
+    cameras.sort_by(|(left, _), (right, _)| left.cmp(right));
+    for (path, access) in cameras {
+        let path = path.to_string_lossy().into_owned();
+        if access.delete {
+            protection.deletable.push(path.clone());
+        }
+        protection.mounts.push((path, true));
+    }
+}
+
 /// Whether `id` is that of a device listed by `unmounted`, not an object of UDisks2.
 pub(super) fn is_device(id: &str) -> bool {
     id.contains("://")
@@ -123,14 +172,21 @@ pub(super) fn is_device(id: &str) -> bool {
 /// Mounts the device and returns its folder. A phone that shares nothing stays mounted, as
 /// the desktop itself would leave it, and shown as if it was not.
 pub(super) fn mount(uri: &str) -> Result<String, VolumeError> {
+    // GVfs reads the storages of a camera once, when it mounts it: an iPhone unlocked since
+    // would stay empty.
+    let empty = linux_gio::device_mounts().into_iter().find(|mount| {
+        is_camera(uri) && linux_gio::same_location(&mount.uri, uri) && found_empty(&mount.path)
+    });
+    if let Some(mount) = empty {
+        linux_gio::unmount(&mount.path)?;
+    }
     let path = match linux_gio::mount_device(uri) {
         Err(error @ VolumeError::Other(_)) => mount_held(uri, error)?,
         mounted => mounted?,
     };
-    if let Ok(storages) = linux_gio::children(uri) {
-        let shares = !storages.is_empty();
-        sharing(|sharing| sharing.insert(path.clone(), shares));
-        if !shares {
+    if let Ok(found) = Sharing::of(uri, UNATTENDED) {
+        sharing(|sharing| sharing.insert(path.clone(), found));
+        if found == Sharing::Nothing {
             return Err(VolumeError::SharesNothing);
         }
     }
@@ -185,11 +241,11 @@ fn holders_of(node: &str) -> Vec<String> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Plugged {
-    name: String,
-    uri: String,
-    /// `/dev/bus/usb/001/005`, which an iPhone does not have here.
-    node: Option<String>,
+pub(super) struct Plugged {
+    pub name: String,
+    pub uri: String,
+    /// `/dev/bus/usb/001/005`, which Apple's own protocol does not have here.
+    pub node: Option<String>,
 }
 
 fn plugged() -> Vec<Plugged> {
@@ -202,11 +258,17 @@ fn plugged() -> Vec<Plugged> {
             // The bus starts a monitor at its first call; one not installed has no phone.
             let reply = connection.call_method(Some(*monitor), PATH, Some(MONITOR), "List", &());
             match reply {
-                Ok(reply) => reply
-                    .body()
-                    .deserialize::<Structure>()
-                    .map(|lists| volumes(&lists))
-                    .unwrap_or_default(),
+                Ok(reply) => {
+                    let mut devices = reply
+                        .body()
+                        .deserialize::<Structure>()
+                        .map(|lists| volumes(&lists))
+                        .unwrap_or_default();
+                    if *monitor == CAMERAS {
+                        add_missing(&mut devices, apple::plugged());
+                    }
+                    devices
+                }
                 Err(error) => {
                     log::debug!("{monitor} lists nothing: {error}");
                     Vec::new()
@@ -214,6 +276,15 @@ fn plugged() -> Vec<Plugged> {
             }
         })
         .collect()
+}
+
+fn add_missing(devices: &mut Vec<Plugged>, phones: Vec<Plugged>) {
+    for phone in phones {
+        let listed = |device: &Plugged| linux_gio::same_location(&device.uri, &phone.uri);
+        if !devices.iter().any(listed) {
+            devices.push(phone);
+        }
+    }
 }
 
 fn connection() -> zbus::Result<Connection> {

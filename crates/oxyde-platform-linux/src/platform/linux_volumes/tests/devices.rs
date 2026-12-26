@@ -87,8 +87,52 @@ fn a_device_is_told_from_a_disk() {
     assert!(!is_device("/org/freedesktop/UDisks2/block_devices/sda1"));
 }
 
+#[test]
+fn an_iphone_gvfs_announces_is_listed_once() {
+    let device = |name: &str, uri: &str| Plugged {
+        name: name.into(),
+        uri: uri.into(),
+        node: None,
+    };
+    let mut devices = vec![device("Announced", "gphoto2://Apple_Inc._iPhone_1")];
+    let phones = vec![
+        device("iPhone", "gphoto2://Apple_Inc._iPhone_1/"),
+        device("iPhone", "gphoto2://Apple_Inc._iPhone_2/"),
+    ];
+    add_missing(&mut devices, phones);
+    let names: Vec<_> = devices.iter().map(|device| device.name.as_str()).collect();
+    assert_eq!(names, ["Announced", "iPhone"]);
+}
+
+/// With an iPhone unlocked and trusting this computer, whatever GVfs announces:
+/// `cargo test -p oxyde-platform-linux --lib iphone -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs an iPhone plugged in"]
+fn the_photos_of_an_iphone_are_mounted_and_read_only() {
+    let phone = apple::plugged().pop().expect("no iPhone");
+    println!("{phone:?}");
+    for mount in linux_gio::device_mounts() {
+        if linux_gio::same_location(&mount.uri, &phone.uri) {
+            linux_gio::unmount(&mount.path).unwrap();
+        }
+    }
+    assert!(unmounted().iter().any(|volume| volume.id == phone.uri));
+    let path = mount(&phone.uri).unwrap();
+    assert!(mounted().iter().any(|drive| drive.path == path));
+    assert!(std::fs::read_dir(&path).unwrap().count() > 0);
+    let mut protection = WriteProtection::default();
+    protect(&mut protection);
+    println!("{protection:?}");
+    assert_eq!(protection.mounts, [(path.clone(), true)]);
+    // As if it had been found locked: a click mounts it anew.
+    sharing(|sharing| sharing.insert(PathBuf::from(&path), Sharing::Nothing));
+    assert!(unmounted().iter().any(|volume| volume.id == phone.uri));
+    assert_eq!(mount(&phone.uri).as_ref(), Ok(&path));
+    assert!(!found_empty(Path::new(&path)));
+}
+
 /// With a phone sharing its files:
-/// `cargo test -p oxyde-platform-linux --lib devices -- --ignored --nocapture`.
+/// `cargo test -p oxyde-platform-linux --lib devices::tests::a_phone -- --ignored --nocapture`.
 #[test]
 #[ignore = "needs a phone plugged in"]
 fn a_phone_is_mounted_and_listed() {

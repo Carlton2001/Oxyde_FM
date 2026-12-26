@@ -42,12 +42,15 @@ library! { Gio from "libgio-2.0.so.0" {
     g_file_find_enclosing_mount: fn(Object, Object, *mut *mut GError) -> Object;
     g_file_mount_enclosing_volume: fn(Object, c_uint, Object, Object, Option<ReadyCallback>, *mut c_void);
     g_file_mount_enclosing_volume_finish: fn(Object, Object, *mut *mut GError) -> c_int;
+    g_file_query_info: fn(Object, *const c_char, c_uint, Object, *mut *mut GError) -> Object;
     g_file_enumerate_children: fn(Object, *const c_char, c_uint, Object, *mut *mut GError) -> Object;
     g_file_enumerator_next_file: fn(Object, Object, *mut *mut GError) -> Object;
     g_file_info_get_name: fn(Object) -> *const c_char;
     g_file_info_get_display_name: fn(Object) -> *const c_char;
     g_file_info_get_file_type: fn(Object) -> c_uint;
     g_file_info_get_attribute_string: fn(Object, *const c_char) -> *const c_char;
+    g_file_info_has_attribute: fn(Object, *const c_char) -> c_int;
+    g_file_info_get_attribute_boolean: fn(Object, *const c_char) -> c_int;
     g_mount_get_name: fn(Object) -> *mut c_char;
     g_mount_get_root: fn(Object) -> Object;
     g_mount_unmount_with_operation: fn(Object, c_uint, Object, Object, Option<ReadyCallback>, *mut c_void);

@@ -68,6 +68,10 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - The volume monitors of GVfs (`gvfs-mtp`, `gvfs-gphoto2`, `gvfs-afc`) list the devices plugged in, over the D-Bus interface GIO itself uses. Without them, or without `gvfs-fuse`, no phone shows.
 - One not mounted is an `UnmountedVolume` (`portable`): dimmed, mounted by a click. GNOME mounts it by itself. Mounted, it is a drive of type `PORTABLE_DRIVE`, with Unmount.
 - A phone that shares nothing, charging or locked, can only be told once mounted. It then stays dimmed, as if it was not, and a click says what to do (`VolumeError::SharesNothing`).
+- An iPhone has two entries, as in Nautilus: its photos (PTP, `gvfs-gphoto2`) and the documents of its applications (`gvfs-afc`).
+- GVfs asks for the storages of a camera once, when it is plugged in. An iPhone still locked, or that does not trust the computer yet, has none, and its photos would never show. `linux_volumes/apple.rs` finds it through udev and lists it under the URI GVfs would give it.
+- GVfs also keeps the empty list of a camera mounted too early: a click on one found empty mounts it anew.
+- A camera whose root refuses writes, as an iPhone's photos, is a read-only location ([rules](../interface/file-views.md#read-only-locations)); GVfs refuses their deletion too (`devices::protect`).
 - MTP serves one program at a time, and GVfs only says that the device did not open: `devices::mount_held` names the programs that have its `/dev/bus/usb` file open (`VolumeError::Busy`).
 - Fedora KDE and Kubuntu do not install GVfs: phones show once it is there. KDE's own bridge, `kio-fuse`, refuses `mtp:`.
 - KDE's `kiod6` opens a phone for Dolphin and keeps it, even with Dolphin closed. On a click, `linux_volumes/kiod.rs` asks it to quit, as `kquitapp6` does, when no MTP worker runs (no program uses the phone) and when it watches no file for another program. KDE starts it again when needed. Nothing happens without a click.
@@ -82,7 +86,8 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - Before GVfs 1.58 (Ubuntu 24.04, Linux Mint 22, Debian 13), its folder only moves items: a new name fails with `EIO` in the same folder, after the file it was to replace is gone, and is silently forgotten in another one. `linux_rename::named` then asks GVfs itself (`linux_gio/phone_names.rs`), as Nemo does. The kernel takes the renamed item for another object: `Platform::reopened_item` gives the history its new proof.
 - A removal also goes straight to GVfs: FUSE first renames a file still open, which the same versions refuse.
 - GVfs 1.62 keeps the old name of a moved file until its folder is listed again, and answers `EIO` for it. The interface lists after each operation.
-- With a phone plugged in: `cargo test -p oxyde-platform-linux --lib devices -- --ignored --nocapture`, and `phone_folder` in `oxyde-fs`, which writes in the folder `OXYDE_PHONE_FOLDER` names.
+- With an iPhone: the ignored tests `iphone` of `oxyde-platform-linux`, which only read.
+- With a phone plugged in: `cargo test -p oxyde-platform-linux --lib devices::tests::a_phone -- --ignored --nocapture`, and `phone_folder` in `oxyde-fs`, which writes in the folder `OXYDE_PHONE_FOLDER` names.
 
 ## Windows
 

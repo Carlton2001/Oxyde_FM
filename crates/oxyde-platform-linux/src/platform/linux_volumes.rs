@@ -6,6 +6,7 @@ use super::{
 use crate::models::DriveInfo;
 
 mod actions;
+mod apple;
 mod devices;
 mod disks;
 mod fallback;
@@ -110,7 +111,9 @@ impl Volumes for LinuxVolumes {
     }
 
     fn write_protection(&self, roots: &[DriveInfo]) -> WriteProtection {
-        protection::write_protection(&mounts::table(), roots)
+        let mut protection = protection::write_protection(&mounts::table(), roots);
+        devices::protect(&mut protection);
+        protection
     }
 
     fn watch(
