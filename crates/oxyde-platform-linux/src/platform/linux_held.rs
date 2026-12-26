@@ -95,6 +95,15 @@ pub(super) fn create_directory(parent: &File, path: &Path) -> io::Result<File> {
     open_directory(parent, name)
 }
 
+/// `file`, opened to be read, if it is an ordinary one.
+fn ordinary(file: File) -> io::Result<File> {
+    super::linux_gio::ask_size(&file)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("Operation source is not an ordinary file"));
+    }
+    Ok(file)
+}
+
 /// An ordinary file by its name in `parent`; `read` asks for its contents, otherwise
 /// the descriptor only names the object.
 pub(super) fn open_file(parent: &File, path: &Path, read: bool) -> io::Result<File> {
@@ -115,10 +124,7 @@ pub(super) fn open_file(parent: &File, path: &Path, read: bool) -> io::Result<Fi
         access | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )?);
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("Operation source is not an ordinary file"));
-    }
-    Ok(file)
+    ordinary(file)
 }
 
 /// Reads a copy without updating the access date it kept, when the owner may ask so.
@@ -130,10 +136,7 @@ pub(super) fn open_copy(parent: &File, path: &Path) -> io::Result<File> {
         result => result?,
     };
     let file = File::from(file);
-    if !file.metadata()?.is_file() {
-        return Err(io::Error::other("Operation source is not an ordinary file"));
-    }
-    Ok(file)
+    ordinary(file)
 }
 
 /// The item itself, a final link included, for renaming.

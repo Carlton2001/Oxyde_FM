@@ -106,6 +106,7 @@ impl Platform for LinuxPlatform {
         _allow_changes: bool,
     ) -> std::io::Result<std::fs::File> {
         let file = crate::utils::open_regular::open_regular(path)?;
+        super::linux_gio::ask_size(&file)?;
         if !file.metadata()?.is_file() {
             return Err(std::io::Error::other(
                 "Archive source is not a regular file",
@@ -539,8 +540,9 @@ impl Platform for LinuxPlatform {
             progress,
         )
     }
-    fn output_reads_while_written(&self, _writer: &std::fs::File) -> bool {
-        true
+    /// GVfs may give the size of an output as it was before its writer closes it.
+    fn output_reads_while_written(&self, writer: &std::fs::File) -> bool {
+        !super::linux_gio::on_gvfs(writer)
     }
     fn on_network(&self, file: &std::fs::File) -> bool {
         super::linux_file_names::on_network(file)

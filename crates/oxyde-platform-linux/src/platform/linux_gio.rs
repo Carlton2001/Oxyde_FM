@@ -583,15 +583,37 @@ pub(super) struct RemoteMount {
 
 /// GVfs mounts appear as folders of one FUSE mount, named after their mount spec.
 /// GVfs's FUSE view waits on a server that stopped answering for as long as it does,
-/// where GIO's own calls give up: a listing there gives up after `UNATTENDED`.
+/// where GIO's own calls give up: a listing there gives up after `UNATTENDED`. Not that of a
+/// phone, asked about each of its files: 30 ms each the first time, minutes for thousands.
 pub(super) fn listing_limit(path: &Path) -> Option<Duration> {
     fuse_root()
-        .is_some_and(|root| path.starts_with(root))
+        .is_some_and(|root| path.starts_with(&root) && !on_device_under(path, &root))
         .then_some(UNATTENDED)
 }
 
 pub(super) fn fuse_root() -> Option<PathBuf> {
     dirs::runtime_dir().map(|runtime| runtime.join("gvfs"))
+}
+
+/// Whether GVfs serves `file`, wherever it now is.
+pub(super) fn on_gvfs(file: &std::fs::File) -> bool {
+    use std::os::fd::AsRawFd;
+    fuse_root().is_some_and(|root| {
+        std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
+            .is_ok_and(|path| path.starts_with(root))
+    })
+}
+
+/// Asks GVfs again for the size of `file`, before it is read. What is being written to a
+/// phone has the size of an empty file until its writer closes it: when the folder is listed
+/// meanwhile, the kernel keeps that size for a second, and reads no further.
+pub(super) fn ask_size(file: &std::fs::File) -> std::io::Result<()> {
+    use rustix::fs::{statx, AtFlags, StatxFlags};
+    if on_gvfs(file) {
+        let flags = AtFlags::EMPTY_PATH | AtFlags::STATX_FORCE_SYNC;
+        statx(file, "", flags, StatxFlags::BASIC_STATS)?;
+    }
+    Ok(())
 }
 
 pub(super) fn network_mount_name(name: &std::ffi::OsStr) -> bool {

@@ -59,22 +59,68 @@ impl Phone {
     }
 }
 
+impl Phone {
+    fn new() -> Self {
+        let parent = std::env::var("OXYDE_PHONE_FOLDER").expect("OXYDE_PHONE_FOLDER");
+        let name = format!("oxyde-essai-{}", uuid::Uuid::new_v4().simple());
+        let folder = Path::new(&parent).join(name);
+        std::fs::create_dir(&folder).unwrap();
+        Self {
+            folder,
+            history: Arc::new(HistoryManager::new()),
+            runtime: tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .unwrap(),
+        }
+    }
+}
+
+/// GVfs gives a file the size it had before its writer closed it, and the kernel keeps it for
+/// a second when the folder is listed meanwhile, by a tab or another program: the copy was
+/// then read back as an empty file, and removed. Same command as below.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn files_go_to_a_phone_whose_folder_is_listed_meanwhile() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let phone = Phone::new();
+    let root = tempfile::tempdir().unwrap();
+    let many = root.path().join("many");
+    std::fs::create_dir(&many).unwrap();
+    for number in 1..=40usize {
+        std::fs::write(many.join(format!("{number}.txt")), vec![b'a'; number * 90]).unwrap();
+    }
+    // Read back another way past 8 MiB.
+    std::fs::write(many.join("large.bin"), vec![7; 10 << 20]).unwrap();
+
+    let sent = phone.folder.join("many");
+    let ended = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !ended.load(Ordering::Relaxed) {
+                let _ = std::fs::read_dir(&sent).map(Iterator::count);
+            }
+        });
+        let copied = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            phone.run(FileOpType::Copy, &many, Some(&phone.folder), false);
+        }));
+        ended.store(true, Ordering::Relaxed);
+        copied.unwrap();
+    });
+    for entry in std::fs::read_dir(&many).unwrap().flatten() {
+        let copy = std::fs::read(sent.join(entry.file_name())).unwrap();
+        assert!(copy == std::fs::read(entry.path()).unwrap());
+    }
+    phone.run(FileOpType::Delete, &sent, None, false);
+    std::fs::remove_dir(&phone.folder).unwrap();
+}
+
 /// In a folder of its own, in the one given: `OXYDE_PHONE_FOLDER="$XDG_RUNTIME_DIR/gvfs/\
 /// mtp:host=…/…/Download" cargo test -p oxyde-fs --lib phone_folder -- --ignored --nocapture`.
 #[test]
 #[ignore = "needs a phone plugged in, and writes to it"]
 fn files_go_to_a_mounted_phone_and_come_back() {
-    let parent = std::env::var("OXYDE_PHONE_FOLDER").expect("OXYDE_PHONE_FOLDER");
-    let folder = Path::new(&parent).join(format!("oxyde-essai-{}", std::process::id()));
-    std::fs::create_dir(&folder).unwrap();
-    let phone = Phone {
-        folder,
-        history: Arc::new(HistoryManager::new()),
-        runtime: tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .unwrap(),
-    };
+    let phone = Phone::new();
     let root = tempfile::tempdir().unwrap();
     let docs = root.path().join("docs");
     let large: Vec<u8> = (0..20_000_000u32)

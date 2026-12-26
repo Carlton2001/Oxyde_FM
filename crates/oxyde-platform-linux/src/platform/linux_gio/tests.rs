@@ -290,6 +290,9 @@ fn listings_through_gvfs_fuse_give_up_on_an_unanswering_server() {
         platform.listing_limit(&root.join("smb-share:server=host,share=s/dossier")),
         Some(UNATTENDED)
     );
+    // A phone takes longer than that for a folder of a thousand photos.
+    let photos = root.join("mtp:host=Google_Pixel_7_X/Internal/DCIM/Camera");
+    assert_eq!(platform.listing_limit(&photos), None);
     assert_eq!(platform.listing_limit(std::path::Path::new("/tmp")), None);
 }
 

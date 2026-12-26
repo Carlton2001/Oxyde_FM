@@ -74,6 +74,8 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - While Oxyde has the phone, Dolphin finds none, until it is unmounted or plugged in again.
 - `Platform::lists_file_by_file` spares it what reads folders ahead: arrows of the tree are presumed, Expand all is not offered.
 - Copies follow the rules of a [network share](network.md). MTP takes no date: files bear that of the copy (`utils::file_dates`). Deletion is permanent.
+- A file being written has the size of an empty one until its writer closes it. The kernel keeps that size for a second when the folder is listed meanwhile, by a tab or another program: `linux_gio::ask_size` asks for it again before a copy is read back, always through a new handle.
+- The first listing of a folder asks the phone about each file: 10 to 50 ms each on a Pixel 7 (23 s for 436 photos), then nothing until it is unmounted. It has no time limit, unlike that of a network share.
 - Writing needs the Android extensions of MTP. Other devices refuse it through FUSE ("Operation not supported"), where Nautilus can still send whole files.
 - GVfs 1.62 keeps the old name of a moved file until its folder is listed again, and answers `EIO` for it. The interface lists after each operation.
 - With a phone plugged in: `cargo test -p oxyde-platform-linux --lib devices -- --ignored --nocapture`, and `phone_folder` in `oxyde-fs`, which writes in the folder `OXYDE_PHONE_FOLDER` names.
