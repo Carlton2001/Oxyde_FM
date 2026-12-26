@@ -10,6 +10,7 @@ mod apple;
 pub(super) use apple::gives_originals;
 mod devices;
 pub(super) use devices::mount_again as mount_device_again;
+pub(super) use usb::node_of as device_node;
 mod disks;
 mod fallback;
 mod format;
@@ -21,6 +22,7 @@ mod mounts;
 mod protection;
 mod signals;
 mod udisks;
+mod usb;
 mod watch;
 
 pub struct LinuxVolumes;

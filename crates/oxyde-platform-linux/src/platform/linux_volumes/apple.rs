@@ -2,6 +2,7 @@
 //! their storages once, when they are plugged in: one still locked, or that does not trust
 //! this computer yet, has none, and would show only once plugged in again, unlocked.
 use super::devices::Plugged;
+use super::usb::{self, UsbDevice};
 use crate::platform::linux_gio;
 use crate::utils::device_media;
 use std::collections::HashMap;
@@ -10,48 +11,26 @@ use std::sync::Mutex;
 
 const VENDOR: &str = "05ac";
 
+/// The devices GVfs could mount as cameras, by the properties it reads itself, under the URI
+/// it would give them.
 pub(super) fn plugged() -> Vec<Plugged> {
-    plugged_in(
-        Path::new("/sys/bus/usb/devices"),
-        Path::new("/run/udev/data"),
-    )
+    cameras(usb::plugged())
 }
 
-/// The devices GVfs could mount as cameras, by the properties it reads itself in the
-/// `database` of udev, under the URI it would give them.
-fn plugged_in(devices: &Path, database: &Path) -> Vec<Plugged> {
-    let Ok(entries) = std::fs::read_dir(devices) else {
-        return Vec::new();
-    };
-    entries
-        .flatten()
-        .filter_map(|entry| {
-            let device = entry.path();
-            // An interface has no vendor.
-            let vendor = std::fs::read_to_string(device.join("idVendor")).ok()?;
-            if vendor.trim_end() != VENDOR {
-                return None;
-            }
-            let number = std::fs::read_to_string(device.join("dev")).ok()?;
-            let node = std::fs::read_to_string(device.join("uevent")).ok()?;
-            let record = database.join(format!("c{}", number.trim_end()));
-            let record = std::fs::read_to_string(record).ok()?;
-            value(&record, "E:ID_GPHOTO2")?;
-            let serial = value(&record, "E:ID_SERIAL").filter(|serial| is_host(serial))?;
-            let model = value(&record, "E:ID_MODEL")?;
+fn cameras(plugged: Vec<UsbDevice>) -> Vec<Plugged> {
+    plugged
+        .into_iter()
+        .filter(|device| device.is_from(VENDOR))
+        .filter_map(|device| {
+            device.property("ID_GPHOTO2")?;
+            let serial = device.property("ID_SERIAL").filter(|name| is_host(name))?;
             Some(Plugged {
-                name: model.replace('_', " "),
+                name: device.property("ID_MODEL")?.replace('_', " "),
                 uri: format!("gphoto2://{serial}/"),
-                node: value(&node, "DEVNAME").map(|name| format!("/dev/{name}")),
+                node: device.node,
             })
         })
         .collect()
-}
-
-fn value<'a>(record: &'a str, name: &str) -> Option<&'a str> {
-    record
-        .lines()
-        .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
 }
 
 /// Whether the URI bears `serial` as it is.

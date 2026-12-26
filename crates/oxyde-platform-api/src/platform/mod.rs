@@ -1554,6 +1554,11 @@ pub trait Platform: Send + Sync {
     fn device_root(&self, _path: &std::path::Path) -> Option<std::path::PathBuf> {
         None
     }
+    /// A file that goes as soon as the device holding `path` is unplugged, unlike
+    /// `device_root`, which can stay a little longer. None when it is not found.
+    fn device_node(&self, _path: &std::path::Path) -> Option<std::path::PathBuf> {
+        None
+    }
     /// Shows again under `device_root` the files of the device that held `path`, plugged in
     /// again since. Whether it did. Blocking, for seconds.
     fn reach_device(&self, _path: &std::path::Path) -> bool {

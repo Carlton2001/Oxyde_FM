@@ -921,6 +921,9 @@ impl Platform for LinuxPlatform {
     fn device_root(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
         super::linux_gio::device_root(path)
     }
+    fn device_node(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
+        super::linux_volumes::device_node(path)
+    }
     fn reach_device(&self, path: &std::path::Path) -> bool {
         super::linux_volumes::mount_device_again(path)
     }

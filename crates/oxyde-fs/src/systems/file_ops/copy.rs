@@ -985,6 +985,12 @@ impl FileOperationManager {
 
         // Check if any error was captured
         if let Some(e) = error_captured.lock().unwrap().clone() {
+            if e == crate::models::error::PORTABLE_DEVICE_GONE {
+                let files = files_to_process_arc
+                    .iter()
+                    .map(|(source, destination, _)| (source.path(), destination.as_path()));
+                op.lock().unwrap().device_left(files, &target_dir);
+            }
             return Err(e);
         }
         if let Some(error) = worker_error {

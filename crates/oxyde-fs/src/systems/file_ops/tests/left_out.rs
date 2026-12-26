@@ -246,6 +246,27 @@ fn a_retry_asks_only_for_the_missing_files_and_puts_them_in_their_folder() {
     assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
 }
 
+/// GVfs shows the folder of a phone a little longer than the phone is there: the files that
+/// fail meanwhile are not ones it refuses.
+#[test]
+fn a_phone_unplugged_during_a_copy_is_told_and_asked_later_for_the_rest() {
+    let phone = Phone::plug(&["IMG_1.HEIC"]);
+    pretended::leave_at(phone.root.path(), "IMG_3.HEIC");
+    let sources = PHOTOS.map(|name| phone.path(name));
+    let first = phone.run(FileOpType::Copy, sources.to_vec());
+    let gone = OpStatus::Error(crate::models::error::PORTABLE_DEVICE_GONE.into());
+    assert_eq!(first.status, gone);
+    assert_eq!(phone.received(""), ["IMG_2.MOV"]);
+    // The one it had refused, the one it was giving, then the one it never came to.
+    let retry = first.left_out_retry().unwrap();
+    let missing = ["IMG_1.HEIC", "IMG_3.HEIC", "IMG_4.MOV"].map(|name| phone.path(name));
+    assert_eq!(retry.sources, missing);
+
+    pretended::plug(phone.root.path(), &[]);
+    assert_eq!(phone.execute(retry).status, OpStatus::Completed);
+    assert_eq!(phone.received(""), PHOTOS);
+}
+
 /// The setting of an iPhone changes between the two: its photos have another name.
 #[test]
 fn a_retry_takes_the_original_of_a_photo_the_device_did_not_convert() {

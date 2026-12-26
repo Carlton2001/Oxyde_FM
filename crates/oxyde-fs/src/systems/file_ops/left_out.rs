@@ -2,6 +2,7 @@
 //! convert: a transfer from it goes on with the others, then names those it left out.
 use super::{FileOpType, FileOperation};
 use crate::models::error::{FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE};
+use std::collections::HashSet;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,44 @@ pub(super) fn after(error: &io::Error, answers: impl FnOnce() -> bool) -> After 
     }
 }
 
+/// A phone or a camera, as found while it is plugged in.
+pub(super) struct Device {
+    root: PathBuf,
+    node: Option<PathBuf>,
+}
+
+impl Device {
+    /// Leaves the failure time to be followed by that of the device.
+    const LEAVING: std::time::Duration = std::time::Duration::from_millis(200);
+
+    pub(super) fn holding(path: &Path) -> Option<Self> {
+        let node = || crate::platform::platform().device_node(path);
+        #[cfg(test)]
+        let node = || pretended::node(path).or_else(node);
+        Some(Self {
+            root: device_root(path)?,
+            node: node(),
+        })
+    }
+
+    pub(super) fn holds(&self, path: &Path) -> bool {
+        path.starts_with(&self.root)
+    }
+
+    /// Whether it is still there, asked after a failure.
+    pub(super) fn answers(&self) -> bool {
+        if let Some(node) = &self.node {
+            if node.exists() {
+                std::thread::sleep(Self::LEAVING);
+            }
+            if !node.exists() {
+                return false;
+            }
+        }
+        self.root.symlink_metadata().is_ok()
+    }
+}
+
 /// The folder of the phone or camera holding `path`, there as long as the device is.
 pub(super) fn device_root(path: &Path) -> Option<PathBuf> {
     #[cfg(test)]
@@ -58,6 +97,16 @@ pub(super) struct LeftOut {
     pub(super) files: Vec<(PathBuf, PathBuf)>,
     /// Why the first is missing.
     first: String,
+    /// Whether the device left before the end: `files` then holds all it did not give.
+    pub(super) gone: bool,
+}
+
+/// The folder of `target` in which `destination` is, from `target`.
+pub(super) fn folder_in<'a>(target: &Path, destination: &'a Path) -> &'a Path {
+    destination
+        .parent()
+        .and_then(|folder| folder.strip_prefix(target).ok())
+        .unwrap_or(Path::new(""))
 }
 
 impl FileOperation {
@@ -87,10 +136,28 @@ impl FileOperation {
             .push((source.to_path_buf(), folder.to_path_buf()));
     }
 
+    /// The device left: what it had yet to give of `files`, each with its destination in
+    /// `target`, is missing too.
+    pub(super) fn device_left<'a>(
+        &mut self,
+        files: impl Iterator<Item = (&'a Path, &'a Path)>,
+        target: &Path,
+    ) {
+        let copied = self.copied_files.iter().map(|(source, _)| source);
+        let left = self.left_out.files.iter().map(|(source, _)| source);
+        let known: HashSet<&Path> = copied.chain(left).map(PathBuf::as_path).collect();
+        let missing: Vec<_> = files
+            .filter(|(source, _)| !known.contains(source))
+            .map(|(source, to)| (source.to_path_buf(), folder_in(target, to).to_path_buf()))
+            .collect();
+        self.left_out.files.extend(missing);
+        self.left_out.gone = true;
+    }
+
     /// How a transfer that reached its end ends. A file transferred alone keeps its precise
     /// error.
     pub(super) fn without_left_out(&self) -> Result<(), String> {
-        let LeftOut { files, first } = &self.left_out;
+        let LeftOut { files, first, .. } = &self.left_out;
         if files.is_empty() {
             return Ok(());
         }
@@ -126,6 +193,15 @@ pub(super) mod pretended {
         refused: Vec<&'static str>,
         /// Whether it passes for a device.
         plugged: bool,
+        /// The file during which it is unplugged.
+        leaves_at: Option<&'static str>,
+    }
+
+    impl Pretended {
+        /// A file beside it, for a device found on its port.
+        fn node(&self) -> PathBuf {
+            self.root.with_extension("node")
+        }
     }
 
     static DEVICES: Mutex<Vec<Pretended>> = Mutex::new(Vec::new());
@@ -138,7 +214,25 @@ pub(super) mod pretended {
             root: root.to_path_buf(),
             refused: refused.to_vec(),
             plugged: true,
+            leaves_at: None,
         });
+    }
+
+    /// Unplugs `root` while it gives `file`. Its folder stays, whose files fail.
+    pub(in crate::systems::file_ops) fn leave_at(root: &Path, file: &'static str) {
+        let mut devices = DEVICES.lock().unwrap();
+        let device = devices.iter_mut().find(|device| device.root == root);
+        let device = device.unwrap();
+        device.leaves_at = Some(file);
+        std::fs::write(device.node(), "").unwrap();
+    }
+
+    pub(in crate::systems::file_ops) fn node(path: &Path) -> Option<PathBuf> {
+        let devices = DEVICES.lock().unwrap();
+        let device = devices
+            .iter()
+            .find(|device| path.starts_with(&device.root))?;
+        Some(device.node()).filter(|node| node.exists())
     }
 
     /// From here on a folder of this computer, whose files still fail.
@@ -160,7 +254,12 @@ pub(super) mod pretended {
     pub(in crate::systems::file_ops) fn read(path: &Path, bytes: u64) -> std::io::Result<()> {
         let devices = DEVICES.lock().unwrap();
         let refused = devices.iter().any(|device| {
-            path.starts_with(&device.root) && device.refused.iter().any(|name| path.ends_with(name))
+            let leaves = device.leaves_at.is_some_and(|name| path.ends_with(name));
+            if leaves && path.starts_with(&device.root) {
+                let _ = std::fs::remove_file(device.node());
+            }
+            let refused = leaves || device.refused.iter().any(|name| path.ends_with(name));
+            path.starts_with(&device.root) && refused
         });
         if refused && bytes > 0 {
             return Err(std::io::Error::other("Input/output error"));

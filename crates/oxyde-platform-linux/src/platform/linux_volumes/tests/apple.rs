@@ -1,32 +1,8 @@
+use super::super::usb::tests::Tree;
 use super::*;
 
-struct Tree(tempfile::TempDir);
-
-impl Tree {
-    fn new() -> Self {
-        let tree = Self(tempfile::tempdir().unwrap());
-        for folder in ["devices", "data"] {
-            std::fs::create_dir(tree.0.path().join(folder)).unwrap();
-        }
-        // An interface: no vendor, no number.
-        std::fs::create_dir(tree.0.path().join("devices/1-3:4.0")).unwrap();
-        tree
-    }
-
-    fn plug(&self, port: &str, vendor: &str, minor: u32, properties: &str) {
-        let device = self.0.path().join("devices").join(port);
-        std::fs::create_dir(&device).unwrap();
-        std::fs::write(device.join("idVendor"), format!("{vendor}\n")).unwrap();
-        std::fs::write(device.join("dev"), format!("189:{minor}\n")).unwrap();
-        let uevent = "DEVTYPE=usb_device\nDEVNAME=bus/usb/001/015\nBUSNUM=001\n";
-        std::fs::write(device.join("uevent"), uevent).unwrap();
-        let record = self.0.path().join(format!("data/c189:{minor}"));
-        std::fs::write(record, format!("I:9998910258\n{properties}G:uaccess\n")).unwrap();
-    }
-
-    fn plugged(&self) -> Vec<Plugged> {
-        plugged_in(&self.0.path().join("devices"), &self.0.path().join("data"))
-    }
+fn plugged(tree: &Tree) -> Vec<Plugged> {
+    cameras(tree.plugged())
 }
 
 #[test]
@@ -37,7 +13,7 @@ fn an_iphone_bears_the_uri_gvfs_would_give_it() {
     tree.plug("1-3", "05ac", 14, properties);
     tree.plug("1-4", "04a9", 15, properties);
     assert_eq!(
-        tree.plugged(),
+        plugged(&tree),
         [Plugged {
             name: "iPhone".into(),
             uri: "gphoto2://Apple_Inc._iPhone_0000/".into(),
@@ -58,7 +34,7 @@ fn what_gvfs_would_not_mount_as_a_camera_is_left_out() {
     );
     let odd = "E:ID_MODEL=iPhone\nE:ID_SERIAL=Apple:1@2\nE:ID_GPHOTO2=1\n";
     tree.plug("1-4", "05ac", 15, odd);
-    assert_eq!(tree.plugged(), []);
+    assert_eq!(plugged(&tree), []);
 }
 
 #[test]

@@ -14,9 +14,13 @@ fn copy(source: &Path, target: &Path, stop_after: Option<Duration>) -> (OpStatus
     let cancel = operation.cancel_flag.clone();
     let operation = Arc::new(Mutex::new(operation));
     let started = Instant::now();
+    // Ends with the copy, when that comes first.
+    let (copying, copied) = std::sync::mpsc::channel::<()>();
     let asked = std::thread::spawn(move || {
-        let after = stop_after?;
-        std::thread::sleep(after);
+        let ended = copied.recv_timeout(stop_after?);
+        if ended != Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            return None;
+        }
         cancel.store(true, std::sync::atomic::Ordering::Relaxed);
         Some(Instant::now())
     });
@@ -44,6 +48,7 @@ fn copy(source: &Path, target: &Path, stop_after: Option<Duration>) -> (OpStatus
         operation.clone(),
     ));
     let ended = Instant::now();
+    drop(copying);
     let status = operation.lock().unwrap().status.clone();
     let after = asked.join().unwrap();
     println!(

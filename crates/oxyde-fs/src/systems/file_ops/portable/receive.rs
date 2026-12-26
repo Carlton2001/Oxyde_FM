@@ -152,6 +152,14 @@ pub(super) fn run(
         .map_err(|error| failure(error, || format!("Cannot create directory {folder:?}")))?;
         run.op.lock().unwrap().item_directory(folder, true);
     }
+    let gone = || {
+        let files = plan
+            .files
+            .iter()
+            .map(|file| (Path::new(&file.source), file.destination.as_path()));
+        run.op.lock().unwrap().device_left(files, &target);
+        PORTABLE_DEVICE_GONE.to_string()
+    };
     for file in &plan.files {
         let source = Path::new(&file.source);
         run.checkpoint().map_err(|error| error.to_string())?;
@@ -167,13 +175,12 @@ pub(super) fn run(
                 let message = failure(error, || what);
                 match after {
                     After::Others => {}
-                    After::Gone => return Err(PORTABLE_DEVICE_GONE.into()),
+                    After::Gone => return Err(gone()),
                     After::Stop => return Err(message),
                 }
                 let mut operation = run.op.lock().unwrap();
                 operation.processed_bytes = before;
-                let folder = file.destination.parent().unwrap_or(&target);
-                let folder = folder.strip_prefix(&target).unwrap_or(Path::new(""));
+                let folder = left_out::folder_in(&target, &file.destination);
                 operation.leave_out(source, folder, file.size, message);
                 continue;
             }
@@ -182,7 +189,10 @@ pub(super) fn run(
             devices
                 .holding(&file.source)
                 .and_then(|device| run.remove_moved(device, &file.source, &hash))
-                .map_err(|error| failure(error, copying(source, &file.destination)))?;
+                .map_err(|error| match error.kind() {
+                    io::ErrorKind::NotConnected => gone(),
+                    _ => failure(error, copying(source, &file.destination)),
+                })?;
         }
         run.file_done(source);
     }

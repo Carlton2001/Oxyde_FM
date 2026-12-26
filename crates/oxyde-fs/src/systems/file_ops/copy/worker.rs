@@ -1,6 +1,6 @@
 use super::super::device_conversion;
 use super::super::idle_workers::IdleWorkers;
-use super::super::left_out::{self, After};
+use super::super::left_out::{self, After, Device};
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
 };
@@ -112,6 +112,9 @@ impl FileOperationManager {
         let from_view = !operation.lock().unwrap().archive_path_mappings.is_empty();
         // What an archive takes is all there or refused.
         let into_archive = operation.lock().unwrap().item_tracking_atomic;
+        let device = files
+            .first()
+            .and_then(|(file, _, _)| Device::holding(file.path()));
         let mut batch = MoveBatch::new(durability.another());
         // Stops on cancellation or another worker's failure; waits during a pause.
         let checkpoint = || loop {
@@ -203,16 +206,22 @@ impl FileOperationManager {
                     .map_err(|error| error.to_string())?;
                 // Goes on without a file its device does not give; ends the batch otherwise.
                 let failed = |error: std::io::Error, message: String, received: u64| {
-                    let after = left_out::device_root(src).map_or(After::Stop, |root| {
-                        left_out::after(&error, || root.symlink_metadata().is_ok())
+                    // A selection can gather files of several devices.
+                    let other = match &device {
+                        Some(device) if device.holds(src) => None,
+                        _ => Device::holding(src),
+                    };
+                    let device = other
+                        .as_ref()
+                        .or(device.as_ref().filter(|it| it.holds(src)));
+                    let after = device.map_or(After::Stop, |device| {
+                        left_out::after(&error, || device.answers())
                     });
                     let message = match after {
                         After::Others if !into_archive && !from_view => {
                             processed_bytes.fetch_sub(received, Ordering::Relaxed);
                             let mut operation = operation.lock().unwrap();
-                            let folder = dest.parent().unwrap_or(dest);
-                            let folder = folder.strip_prefix(destination_tree.path());
-                            let folder = folder.unwrap_or(std::path::Path::new(""));
+                            let folder = left_out::folder_in(destination_tree.path(), dest);
                             operation.leave_out(src, folder, selected.size, message);
                             return Ok(());
                         }

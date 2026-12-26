@@ -20,8 +20,8 @@ impl FileOperationManager {
         operation.untouched_retry()
     }
 
-    /// Transfer `id` again for the files its phone or camera did not give, each into the
-    /// folder that lacks it. A retry that failed is run again for those it still lacks. None
+    /// Transfer `id` again for the files its phone or camera did not give, unplugged or not,
+    /// each into the folder that lacks it. A retry that failed is run again for those it still lacks. None
     /// when the transfer ended otherwise.
     pub fn left_out_retry(&self, id: &str) -> Option<FileOperation> {
         let operations = self.operations.lock().unwrap();
@@ -161,7 +161,7 @@ impl FileOperation {
                 .filter(|(_, outcome)| !done(*outcome))
                 .filter_map(|(source, _)| Some((source.clone(), self.folders.get(source)?.clone())))
                 .collect()
-        } else if self.without_left_out().as_ref() == Err(error) {
+        } else if self.left_out.gone || self.without_left_out().as_ref() == Err(error) {
             self.left_out.files.clone()
         } else {
             // It stopped before its end: the files it did not reach are missing too.

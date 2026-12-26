@@ -290,6 +290,45 @@ fn a_retry_asks_a_phone_only_for_what_it_did_not_give() {
 }
 
 #[test]
+fn a_phone_unplugged_during_a_transfer_is_asked_later_for_the_rest() {
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        // Once its folder is listed, wherever the cable is pulled.
+        let mut retries = 0;
+        for answers in 2..12 {
+            let phone = Phone::plug();
+            let disk = tempfile::tempdir().unwrap();
+            let album = phone.folder("Album");
+            for name in ["un.jpg", "deux.mov", "trois.jpg"] {
+                phone.file(&format!("Album/{name}"), &long());
+            }
+            phone.unplugged_after(answers);
+            let target = disk.path().to_str().unwrap();
+            let first = run(kind.clone(), &[&album], target, &[]);
+            phone.unplugged_after(usize::MAX);
+            let Err(error) = &first.result else { continue };
+            assert_eq!(error, PORTABLE_DEVICE_GONE);
+            first.items();
+            // Unplugged once every file was received.
+            if first.op.lock().unwrap().left_out_retry().is_none() {
+                assert_eq!(tree(disk.path()).len(), 4, "{answers}");
+                continue;
+            }
+            retries += 1;
+            let done = retried(first);
+            assert_eq!(done.result, Ok(()), "{answers}");
+            let all = [
+                "Album/",
+                "Album/deux.mov",
+                "Album/trois.jpg",
+                "Album/un.jpg",
+            ];
+            assert_eq!(tree(disk.path()), all, "{answers}");
+        }
+        assert!(retries >= 3, "{retries}");
+    }
+}
+
+#[test]
 fn a_cancelled_copy_from_a_phone_leaves_nothing() {
     let phone = Phone::plug();
     let disk = tempfile::tempdir().unwrap();
