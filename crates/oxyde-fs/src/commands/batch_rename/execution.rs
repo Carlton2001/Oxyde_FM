@@ -102,7 +102,11 @@ impl Change {
         {
             return Err(stale());
         }
-        platform().rename_batch_item(&file, &source, directory, &parents.resolved_path(to)?)?;
+        let destination = parents.resolved_path(to)?;
+        platform().rename_batch_item(&file, &source, directory, &destination)?;
+        let file = platform()
+            .reopened_item(directory, &destination)
+            .unwrap_or(file);
         // NTFS tunneling can change creation time when a recently freed name is reused.
         if let Err(error) = self.proof.refresh_from_file(&file) {
             log::warn!("Batch proof: {error}");

@@ -1,6 +1,7 @@
 //! Effects relative to held folders, and renaming or removal of a held object wherever
 //! it now is. Linux pins no name: an effect by name checks, just before and after, that
 //! it reached the held object, and puts anything else back.
+use super::linux_rename::Renamed;
 use rustix::{
     fs::{AtFlags, Mode, OFlags, RenameFlags},
     io::Errno,
@@ -9,7 +10,10 @@ use std::{
     ffi::{OsStr, OsString},
     fs::File,
     io,
-    os::{fd::AsRawFd, unix::fs::MetadataExt},
+    os::{
+        fd::{AsFd, AsRawFd},
+        unix::fs::MetadataExt,
+    },
     path::Path,
 };
 
@@ -192,13 +196,42 @@ fn located(file: &File, fallback: &Path) -> io::Result<(File, OsString)> {
     Err(last.unwrap_or_else(|| changed(fallback.as_os_str())))
 }
 
-fn rename_noreplace(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr) -> io::Result<()> {
+fn rename_noreplace(
+    from_parent: &File,
+    from: &OsStr,
+    parent: &File,
+    to: &OsStr,
+) -> io::Result<Renamed> {
     super::linux_rename::exclusive(
-        rustix::fd::AsFd::as_fd(from_parent),
+        from_parent.as_fd(),
         Path::new(from),
-        rustix::fd::AsFd::as_fd(parent),
+        parent.as_fd(),
         Path::new(to),
     )
+}
+
+/// The end of a rename the kernel answered with `result`.
+fn named(
+    from_parent: &File,
+    from: &OsStr,
+    parent: &File,
+    to: &OsStr,
+    result: Result<(), Errno>,
+) -> io::Result<Renamed> {
+    super::linux_rename::named(
+        from_parent.as_fd(),
+        Path::new(from),
+        parent.as_fd(),
+        Path::new(to),
+        result,
+    )
+}
+
+/// The item just renamed to `path`, opened again if it is on a phone, whose new name may
+/// have made another object of it.
+pub(super) fn reopened(parent: &File, path: &Path) -> Option<File> {
+    let folder = super::linux_gio::place(parent)?;
+    super::linux_gio::on_phone(&folder).then(|| open_item(parent, path).ok())?
 }
 
 /// Removes `name` from `parent` only if it is `expected`. The entry is renamed aside
@@ -222,7 +255,19 @@ fn remove_entry(
     } else {
         AtFlags::empty()
     };
-    if renames_reset_creation(parent) {
+    // Set aside, an entry would show on the phone, and stay there if it were unplugged.
+    let device =
+        super::linux_gio::place(parent).filter(|folder| super::linux_gio::on_device(folder));
+    if let Some(folder) = &device {
+        match super::linux_gio::phone_names::remove(&folder.join(name)) {
+            Ok(()) => {
+                super::linux_rename::ask_again(parent.as_fd(), name);
+                return Ok(());
+            }
+            Err(message) => log::debug!("{} not removed: {message}", name.to_string_lossy()),
+        }
+    }
+    if device.is_some() || renames_reset_creation(parent) {
         return rustix::fs::unlinkat(parent, name, flags).map_err(io::Error::from);
     }
     let aside = OsString::from(format!(".oxyde-removing-{}", uuid::Uuid::new_v4()));
@@ -293,13 +338,14 @@ pub(super) fn remove_directory(parent: &File, path: &Path, expected: &File) -> i
 /// that took the source's place in between goes back to the source name. The identity
 /// is read before the rename: FUSE may no longer describe a descriptor whose name went.
 fn confirm(
+    renamed: Renamed,
     expected: Identity,
     from_parent: &File,
     from: &OsStr,
     parent: &File,
     to: &OsStr,
 ) -> io::Result<()> {
-    if entry(parent, to)? == expected {
+    if renamed == Renamed::Another || entry(parent, to)? == expected {
         return Ok(());
     }
     if let Err(error) = rename_noreplace(parent, to, from_parent, from) {
@@ -317,10 +363,10 @@ fn publish_exclusive(
     parent: &File,
     to: &OsStr,
     expected: Identity,
-) -> io::Result<()> {
+) -> io::Result<Renamed> {
     match rustix::fs::renameat_with(from_parent, from, parent, to, RenameFlags::NOREPLACE) {
         Err(Errno::INVAL) => {}
-        result => return result.map_err(io::Error::from),
+        result => return named(from_parent, from, parent, to, result),
     }
     match rustix::fs::linkat(from_parent, from, parent, to, AtFlags::empty()) {
         Ok(()) => {}
@@ -331,12 +377,12 @@ fn publish_exclusive(
     }
     match remove_entry(from_parent, from, expected, false) {
         // Another object took the old name: the held one now lives at `to` only.
-        Err(_) if entry(from_parent, from).ok() != Some(expected) => Ok(()),
+        Err(_) if entry(from_parent, from).ok() != Some(expected) => Ok(Renamed::Held),
         Err(error) => {
             let _ = remove_entry(parent, to, expected, false);
             Err(error)
         }
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(Renamed::Held),
     }
 }
 
@@ -351,12 +397,17 @@ pub(super) fn rename_file(
     let expected = identity(file)?;
     let (folder, name) = located(file, source)?;
     let target = leaf(destination)?;
-    if replace {
-        rustix::fs::renameat(&folder, &name, parent, target)?;
+    let renamed = if replace {
+        super::linux_rename::replacing(
+            folder.as_fd(),
+            Path::new(&name),
+            parent.as_fd(),
+            Path::new(target),
+        )?
     } else {
-        publish_exclusive(&folder, &name, parent, target, expected)?;
-    }
-    confirm(expected, &folder, &name, parent, target)
+        publish_exclusive(&folder, &name, parent, target, expected)?
+    };
+    confirm(renamed, expected, &folder, &name, parent, target)
 }
 
 /// Renames an item checked by the caller from `source_parent` without replacing.
@@ -370,7 +421,7 @@ pub(super) fn rename_batch_item(
     if entry(parent, name)? != expected {
         return Err(changed(name));
     }
-    match rustix::fs::renameat_with(
+    let renamed = match rustix::fs::renameat_with(
         parent,
         name,
         parent,
@@ -381,9 +432,9 @@ pub(super) fn rename_batch_item(
             io::ErrorKind::Unsupported,
             crate::models::error::ExclusiveRenameUnavailable,
         )),
-        result => result.map_err(io::Error::from),
+        result => named(parent, name, parent, target, result),
     }?;
-    confirm(expected, parent, name, parent, target)
+    confirm(renamed, expected, parent, name, parent, target)
 }
 
 pub(super) fn rename_item(
@@ -397,8 +448,8 @@ pub(super) fn rename_item(
     if entry(source_parent, name)? != expected {
         return Err(changed(name));
     }
-    rename_noreplace(source_parent, name, parent, target)?;
-    confirm(expected, source_parent, name, parent, target)
+    let renamed = rename_noreplace(source_parent, name, parent, target)?;
+    confirm(renamed, expected, source_parent, name, parent, target)
 }
 
 /// A held folder for an absolute path whose last component is the effect's name.

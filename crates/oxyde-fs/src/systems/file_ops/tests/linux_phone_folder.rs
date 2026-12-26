@@ -215,3 +215,72 @@ fn files_go_to_a_mounted_phone_and_come_back() {
     assert_eq!(std::fs::read_dir(&phone.folder).unwrap().count(), 0);
     std::fs::remove_dir(&phone.folder).unwrap();
 }
+
+/// GVfs only gives a new name since its version 1.58, and before took the file it could not
+/// rename away from the name it replaced. Same command as above.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn the_items_of_a_phone_take_another_name() {
+    use crate::systems::item_rename::rename_captured_with_checkpoint;
+    let phone = Phone::new();
+    let at = |name: &str| phone.folder.join(name);
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("docs/inner")).unwrap();
+    for (name, content) in [
+        ("docs/inner/deep.txt", "deep"),
+        ("a.txt", "first"),
+        ("taken.txt", "taken"),
+    ] {
+        std::fs::write(root.path().join(name), content).unwrap();
+    }
+    for name in ["docs", "a.txt", "taken.txt"] {
+        let source = root.path().join(name);
+        phone.run(FileOpType::Copy, &source, Some(&phone.folder), false);
+    }
+
+    let rename = |from: &str, to: &str| {
+        let renamed = rename_captured_with_checkpoint(&at(from), &at(to), None, &mut || Ok(()));
+        println!("{from} -> {to}: {:?}", renamed.as_ref().map(|_| ()));
+        phone.list();
+        renamed
+    };
+    let read = |name: &str| std::fs::read(at(name)).unwrap();
+    let refused = rename("a.txt", "taken.txt").unwrap_err();
+    assert_eq!(refused.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(
+        (read("a.txt"), read("taken.txt")),
+        (b"first".into(), b"taken".into())
+    );
+
+    // And back twice, by the proof each rename leaves to the history.
+    for (from, to, inside) in [
+        ("a.txt", "b é.txt", ""),
+        ("docs", "papers", "/inner/deep.txt"),
+    ] {
+        let proof = rename(from, to).unwrap().unwrap();
+        let [old, new] = [from, to].map(|name| at(name).to_string_lossy().into_owned());
+        crate::commands::io::record_captured_rename(&phone.history, &old, &new, proof);
+        let (first, second) = (at(from), at(to));
+        let named = |present: &Path, absent: &Path| {
+            assert!(!absent.exists());
+            assert!(Path::new(&format!("{}{inside}", present.display())).exists());
+        };
+        named(&second, &first);
+        for _ in 0..2 {
+            phone.undo();
+            named(&first, &second);
+            phone.redo();
+            named(&second, &first);
+        }
+        phone.undo();
+    }
+
+    // Another folder and another name at once.
+    rename("a.txt", "docs/inner/c.txt").unwrap();
+    assert_eq!(read("docs/inner/c.txt"), b"first");
+    let names = std::fs::read_dir(at("docs/inner")).unwrap();
+    assert_eq!(names.count(), 2);
+
+    phone.run(FileOpType::Delete, &phone.folder, None, false);
+    assert!(!phone.folder.exists());
+}

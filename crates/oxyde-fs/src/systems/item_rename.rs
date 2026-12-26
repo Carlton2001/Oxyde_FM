@@ -101,6 +101,9 @@ pub fn rename_captured_with_checkpoint(
         })?;
     // The rename is already complete: failed capture disables history without
     // turning a successful operation into a misleading, unjournaled failure.
+    let file = platform()
+        .reopened_item(destination_parents.directory(), &destination)
+        .unwrap_or(file);
     Ok(
         crate::models::transaction::HistoryFileIdentity::from_file(&file)
             .map_err(|error| {

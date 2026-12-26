@@ -33,6 +33,9 @@ library! { Gio from "libgio-2.0.so.0" {
     g_file_get_path: fn(Object) -> *mut c_char;
     g_file_get_uri: fn(Object) -> *mut c_char;
     g_file_get_child: fn(Object, *const c_char) -> Object;
+    g_file_query_exists: fn(Object, Object) -> c_int;
+    g_file_delete: fn(Object, Object, *mut *mut GError) -> c_int;
+    g_file_set_display_name: fn(Object, *const c_char, Object, *mut *mut GError) -> Object;
     g_file_find_enclosing_mount: fn(Object, Object, *mut *mut GError) -> Object;
     g_file_mount_enclosing_volume: fn(Object, c_uint, Object, Object, Option<ReadyCallback>, *mut c_void);
     g_file_mount_enclosing_volume_finish: fn(Object, Object, *mut *mut GError) -> c_int;

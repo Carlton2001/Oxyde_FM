@@ -35,6 +35,13 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<()> {
         super::linux_held::rename_batch_item(file, source, parent, destination)
     }
+    fn reopened_item(
+        &self,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+    ) -> Option<std::fs::File> {
+        super::linux_held::reopened(parent, destination)
+    }
     fn return_freed_memory(&self) {
         // glibc keeps freed heap pages mapped until asked; other C libraries need no call.
         #[cfg(target_env = "gnu")]

@@ -163,7 +163,7 @@ pub(super) fn restore(item: &trash::TrashItem) -> Result<(), String> {
 
 fn rename_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     // Never replaces, including on ntfs-3g, which refuses the no-replace flag.
-    super::linux_rename::exclusive(rustix::fs::CWD, from, rustix::fs::CWD, to)
+    super::linux_rename::exclusive(rustix::fs::CWD, from, rustix::fs::CWD, to).map(|_| ())
 }
 
 /// Keep the Trash specification 1.0 directory size cache, read by KDE, in step with

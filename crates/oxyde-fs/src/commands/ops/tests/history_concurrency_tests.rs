@@ -18,7 +18,7 @@ fn rename_history_keeps_missing_sources_retryable() {
             .open_rename_item(parents.directory(), &parents.resolved_path(source).unwrap())
             .unwrap();
         tx.details.renamed_item_identity =
-            Some(crate::models::transaction::HistoryFileIdentity::from_file(&file).unwrap());
+            Some(crate::models::transaction::HistoryMoveIdentity::from_file(&file).unwrap());
         drop(file);
         drop(parents);
         let saved = temp.path().join("saved-selected-source");
@@ -76,7 +76,7 @@ fn rename_history_preserves_destinations_created_after_the_original_action() {
         std::fs::write(destination, b"independent later file").unwrap();
         let mut tx = rename_transaction(&old, &new);
         tx.details.renamed_item_identity = Some(
-            crate::models::transaction::HistoryFileIdentity::from_file(
+            crate::models::transaction::HistoryMoveIdentity::from_file(
                 &std::fs::File::open(source).unwrap(),
             )
             .unwrap(),
@@ -135,7 +135,7 @@ fn rename_history_preserves_replacements_before_undo_and_redo_and_can_retry() {
                     .open_rename_item(parents.directory(), &parents.resolved_path(source).unwrap())
                     .unwrap();
                 tx.details.renamed_item_identity = Some(
-                    crate::models::transaction::HistoryFileIdentity::from_file(&file).unwrap(),
+                    crate::models::transaction::HistoryMoveIdentity::from_file(&file).unwrap(),
                 );
             }
             let saved = root.path().join("saved-selected-source");
@@ -244,7 +244,7 @@ fn rename_transaction(old: &std::path::Path, new: &std::path::Path) -> Transacti
                 let file = crate::platform::platform()
                     .open_rename_item(parents.directory(), &parents.resolved_path(path).ok()?)
                     .ok()?;
-                crate::models::transaction::HistoryFileIdentity::from_file(&file).ok()
+                crate::models::transaction::HistoryMoveIdentity::from_file(&file).ok()
             }),
             moved_directory_identities: None,
             new_folder_identity: None,

@@ -33,12 +33,14 @@ fn open(parent: &File, name: &OsStr) -> io::Result<File> {
 /// Renames between held parents without replacing anything.
 fn rename_exclusive(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr) -> io::Result<()> {
     use std::os::fd::AsFd;
+    // No phone holds links: the object renamed is always the one held.
     super::linux_rename::exclusive(
         from_parent.as_fd(),
         Path::new(from),
         parent.as_fd(),
         Path::new(to),
     )
+    .map(|_| ())
 }
 
 /// Moves the link itself between held parents of one volume and returns it.

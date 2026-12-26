@@ -406,6 +406,11 @@ fn copy_with_parents_checked(
     let publish_timer =
         super::copy_diagnostics::Timer::start(super::copy_diagnostics::Phase::Publish);
     written.keep(&destination_parents, &output, replace && !exclusive)?;
+    let renamed = written.path() != destination;
+    let output = renamed
+        .then(|| platform().reopened_item(destination_parents.directory(), &destination))
+        .flatten()
+        .unwrap_or(output);
     drop(publish_timer);
     timing.published = true;
     Ok(CopiedFile {

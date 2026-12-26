@@ -45,8 +45,8 @@ pub struct HistoryDirectoryIdentity {
     current: std::sync::Arc<std::sync::Mutex<Option<HistoryFileIdentity>>>,
 }
 
-/// A Move proof follows the logical file through cross-volume publication and
-/// rollback. It is shared by history snapshots and never retains a file handle.
+/// A Move or Rename proof follows the logical file through cross-volume publication,
+/// rollback, and the new names of a phone's file. It is shared by history snapshots and never retains a file handle.
 pub type HistoryMoveIdentity = HistoryDirectoryIdentity;
 
 /// A link removed by Undo and restored by rollback gets a new identifier.
@@ -90,6 +90,14 @@ impl HistoryDirectoryIdentity {
             .current
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = captured;
+    }
+}
+
+impl From<HistoryFileIdentity> for HistoryDirectoryIdentity {
+    fn from(captured: HistoryFileIdentity) -> Self {
+        let identity = Self::vacant();
+        identity.refresh(Some(captured));
+        identity
     }
 }
 

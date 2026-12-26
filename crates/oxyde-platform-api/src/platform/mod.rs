@@ -1097,6 +1097,15 @@ pub trait Platform: Send + Sync {
     ) -> std::io::Result<()> {
         self.rename_operation_item(file, source, parent, parent, destination)
     }
+    /// The item just renamed to `destination`, opened again where its new name may have made
+    /// another object of it: the handle that renamed it then no longer identifies it.
+    fn reopened_item(
+        &self,
+        _parent: &std::fs::File,
+        _destination: &std::path::Path,
+    ) -> Option<std::fs::File> {
+        None
+    }
     /// Hold a copied output for verification/publication and attribute-safe cleanup on Windows.
     fn open_copied_file(
         &self,

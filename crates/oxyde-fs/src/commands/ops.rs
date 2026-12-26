@@ -388,11 +388,15 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                 // Recorded as `path_text` writes them: a name that is not UTF-8 too.
                 let old_pb = crate::utils::path_text::decode(old);
                 let new_pb = crate::utils::path_text::decode(new);
-                crate::systems::item_rename::rename_from_history(
+                let proof = tx.details.renamed_item_identity.as_ref();
+                let renamed = crate::systems::item_rename::rename_from_history(
                     &new_pb,
                     &old_pb,
-                    tx.details.renamed_item_identity,
+                    proof.and_then(|proof| proof.snapshot()),
                 )?;
+                if let Some(proof) = proof {
+                    proof.refresh(renamed);
+                }
             }
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::undo(&tx.details)?;
@@ -639,11 +643,15 @@ async fn redo(
                 // Recorded as `path_text` writes them: a name that is not UTF-8 too.
                 let old_pb = crate::utils::path_text::decode(old);
                 let new_pb = crate::utils::path_text::decode(new);
-                crate::systems::item_rename::rename_from_history(
+                let proof = tx.details.renamed_item_identity.as_ref();
+                let renamed = crate::systems::item_rename::rename_from_history(
                     &old_pb,
                     &new_pb,
-                    tx.details.renamed_item_identity,
+                    proof.and_then(|proof| proof.snapshot()),
                 )?;
+                if let Some(proof) = proof {
+                    proof.refresh(renamed);
+                }
             }
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::redo(&mut tx.details)?;

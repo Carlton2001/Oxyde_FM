@@ -271,7 +271,7 @@ pub fn record_captured_rename(
             moved_files: None,
             moved_file_identities: None,
             trash_metadata_backups: None,
-            renamed_item_identity: Some(identity),
+            renamed_item_identity: Some(identity.into()),
             moved_directory_identities: None,
             moved_dirs: None,
             copied_files: None,

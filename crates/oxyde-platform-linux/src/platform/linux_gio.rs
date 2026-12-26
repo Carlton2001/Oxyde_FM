@@ -4,6 +4,7 @@ use super::VolumeError;
 use super::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 use library::{gio, GError, Gio, Object};
 use std::ffi::{c_char, c_uint, c_void, CStr, CString};
+use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -12,6 +13,7 @@ use std::time::Duration;
 pub(super) mod applications;
 mod cancellation;
 mod library;
+pub(super) mod phone_names;
 pub(super) mod servers;
 
 // GIOErrorEnum.
@@ -595,13 +597,16 @@ pub(super) fn fuse_root() -> Option<PathBuf> {
     dirs::runtime_dir().map(|runtime| runtime.join("gvfs"))
 }
 
+/// Where a held file or folder now is.
+pub(super) fn place(held: impl AsFd) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/self/fd/{}", held.as_fd().as_raw_fd())).ok()
+}
+
 /// Whether GVfs serves `file`, wherever it now is.
 pub(super) fn on_gvfs(file: &std::fs::File) -> bool {
-    use std::os::fd::AsRawFd;
-    fuse_root().is_some_and(|root| {
-        std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
-            .is_ok_and(|path| path.starts_with(root))
-    })
+    fuse_root()
+        .zip(place(file))
+        .is_some_and(|(root, path)| path.starts_with(root))
 }
 
 /// Asks GVfs again for the size of `file`, before it is read. What is being written to a
@@ -641,6 +646,22 @@ fn on_device_under(path: &Path, root: &Path) -> bool {
         .ok()
         .and_then(|inner| inner.iter().next())
         .is_some_and(device_mount_name)
+}
+
+/// Whether `path` lies on a device GVfs reaches by MTP.
+pub(super) fn on_phone(path: &Path) -> bool {
+    fuse_root()
+        .and_then(|root| path.strip_prefix(root).ok()?.iter().next())
+        .is_some_and(|mount| mount.as_bytes().starts_with(b"mtp:"))
+}
+
+/// GIO's file at `path`, and whether GVfs answers for it rather than its FUSE folder.
+fn file_at(gio: &'static Gio, path: &Path) -> Option<(Owned, bool)> {
+    let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: a NUL-terminated path GIO copies.
+    let file = Owned::new(gio, unsafe { (gio.g_file_new_for_path)(path.as_ptr()) })?;
+    let by_phone = uri_of(gio, file.1).starts_with("mtp:");
+    Some((file, by_phone))
 }
 
 pub(super) fn mounts() -> Vec<RemoteMount> {
