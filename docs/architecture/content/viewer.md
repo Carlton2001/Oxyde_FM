@@ -57,6 +57,8 @@ On Windows, a phone's files have no path. `viewer/portable.rs` copies the shown 
 - At most 1 GiB, about half a minute for a Pixel 7. From 16 MiB, the wait shows a percentage.
 - Leaving the file gives up its copy between two parts. One already copied is shown at once.
 
+On Linux, GVfs gives a path to the files of a phone. It reads the video of an iPhone or a camera whole when it is opened, which nothing stops: `linux_media.rs` opens one shown for 300 ms, and one at a time. One left while it was being read still delays the next.
+
 ## Syntax highlighting
 
 - The language comes from the name or extension, then from the first line (shebang, mode line). `.txt` stays plain. Analysis runs off the UI thread with theme colors.

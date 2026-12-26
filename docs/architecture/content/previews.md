@@ -58,6 +58,8 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 
 Where a phone has no path (Windows), its files cannot be decoded in place (`portable_previews.rs`). Linux mounts it: its files are ordinary ones.
 
+Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whole, up to 30 s each. The grid takes the thumbnail the device keeps (`linux_gio/kept_thumbnails.rs`), 25 ms on an iPhone XS Max. Its photos are read whole: the thumbnail of one taken upright lies on its side.
+
 - The grid reads a picture of at most 16 MiB whole: a Pixel 7 gives 2 MB in 60 ms, its own thumbnail in 30 to 200 ms, and none for WebP, GIF, some JPEG and videos.
 - PDFs of at most 16 MiB are read whole too. Larger ones keep their icon.
 - Songs and videos are read in part (`commands/portable/excerpt.rs`): the tags of a FLAC, MP3 or MP4, or a video's index and first 3 seconds. The parts keep their place in a sparse copy as long as the file, which the usual decoders read. On a Pixel 7: 70 ms for the cover of a 25 MiB FLAC, 0.9 s for the image of a video, whatever its size.

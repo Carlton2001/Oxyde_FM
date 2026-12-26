@@ -1371,7 +1371,11 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
         path: String,
     ) -> Result<image::RgbaImage, crate::models::CommandError> {
         use crate::utils::preview_protocol::{self, Limits, Reply};
-        let bytes = super::linux_preview::run("video-grid", std::path::Path::new(&path))?;
+        let kept = super::linux_gio::kept_thumbnails::of(&crate::utils::path_text::decode(&path));
+        let bytes = match kept.transpose()? {
+            Some(kept) => super::linux_preview::run("image-thumbnail", kept.path()),
+            None => super::linux_preview::run("video-grid", std::path::Path::new(&path)),
+        }?;
         match preview_protocol::decode_with(
             &bytes,
             Limits {

@@ -70,6 +70,31 @@ fn wait_for(control: &ViewerMediaControl, what: &str, done: impl Fn(&ViewerMedia
 }
 
 #[test]
+fn a_video_of_a_camera_waits_for_its_turn_and_one_left_never_has_it() {
+    let reading = Mutex::new(());
+    let (left, shown) = (ViewerMediaControl::default(), ViewerMediaControl::default());
+    left.cancel();
+    assert!(turn(&left, Duration::ZERO, &reading).is_none());
+
+    let started = Instant::now();
+    let settled = Duration::from_millis(60);
+    let first = turn(&shown, settled, &reading).unwrap();
+    assert!(started.elapsed() >= settled);
+
+    // Left while another is read: given up at once, not after that one.
+    let next = ViewerMediaControl::default();
+    std::thread::scope(|scope| {
+        let waiting = scope.spawn(|| turn(&next, Duration::ZERO, &reading).is_none());
+        std::thread::sleep(settled);
+        assert!(!waiting.is_finished());
+        next.cancel();
+        assert!(waiting.join().unwrap());
+    });
+    drop(first);
+    assert!(turn(&shown, Duration::ZERO, &reading).is_some());
+}
+
+#[test]
 fn commands_survive_the_pipe_and_sizes_stay_bounded() {
     let command = Command {
         paused: true,
@@ -261,4 +286,57 @@ fn a_damaged_file_fails_the_session() {
     let (control, session) = play(path, ViewerMediaCommand::default());
     assert!(session.join().unwrap().is_err());
     assert_eq!(control.status(), MEDIA_FAILED);
+}
+
+/// Its videos under 30 MB, ten of them passed over, the next one shown:
+/// `cargo test -p oxyde-platform-linux --lib iphone_passed -- --ignored --nocapture`, with
+/// `OXYDE_TEST_OXYDE`.
+#[test]
+#[ignore = "needs an iPhone plugged in"]
+fn the_videos_of_an_iphone_passed_over_do_not_delay_the_next_one() {
+    let mounts = super::super::linux_gio::device_mounts();
+    let camera = mounts.iter().find(|mount| mount.uri.starts_with("gphoto2"));
+    let videos: Vec<PathBuf> = std::fs::read_dir(&camera.expect("no iPhone").path)
+        .unwrap()
+        .flat_map(|folder| std::fs::read_dir(folder.unwrap().path()).unwrap())
+        .map(|file| file.unwrap())
+        .filter(|file| file.metadata().unwrap().len() < 30_000_000)
+        .map(|file| file.path())
+        .filter(|file| file.extension().is_some_and(|extension| extension == "MOV"))
+        .collect();
+    let command = ViewerMediaCommand {
+        rect: [0, 0, 640, 480],
+        visible: true,
+        ..Default::default()
+    };
+    for round in videos.chunks_exact(11).take(4) {
+        let (passed, shown) = round.split_at(10);
+        let mut left = Vec::new();
+        for video in passed {
+            let (control, session) = play(video.clone(), command);
+            std::thread::sleep(Duration::from_millis(120));
+            control.cancel();
+            left.push(session);
+        }
+        let started = Instant::now();
+        let (control, session) = play(shown[0].clone(), command);
+        while control.status() != MEDIA_PLAYING && !session.is_finished() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        println!(
+            "{}: {} in {:?}",
+            shown[0].file_name().unwrap().to_string_lossy(),
+            if session.is_finished() {
+                "failed"
+            } else {
+                "playing"
+            },
+            started.elapsed()
+        );
+        control.cancel();
+        for session in left {
+            session.join().unwrap().unwrap();
+        }
+        let _ = session.join().unwrap();
+    }
 }

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 pub(super) mod applications;
 mod cancellation;
+pub(super) mod kept_thumbnails;
 mod library;
 pub(super) mod phone_names;
 pub(super) mod servers;
@@ -689,11 +690,22 @@ fn on_device_under(path: &Path, root: &Path) -> bool {
         .is_some_and(device_mount_name)
 }
 
+/// The name of the mount of GVfs holding `path`, which starts with its protocol.
+fn mount_of(path: &Path) -> Option<Vec<u8>> {
+    let root = fuse_root()?;
+    let name = path.strip_prefix(root).ok()?.iter().next()?;
+    Some(name.as_bytes().to_vec())
+}
+
 /// Whether `path` lies on a device GVfs reaches by MTP.
 pub(super) fn on_phone(path: &Path) -> bool {
-    fuse_root()
-        .and_then(|root| path.strip_prefix(root).ok()?.iter().next())
-        .is_some_and(|mount| mount.as_bytes().starts_with(b"mtp:"))
+    mount_of(path).is_some_and(|mount| mount.starts_with(b"mtp:"))
+}
+
+/// Whether `path` lies on a camera or an iPhone GVfs reaches by PTP, whose files are read
+/// whole when they are opened, which nothing stops.
+pub(super) fn on_camera(path: &Path) -> bool {
+    mount_of(path).is_some_and(|mount| mount.starts_with(b"gphoto2:"))
 }
 
 /// GIO's file at `path`, and whether GVfs answers for it rather than its FUSE folder.

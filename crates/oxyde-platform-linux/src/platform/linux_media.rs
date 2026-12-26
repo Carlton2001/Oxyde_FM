@@ -8,6 +8,7 @@ use super::{
 use std::io;
 use std::path::Path;
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 mod worker;
@@ -21,6 +22,10 @@ const MAX_SIDE: u32 = 3840;
 /// The worker reports at least this often while it lives.
 const HEARTBEAT: Duration = Duration::from_secs(15);
 const COMMAND_POLL: Duration = Duration::from_millis(20);
+/// How long a video of a camera is shown before it is read.
+const SETTLED: Duration = Duration::from_millis(300);
+/// The video of a camera being opened, hence read whole.
+static READING: Mutex<()> = Mutex::new(());
 const REPORT: u8 = b'R';
 const FRAME: u8 = b'F';
 
@@ -73,7 +78,12 @@ pub(super) fn supervise(path: &Path, control: &ViewerMediaControl) -> io::Result
 }
 
 fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) -> io::Result<()> {
+    let turn = super::linux_gio::on_camera(path).then(|| turn(control, SETTLED, &READING));
+    if turn.as_ref().is_some_and(Option::is_none) {
+        return Ok(());
+    }
     let mut worker = Worker::start(executable, "viewer-media", Some(path), MEMORY_BYTES)?;
+    drop(turn);
     let mut sent = None;
     let mut heard = Instant::now();
     while !control.is_cancelled() {
@@ -107,6 +117,31 @@ fn supervise_in(executable: &Path, path: &Path, control: &ViewerMediaControl) ->
         receive(&mut worker, control, command.seek_id)?;
     }
     Ok(())
+}
+
+/// Waits until the video can be read: once it has been shown for `settled`, one at a time.
+/// None if it was left meanwhile: going quickly through videos would otherwise read them all,
+/// each for seconds, before the one shown.
+fn turn<'a>(
+    control: &ViewerMediaControl,
+    settled: Duration,
+    reading: &'a Mutex<()>,
+) -> Option<MutexGuard<'a, ()>> {
+    let shown = Instant::now();
+    loop {
+        if control.is_cancelled() {
+            return None;
+        }
+        if shown.elapsed() >= settled {
+            match reading.try_lock() {
+                Ok(turn) => return Some(turn),
+                // The lock guards no data.
+                Err(TryLockError::Poisoned(poisoned)) => return Some(poisoned.into_inner()),
+                Err(TryLockError::WouldBlock) => {}
+            }
+        }
+        std::thread::sleep(COMMAND_POLL);
+    }
 }
 
 /// One packet: a report, or a frame for the UI.

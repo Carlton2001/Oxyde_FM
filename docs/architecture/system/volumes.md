@@ -86,7 +86,7 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - Before GVfs 1.58 (Ubuntu 24.04, Linux Mint 22, Debian 13), its folder only moves items: a new name fails with `EIO` in the same folder, after the file it was to replace is gone, and is silently forgotten in another one. `linux_rename::named` then asks GVfs itself (`linux_gio/phone_names.rs`), as Nemo does. The kernel takes the renamed item for another object: `Platform::reopened_item` gives the history its new proof.
 - A removal also goes straight to GVfs: FUSE first renames a file still open, which the same versions refuse.
 - GVfs 1.62 keeps the old name of a moved file until its folder is listed again, and answers `EIO` for it. The interface lists after each operation.
-- With an iPhone: the ignored tests `iphone` of `oxyde-platform-linux`, which only read.
+- With an iPhone: the ignored tests `iphone` and `kept_thumbnails` of `oxyde-platform-linux`, which only read.
 - With a phone plugged in: `cargo test -p oxyde-platform-linux --lib devices::tests::a_phone -- --ignored --nocapture`, and `phone_folder` in `oxyde-fs`, which writes in the folder `OXYDE_PHONE_FOLDER` names.
 
 ## Windows
