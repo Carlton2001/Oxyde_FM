@@ -7,6 +7,8 @@ use std::{
     ffi::{OsStr, OsString},
     fs::File,
     io,
+    os::unix::ffi::OsStrExt,
+    path::Path,
 };
 use unicode_normalization::UnicodeNormalization;
 
@@ -122,6 +124,16 @@ fn casefold(directory: &File) -> bool {
         rustix::fs::ioctl_getflags(readable)
     });
     flags.is_ok_and(|flags| flags.bits() & CASEFOLD != 0)
+}
+
+/// The name of a file on a phone reached under `root`, GVfs's folder, when Android refuses
+/// `name`: each character it refuses becomes `_`. It takes them in the name of a folder.
+pub(super) fn on_phone(folder: &Path, name: &OsStr, root: &Path) -> Option<OsString> {
+    let refused = |character: char| character.is_control() || "<>:\"\\|?*".contains(character);
+    let mount = folder.strip_prefix(root).ok()?.iter().next()?;
+    let name = name.to_str()?;
+    (mount.as_bytes().starts_with(b"mtp:") && name.contains(refused))
+        .then(|| name.replace(refused, "_").into())
 }
 
 /// One character for one, as FAT, exFAT and Windows servers upcase names.

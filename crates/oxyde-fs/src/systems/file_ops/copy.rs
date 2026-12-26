@@ -14,6 +14,7 @@ use crate::models::transaction::HistoryFileIdentity;
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use crate::systems::kept_handles::HandleRoom;
+use crate::systems::transfer_naming::target_in;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -393,7 +394,7 @@ impl FileOperationManager {
             let mut skipped = false;
             Self::archive_checkpoint(op)?;
             let src = selected.path();
-            let mut dest_root = target_dir.join(source_name(src)?);
+            let mut dest_root = target_in(&target_dir, &source_name(src)?, src);
             let self_transfer = crate::systems::transfer_naming::same_entry(src, &dest_root)
                 || dest_root == src
                 || (dest_root.exists()
@@ -496,7 +497,11 @@ impl FileOperationManager {
                 let dest_path = if relative.as_os_str().is_empty() {
                     dest_root.clone()
                 } else {
-                    dest_root.join(relative)
+                    let planned = dest_root.join(relative);
+                    match (planned.parent(), planned.file_name()) {
+                        (Some(folder), Some(name)) => target_in(folder, name, entry.path()),
+                        _ => planned,
+                    }
                 };
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &mut archive_budget {

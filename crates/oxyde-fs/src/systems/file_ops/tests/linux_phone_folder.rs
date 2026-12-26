@@ -115,6 +115,49 @@ fn files_go_to_a_phone_whose_folder_is_listed_meanwhile() {
     std::fs::remove_dir(&phone.folder).unwrap();
 }
 
+/// Android refuses `:` in the name of a file, not of a folder. Same command as below.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn files_take_on_a_phone_names_it_accepts() {
+    let phone = Phone::new();
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("a : b");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::write(folder.join("10:30 ?.txt"), b"inside").unwrap();
+    let alone = root.path().join("10:30 ?.txt");
+    std::fs::write(&alone, b"alone").unwrap();
+    let (inside, beside) = (
+        phone.folder.join("a : b/10_30 _.txt"),
+        phone.folder.join("10_30 _.txt"),
+    );
+    phone.run(FileOpType::Copy, &folder, Some(&phone.folder), false);
+    phone.run(FileOpType::Copy, &alone, Some(&phone.folder), false);
+    assert_eq!(std::fs::read(&inside).unwrap(), b"inside");
+    assert_eq!(std::fs::read(&beside).unwrap(), b"alone");
+    phone.undo();
+    assert!(!beside.exists());
+    phone.redo();
+    assert_eq!(std::fs::read(&beside).unwrap(), b"alone");
+
+    std::fs::write(&alone, b"changed").unwrap();
+    let sources = [&folder, &alone].map(|path| path.to_string_lossy().into_owned());
+    let target = phone.folder.to_string_lossy().into_owned();
+    let conflicts = phone
+        .runtime
+        .block_on(crate::commands::ops::check_conflicts(
+            sources.to_vec(),
+            target,
+        ))
+        .unwrap();
+    let names: Vec<_> = conflicts.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["a : b", "10_30 _.txt", "10_30 _.txt"]);
+    phone.run(FileOpType::Copy, &alone, Some(&phone.folder), true);
+    assert_eq!(std::fs::read(&beside).unwrap(), b"changed");
+
+    phone.run(FileOpType::Delete, &phone.folder, None, false);
+    assert!(!phone.folder.exists());
+}
+
 /// In a folder of its own, in the one given: `OXYDE_PHONE_FOLDER="$XDG_RUNTIME_DIR/gvfs/\
 /// mtp:host=…/…/Download" cargo test -p oxyde-fs --lib phone_folder -- --ignored --nocapture`.
 #[test]

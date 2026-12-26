@@ -652,6 +652,14 @@ pub trait Platform: Send + Sync {
         None
     }
 
+    /// The name to give a file in `folder` when its device refuses `name`.
+    fn replacement_file_name(
+        &self,
+        _folder: &std::path::Path,
+        _name: &std::ffi::OsStr,
+    ) -> Option<std::ffi::OsString> {
+        None
+    }
     /// Name comparison of an existing directory; newly created children inherit it.
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<FileNameRules>;
     /// Whether a rename in this folder can refuse, atomically, a name taken meanwhile.

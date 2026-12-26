@@ -32,6 +32,20 @@ fn casefold_ignores_case_and_normalization() {
     assert_ne!(key(rules, "a"), key(rules, "b"));
 }
 
+#[test]
+fn a_file_takes_on_a_phone_a_name_android_accepts() {
+    let root = Path::new("/run/user/1000/gvfs");
+    let on = |mount: &str, name: &str| on_phone(&root.join(mount), OsStr::new(name), root);
+    let phone = "mtp:host=Google_Pixel_7_X/Internal/Download";
+    assert_eq!(on(phone, "10:30 ?.txt").unwrap(), "10_30 _.txt");
+    assert_eq!(on(phone, "<a>|\"b\"\\*\n").unwrap(), "_a___b____");
+    assert_eq!(on(phone, "été [1] 100%.txt"), None);
+    assert_eq!(on("smb-share:server=nas,share=data", "10:30.txt"), None);
+    assert_eq!(on("afc:host=0123", "10:30.txt"), None);
+    let home = Path::new("/home/user");
+    assert_eq!(on_phone(home, OsStr::new("10:30.txt"), root), None);
+}
+
 /// Mounted vfat and exFAT images: `OXYDE_TEST_CASELESS=<mount>[:<mount>…]`.
 #[test]
 fn removable_media_ignore_case() {

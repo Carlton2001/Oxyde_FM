@@ -3,7 +3,7 @@ use super::path_parents::HeldParents;
 use crate::platform::platform;
 use std::{
     collections::HashSet,
-    ffi::OsString,
+    ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
 };
@@ -32,6 +32,15 @@ pub(crate) fn same_entry(source: &Path, target: &Path) -> bool {
         Ok(platform().file_identity(&source)? == platform().file_identity(&target)?)
     };
     compare().unwrap_or(false)
+}
+
+/// Where the item `source`, to be named `name`, goes in `folder`. A phone refuses names of
+/// files a computer takes.
+pub(crate) fn target_in(folder: &Path, name: &OsStr, source: &Path) -> PathBuf {
+    match platform().replacement_file_name(folder, name) {
+        Some(replacement) if !source.is_dir() => folder.join(replacement),
+        _ => folder.join(name),
+    }
 }
 
 /// Longest name NTFS, ext4 and most other file systems store: 255 UTF-16 units on

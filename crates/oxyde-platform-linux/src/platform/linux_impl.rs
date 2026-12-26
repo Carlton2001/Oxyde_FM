@@ -46,6 +46,14 @@ impl Platform for LinuxPlatform {
     fn window_control_style(&self) -> super::WindowControlStyle {
         super::linux_window_controls::style()
     }
+    fn replacement_file_name(
+        &self,
+        folder: &std::path::Path,
+        name: &std::ffi::OsStr,
+    ) -> Option<std::ffi::OsString> {
+        let root = super::linux_gio::fuse_root()?;
+        super::linux_file_names::on_phone(folder, name, &root)
+    }
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<super::FileNameRules> {
         super::linux_file_names::rules(directory)
     }

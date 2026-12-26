@@ -8,6 +8,7 @@ In shared code on Linux, `/` is the only separator, `\` is an ordinary character
 - **Comparison**: byte for byte outside Windows (`paths_match`).
 - **New archive name**: empty, `.`, `..` and `/` are refused, as in Nautilus.
 - **Case-only rename** on a caseless system: refused, as in Nautilus; no two-step rename.
+- **Copies to a phone**: characters Android refuses become `_` ([phones](../system/volumes.md#phones-and-cameras-through-gvfs)).
 - **Archives**: internal `\` is read as `/` and Windows-incompatible names are refused. Changing this needs Windows tests.
 
 ## Case per folder
