@@ -79,6 +79,18 @@ fn read(
     check: &mut dyn FnMut() -> io::Result<()>,
     report: &mut dyn FnMut(u64),
 ) -> io::Result<Verified> {
+    check()?;
+    let brought = match copy {
+        Some(_) => None,
+        None => platform().bring_whole(file),
+    };
+    let file = brought.as_ref().unwrap_or(file);
+    let brought_source = beside.and_then(|beside| platform().bring_whole(beside.source));
+    let beside = beside.map(|beside| Beside {
+        source: brought_source.as_ref().unwrap_or(beside.source),
+        counted: beside.counted,
+    });
+    let beside = beside.as_ref();
     let mut blocks = Blocks {
         file,
         copy,
@@ -87,7 +99,6 @@ fn read(
         offset: 0,
     };
     let mut hasher = blake3::Hasher::new();
-    check()?;
     // Behind a copy, the bytes come from memory faster than one thread hashes them, and
     // stay in its own cache: a reader beside it only took memory bandwidth from the copy.
     let block = match copy {

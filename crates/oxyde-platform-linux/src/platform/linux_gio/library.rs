@@ -13,6 +13,8 @@ pub(super) struct GList {
 
 pub(super) type ReadyCallback =
     unsafe extern "C" fn(source: Object, result: Object, data: *mut c_void);
+/// Bytes copied, then expected.
+pub(super) type ProgressCallback = unsafe extern "C" fn(i64, i64, data: *mut c_void);
 /// Runs in a child GLib spawns, between fork and exec.
 pub(super) type ChildSetup = unsafe extern "C" fn(data: *mut c_void);
 
@@ -33,6 +35,7 @@ library! { Gio from "libgio-2.0.so.0" {
     g_file_get_path: fn(Object) -> *mut c_char;
     g_file_get_uri: fn(Object) -> *mut c_char;
     g_file_get_child: fn(Object, *const c_char) -> Object;
+    g_file_copy: fn(Object, Object, c_uint, Object, Option<ProgressCallback>, *mut c_void, *mut *mut GError) -> c_int;
     g_file_query_exists: fn(Object, Object) -> c_int;
     g_file_delete: fn(Object, Object, *mut *mut GError) -> c_int;
     g_file_set_display_name: fn(Object, *const c_char, Object, *mut *mut GError) -> Object;

@@ -15,6 +15,7 @@ mod cancellation;
 mod library;
 pub(super) mod phone_names;
 pub(super) mod servers;
+pub(super) mod whole_files;
 
 // GIOErrorEnum.
 const ALREADY_MOUNTED: i32 = 17;

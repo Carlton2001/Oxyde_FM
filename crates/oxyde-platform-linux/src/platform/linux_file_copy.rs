@@ -1,5 +1,6 @@
 //! Copy one regular file's bytes and dates into a new output, reading
 //! only the source descriptor the selection verified.
+use super::linux_gio::whole_files;
 use rustix::io::Errno;
 use std::{
     fs::{File, FileTimes, Permissions},
@@ -89,6 +90,40 @@ impl<'a> Writeback<'a> {
     }
 }
 
+enum Output {
+    /// With the source's content: a phone took it in one piece.
+    Whole(File),
+    Empty(File),
+}
+
+fn create(
+    source: &Path,
+    input: &File,
+    destination_parent: &File,
+    destination: &Path,
+    size: u64,
+    progress: &mut dyn FnMut(u64) -> io::Result<()>,
+) -> io::Result<Output> {
+    let mut send = |no_parts| {
+        let progress = &mut |sent: u64| progress(sent.min(size));
+        whole_files::send(source, input, destination, size, no_parts, progress)
+    };
+    if let Some(output) = send(false)? {
+        return Ok(Output::Whole(output));
+    }
+    let created = super::linux_held::create_file(destination_parent, destination);
+    if created
+        .as_ref()
+        .is_err_and(|error| error.raw_os_error() == Some(Errno::OPNOTSUPP.raw_os_error()))
+    {
+        if let Some(output) = send(true)? {
+            return Ok(Output::Whole(output));
+        }
+        progress(0)?;
+    }
+    created.map(Output::Empty)
+}
+
 pub(super) fn copy(
     source: &Path,
     destination: &Path,
@@ -110,14 +145,33 @@ pub(super) fn copy(
     if !metadata.is_file() {
         return Err(io::Error::other("Copy source is not an ordinary file"));
     }
-    let output = super::linux_held::create_file(destination_parent, destination)?;
+    let size = metadata.len();
+    progress(0)?;
+    let output = match create(
+        source,
+        input,
+        destination_parent,
+        destination,
+        size,
+        progress,
+    )? {
+        Output::Whole(output) => {
+            created(&output)?;
+            written(&output, size, size);
+            // Stopped meanwhile, the file still arrived: it is removed.
+            progress(size)?;
+            return Ok(super::Transferred::Bytes);
+        }
+        Output::Empty(output) => output,
+    };
     created(&output)?;
+    let brought = whole_files::bring(input);
+    let input = brought.as_ref().unwrap_or(input);
     // A verification may read what is written before the source's dates are applied. The
     // file is this user's; a volume that refuses only loses the date to a later reset.
     let _ = rustix::fs::fcntl_setfl(&output, rustix::fs::OFlags::NOATIME);
     // Explicit offsets: a held descriptor may already have been read to its end.
     let mut writeback = Writeback::new(destination_parent);
-    let size = metadata.len();
     let shared = share_blocks(input, &output, size, progress)?;
     // Shared blocks are not reported written: there may be nothing to read back.
     let mut copied = if shared { size } else { 0 };

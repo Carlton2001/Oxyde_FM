@@ -1133,6 +1133,11 @@ pub trait Platform: Send + Sync {
     fn output_reads_while_written(&self, writer: &std::fs::File) -> bool {
         self.copy_writer_verifies(writer)
     }
+    /// The content of `file` in a temporary one of this computer, where its device gives a
+    /// whole file faster than its parts.
+    fn bring_whole(&self, _file: &std::fs::File) -> Option<std::fs::File> {
+        None
+    }
     /// Whether the volume holding `file` is served over the network.
     fn on_network(&self, _file: &std::fs::File) -> bool {
         false

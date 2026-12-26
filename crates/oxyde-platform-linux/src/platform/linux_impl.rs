@@ -367,7 +367,12 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
     ) -> std::io::Result<(std::fs::File, std::fs::File)> {
         let directory = super::linux_held::create_directory(parent, path)?;
-        match super::linux_held::create_file(&directory, std::path::Path::new(".pin")) {
+        let name = std::path::Path::new(".pin");
+        // Without the Android extensions, a device only takes whole files.
+        let pin = super::linux_held::create_file(&directory, name).or_else(|error| {
+            super::linux_gio::whole_files::send_empty(&directory, name).ok_or(error)
+        });
+        match pin {
             Ok(pin) => Ok((directory, pin)),
             Err(error) => {
                 let _ = super::linux_held::remove_directory(parent, path, &directory);
@@ -558,6 +563,9 @@ impl Platform for LinuxPlatform {
     /// GVfs may give the size of an output as it was before its writer closes it.
     fn output_reads_while_written(&self, writer: &std::fs::File) -> bool {
         !super::linux_gio::on_gvfs(writer)
+    }
+    fn bring_whole(&self, file: &std::fs::File) -> Option<std::fs::File> {
+        super::linux_gio::whole_files::bring(file)
     }
     fn on_network(&self, file: &std::fs::File) -> bool {
         super::linux_file_names::on_network(file)
