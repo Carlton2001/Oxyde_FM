@@ -11,6 +11,7 @@ pub(crate) mod elements;
 pub(crate) mod errors;
 pub(crate) mod file_types;
 pub mod format;
+pub(crate) mod held_videos;
 pub mod i18n;
 pub(crate) mod image_preview;
 pub mod memory_diagnostics;

@@ -24,11 +24,13 @@ mod text_menu;
 mod tree;
 mod video_layout;
 mod volume;
+mod waiting;
 mod window;
 pub(crate) use image_copy::copyable_image;
 pub(crate) use window::close_viewer_windows;
 
 use super::OxydeApp;
+use crate::held_videos::Held;
 use gpui::*;
 use oxyde_platform_api::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
@@ -55,6 +57,7 @@ struct Resolved {
     previous: Option<String>,
     next: Option<String>,
     converted: bool,
+    held: Option<Held>,
 }
 
 pub(crate) struct Viewer {
@@ -65,6 +68,12 @@ pub(crate) struct Viewer {
     file: Option<FileEntry>,
     /// Whether its device may fail to convert it, which a file that does not open tells.
     converted: bool,
+    /// Why the shown video waits to be read, until `asked`.
+    held: Option<Held>,
+    asked: bool,
+    poster: Option<Arc<RenderImage>>,
+    poster_loading: Option<Task<()>>,
+    starting: Option<Task<()>>,
     /// Same-kind media around the file in the source pane, for skipping.
     neighbors: (Option<String>, Option<String>),
     autoscroll: autoscroll::AutoScroll,
@@ -340,8 +349,12 @@ impl Source {
         );
         let converted =
             media && crate::platform::platform().converts_media(std::path::Path::new(&file.path));
+        let held = (kind == Some(media_overlay::MediaKind::Video))
+            .then(|| crate::held_videos::held(&file.path, file.size))
+            .flatten();
         Resolved {
             converted,
+            held,
             previous: self.files[..index]
                 .iter()
                 .rev()
@@ -469,6 +482,11 @@ impl Viewer {
             source: Source::default(),
             file: None,
             converted: false,
+            held: None,
+            asked: false,
+            poster: None,
+            poster_loading: None,
+            starting: None,
             neighbors: (None, None),
             autoscroll: Default::default(),
             content: content::Content::None,
@@ -566,8 +584,11 @@ impl Viewer {
                 });
         self.file = resolved.file;
         self.converted = resolved.converted;
+        let freed = self.waits() && resolved.held.is_none();
+        self.held = resolved.held;
         self.neighbors = (resolved.previous, resolved.next);
-        if !unchanged {
+        if !unchanged || freed {
+            self.asked = false;
             self.load_current(cx);
         }
     }
@@ -598,6 +619,9 @@ impl Viewer {
         self.copy = None;
         self.copying = None;
         self.replace_content(content::Content::None, cx);
+        if !self.asked {
+            self.drop_poster(cx);
+        }
         self.media = None;
         self.resume = None;
         self.native_media = false;
@@ -615,6 +639,10 @@ impl Viewer {
             return;
         };
         if self.deletion_blocks(&file.path) {
+            return;
+        }
+        if self.waits() {
+            self.show_waiting(cx);
             return;
         }
         if portable::has_copy(file) {

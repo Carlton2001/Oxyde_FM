@@ -708,9 +708,10 @@ pub(super) fn on_camera(path: &Path) -> bool {
     mount_of(path).is_some_and(|mount| mount.starts_with(b"gphoto2:"))
 }
 
-/// Whether `path` lies among the photos of an iPhone, which GVfs names after their maker.
-pub(super) fn converts_media(path: &Path) -> bool {
-    mount_of(path).is_some_and(|mount| mount.starts_with(b"gphoto2:host=Apple_Inc."))
+/// The folder of the iPhone whose photos hold `path`: GVfs names it after their maker.
+pub(super) fn iphone_photos(path: &Path) -> Option<PathBuf> {
+    let mount = mount_of(path).filter(|name| name.starts_with(b"gphoto2:host=Apple_Inc."))?;
+    Some(fuse_root()?.join(std::ffi::OsStr::from_bytes(&mount)))
 }
 
 /// GIO's file at `path`, and whether GVfs answers for it rather than its FUSE folder.

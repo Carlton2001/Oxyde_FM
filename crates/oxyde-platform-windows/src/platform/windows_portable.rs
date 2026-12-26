@@ -6,6 +6,7 @@ mod contents;
 mod dates;
 mod events;
 mod mtp;
+mod originals;
 mod parts;
 mod session;
 mod worker;
@@ -168,6 +169,7 @@ pub(super) fn drives() -> Vec<DriveInfo> {
         sharing.retain(|id, _| present.contains(id));
         sharing.len() != known
     });
+    originals::forget_except(&present);
     if removed {
         worker::close(move |id| !present.iter().any(|present| present == id));
     }
@@ -290,8 +292,16 @@ fn located(path: &str) -> io::Result<(Device, Vec<String>)> {
     Ok((device, folders))
 }
 
-/// Whether `path` lies on a device of Apple, by the vendor in its identifier.
+/// Whether `path` lies on a device of Apple, by the vendor in its identifier, whose photos
+/// did not show that it gives its originals.
 pub(super) fn converts_media(path: &str) -> bool {
+    is_path(path)
+        && located(path)
+            .is_ok_and(|(device, _)| made_by_apple(&device.id) && !originals::given(&device.id))
+}
+
+/// An iPhone has none of the parts of `parts.rs`: its files are read in one transfer.
+pub(super) fn gives_files_whole(path: &str) -> bool {
     is_path(path) && located(path).is_ok_and(|(device, _)| made_by_apple(&device.id))
 }
 
@@ -303,7 +313,10 @@ fn made_by_apple(id: &str) -> bool {
 pub(super) fn list(path: &str, cancel: Arc<AtomicBool>) -> Result<Vec<FileEntry>, CommandError> {
     let listed = located(path).and_then(|(device, folders)| {
         let folder = portable_path::folder(&device.name, &folders);
-        let items = worker::list(device.id, folders, cancel)?;
+        let items = worker::list(device.id.clone(), folders.clone(), cancel)?;
+        if made_by_apple(&device.id) {
+            originals::learn(device.id, folders, &items);
+        }
         Ok(items.into_iter().map(|item| entry(&folder, item)).collect())
     });
     listed.map_err(|error| match error.kind() {

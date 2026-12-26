@@ -12,7 +12,7 @@ const SEEK_MS: u64 = 10_000;
 impl Viewer {
     /// Plays a sound or a video, whose Space pauses and plays instead of closing.
     pub(super) fn plays_media(&self) -> bool {
-        self.native_media || self.audio || self.media.is_some()
+        self.native_media || self.audio || self.media.is_some() || self.waits()
     }
 
     /// The content's key, before Left and Right step to the other files; true when

@@ -193,7 +193,7 @@ impl Viewer {
                 })
                 .detach();
             cx.spawn(async move |this, cx| {
-                let mut previous = (MEDIA_LOADING, u64::MAX, u64::MAX, 0, None);
+                let mut previous = (MEDIA_LOADING, u64::MAX, u64::MAX, 0, None, false);
                 while !control.is_cancelled() {
                     let timer = cx
                         .background_executor()
@@ -225,6 +225,7 @@ impl Viewer {
                         control.duration_ms(),
                         control.video_dimensions.load(Ordering::Acquire),
                         control.info(),
+                        control.queued.load(Ordering::Acquire),
                     );
                     if current != previous {
                         previous = current;
@@ -255,6 +256,9 @@ impl Viewer {
     }
 
     pub(super) fn toggle_media(&mut self, cx: &mut Context<Self>) {
+        if self.waits() {
+            return self.ask(cx);
+        }
         if let Some(media) = &mut self.media {
             if matches!(media.control.status(), MEDIA_ENDED | MEDIA_FAILED) {
                 // Play asked again: the new session starts over and plays, autoplay or not.

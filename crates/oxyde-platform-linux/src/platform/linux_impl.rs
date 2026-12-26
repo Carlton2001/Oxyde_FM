@@ -915,7 +915,11 @@ impl Platform for LinuxPlatform {
         super::linux_gio::listing_limit(path)
     }
     fn converts_media(&self, path: &std::path::Path) -> bool {
-        super::linux_gio::converts_media(path)
+        super::linux_gio::iphone_photos(path)
+            .is_some_and(|phone| !super::linux_volumes::gives_originals(&phone))
+    }
+    fn gives_files_whole(&self, path: &std::path::Path) -> bool {
+        super::linux_gio::on_camera(path)
     }
     fn lists_file_by_file(&self, path: &std::path::Path) -> bool {
         super::linux_gio::on_device(path)

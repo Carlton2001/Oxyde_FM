@@ -78,7 +78,9 @@ impl Viewer {
             } else {
                 16.0 / 9.0
             },
-            placeholder: {
+            placeholder: if !self.blocked && self.receives() {
+                Some(self.render_receiving(cx))
+            } else {
                 let missing = info.filter(|info| info.video_decoder_missing());
                 (self.blocked || missing.is_some()).then(|| {
                     div()

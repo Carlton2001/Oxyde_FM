@@ -1842,6 +1842,9 @@ group-deselect-all = Deseleccionar todos los elementos del grupo
 viewer-title = Visor
 viewer-visual-paused = Visualización del vídeo en pausa
 viewer-file-unavailable = No se puede mostrar este archivo.
+viewer-video-receiving = Recibiendo el vídeo del dispositivo…
+viewer-video-queued = El dispositivo termina primero de enviar otro vídeo…
+viewer-video-whole = El dispositivo debe proporcionarlo entero primero, unos { $seconds } s, y mientras tanto no puede proporcionar nada más.
 viewer-video-codec-missing = { $codec ->
     [unknown] Falta el códec de vídeo
    *[other] Falta el códec de vídeo { $codec }

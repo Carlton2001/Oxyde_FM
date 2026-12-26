@@ -84,6 +84,8 @@ pub(super) struct Overlay {
     video: bool,
     /// Audio has no fullscreen; `media` is then its player card and bar.
     audio: bool,
+    /// A video not read yet: nothing to enlarge.
+    waiting: bool,
     /// Image or playable video: affordances and edge clicks apply.
     enabled: bool,
     last_motion: Option<Instant>,
@@ -125,7 +127,7 @@ impl Overlay {
         match part {
             // In fullscreen the exit button follows motion over the whole
             // screen and leaves when the pointer rests, unless it is on it.
-            Part::Fullscreen if self.audio => false,
+            Part::Fullscreen if self.audio || self.waiting => false,
             Part::Fullscreen if self.fullscreen => {
                 !self.resting || self.bounds(part).contains(&pointer)
             }
@@ -421,11 +423,14 @@ impl Viewer {
         // No native surface for audio, on any platform.
         let audio = self.audio && !self.blocked;
         // GPUI paints Linux video frames itself, so nothing covers chips drawn in the Viewer.
-        let in_window = image || audio || (video && !cfg!(target_os = "windows"));
+        // A video that waits keeps the arrows, not the button that enlarges it.
+        let waiting = matches!(self.content, super::content::Content::Waiting);
+        let in_window = image || audio || waiting || (video && !cfg!(target_os = "windows"));
         self.overlay.fullscreen = window.is_fullscreen();
         self.overlay.video = video;
         self.overlay.audio = audio;
-        self.overlay.enabled = image || video || audio;
+        self.overlay.waiting = waiting;
+        self.overlay.enabled = image || video || audio || waiting;
         // A pointer kept across a skip is still followed.
         if (video || self.overlay.fullscreen)
             && self.overlay.pointer.is_some()

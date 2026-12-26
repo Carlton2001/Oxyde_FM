@@ -32,7 +32,8 @@ pub(crate) fn has_preview(file: &FileEntry) -> bool {
 
 /// What the thumbnail of a file is made from, in the order tried. A device may keep one of
 /// formats Oxyde cannot decode. It may lie on its side, where the file says how to turn it.
-fn sources(name: &str, size: u64) -> &'static [ThumbnailSource] {
+/// A device that only gives files `whole` would take seconds for each video.
+fn sources(name: &str, size: u64, whole: bool) -> &'static [ThumbnailSource] {
     use ThumbnailSource::{Cover, Device, Frame, Whole};
     let extension = name.rsplit_once('.').map(|(_, extension)| extension);
     let photo = extension.is_some_and(|extension| {
@@ -45,6 +46,7 @@ fn sources(name: &str, size: u64) -> &'static [ThumbnailSource] {
         PreviewType::Pdf if size <= WHOLE_BYTES => &[Whole],
         PreviewType::Image => &[Device],
         PreviewType::Audio => &[Cover],
+        PreviewType::Video if whole => &[Device],
         PreviewType::Video => &[Frame, Device],
         _ if photo => &[Device],
         _ => &[],
@@ -52,7 +54,7 @@ fn sources(name: &str, size: u64) -> &'static [ThumbnailSource] {
 }
 
 pub(crate) fn has_thumbnail(file: &FileEntry) -> bool {
-    !file.is_dir && !sources(&file.name, file.size).is_empty() && on_device(&file.path)
+    !file.is_dir && !sources(&file.name, file.size, false).is_empty() && on_device(&file.path)
 }
 
 /// The thumbnail of the file at `path`, of `size` bytes. Blocking.
@@ -63,7 +65,9 @@ pub(crate) fn thumbnail_pixels(
     renderer: &SvgRenderer,
 ) -> Result<RgbaImage, String> {
     let mut failure = "No thumbnail".to_string();
-    for source in sources(path, size) {
+    let whole = get_preview_type(path) == PreviewType::Video
+        && crate::platform::platform().gives_files_whole(Path::new(path));
+    for source in sources(path, size, whole) {
         match pixels(path, *source, true, cancel.clone(), renderer) {
             Ok(pixels) => return Ok(pixels),
             Err(error) => failure = error,

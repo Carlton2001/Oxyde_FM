@@ -3,6 +3,7 @@ pub mod archive_codec;
 pub mod archive_volumes;
 pub mod base64_bytes;
 pub mod change_signal;
+pub mod device_media;
 pub mod disk_image;
 pub mod file_dates;
 pub mod legacy_text;

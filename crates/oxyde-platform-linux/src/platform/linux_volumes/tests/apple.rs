@@ -60,3 +60,31 @@ fn what_gvfs_would_not_mount_as_a_camera_is_left_out() {
     tree.plug("1-4", "05ac", 15, odd);
     assert_eq!(tree.plugged(), []);
 }
+
+#[test]
+fn the_latest_photos_tell_whether_an_iphone_gives_its_originals() {
+    let phone = tempfile::tempdir().unwrap();
+    let add = |file: &str| {
+        let file = phone.path().join(file);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, b"").unwrap();
+    };
+    add("202612__/IMG_3.MOV");
+    add("202611__/IMG_2.JPG");
+    assert!(!keeps_originals(phone.path()));
+    add("202610__/IMG_1.HEIC");
+    assert!(keeps_originals(phone.path()));
+}
+
+/// `cargo test -p oxyde-platform-linux --lib iphone -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs an iPhone plugged in, and only reads it"]
+fn a_mounted_iphone_tells_whether_it_gives_its_originals() {
+    let mount = linux_gio::device_mounts()
+        .into_iter()
+        .find(|mount| linux_gio::iphone_photos(&mount.path).is_some())
+        .expect("no iPhone mounted");
+    let started = std::time::Instant::now();
+    let found = keeps_originals(&mount.path);
+    println!("originals: {found}, told in {:?}", started.elapsed());
+}

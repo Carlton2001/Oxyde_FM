@@ -205,6 +205,23 @@ impl PreviewTask {
             let mut cx = cx.clone();
             async move {
                 let mut path = path;
+                let waiting = match preview_type {
+                    PreviewType::Video => crate::held_videos::hovered(&path, &renderer).await,
+                    _ => None,
+                };
+                if let Some(picture) = waiting {
+                    let _ = this.update(&mut cx, |this, cx| {
+                        match picture {
+                            Ok(picture) => this.data = Some(PreviewData::Image(picture)),
+                            Err(error) => {
+                                log::debug!("Device video without picture: {error}");
+                                this.message = Some(Message::PreviewUnavailable);
+                            }
+                        }
+                        cx.notify();
+                    });
+                    return;
+                }
                 if crate::portable_previews::on_device(&path) {
                     use crate::portable_previews::{hovered_copy, hovered_image};
                     let copy = match preview_type {

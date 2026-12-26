@@ -1513,6 +1513,9 @@ viewer-open = Ouvrir la visionneuse
 viewer-close = Fermer la visionneuse
 viewer-visual-paused = Affichage vidéo en pause
 viewer-file-unavailable = Ce fichier ne peut pas être affiché.
+viewer-video-receiving = Réception de la vidéo depuis l’appareil…
+viewer-video-queued = L’appareil termine d’abord l’envoi d’une autre vidéo…
+viewer-video-whole = L’appareil doit d’abord la fournir en entier, soit environ { $seconds } s, sans rien pouvoir fournir d’autre pendant ce temps.
 viewer-video-codec-missing = { $codec ->
     [unknown] Codec vidéo manquant
    *[other] Codec vidéo { $codec } manquant

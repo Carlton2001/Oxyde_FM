@@ -57,7 +57,20 @@ On Windows, a phone's files have no path. `viewer/portable.rs` copies the shown 
 - At most 1 GiB, about half a minute for a Pixel 7. From 16 MiB, the wait shows a percentage.
 - Leaving the file gives up its copy between two parts. One already copied is shown at once.
 
-On Linux, GVfs gives a path to the files of a phone. It reads the video of an iPhone or a camera whole when it is opened, which nothing stops: `linux_media.rs` opens one shown for 300 ms, and one at a time. One left while it was being read still delays the next.
+On Linux, GVfs gives a path to the files of a phone.
+
+The videos of an iPhone, and on Linux those of a camera, wait for **Play** (`held_videos.rs`, `viewer/waiting.rs`). Such a device gives a file whole (`Platform::gives_files_whole`): it answers nothing else meanwhile, and GVfs cannot stop it (1.4 GB: 45 s). An iPhone may also convert the video first, often in vain.
+
+- The picture the device keeps shows at once, with Play over it. Going from one video to the next, or hovering one, reads none. It is the picture of the grid, at most 128 pixels wide or high.
+- Below it, only what the user has to know: the setting that keeps the originals when the iPhone converts, or the seconds needed past 64 MiB.
+- With automatic playback, a video of at most 64 MiB that the device does not convert plays by itself, once shown for half a second.
+- Play, or Space, reads the video and starts it, even without automatic playback. The picture stays until the first frame.
+- On Linux, one video of a camera is received at a time (`linux_media.rs`). One left meanwhile still delays the next, which the picture then says (`ViewerMediaControl::queued`).
+- It is received once, into a file without a name in Oxyde's cache folder (`linux_media/device_copy.rs`), then played from there: GVfs drops what it read as soon as any program closes the file, and GStreamer opens one three times. On an iPhone, 38 MB show after 1.6 s instead of 5.6 s.
+- The last copy, of at most 512 MiB, serves to play the video again or in another window. Without 1 GiB to spare on the disk, the video is played from the device.
+- GStreamer cannot be given the open file instead (`fd://`): read from start to end, some videos whose index comes last never start.
+
+Images do not wait: an iPhone converts one in a quarter of a second.
 
 ## Syntax highlighting
 

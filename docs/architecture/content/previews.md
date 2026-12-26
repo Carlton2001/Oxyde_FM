@@ -67,11 +67,12 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 
 Where a phone has no path (Windows), its files cannot be decoded in place (`portable_previews.rs`). Linux mounts it: its files are ordinary ones.
 
-Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whole, up to 30 s each. The grid takes the thumbnail the device keeps (`linux_gio/kept_thumbnails.rs`), 25 ms on an iPhone XS Max. Its photos are read whole: the thumbnail of one taken upright lies on its side.
+Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whole, up to 30 s each. The grid and hovering take the thumbnail the device keeps (`linux_gio/kept_thumbnails.rs`), 25 ms on an iPhone XS Max. Its photos are read whole: the thumbnail of one taken upright lies on its side.
 
 - The grid reads a picture of at most 16 MiB whole: a Pixel 7 gives 2 MB in 60 ms, its own thumbnail in 30 to 200 ms, and none for WebP, GIF, some JPEG and videos.
 - PDFs of at most 16 MiB are read whole too. Larger ones keep their icon.
 - Songs and videos are read in part (`commands/portable/excerpt.rs`): the tags of a FLAC, MP3 or MP4, or a video's index and first 3 seconds. The parts keep their place in a sparse copy as long as the file, which the usual decoders read. On a Pixel 7: 70 ms for the cover of a 25 MiB FLAC, 0.9 s for the image of a video, whatever its size.
+- An iPhone gives no parts: its videos only show the thumbnail it keeps of them, on hover too ([why](viewer.md#files-of-a-phone)).
 - The image of a video comes from the frame decoder, not from the Shell's handler, which reads beyond the first seconds.
 - Larger pictures, and formats Oxyde does not decode, such as DNG, take the thumbnail the device keeps (`PortableContent::Thumbnail`), or their icon, as do the videos of a device that gives no parts. It may lie on its side: a camera's thumbnail is not turned.
 - Two are made at a time, one read while the other is decoded: a listing never waits for more than two requests. The result goes to the disk cache, under the size and date the listing gave.

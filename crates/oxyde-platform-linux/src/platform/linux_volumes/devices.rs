@@ -64,6 +64,7 @@ fn sharing<T>(read: impl FnOnce(&mut HashMap<PathBuf, Sharing>) -> T) -> T {
 pub(super) fn mounted() -> Vec<DriveInfo> {
     let mounts = linux_gio::device_mounts();
     sharing(|sharing| sharing.retain(|path, _| mounts.iter().any(|mount| mount.path == *path)));
+    apple::forget_except(|path| mounts.iter().any(|mount| mount.path == path));
     if mounts.is_empty() {
         return Vec::new();
     }
@@ -78,6 +79,9 @@ pub(super) fn mounted() -> Vec<DriveInfo> {
             match Sharing::of(&mount.uri, ANSWER) {
                 Ok(found) => {
                     sharing(|sharing| sharing.insert(mount.path.clone(), found));
+                    if found != Sharing::Nothing {
+                        apple::learn(&mount.path);
+                    }
                     found != Sharing::Nothing
                 }
                 Err(_) => known != Some(Sharing::Nothing),
@@ -189,6 +193,7 @@ pub(super) fn mount(uri: &str) -> Result<String, VolumeError> {
         if found == Sharing::Nothing {
             return Err(VolumeError::SharesNothing);
         }
+        apple::learn(&path);
     }
     Ok(path.to_string_lossy().into_owned())
 }

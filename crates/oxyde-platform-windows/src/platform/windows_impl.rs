@@ -872,6 +872,10 @@ impl Platform for WindowsPlatform {
         path.to_str()
             .is_some_and(super::windows_portable::converts_media)
     }
+    fn gives_files_whole(&self, path: &std::path::Path) -> bool {
+        path.to_str()
+            .is_some_and(super::windows_portable::gives_files_whole)
+    }
     fn list_portable(
         &self,
         path: &str,

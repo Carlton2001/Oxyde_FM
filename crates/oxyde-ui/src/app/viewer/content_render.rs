@@ -17,6 +17,11 @@ pub(super) fn wrapping(text: SharedString) -> Div {
     div().min_w_0().max_w_full().text_center().child(text)
 }
 
+/// What a message above it means, or what to do about it.
+pub(super) fn explanation(text: SharedString) -> Div {
+    wrapping(text).text_size(rems(0.75)).opacity(0.75)
+}
+
 fn message(text: SharedString, cx: &App) -> AnyElement {
     div()
         .size_full()
@@ -117,11 +122,7 @@ impl Viewer {
                 None => body
                     .child(wrapping(cx.i18n().text(Message::ViewerFileUnavailable)))
                     .when(self.converted, |body| {
-                        body.child(
-                            wrapping(cx.i18n().text(Message::DeviceConversionAdvice))
-                                .text_size(rems(0.75))
-                                .opacity(0.75),
-                        )
+                        body.child(explanation(cx.i18n().text(Message::DeviceConversionAdvice)))
                     }),
             })
             .when(self.file.is_some(), |body| {
@@ -182,6 +183,11 @@ impl Viewer {
                 message(cx.i18n().text(Message::ViewerEmpty), cx)
             }
             Content::None | Content::Unavailable => self.render_unavailable_file(cx),
+            Content::Waiting => match self.held {
+                Some(held) => self.render_waiting(held, cx),
+                None => self.render_unavailable_file(cx),
+            },
+            Content::Loading if self.held.is_some() => self.render_receiving(cx),
             Content::Loading => message(self.loading_message(cx), cx),
             // GPUI's img imposes the image ratio on its layout box, so the height
             // would follow the width. Paint into the available bounds instead.

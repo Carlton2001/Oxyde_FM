@@ -17,6 +17,8 @@ pub(super) enum Content {
     None,
     Loading,
     Unavailable,
+    /// A video read only when asked: see `held_videos`.
+    Waiting,
     /// The picture and the source's size in pixels, when it differs from the raster.
     Image(Arc<RenderImage>, Option<(u32, u32)>),
     Audio(super::audio::Audio),

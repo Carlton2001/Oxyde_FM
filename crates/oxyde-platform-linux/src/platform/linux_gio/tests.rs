@@ -46,17 +46,17 @@ fn phones_and_cameras_are_known_by_their_mount() {
 }
 
 #[test]
-fn only_the_photos_of_an_iphone_are_converted() {
+fn the_photos_of_an_iphone_are_known_by_their_mount() {
     let Some(root) = fuse_root() else {
         return;
     };
-    let converted = |inner: &str| converts_media(&root.join(inner));
-    assert!(converted(
-        "gphoto2:host=Apple_Inc._iPhone_0123/202612__/IMG_1.MOV"
-    ));
-    assert!(!converted("afc:host=0123,port=3/Documents/film.mov"));
-    assert!(!converted("gphoto2:host=Canon_EOS/IMG_1.JPG"));
-    assert!(!converts_media(Path::new("/home/user/IMG_1.MOV")));
+    let photos = |inner: &str| iphone_photos(&root.join(inner));
+    let iphone = "gphoto2:host=Apple_Inc._iPhone_0123";
+    let video = format!("{iphone}/202612__/IMG_1.MOV");
+    assert_eq!(photos(&video), Some(root.join(iphone)));
+    assert_eq!(photos("afc:host=0123,port=3/Documents/film.mov"), None);
+    assert_eq!(photos("gphoto2:host=Canon_EOS/IMG_1.JPG"), None);
+    assert_eq!(iphone_photos(Path::new("/home/user/IMG_1.MOV")), None);
 }
 
 /// A live Samba share: `OXYDE_SMB_URI=smb://127.0.0.1:4450/Shared OXYDE_SMB_USER=oxyde

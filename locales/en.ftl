@@ -1505,6 +1505,9 @@ group-deselect-all = Deselect all items in the group
 viewer-title = Viewer
 viewer-visual-paused = Video display paused
 viewer-file-unavailable = This file cannot be displayed.
+viewer-video-receiving = Receiving the video from the device…
+viewer-video-queued = The device is finishing another video first…
+viewer-video-whole = The device must first provide all of it, about { $seconds } s, and can provide nothing else meanwhile.
 viewer-video-codec-missing = { $codec ->
     [unknown] Missing video codec
    *[other] Missing { $codec } video codec

@@ -7,6 +7,7 @@ use crate::models::DriveInfo;
 
 mod actions;
 mod apple;
+pub(super) use apple::gives_originals;
 mod devices;
 mod disks;
 mod fallback;
