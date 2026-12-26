@@ -56,6 +56,7 @@ mod windows_impl;
 mod windows_instance;
 mod windows_jump_list;
 mod windows_managed_folders;
+mod windows_mirrored_video;
 mod windows_new_registrations;
 mod windows_no_reparse;
 mod windows_office_search;

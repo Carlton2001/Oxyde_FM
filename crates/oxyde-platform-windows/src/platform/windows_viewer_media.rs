@@ -237,12 +237,15 @@ impl Engine {
             let extended: IMFMediaEngineEx = engine.cast().map_err(native)?;
             let engine = Self { engine, extended };
             // Playback starts once metadata is loaded, after any resume seek.
-            engine
-                .engine
-                .SetSource(&windows::core::BSTR::from_wide(
-                    &crate::utils::path_text::hstring(path)?,
-                ))
-                .map_err(native)?;
+            let source = windows::core::BSTR::from_wide(&crate::utils::path_text::hstring(path)?);
+            match super::windows_mirrored_video::open(path) {
+                Some(stream) => engine
+                    .extended
+                    .EnableHorizontalMirrorMode(true)
+                    .and_then(|()| engine.extended.SetSourceFromByteStream(&stream, &source)),
+                None => engine.engine.SetSource(&source),
+            }
+            .map_err(native)?;
             Ok(engine)
         }
     }

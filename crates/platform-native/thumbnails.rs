@@ -341,6 +341,7 @@ where
     let wide_path = crate::utils::path_text::hstring(&path)
         .map_err(|error| CommandError::IoError(error.to_string()))?;
     let stream = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+    let mirrored = std::cell::Cell::new(false);
     unsafe {
         play_video(
             &cancelled,
@@ -355,10 +356,15 @@ where
                 attributes
                     .SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)
                     .map_err(video_error)?;
-                let reader = MFCreateSourceReaderFromURL(
-                    windows::core::PCWSTR(wide_path.as_ptr()),
-                    &attributes,
-                )
+                let stream_source = super::windows_mirrored_video::open(Path::new(&path));
+                mirrored.set(stream_source.is_some());
+                let reader = match stream_source {
+                    Some(source) => MFCreateSourceReaderFromByteStream(&source, &attributes),
+                    None => MFCreateSourceReaderFromURL(
+                        windows::core::PCWSTR(wide_path.as_ptr()),
+                        &attributes,
+                    ),
+                }
                 .map_err(|error| {
                     CommandError::SystemError(format!("Video source open: {error}"))
                 })?;
@@ -445,7 +451,10 @@ where
                 };
                 let timestamp = sample.GetSampleTime().map_err(video_error)?;
                 let pts = video_timestamp(timestamp);
-                let frame = subsample_frame(sample, *layout)?;
+                let mut frame = subsample_frame(sample, *layout)?;
+                if mirrored.get() {
+                    image::imageops::flip_horizontal_in_place(&mut frame);
+                }
                 Ok(VideoSample::Frame(frame, pts))
             },
             &mut on_frame,
@@ -738,6 +747,10 @@ pub(super) fn worker_reply(mode: &str, path: &Path) -> crate::utils::preview_pro
                 super::icons::get_file_icon(path, size.into())
             }
             "thumbnail" => get_thumbnail_uncached(path),
+            // Lying on its side, or the wrong way round: a decoded image replaces it.
+            "video-shell" if super::windows_mirrored_video::is_mirrored(Path::new(&path)) => Err(
+                CommandError::Other("Windows ignores the mirror of this video".into()),
+            ),
             "video-shell" => fresh_shell_thumbnail(&path),
             "office" => get_office_thumbnail_uncached(path),
             "pdf" => super::windows_pdf_thumbnail::get(path),

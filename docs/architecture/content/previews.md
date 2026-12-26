@@ -62,6 +62,7 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 
 - Linux: a one-shot `video-grid` worker takes the key frame at or before 2 s (first frame if shorter).
 - Windows: the thumbnail made by the file's own handler, never Explorer's cache; else the frame at 2 s from the hover decoder.
+- Windows turns a video as its file asks, but ignores a mirror: the short videos an iPhone's front camera takes with a photo would lie on their side. `windows_mirrored_video.rs` gives it the turn alone, then the Viewer, hovering and the grid mirror the pictures. The file's handler is not asked for these.
 
 ### Phones and cameras
 
