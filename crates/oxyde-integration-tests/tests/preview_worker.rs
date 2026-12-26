@@ -7,14 +7,18 @@ use oxyde_platform_windows::preview_protocol::{self, Reply};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+/// 2560 x 1920 in tiles, decoded on several threads.
+const HEIC: &[u8] =
+    include_bytes!("../../oxyde-preview/src/utils/image_preview_decode/tests/heif/tiles.heic");
+
 #[test]
-fn minimal_image_worker_renders_png_and_svg_under_zero_capability_lpac() {
+fn minimal_image_worker_renders_png_svg_and_heic_under_zero_capability_lpac() {
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbaImage::from_pixel(2, 1, image::Rgba([10, 20, 30, 255]))
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
     let directory = tempfile::tempdir().unwrap();
-    for (name, data) in [("sample.png", png.into_inner()), ("sample.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>".to_vec()),
+    for (name, data) in [("sample.png", png.into_inner()), ("photo.heic", HEIC.to_vec()), ("sample.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2\" height=\"1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>".to_vec()),
         ("text.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"24\"><text x=\"0\" y=\"18\" font-family=\"Segoe UI\" font-size=\"16\">Oxyde</text></svg>".to_vec())] {
         let source = directory.path().join(name);
         std::fs::write(&source, data).unwrap();

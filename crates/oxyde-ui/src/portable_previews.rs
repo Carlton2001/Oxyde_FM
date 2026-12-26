@@ -31,17 +31,18 @@ pub(crate) fn has_preview(file: &FileEntry) -> bool {
 }
 
 /// What the thumbnail of a file is made from, in the order tried. A device may keep one of
-/// formats Oxyde cannot decode, such as those of an iPhone's photos.
+/// formats Oxyde cannot decode. It may lie on its side, where the file says how to turn it.
 fn sources(name: &str, size: u64) -> &'static [ThumbnailSource] {
     use ThumbnailSource::{Cover, Device, Frame, Whole};
     let extension = name.rsplit_once('.').map(|(_, extension)| extension);
     let photo = extension.is_some_and(|extension| {
-        ["heic", "heif", "hif", "avif", "dng", "tif", "tiff"]
+        ["avif", "dng", "tif", "tiff"]
             .iter()
             .any(|photo| extension.eq_ignore_ascii_case(photo))
     });
     match get_preview_type(name) {
-        PreviewType::Image | PreviewType::Pdf if size <= WHOLE_BYTES => &[Whole],
+        PreviewType::Image if size <= WHOLE_BYTES => &[Whole, Device],
+        PreviewType::Pdf if size <= WHOLE_BYTES => &[Whole],
         PreviewType::Image => &[Device],
         PreviewType::Audio => &[Cover],
         PreviewType::Video => &[Frame, Device],

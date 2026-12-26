@@ -49,6 +49,15 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 | Persisted thumbnail | JPEG 75 if opaque, PNG with alpha; 24 KiB per file |
 | Windows storage | `oxyde/thumbnails` under the user or portable cache; 256 MiB, 4096 entries |
 
+### HEIC photos
+
+`image_preview_decode/heif.rs` decodes them with `heifer`, on both systems and in the same workers as the other images: plain Rust without `unsafe`, so no codec of the Store nor package to install.
+
+- The grid takes the thumbnail in the file when it has the frame of the photo: 8 ms for 12 megapixels, where the photo takes 50 to 90 ms on four threads. The largest photo allowed takes about 300 MB.
+- Photos come out upright and in sRGB. The files of an iPhone are Display P3: their coded colors look dull.
+- AVIF, sequences (`.heics`) and the extra light of HDR photos are not shown.
+- The crate dates from October 2026 and has one main author: its version is pinned. Its three advisories, panics and exhausted memory, were fixed in 0.3.27; the worker would contain such faults.
+
 ### Grid video thumbnails
 
 - Linux: a one-shot `video-grid` worker takes the key frame at or before 2 s (first frame if shorter).
@@ -64,12 +73,11 @@ Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whol
 - PDFs of at most 16 MiB are read whole too. Larger ones keep their icon.
 - Songs and videos are read in part (`commands/portable/excerpt.rs`): the tags of a FLAC, MP3 or MP4, or a video's index and first 3 seconds. The parts keep their place in a sparse copy as long as the file, which the usual decoders read. On a Pixel 7: 70 ms for the cover of a 25 MiB FLAC, 0.9 s for the image of a video, whatever its size.
 - The image of a video comes from the frame decoder, not from the Shell's handler, which reads beyond the first seconds.
-- Larger pictures and HEIC photos take the thumbnail the device keeps (`PortableContent::Thumbnail`), or their icon, as do the videos of a device that gives no parts. It may lie on its side: a camera's thumbnail is not turned.
+- Larger pictures, and formats Oxyde does not decode, such as DNG, take the thumbnail the device keeps (`PortableContent::Thumbnail`), or their icon, as do the videos of a device that gives no parts. It may lie on its side: a camera's thumbnail is not turned.
 - Two are made at a time, one read while the other is decoded: a listing never waits for more than two requests. The result goes to the disk cache, under the size and date the listing gave.
 - Hovering copies a file of at most 64 MiB to a protected temporary folder, then shows the copy. A song shows its cover from its tags alone, and a larger video a still image.
 - Local disks and network shares need none of this: their decoders already read only what they use (on a share, 3 to 19 requests for a cover, a PDF or a video).
 - The [Viewer](viewer.md#files-of-a-phone) does the same with all it can show. Copies go after a day, or past 1 GiB.
-- HEIC has none beyond its thumbnail: Oxyde does not decode it.
 
 ### Disk cache
 

@@ -23,7 +23,8 @@ fn the_files_of_a_device_are_shown_from_what_is_read_of_them() {
     const LARGE: u64 = PREVIEW_BYTES + 1;
     assert_eq!(offered("IMG_1.JPG", 4_000_000), (device, device));
     assert_eq!(offered("IMG_1.JPG", LARGE), (device, false));
-    assert_eq!(offered("IMG_2.HEIC", 4_000_000), (device, false));
+    assert_eq!(offered("IMG_2.HEIC", 4_000_000), (device, device));
+    assert_eq!(offered("IMG_2.DNG", 4_000_000), (device, false));
     assert_eq!(offered("IMG_3.MOV", LARGE), (device, device));
     assert_eq!(offered("song.flac", LARGE), (device, device));
     assert_eq!(offered("ticket.pdf", 4_000_000), (device, device));
@@ -37,9 +38,10 @@ fn the_files_of_a_device_are_shown_from_what_is_read_of_them() {
 #[test]
 fn a_thumbnail_is_made_from_the_least_that_gives_it() {
     use ThumbnailSource::{Cover, Device, Frame, Whole};
-    assert_eq!(sources("IMG_1.JPG", 4_000_000), [Whole]);
+    assert_eq!(sources("IMG_1.JPG", 4_000_000), [Whole, Device]);
     assert_eq!(sources("IMG_1.JPG", WHOLE_BYTES + 1), [Device]);
-    assert_eq!(sources("IMG_2.HEIC", 4_000_000), [Device]);
+    assert_eq!(sources("IMG_2.HEIC", 4_000_000), [Whole, Device]);
+    assert_eq!(sources("IMG_2.DNG", 4_000_000), [Device]);
     assert_eq!(sources("IMG_3.MOV", 4_000_000_000), [Frame, Device]);
     assert_eq!(sources("song.flac", 4_000_000_000), [Cover]);
     assert_eq!(sources("ticket.pdf", 4_000_000), [Whole]);

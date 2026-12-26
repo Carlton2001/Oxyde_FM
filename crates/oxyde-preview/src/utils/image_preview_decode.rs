@@ -92,19 +92,24 @@ fn limits(policy: Policy) -> image::Limits {
     limits
 }
 
-fn prepare_decoder(decoder: &mut impl ImageDecoder, policy: Policy) -> Result<(), PreviewError> {
-    let (width, height) = decoder.dimensions();
+fn check_source(width: u32, height: u32, bytes: u64, policy: Policy) -> Result<(), PreviewError> {
     if width == 0
         || height == 0
         || width > policy.source_side
         || height > policy.source_side
         || byte_len(width, height)? > policy.source_bytes
-        || decoder.total_bytes() > policy.source_bytes
+        || bytes > policy.source_bytes
     {
         return Err(PreviewError::Limit(
             "source image dimensions or decoded bytes",
         ));
     }
+    Ok(())
+}
+
+fn prepare_decoder(decoder: &mut impl ImageDecoder, policy: Policy) -> Result<(), PreviewError> {
+    let (width, height) = decoder.dimensions();
+    check_source(width, height, decoder.total_bytes(), policy)?;
     decoder.set_limits(limits(policy)).map_err(classify_decode)
 }
 
@@ -240,6 +245,7 @@ fn collect_frames(
     Ok((frames, false))
 }
 
+mod heif;
 pub mod ico_mask;
 
 fn raster(
@@ -297,6 +303,10 @@ pub fn decode(
         Ok(format) => {
             let (frames, limited) = raster(data, format, policy)?;
             (frames, limited, None)
+        }
+        Err(_) if heif::is_heif(data) => {
+            let image = heif::decode(data, policy)?;
+            (vec![Frame::new(fitted_bgra(image, policy))], false, None)
         }
         Err(_) => {
             // The renderer has already bounded SVGZ expansion before this second parse.

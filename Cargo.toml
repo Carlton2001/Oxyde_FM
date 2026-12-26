@@ -70,6 +70,9 @@ glob = "0.3.1"
 # has the same version number but an older API.
 gpui = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "d62d34e7670e83f6972ce583a54530bab66e8d9e" }
+# HEIC photos in plain Rust, without `unsafe`: no codec of the system to install. A young
+# project, so pinned: read its changes and advisories before moving to another version.
+heifer = { version = "=1.10.0", default-features = false, features = ["heic"] }
 image = { version = "0.25.1", default-features = false }
 jwalk = "0.9.0"
 libc = "0.2"
@@ -149,6 +152,18 @@ opt-level = 3
 overflow-checks = false
 debug-assertions = false
 [profile.dev.package.weezl]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.heifer]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.heifer-core]
+opt-level = 3
+overflow-checks = false
+debug-assertions = false
+[profile.dev.package.heifer-hevc-dec]
 opt-level = 3
 overflow-checks = false
 debug-assertions = false

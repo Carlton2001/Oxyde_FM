@@ -153,14 +153,19 @@ pub(crate) fn link_icon(is_dir: bool, broken: bool) -> IconType {
 
 pub static IMAGE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [
-        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "tiff", "tif", "odg",
+        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "heic", "heif", "hif", "tiff",
+        "tif", "odg",
     ]
     .into()
 });
 
 /// Subset of images that can be previewed inline (tooltip / inspector).
-pub static PREVIEWABLE_EXTENSIONS: LazyLock<HashSet<&'static str>> =
-    LazyLock::new(|| ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico"].into());
+pub static PREVIEWABLE_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
+    [
+        "png", "jpg", "jpeg", "gif", "bmp", "webp", "svg", "ico", "heic", "heif", "hif",
+    ]
+    .into()
+});
 
 pub static PREVIEWABLE_VIDEO_EXTENSIONS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     [

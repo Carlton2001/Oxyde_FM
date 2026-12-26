@@ -138,3 +138,7 @@ fn one_frame(image: image::RgbaImage) -> Reply {
         natural_size: None,
     }
 }
+
+#[cfg(test)]
+#[path = "linux_preview/tests/worker.rs"]
+mod tests;
