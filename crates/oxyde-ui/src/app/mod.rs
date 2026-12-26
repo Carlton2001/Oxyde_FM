@@ -37,6 +37,8 @@ pub(crate) use updates::{receives_updates, updates_by_hand, UpdateStatus};
 mod pinned_order;
 mod portable_files;
 mod shell_features;
+mod shell_pins;
+mod shortcut_target;
 pub(crate) use pinned_order::{PinnedReorder, PlaceList};
 mod favorites;
 pub(crate) use favorites::eligible as favorites_eligible;
@@ -81,6 +83,7 @@ pub mod main_windows;
 pub(crate) mod network;
 mod open_many;
 pub(crate) mod open_with;
+mod own_shell_commands;
 mod quit;
 pub(crate) mod remote;
 pub(crate) mod results;
@@ -209,8 +212,7 @@ pub(crate) enum ContextMenuContent {
         items: Vec<oxyde_platform_api::models::WinMenuItem>,
         /// The Windows menu the entries come from, which runs their commands.
         session: u64,
-        /// The late submenu of `session` these entries fill, if any.
-        lazy: Option<u32>,
+        level: context_menus::NativeMenuLevel,
     },
     /// The filter panel of a details column.
     ColumnFilter(Box<filters::ColumnFilterPanel>),
@@ -292,6 +294,8 @@ pub struct OxydeApp {
     pub handle: Option<Entity<Self>>,
     pub(crate) next_file_request: u64,
     pub(crate) next_native_menu_request: u64,
+    /// The Windows menu's entries the user pinned to Oxyde's own.
+    shell_pins: shell_pins::ShellPins,
     /// Menus were open at the last render: their closing lets the Windows menu go.
     pub(crate) menus_were_open: bool,
     /// The window's actions bar, listed for its active pane before each frame.
@@ -790,6 +794,7 @@ impl OxydeApp {
             handle: None,
             next_file_request: 0,
             next_native_menu_request: 0,
+            shell_pins: Default::default(),
             cloud_badges: Default::default(),
             next_cloud_change: 0,
             pending_file_requests: std::collections::HashMap::new(),

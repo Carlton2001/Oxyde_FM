@@ -60,6 +60,7 @@ fn open(
             open_up: false,
         });
         this.resolve_cloud_availability_menu(path, cx);
+        this.show_pinned_shell_entries(this.context_action_paths(path), false, cx);
         cx.notify();
     });
     if open_text_menu {
@@ -99,6 +100,8 @@ pub(super) fn item_menu<E: StatefulInteractiveElement + FluentBuilder>(
                     }
                     this.activate_pane(pane_id, cx);
                     this.select_for_context_menu(pane_id, path, cx);
+                    let paths = this.context_action_paths(path);
+                    crate::platform::platform().prefetch_native_context_menu(&paths, false, true);
                 });
             }
         })

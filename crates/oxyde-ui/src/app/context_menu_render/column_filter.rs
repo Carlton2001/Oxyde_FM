@@ -194,6 +194,7 @@ impl OxydeApp {
             id: ("context-menu", m_idx).into(),
             h_app: h.clone(),
             items,
+            pins: Default::default(),
             reserve_icon_space: true,
             is_context_menu: true,
             shortcuts: false,

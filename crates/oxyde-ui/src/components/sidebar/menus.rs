@@ -278,7 +278,7 @@ fn drive_context_menu_raw(
                     h.update(app, |this, cx| this.format_drive(path.clone(), cx));
                 },
             )
-            .icon(IconName::PaintRoller),
+            .icon(IconName::HardDrive),
         );
     }
     items.extend(sidebar_tree_actions(i18n, h, path, None));
@@ -549,7 +549,7 @@ pub(super) fn drive_menu_with_image(
     cx: &App,
     h: Entity<OxydeApp>,
     path: String,
-    releases: DriveActions,
+    mut releases: DriveActions,
     is_remote: bool,
 ) -> Vec<DropdownItem> {
     use crate::i18n::I18nContext;
@@ -558,6 +558,13 @@ pub(super) fn drive_menu_with_image(
     }
     let nameable = h.read(cx).volume_can_be_named(&path);
     let whole = unfolds_whole(&path);
+    // Where the drive unmounts itself (Linux), its Unmount already releases the image. On
+    // Windows, ejecting an image's drive is unmounting it: a single entry does it.
+    let own_release = releases.unmount || releases.eject && !cfg!(target_os = "windows");
+    let image = (!own_release)
+        .then(|| h.read(cx).mounted_image_for_drive(&path))
+        .flatten();
+    releases.eject &= image.is_none();
     let mut items = drive_context_menu(
         cx.i18n(),
         h.clone(),
@@ -569,10 +576,6 @@ pub(super) fn drive_menu_with_image(
     if !whole {
         items = without_unfolding(items, cx.i18n());
     }
-    // Where the drive unmounts itself (Linux), its Unmount already releases the image.
-    let image = (!releases.unmount && !releases.eject)
-        .then(|| h.read(cx).mounted_image_for_drive(&path))
-        .flatten();
     let Some(image) = image else { return items };
     let action = DropdownItem::new(
         cx.i18n().text(Message::UnmountDiskImage).to_string(),
@@ -630,7 +633,7 @@ pub(super) fn volume_context_menu(
                     h.update(app, |this, cx| this.format_unmounted_volume(id.clone(), cx));
                 },
             )
-            .icon(IconName::PaintRoller),
+            .icon(IconName::HardDrive),
         );
     }
     // Nothing is known of a phone before it is mounted.
@@ -772,6 +775,7 @@ pub(crate) fn open_item_menu(
     };
     let scroll_handle = UniformListScrollHandle::new();
     h.update(cx, |this, cx| {
+        let shell_target = selected.clone();
         if let Some(path) = selected {
             this.sidebar_selected_path = Some(path);
         }
@@ -789,6 +793,9 @@ pub(crate) fn open_item_menu(
             native_request_id: None,
             open_up: false,
         });
+        if let Some(path) = shell_target {
+            this.show_pinned_shell_entries(vec![path], false, cx);
+        }
         cx.notify();
     });
 }

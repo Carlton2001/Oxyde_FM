@@ -89,6 +89,7 @@ impl OxydeApp {
         // connects, or asks for credentials, only when the user goes there.
         self.refresh_all(cx);
         self.schedule_update_check(cx);
+        self.warm_pinned_shell_entries(cx);
     }
 
     /// What the sidebar shows and a file chooser shares: the drives, the volumes to mount

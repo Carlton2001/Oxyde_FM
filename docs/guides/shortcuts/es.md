@@ -45,6 +45,7 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | No seleccionar nada | `Ctrl+Mayús+A` |
 | Invertir la selección | `Ctrl+Mayús+I` |
 | Menú contextual | `Menú` · `Mayús+F10` |
+| Más opciones (Windows): mostrar la entrada elegida en el menú principal o quitarla | `P` |
 
 ## Abrir
 

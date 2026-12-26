@@ -354,6 +354,7 @@ impl Render for PropertiesWindow {
                         crate::components::dropdown::GenericDropdown {
                             id: ("properties-menu", index).into(),
                             items: items.clone(),
+                            pins: Default::default(),
                             reserve_icon_space: true,
                             is_context_menu: true,
                             shortcuts: menu.shortcuts,

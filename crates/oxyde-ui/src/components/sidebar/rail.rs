@@ -261,6 +261,7 @@ pub(super) fn render_sidebar_rail(
                         native_request_id: None,
                         open_up: false,
                     });
+                    this.show_pinned_shell_entries(vec![menu_path.clone()], false, cx);
                     cx.notify();
                 });
             })

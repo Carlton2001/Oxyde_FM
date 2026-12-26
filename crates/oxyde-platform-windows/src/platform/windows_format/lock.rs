@@ -69,7 +69,7 @@ fn open(name: &VolumeName, flags: FILE_FLAGS_AND_ATTRIBUTES) -> Result<Device, F
 }
 
 /// Whether the lock was granted within the tries.
-fn lock(volume: &Device, progress: &dyn FormatProgress) -> Result<bool, FormatFailure> {
+pub(super) fn lock(volume: &Device, progress: &dyn FormatProgress) -> Result<bool, FormatFailure> {
     for attempt in 0..LOCK_TRIES {
         if attempt > 0 {
             if progress.cancelled() {

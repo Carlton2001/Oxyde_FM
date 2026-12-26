@@ -262,6 +262,14 @@ pub fn watch_drive_changes(
     Ok(Box::new(registration))
 }
 
+/// Whether `path` is the root of a CD or DVD drive, or of a mounted disc image.
+pub(super) fn is_disc_drive(path: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    const DRIVE_CDROM: u32 = 5;
+    let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe { GetDriveTypeW(windows::core::PCWSTR(wide.as_ptr())) == DRIVE_CDROM }
+}
+
 /// Resolve the mounted volume to its physical disk, then ask PnP for safe removal.
 pub fn eject_drive(path: &str) -> Result<(), VolumeError> {
     use windows::core::PCWSTR;

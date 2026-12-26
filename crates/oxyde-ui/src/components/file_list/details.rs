@@ -731,6 +731,7 @@ fn background_menu(
                 native_request_id: None,
                 open_up: false,
             });
+            this.show_pinned_background_entries(&pane_id, cx);
             cx.notify();
         });
     }

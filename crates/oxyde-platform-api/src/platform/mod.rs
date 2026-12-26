@@ -2007,10 +2007,35 @@ pub trait Platform: Send + Sync {
     }
 
     /// Starts reading the OS context menu of `path` without waiting, so that it is ready
-    /// when asked for; a later read of the same items uses it.
-    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool) {
-        let _ = (path, is_background);
+    /// when asked for; a later read of the same items uses it. `pressed`: at the press whose
+    /// release opens Oxyde's menu, rather than once that menu shows.
+    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool, pressed: bool) {
+        let _ = (path, is_background, pressed);
     }
+
+    /// The OS context menu of `path` if it was read just now. Does not wait.
+    fn ready_native_context_menu(
+        &self,
+        path: &[String],
+        is_background: bool,
+    ) -> Option<crate::models::NativeMenu> {
+        let _ = (path, is_background);
+        None
+    }
+
+    /// As [`Self::native_context_menu_items`], but `None` for items whose menu is only read
+    /// when the user asks for it, such as those of a server.
+    fn early_native_context_menu(
+        &self,
+        path: &[String],
+        is_background: bool,
+    ) -> Result<Option<crate::models::NativeMenu>, String> {
+        let _ = (path, is_background);
+        Ok(None)
+    }
+
+    /// Loads what the first OS context menu would wait for, in the background.
+    fn warm_native_context_menu(&self) {}
 
     /// The menus showing the OS context menu have closed: it may be let go, once a command
     /// picked as they closed has run.

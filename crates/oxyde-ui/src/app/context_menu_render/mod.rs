@@ -111,12 +111,13 @@ impl OxydeApp {
                                 is_background,
                                 items,
                                 session,
-                                ..
+                                level,
                             } => view.render_native_menu(
                                 path,
                                 is_background,
                                 items,
                                 *session,
+                                level,
                                 index,
                                 h,
                                 scroll.clone(),
@@ -209,12 +210,13 @@ impl OxydeApp {
                         is_background,
                         items,
                         session,
-                        ..
+                        level,
                     } => self.render_native_menu(
                         path,
                         is_background,
                         items,
                         *session,
+                        level,
                         m_idx,
                         h,
                         scroll_handle,

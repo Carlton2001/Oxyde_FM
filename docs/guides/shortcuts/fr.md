@@ -45,6 +45,7 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 | Ne rien sélectionner | `Ctrl+Maj+A` |
 | Inverser la sélection | `Ctrl+Maj+I` |
 | Menu contextuel | `Menu` · `Maj+F10` |
+| Plus d'options (Windows) : afficher l'entrée choisie dans le menu principal, ou l'en retirer | `P` |
 
 ## Ouvrir
 

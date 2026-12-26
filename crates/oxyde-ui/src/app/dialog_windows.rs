@@ -84,7 +84,7 @@ impl DialogKind {
             Self::Notice => "icons/circle-x.svg",
             Self::QuitConfirmation => "icons/triangle-exclamation-point.svg",
             Self::OpenMany => "icons/folder-open.svg",
-            Self::Format => "icons/paint-roller.svg",
+            Self::Format => "icons/hard-drive.svg",
         }
     }
 }
@@ -652,6 +652,7 @@ impl Render for DialogWindow {
                         crate::components::dropdown::GenericDropdown {
                             id: ("dialog-text-menu", index).into(),
                             items: items.clone(),
+                            pins: Default::default(),
                             reserve_icon_space: true,
                             is_context_menu: true,
                             shortcuts: menu.shortcuts,

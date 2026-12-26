@@ -47,19 +47,23 @@ impl Volumes for WindowsVolumes {
         super::windows_drives::watch_drive_changes(revision).map(Some)
     }
 
-    /// As Explorer: USB drives eject, local drives with a letter format, removable ones
-    /// in Oxyde's window and the others in Disk Management.
+    /// As Explorer: USB drives and discs eject, local drives with a letter format, removable
+    /// ones in Oxyde's window and the others in Disk Management.
     fn actions(&self, drive: &DriveInfo) -> DriveActions {
         DriveActions {
             unmount: false,
-            eject: drive.is_usb(),
+            eject: drive.is_usb() || drive.drive_type == "cdrom",
             format: super::windows_format::letter(drive).is_some(),
             own_format: super::windows_format::own(drive),
         }
     }
 
     fn eject(&self, path: &str) -> Result<(), VolumeError> {
-        super::windows_drives::eject_drive(path)
+        if super::windows_drives::is_disc_drive(path) {
+            super::windows_format::eject_disc(path)
+        } else {
+            super::windows_drives::eject_drive(path)
+        }
     }
 
     fn format(&self, drive: &DriveInfo, owner: Option<u64>) -> Result<(), VolumeError> {

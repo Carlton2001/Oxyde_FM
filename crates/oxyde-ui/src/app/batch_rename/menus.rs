@@ -807,6 +807,7 @@ impl BatchRenameWindow {
             crate::components::dropdown::GenericDropdown {
                 id: menu.id.clone().into(),
                 items: menu.items.clone(),
+                pins: Default::default(),
                 reserve_icon_space: true,
                 is_context_menu: true,
                 shortcuts: false,

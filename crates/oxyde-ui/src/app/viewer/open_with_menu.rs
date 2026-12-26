@@ -188,6 +188,7 @@ impl Viewer {
         Some(GenericDropdown {
             id: "viewer-open-with-menu".into(),
             items,
+            pins: Default::default(),
             reserve_icon_space: true,
             is_context_menu: false,
             shortcuts: false,

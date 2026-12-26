@@ -155,6 +155,7 @@ pub(super) fn render_grid_file_list(
                             native_request_id: None,
                             open_up: false,
                         });
+                        this.show_pinned_background_entries(&pid, cx);
                         cx.notify();
                     });
                 }
@@ -523,6 +524,7 @@ pub(super) fn render_grid_file_list(
                             native_request_id: None,
                             open_up: false,
                         });
+                        this.show_pinned_background_entries(&pid, cx);
                         cx.notify();
                     });
                 }

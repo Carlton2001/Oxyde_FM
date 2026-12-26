@@ -74,6 +74,7 @@ impl OxydeApp {
             id: ("context-menu", m_idx).into(),
             h_app: h.clone(),
             items: Vec::new(),
+            pins: Default::default(),
             reserve_icon_space: false,
             is_context_menu: true,
             shortcuts: false,

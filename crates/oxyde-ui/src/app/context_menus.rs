@@ -9,6 +9,47 @@ pub(super) const NATIVE_MENU_TIMEOUT: std::time::Duration = std::time::Duration:
 const MAX_NATIVE_MENU_LOADS: usize = 4;
 static NATIVE_MENU_LOADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
+/// What the entries of a Windows menu are.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NativeMenuLevel {
+    /// The whole menu, as More options shows it.
+    Menu,
+    /// One of its submenus, as read with it.
+    Submenu,
+    /// Submenu `lazy` of `session`, which its extension fills only as it opens.
+    Late { session: u64, lazy: u32 },
+    /// The submenu of the entry pinned by this verb.
+    Pinned(String),
+}
+
+/// With system icons, the bitmap Windows gives the entry, which names the application behind
+/// it; otherwise Oxyde's icon for a command it recognizes, in the first level.
+pub(super) fn native_entry_icon(
+    entry: &oxyde_platform_api::models::WinMenuItem,
+    system_icons: bool,
+    first_level: bool,
+) -> Option<crate::components::dropdown::IconName> {
+    #[cfg(target_os = "windows")]
+    let shell = entry
+        .icon
+        .as_ref()
+        .filter(|_| system_icons)
+        .and_then(crate::components::icons::menu_icon)
+        .map(crate::components::dropdown::IconName::ShellIcon);
+    #[cfg(not(target_os = "windows"))]
+    let shell = {
+        let _ = system_icons;
+        None
+    };
+    shell.or_else(|| {
+        first_level
+            .then(|| {
+                crate::components::dropdown::native_menu_icon(entry.verb.as_deref(), &entry.label)
+            })
+            .flatten()
+    })
+}
+
 /// Counts one native menu load until its Shell call returns.
 pub(super) struct NativeMenuLoad;
 
@@ -256,7 +297,7 @@ impl OxydeApp {
                 ContextMenuContent::NativeItems {
                     path: child_path,
                     is_background: child_background,
-                    lazy: None,
+                    level: NativeMenuLevel::Menu,
                     ..
                 } if child_path == &path && *child_background == is_background
             ) && (child.native_request_id.is_some()
@@ -268,7 +309,7 @@ impl OxydeApp {
         self.load_native_menu(
             parent_menu_idx + 1,
             (path, is_background),
-            None,
+            NativeMenuLevel::Menu,
             position,
             open_left,
             cx,
@@ -284,7 +325,14 @@ impl OxydeApp {
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
-        self.load_native_menu(0, (paths, is_background), None, position, false, cx);
+        self.load_native_menu(
+            0,
+            (paths, is_background),
+            NativeMenuLevel::Menu,
+            position,
+            false,
+            cx,
+        );
     }
 
     /// Opens `submenu` (session, number) of a Windows menu, which its extension fills
@@ -299,39 +347,28 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         let (session, lazy) = submenu;
+        let level = NativeMenuLevel::Late { session, lazy };
         let open = self
             .context_menus
             .get(parent_menu_idx + 1)
             .is_some_and(|child| {
                 matches!(
                     &child.content,
-                    ContextMenuContent::NativeItems {
-                        session: child_session,
-                        lazy: Some(child_lazy),
-                        ..
-                    } if *child_session == session && *child_lazy == lazy
+                    ContextMenuContent::NativeItems { level: shown, .. } if *shown == level
                 )
             });
         if !open {
-            self.load_native_menu(
-                parent_menu_idx + 1,
-                target,
-                Some(submenu),
-                position,
-                open_left,
-                cx,
-            );
+            self.load_native_menu(parent_menu_idx + 1, target, level, position, open_left, cx);
         }
     }
 
-    /// Shows the Windows menu of `target` (paths, empty space), or its late submenu
-    /// `submenu` (session, number), as menu `index` once read: beside its parent, or
-    /// on its own at 0.
-    fn load_native_menu(
+    /// Shows the Windows menu of `target` (paths, empty space), or the submenu `level` names,
+    /// as menu `index` once read: beside its parent, or on its own at 0.
+    pub(super) fn load_native_menu(
         &mut self,
         index: usize,
         target: (Vec<String>, bool),
-        submenu: Option<(u64, u32)>,
+        level: NativeMenuLevel,
         position: Point<Pixels>,
         open_left: bool,
         cx: &mut Context<Self>,
@@ -359,8 +396,11 @@ impl OxydeApp {
                     label: cx.i18n().text(Message::NativeMenuLoading).to_string(),
                     ..Default::default()
                 }],
-                session: submenu.map_or(0, |(session, _)| session),
-                lazy: submenu.map(|(_, lazy)| lazy),
+                session: match level {
+                    NativeMenuLevel::Late { session, .. } => session,
+                    _ => 0,
+                },
+                level: level.clone(),
             },
             scroll_handle: UniformListScrollHandle::new(),
             width: px(0.0),
@@ -378,18 +418,24 @@ impl OxydeApp {
             async move {
                 // A Shell extension can block its call forever, and the call cannot
                 // be cancelled: the menu reports it, and stuck threads stay bounded.
+                let whole = level == NativeMenuLevel::Menu;
                 let load = NativeMenuLoad::start().map(|load| {
                     let path_for_worker = path.clone();
                     tokio::task::spawn_blocking(move || {
                         let _load = load;
                         let platform = crate::platform::platform();
-                        match submenu {
-                            None => platform
+                        match level {
+                            NativeMenuLevel::Menu | NativeMenuLevel::Submenu => platform
                                 .native_context_menu_items(&path_for_worker, is_background)
                                 .map(|menu| (menu.session, menu.items)),
-                            Some((session, lazy)) => platform
+                            NativeMenuLevel::Late { session, lazy } => platform
                                 .native_context_submenu_items(session, lazy)
                                 .map(|items| (session, items)),
+                            NativeMenuLevel::Pinned(pin) => super::shell_pins::read_submenu(
+                                &path_for_worker,
+                                is_background,
+                                &pin,
+                            ),
                         }
                     })
                 });
@@ -424,6 +470,14 @@ impl OxydeApp {
                     }
                 };
                 handle.update(&mut cx, move |this, cx| {
+                    let result = result.map(|(session, items)| {
+                        if whole {
+                            let items = this.without_own_commands(items, cx.i18n());
+                            (session, this.without_pinned_rows(items))
+                        } else {
+                            (session, items)
+                        }
+                    });
                     let Some(menu) = this.context_menus.get_mut(index) else {
                         return;
                     };
@@ -473,13 +527,30 @@ impl OxydeApp {
         creates_item: bool,
         cx: &mut Context<Self>,
     ) {
+        let (paths, entry) = (path.clone(), item.clone());
+        let otherwise = move |this: &mut Self, cx: &mut Context<Self>| {
+            this.run_native_menu_action(
+                paths,
+                None,
+                true,
+                move |path| {
+                    crate::platform::platform()
+                        .execute_native_context_menu_item(path, &entry, false, session)
+                },
+                cx,
+            );
+        };
+        if self.show_shortcut_target(&path, &item, is_background, otherwise, cx) {
+            return;
+        }
         let opens_media = !is_background
-            && self.context_menus.iter().any(|menu| match &menu.content {
-                ContextMenuContent::NativeItems { items, .. } => {
-                    native_action_opens_media(items, item.id, false)
-                }
-                _ => false,
-            });
+            && (native_action_opens_media(std::slice::from_ref(&item), item.id, false)
+                || self.context_menus.iter().any(|menu| match &menu.content {
+                    ContextMenuContent::NativeItems { items, .. } => {
+                        native_action_opens_media(items, item.id, false)
+                    }
+                    _ => false,
+                }));
         self.context_menus.clear();
         if opens_media {
             for path in &path {

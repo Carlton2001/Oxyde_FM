@@ -38,10 +38,16 @@ impl OxydeApp {
             .collect();
 
         let items_cap = items.to_vec();
+        let pins = if m_idx == 0 {
+            self.pinned_row_pins(&scroll_handle, &h)
+        } else {
+            Default::default()
+        };
         GenericDropdown {
             id: ("context-menu", m_idx).into(),
             h_app: h.clone(),
             items: dropdown_items,
+            pins,
             reserve_icon_space: true,
             is_context_menu: true,
             shortcuts: self

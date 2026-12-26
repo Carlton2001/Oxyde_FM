@@ -554,7 +554,11 @@ pub(super) fn render_sidebar_rows(
                             h.update(cx, |this, _| this.sidebar_selected_path = Some(p.clone()));
                             if !SECONDARY_DRAG {
                                 menu(e.position, cx);
+                                return;
                             }
+                            let paths = std::slice::from_ref(&p);
+                            crate::platform::platform()
+                                .prefetch_native_context_menu(paths, false, true);
                         }
                     })
                     .when(SECONDARY_DRAG, |row| {

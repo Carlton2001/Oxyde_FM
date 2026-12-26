@@ -949,8 +949,37 @@ impl Platform for WindowsPlatform {
         Ok(menu)
     }
 
-    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool) {
-        super::windows_shell::menu_session::prefetch(path, is_background);
+    fn prefetch_native_context_menu(&self, path: &[String], is_background: bool, pressed: bool) {
+        super::windows_shell::menu_session::prefetch(path, is_background, pressed);
+    }
+
+    fn ready_native_context_menu(
+        &self,
+        path: &[String],
+        is_background: bool,
+    ) -> Option<crate::models::NativeMenu> {
+        let mut menu = super::windows_shell::menu_session::ready(path, is_background)?;
+        if is_background {
+            super::windows_shell::new_menu::remove_new_submenu(&mut menu.items);
+        }
+        Some(menu)
+    }
+
+    fn early_native_context_menu(
+        &self,
+        path: &[String],
+        is_background: bool,
+    ) -> Result<Option<crate::models::NativeMenu>, String> {
+        let mut menu = super::windows_shell::menu_session::read_early(path, is_background)
+            .map_err(|error| error.to_string())?;
+        if let Some(menu) = menu.as_mut().filter(|_| is_background) {
+            super::windows_shell::new_menu::remove_new_submenu(&mut menu.items);
+        }
+        Ok(menu)
+    }
+
+    fn warm_native_context_menu(&self) {
+        super::windows_shell::menu_session::warm_up();
     }
 
     fn release_native_context_menu(&self) {

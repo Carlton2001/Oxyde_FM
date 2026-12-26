@@ -139,7 +139,7 @@ pub(super) fn prefetch_more_options(
 ) {
     let label = i18n.text(Message::MoreOptions);
     if items.iter().any(|item| item.label == label.as_ref()) {
-        crate::platform::platform().prefetch_native_context_menu(&paths(), is_background);
+        crate::platform::platform().prefetch_native_context_menu(&paths(), is_background, false);
     }
 }
 

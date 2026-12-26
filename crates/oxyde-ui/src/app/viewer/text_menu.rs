@@ -137,6 +137,7 @@ impl Viewer {
                 .child(GenericDropdown {
                     id: "viewer-text-menu".into(),
                     items,
+                    pins: Default::default(),
                     reserve_icon_space: true,
                     is_context_menu: true,
                     shortcuts: true,

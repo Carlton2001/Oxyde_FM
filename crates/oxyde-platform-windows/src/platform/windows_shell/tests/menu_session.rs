@@ -196,7 +196,7 @@ fn a_prefetched_menu_answers_at_once() {
     };
     let (cold, cold_took) = timed(&files[..1]);
     let (_, again_took) = timed(&files[1..2]);
-    prefetch(&files[2..], false);
+    prefetch(&files[2..], false, false);
     std::thread::sleep(Duration::from_secs(2));
     let (warm, warm_took) = timed(&files[2..]);
     eprintln!(

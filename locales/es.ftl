@@ -478,6 +478,9 @@ new-template-name = Nuevo { $type }
 new-item-numbered = { $name } ({ $number })
 
 native-menu-empty = No hay comandos disponibles
+native-menu-entry-gone = Windows ya no ofrece este comando aquí
+native-menu-pin-entry = Mostrar en el menú principal
+native-menu-unpin-entry = Dejar en Más opciones
 
 native-menu-failed = No se pudo cargar el menú del sistema: { $detail }
 shell-name-unaddressable = El Shell de Windows no puede tratar un elemento cuyo nombre termina en punto o espacio: { $path }

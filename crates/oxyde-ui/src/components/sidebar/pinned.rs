@@ -418,6 +418,7 @@ fn render_pinned_contents(
                         native_request_id: None,
                         open_up: false,
                     });
+                    this.show_pinned_shell_entries(vec![context_path.clone()], false, cx);
                     cx.notify();
                 });
             }),

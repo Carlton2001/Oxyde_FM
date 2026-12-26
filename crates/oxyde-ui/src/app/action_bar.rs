@@ -199,7 +199,7 @@ const SLOTS: &[Slot] = &[
     ),
     menu(
         6,
-        &[(Label(Message::MoreOptions), "icons/circle-ellipsis.svg")],
+        &[(Label(Message::MoreOptions), "icons/ellipsis-vertical.svg")],
         Dropdown::MoreOptions,
     ),
 ];

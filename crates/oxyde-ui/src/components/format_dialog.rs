@@ -414,7 +414,7 @@ pub(crate) fn render(
         i18n.text_with_args(Message::FormatTitle, &title),
         body,
     )
-    .title_icon("icons/paint-roller.svg")
+    .title_icon("icons/hard-drive.svg")
     .on_close(move |_, cx| close.update(cx, |view, cx| view.cancel_format_prompt(cx)))
     .button(
         dialog::button(

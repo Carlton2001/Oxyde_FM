@@ -36,6 +36,7 @@ pub(crate) fn text_menu<T: 'static, S: ScrollbarState + 'static>(
             GenericDropdown {
                 id: id.clone().into(),
                 items: items.clone(),
+                pins: Default::default(),
                 reserve_icon_space: true,
                 is_context_menu: true,
                 shortcuts: false,

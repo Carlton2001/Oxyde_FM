@@ -48,7 +48,9 @@ On Windows the handler opens the whole selection, which must share one extension
 
 ## More options (Windows)
 
-The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`). Commands Oxyde already offers are removed (`windows_shell/menu_read.rs`).
+The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`). Commands every menu of Oxyde has are removed (`windows_shell/menu_read.rs`). Those it offers on some items only (format, eject, disconnect, mount, extract, cloud availability) are removed where its own menu shows them (`app/own_shell_commands.rs`), and the commands an extension adds twice are shown once.
+
+"Open file location" of a shortcut shows the target in Oxyde (`app/shortcut_target.rs`). A drive's Rename stays left out: Windows only runs it inside File Explorer.
 
 ### Menu thread
 
@@ -57,9 +59,19 @@ The Shell's menu of the selection or background, drawn by Oxyde (`app/context_me
 - The menu is released 2 s after Oxyde's menus close, or after 5 idle minutes.
 - A thread running a command serves no other menu. One busy for 8 s is left and replaced, four at most.
 
+### Pinned entries
+
+A pin at the end of the row under the pointer or the keyboard, or P, shows an entry in Oxyde's own menu, above More options (`app/shell_pins.rs`).
+
+- Entries are kept by canonical verb (`pinned_shell_entries`, kept by a preferences reset), never by label. An entry without a verb has no pin.
+- Rows come from the Windows menu, or from the last item of the same kind until it is read; a click before that waits for it. A row no longer offered is dimmed in place.
+- Where the menu is read on demand only (below), pinned entries stay in More options.
+
 ### Prefetch and late submenus
 
-- Opening a context menu prefetches the Windows menu 100 ms later; More options reuses one read in the last 30 s. Network and removable locations, missing items and selections over 64 are read on demand only.
+- Pressing the right button on an item reads its Windows menu, which opens on release. Menus opened otherwise prefetch it 100 ms later, or at once with pinned entries. More options reuses one read in the last 30 s.
+- With pinned entries, two reads two seconds after start load the extensions.
+- Network and removable locations, missing items and selections over 64 are read on demand only.
 - Slow submenus are filled later, waiting at most 1.5 s when opened.
 - A released menu is read again and the command matched by label and verb, refused if ambiguous.
 

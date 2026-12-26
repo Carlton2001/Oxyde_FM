@@ -32,6 +32,9 @@ pub(crate) fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) ->
 #[cfg(test)]
 #[path = "dropdown/tests/context_shortcuts.rs"]
 mod context_shortcuts;
+#[cfg(test)]
+#[path = "dropdown/tests/native_icons.rs"]
+mod native_icons;
 
 #[derive(Clone)]
 pub enum IconName {
@@ -112,6 +115,7 @@ pub enum IconName {
     BrushCleaning,
     CheckCircle,
     Pencil,
+    SquarePen,
     ExternalLink,
     ShieldCheck,
     Archive,
@@ -125,11 +129,11 @@ pub enum IconName {
     ChevronUp,
     CircleX,
     Eraser,
-    PaintRoller,
     Trash,
     TrashPermanent,
     Restore,
     CopyPlus,
+    AppWindow,
     AppWindowPlus,
     RectangleHorizontalPlus,
     CopyX,
@@ -196,6 +200,7 @@ impl IconName {
             Self::BrushCleaning => "icons/brush-cleaning.svg",
             Self::CheckCircle => "icons/circle-check.svg",
             Self::Pencil => "icons/pencil.svg",
+            Self::SquarePen => "icons/square-pen.svg",
             Self::ExternalLink => "icons/external-link.svg",
             Self::ShieldCheck => "icons/shield-check.svg",
             Self::Archive => "icons/archive.svg",
@@ -203,17 +208,17 @@ impl IconName {
             Self::ClipboardPaste => "icons/clipboard-paste.svg",
             Self::FolderPlus => "icons/folder-plus.svg",
             Self::FilePlus => "icons/file-plus.svg",
-            Self::Ellipsis => "icons/circle-ellipsis.svg",
+            Self::Ellipsis => "icons/ellipsis.svg",
             Self::ChevronDown => "icons/chevron-down.svg",
             Self::ChevronRight => "icons/chevron-right.svg",
             Self::ChevronUp => "icons/chevron-up.svg",
             Self::CircleX => "icons/circle-x.svg",
             Self::Eraser => "icons/eraser.svg",
-            Self::PaintRoller => "icons/paint-roller.svg",
             Self::Restore => "icons/rotate-ccw.svg",
             Self::TrashPermanent => "icons/trash-off.svg",
             Self::Trash => "icons/trash.svg",
             Self::CopyPlus => "icons/copy-plus.svg",
+            Self::AppWindow => "icons/app-window.svg",
             Self::AppWindowPlus => "icons/app-window-plus.svg",
             Self::RectangleHorizontalPlus => "icons/rectangle-horizontal-plus.svg",
             Self::Plus => "icons/plus.svg",
@@ -245,6 +250,13 @@ pub fn native_menu_icon(verb: Option<&str>, label: &str) -> Option<IconName> {
 
     if verb == "runas" || has(&["administrateur", "administrator"]) {
         Some(IconName::Shield)
+    } else if verb == "opencontaining" {
+        Some(IconName::FolderSearch)
+    } else if has(&["git ", "github", "commit", "tortoisegit"]) {
+        Some(IconName::GitBranch)
+    } else if has(&["ouvrir", "open"]) && has(&[" avec ", " dans ", " with ", " in "]) {
+        // In an application: the open folder is Open's.
+        Some(IconName::AppWindow)
     } else if verb == "open" || has(&["ouvrir", "open"]) {
         Some(IconName::FolderOpen)
     } else if verb == "print" || has(&["imprimer", "print"]) {
@@ -254,15 +266,14 @@ pub fn native_menu_icon(verb: Option<&str>, label: &str) -> Option<IconName> {
     } else if verb == "play" || has(&["jouer", "lecture", "play"]) {
         Some(IconName::Play)
     } else if verb == "edit" || has(&["modifier", "edit"]) {
-        Some(IconName::Pencil)
+        // The pencil is Rename's.
+        Some(IconName::SquarePen)
     } else if verb == "find" || has(&["rechercher", "find"]) {
         Some(IconName::Search)
     } else if has(&["code", "visual studio"]) {
         Some(IconName::Code)
     } else if has(&["terminal", "powershell", "cmd"]) {
         Some(IconName::Terminal)
-    } else if has(&["git ", "github", "commit", "tortoisegit"]) {
-        Some(IconName::GitBranch)
     } else if verb == "share" || has(&["partager", "share"]) {
         Some(IconName::Share)
     } else if has(&[
@@ -354,10 +365,30 @@ impl DropdownItem {
     }
 }
 
+/// A row's pin, which moves its entry to another menu from the next opening on. Barely
+/// there: it shows while the pointer or the keyboard is on the row, and stays once the entry
+/// is to move.
+pub struct RowPin {
+    /// The row is in the menu entries are pinned to.
+    pub in_main_menu: bool,
+    pub moves: bool,
+    pub toggle: Rc<dyn Fn(&mut App)>,
+}
+
+/// Pins by index in `GenericDropdown::items`.
+pub type RowPins = std::collections::HashMap<usize, RowPin>;
+
+const PIN_GROUP: &str = "dropdown-pinnable-row";
+const PIN_BUTTON_GROUP: &str = "dropdown-pin";
+const PIN_SIZE: Rems = rems(0.75);
+/// The pin's column: easier to hit than the drawing.
+const PIN_WIDTH: Rems = rems(1.25);
+
 #[derive(IntoElement)]
 pub struct GenericDropdown<T: crate::components::scrollbar::ScrollbarState + 'static = OxydeApp> {
     pub id: ElementId,
     pub items: Vec<DropdownItem>,
+    pub pins: RowPins,
     /// Keep labels aligned when some rows have no icon.
     pub reserve_icon_space: bool,
     pub is_context_menu: bool,
@@ -447,7 +478,11 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
             })
             .reduce(f32::max);
 
-        for item in &self.items {
+        // Pins share a column, before the submenu arrows.
+        let arrow_after_pin = |index: &usize| self.items[*index].has_submenu;
+        let arrows_after_pins = self.pins.keys().any(arrow_after_pin);
+
+        for (index, item) in self.items.iter().enumerate() {
             let line = text_system.shape_line(
                 item.label.clone().into(),
                 rem_pixels(rems(0.8125)),
@@ -523,6 +558,16 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                 );
                 line.width.as_f32().max(logical(12.0)) + logical(16.0)
             });
+            let pin_width = if self.pins.contains_key(&index) {
+                let arrow = if arrows_after_pins && !item.has_submenu {
+                    logical(14.0)
+                } else {
+                    0.0
+                };
+                rem_pixels(PIN_WIDTH).as_f32() + arrow
+            } else {
+                0.0
+            };
             // Row padding (16) + optional icon slot + optional submenu arrow.
             calculated_width = calculated_width.max(
                 line.width.as_f32()
@@ -530,7 +575,8 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                     + icon_width
                     + chevron_width
                     + badge_width
-                    + shortcut_width,
+                    + shortcut_width
+                    + pin_width,
             );
         }
 
@@ -618,6 +664,8 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
         let shows_shortcuts = self.shortcuts;
         let on_item_hover = self.on_item_hover.clone();
         let reserve_icon_space = self.reserve_icon_space;
+        let mut pins = std::mem::take(&mut self.pins);
+        let chosen_row = crate::components::popup::keyboard::chosen_row(window, cx);
 
         let framed = self.header.is_some() || self.footer.is_some();
         let mut scrollbar = has_scrollbar.then(|| {
@@ -702,9 +750,13 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                                     let key_bounds = row_bounds.clone();
                                     let submenu: Option<crate::components::popup::keyboard::Action> = if item.has_submenu { key_hover.map(|hover| Rc::new(move |window: &mut Window, cx: &mut App| { let position = key_bounds.get().map(|bounds| bounds.origin).unwrap_or_default(); hover(original_ix, crate::components::popup::owner_point(window, cx, position), cx); }) as crate::components::popup::keyboard::Action) } else { None };
                                     let key_action = if item.has_submenu && !split_copy { submenu.clone().unwrap_or(key_action) } else { key_action };
+                                    let pin = pins.remove(&original_ix);
+                                    let key_pin = pin.as_ref().map(|pin| (pin.toggle.clone(), row_bounds.clone()));
+                                    let chosen = chosen_row == Some(items[..ix].iter().filter(|item| !item.is_dimmed).count());
                                     let row = div()
                                         // Keep action hover state stable across menu renders.
                                         .id(("dropdown-item", ix))
+                                        .when(pin.is_some(), |row| row.group(PIN_GROUP))
                                         .w(px(list_w_inner))
                                         .h(px(item_h))
                                         .px(rems(0.5))
@@ -835,6 +887,10 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                                             div().flex_none().w(rems(0.0625)).h(rems(1.0))
                                                 .mx(rems(0.25)).bg(theme.border)
                                         ))
+                                        .when_some(pin, |row, pin| row.child(render_pin(pin, ix, chosen, &theme, cx))
+                                            .when(arrows_after_pins && !item.has_submenu, |row| {
+                                                row.child(div().flex_none().w(rems(0.875)))
+                                            }))
                                         // Submenu arrow
                                         .when(item.has_submenu, |s| {
                                             s.child(
@@ -855,7 +911,7 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                                             div().h(px(separator_height)).px(rems(0.5)).flex().items_center()
                                                 .child(div().w_full().h(rems(0.0625)).bg(menu_border)),
                                         ))
-                                        .child(if is_dimmed { row.into_any_element() } else { crate::components::popup::keyboard::item(row, key_action, submenu, Some((base_scroll_handle.clone(), ix))).start_at(initial).into_any_element() })
+                                        .child(if is_dimmed { row.into_any_element() } else { crate::components::popup::keyboard::item(row, key_action, submenu, Some((base_scroll_handle.clone(), ix))).start_at(initial).pin(key_pin).into_any_element() })
                                 })
                                 .collect::<Vec<_>>()
                     })
@@ -887,4 +943,61 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
             });
         crate::components::popup::keyboard::integrated(keys.0, keys.1, menu)
     }
+}
+
+/// `chosen`: the keyboard is on the row, where P does what a click on the pin does.
+fn render_pin(
+    pin: RowPin,
+    row: usize,
+    chosen: bool,
+    theme: &crate::theme::OxydeTheme,
+    cx: &App,
+) -> AnyElement {
+    use crate::components::tooltip::{NativeTooltipExt, Tooltip};
+    let RowPin {
+        in_main_menu,
+        moves,
+        toggle,
+    } = pin;
+    let label = cx.i18n().text(if in_main_menu == moves {
+        Message::NativeMenuPinEntry
+    } else {
+        Message::NativeMenuUnpinEntry
+    });
+    let strong = theme.text;
+    div()
+        .id(("dropdown-pin", row))
+        .flex_none()
+        .h_full()
+        .w(PIN_WIDTH)
+        .flex()
+        .items_center()
+        .justify_end()
+        .group(PIN_BUTTON_GROUP)
+        // The icon's own group style only colors it: an element keeps a single one.
+        .when(!moves && !chosen, |pin| {
+            pin.opacity(0.0)
+                .group_hover(PIN_GROUP, |pin| pin.opacity(1.0))
+        })
+        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+            cx.stop_propagation();
+            crate::components::popup::with_owner(window, cx, |_, cx| toggle(cx));
+        })
+        .native_tooltip(Tooltip::with_shortcut(label, Some("P".into())))
+        .child(
+            svg()
+                .path(if in_main_menu {
+                    IconName::PinOff.svg_path()
+                } else {
+                    IconName::Pin.svg_path()
+                })
+                .size(PIN_SIZE)
+                .text_color(if moves {
+                    theme.accent
+                } else {
+                    theme.icon_disabled
+                })
+                .group_hover(PIN_BUTTON_GROUP, move |pin| pin.text_color(strong)),
+        )
+        .into_any_element()
 }

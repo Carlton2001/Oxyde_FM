@@ -45,6 +45,7 @@ In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und
 | Nichts auswählen | `Strg+Umschalt+A` |
 | Auswahl umkehren | `Strg+Umschalt+I` |
 | Kontextmenü | `Menü` · `Umschalt+F10` |
+| Weitere Optionen (Windows): gewählten Eintrag im Hauptmenü anzeigen oder daraus entfernen | `P` |
 
 ## Öffnen
 

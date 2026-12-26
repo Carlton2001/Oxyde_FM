@@ -1,6 +1,6 @@
 use crate::app::context_menus::{
-    context_menu_contains_point, context_menu_height, context_menu_visible_top,
-    native_menu_max_height,
+    context_menu_contains_point, context_menu_height, context_menu_visible_top, native_entry_icon,
+    native_menu_max_height, NativeMenuLevel,
 };
 use crate::app::{ContextMenuContent, ContextMenuInstance, DragTarget, OxydeApp};
 use crate::components::dropdown::GenericDropdown;
@@ -16,6 +16,7 @@ impl OxydeApp {
         is_background: &bool,
         items: &Vec<oxyde_platform_api::models::WinMenuItem>,
         session: u64,
+        level: &NativeMenuLevel,
         m_idx: usize,
         h: Entity<Self>,
         scroll_handle: UniformListScrollHandle,
@@ -27,33 +28,16 @@ impl OxydeApp {
         let is_bg_cap = *is_background;
         let h_app = h.clone();
         let items_cap = items.clone();
-        // With system icons, the bitmap Windows gives the entry, which names the
-        // application behind it; otherwise Oxyde's icon for a command it recognizes, in
-        // the first level.
         let system_icons = self.use_system_icons();
-        let icon = |item: &oxyde_platform_api::models::WinMenuItem| {
-            #[cfg(target_os = "windows")]
-            let shell = item
-                .icon
-                .as_ref()
-                .filter(|_| system_icons)
-                .and_then(crate::components::icons::menu_icon)
-                .map(crate::components::dropdown::IconName::ShellIcon);
-            #[cfg(not(target_os = "windows"))]
-            let shell = None;
-            shell.or_else(|| {
-                (m_idx == 1)
-                    .then(|| {
-                        crate::components::dropdown::native_menu_icon(
-                            item.verb.as_deref(),
-                            &item.label,
-                        )
-                    })
-                    .flatten()
-            })
-        };
+        let whole = *level == NativeMenuLevel::Menu;
+        let first_level = whole && m_idx == 1;
         let reserve_icon_space =
-            m_idx == 1 || system_icons && items.iter().any(|item| item.icon.is_some());
+            first_level || system_icons && items.iter().any(|item| item.icon.is_some());
+        let pins = if whole {
+            self.native_menu_pins(items, &h)
+        } else {
+            Default::default()
+        };
 
         let dropdown_items = items
             .iter()
@@ -66,7 +50,7 @@ impl OxydeApp {
 
                 crate::components::dropdown::DropdownItem {
                     label: it.label.clone(),
-                    icon: icon(it),
+                    icon: native_entry_icon(it, system_icons, first_level),
                     badge: None,
                     stay_open: has_sub,
                     has_submenu: has_sub,
@@ -128,6 +112,7 @@ impl OxydeApp {
             id: ("context-menu", m_idx).into(),
             h_app: h.clone(),
             items: dropdown_items,
+            pins,
             reserve_icon_space,
             is_context_menu: true,
             shortcuts: false,
@@ -280,7 +265,7 @@ impl OxydeApp {
                                                                     is_background: is_bg_cap,
                                                                     items: sub_items_cap,
                                                                     session,
-                                                                    lazy: None,
+                                                                    level: NativeMenuLevel::Submenu,
                                                                 },
                                                                 scroll_handle: UniformListScrollHandle::new(),
                                                                 width: px(0.0),

@@ -94,6 +94,14 @@ thread_local! {
 }
 
 static NEXT_SESSION: AtomicU64 = AtomicU64::new(1);
+/// The menu held, as read: the interface takes it without asking the menu thread.
+static READY: Mutex<Option<Ready>> = Mutex::new(None);
+
+struct Ready {
+    key: Key,
+    read_at: Instant,
+    menu: NativeMenu,
+}
 static SLOW: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn expired() -> CommandError {
@@ -111,9 +119,67 @@ pub(in crate::platform) fn read(
     menu_thread::call(move || read_here(key, REUSE_FOR))?
 }
 
+/// The menu of these items if it was read just now, without waiting.
+pub(in crate::platform) fn ready(paths: &[String], background: bool) -> Option<NativeMenu> {
+    lock(&READY)
+        .as_ref()
+        .filter(|ready| {
+            ready.key.background == background
+                && ready.key.paths == paths
+                && ready.read_at.elapsed() < REUSE_FOR
+        })
+        .map(|ready| ready.menu.clone())
+}
+
+/// Reads and waits, except for what a prefetch leaves out: `None`.
+pub(in crate::platform) fn read_early(
+    paths: &[String],
+    background: bool,
+) -> Result<Option<NativeMenu>, CommandError> {
+    if paths.is_empty() || paths.len() > PREFETCH_MAX_ITEMS {
+        return Ok(None);
+    }
+    let key = Key {
+        paths: paths.to_vec(),
+        background,
+    };
+    menu_thread::call(move || {
+        worth_prefetching(&key)
+            .then(|| read_here(key, REUSE_FOR))
+            .transpose()
+    })?
+}
+
+/// Loads the extensions of files and folders with a read of two that every Windows has, for
+/// the first menu asked for not to wait for them. Gives way to any request.
+pub(in crate::platform) fn warm_up() {
+    let Some(windows) = std::env::var_os("SystemRoot").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let samples = [windows.join("win.ini"), windows].map(|path| Key {
+        paths: vec![path.to_string_lossy().into_owned()],
+        background: false,
+    });
+    menu_thread::prefetch(
+        move || {
+            for key in samples {
+                if menu_thread::job_waiting() {
+                    break;
+                }
+                if let Err(error) = open(key, false) {
+                    log::debug!("Windows menu warm-up failed: {error}");
+                }
+                MENU.with(|menu| menu.borrow_mut().take());
+            }
+        },
+        Duration::ZERO,
+    );
+}
+
 /// Does not wait: the menu thread reads the menu once the context menu has shown, unless a
-/// request comes first.
-pub(in crate::platform) fn prefetch(paths: &[String], background: bool) {
+/// request comes first. `pressed`: the button that will open the context menu has just gone
+/// down, which leaves the time of a click to read it; it is let go soon if none opens.
+pub(in crate::platform) fn prefetch(paths: &[String], background: bool, pressed: bool) {
     if paths.is_empty() || paths.len() > PREFETCH_MAX_ITEMS {
         return;
     }
@@ -126,22 +192,30 @@ pub(in crate::platform) fn prefetch(paths: &[String], background: bool) {
             if worth_prefetching(&key) {
                 if let Err(error) = read_here(key, PREFETCH_AGAIN_AFTER) {
                     log::debug!("Windows menu prefetch failed: {error}");
+                } else if pressed {
+                    close_here();
                 }
             }
         },
-        PREFETCH_DELAY,
+        if pressed {
+            Duration::ZERO
+        } else {
+            PREFETCH_DELAY
+        },
     );
 }
 
 /// The menus showing it have closed: the menu goes shortly, and a prefetch not started yet
 /// is not read.
 pub(in crate::platform) fn close() {
-    menu_thread::post_dropping_prefetches(|| {
-        SESSION.with(|session| {
-            if let Some(session) = session.borrow_mut().as_mut() {
-                session.closed_at = Some(Instant::now());
-            }
-        });
+    menu_thread::post_dropping_prefetches(close_here);
+}
+
+fn close_here() {
+    SESSION.with(|session| {
+        if let Some(session) = session.borrow_mut().as_mut() {
+            session.closed_at = Some(Instant::now());
+        }
     });
 }
 
@@ -205,6 +279,11 @@ fn read_here(key: Key, reuse: Duration) -> Result<NativeMenu, CommandError> {
     release();
     let session = open(key, true)?;
     let menu = session.snapshot();
+    *lock(&READY) = Some(Ready {
+        key: session.key.clone(),
+        read_at: session.read_at,
+        menu: menu.clone(),
+    });
     SESSION.with(|current| *current.borrow_mut() = Some(session));
     Ok(menu)
 }
@@ -448,8 +527,16 @@ pub(super) fn forward(message: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LR
 /// Lets the menu of this thread go.
 pub(super) fn release() {
     let session = SESSION.with(|session| session.borrow_mut().take());
+    if let Some(session) = &session {
+        forget_ready(session.id);
+    }
     drop(session);
     MENU.with(|menu| menu.borrow_mut().take());
+}
+
+/// Another menu thread may have read a later menu since.
+fn forget_ready(id: u64) {
+    lock(&READY).take_if(|ready| ready.menu.session == id);
 }
 
 fn invoke_here(id: u64, key: Key, item: &WinMenuItem) -> Result<(), CommandError> {
@@ -458,6 +545,9 @@ fn invoke_here(id: u64, key: Key, item: &WinMenuItem) -> Result<(), CommandError
             .borrow_mut()
             .take_if(|session| session.id == id && session.key == key)
     });
+    if held.is_some() {
+        forget_ready(id);
+    }
     let result = match held {
         Some(session) => run_command(&session, item.id),
         None => {
@@ -522,3 +612,7 @@ fn run_command(session: &Session, id: i32) -> Result<(), CommandError> {
 #[cfg(test)]
 #[path = "tests/menu_session.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/menu_timing.rs"]
+mod timing;

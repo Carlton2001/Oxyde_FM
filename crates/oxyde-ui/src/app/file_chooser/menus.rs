@@ -104,6 +104,7 @@ impl ChooserForm {
             id: menu.id().into(),
             h_app: handle,
             items,
+            pins: Default::default(),
             reserve_icon_space: true,
             is_context_menu: false,
             shortcuts: false,

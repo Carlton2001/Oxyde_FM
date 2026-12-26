@@ -27,15 +27,14 @@ const SLOW_SUBMENU: Duration = Duration::from_millis(100);
 
 /// Commands Oxyde's own menu already offers, and Windows 11's favorite files
 /// (`pintohomefile`), which Explorer's Home shows and Oxyde does not.
-const OWN_VERBS: [&str; 11] = [
+/// Oxyde's are found in longer verbs too, such as `copyaspath`.
+const OWN_VERBS: [&str; 9] = [
     "cut",
     "copy",
     "paste",
     "delete",
     "rename",
     "properties",
-    "link",
-    "shortcut",
     "open",
     "pintohome",
     "unpinfromhome",
@@ -112,6 +111,7 @@ impl<'a> Reader<'a> {
             self.budget -= 1;
             items.push(item);
         }
+        drop_twins(&mut items);
         items
     }
 
@@ -179,7 +179,8 @@ impl<'a> Reader<'a> {
         if !has_submenu && !is_new_menu {
             if let Some(verb) = &verb {
                 let verb = verb.to_lowercase();
-                if OWN_VERBS.iter().any(|own| verb.contains(own)) {
+                // Where the target of a shortcut is, which Oxyde's menu does not tell.
+                if verb != "opencontaining" && OWN_VERBS.iter().any(|own| verb.contains(own)) {
                     return None;
                 }
             }
@@ -245,6 +246,32 @@ impl<'a> Reader<'a> {
         }
         Some((children, None))
     }
+}
+
+/// Leaves out the commands an extension adds twice, as OneDrive does: once as modern entries
+/// named by a GUID, kept since a pin can name them, and once as older ones without a verb.
+fn drop_twins(items: &mut Vec<WinMenuItem>) {
+    let twin = |index: usize, item: &WinMenuItem| {
+        items.iter().enumerate().any(|(other_index, other)| {
+            other_index != index
+                && !other.has_submenu
+                && other.label == item.label
+                && match (&item.verb, &other.verb) {
+                    (Some(verb), Some(other)) => {
+                        other_index < index && verb.eq_ignore_ascii_case(other)
+                    }
+                    (None, Some(other)) => other.starts_with('{'),
+                    _ => false,
+                }
+        })
+    };
+    let twins: Vec<bool> = items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| !item.has_submenu && twin(index, item))
+        .collect();
+    let mut twins = twins.into_iter();
+    items.retain(|_| !twins.next().unwrap_or(false));
 }
 
 /// Lets the extension fill `submenu`, at `position` in its parent.

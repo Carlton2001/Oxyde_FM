@@ -2,6 +2,7 @@
 //! (`format_volume`); other local drives open Disk Management.
 mod device;
 mod disk;
+mod eject;
 mod elevated;
 mod fmifs;
 mod holders;
@@ -183,18 +184,28 @@ pub(super) fn run_helper_if_requested() -> bool {
 
 /// The programs that would keep the volume of `root` from being formatted now.
 pub(super) fn format_users(root: &str) -> VolumeUsers {
-    struct Waiting;
-    impl FormatProgress for Waiting {
-        fn report(&self, _: FormatStage, _: u64, _: u64) {}
-        fn cancelled(&self) -> bool {
-            false
-        }
-    }
     match root_letter(root) {
         Some(letter) if refuse_subst(letter).is_ok() => {
             lock::users(&VolumeName::letter(letter), &Waiting)
         }
         _ => VolumeUsers::default(),
+    }
+}
+
+/// Ejects the disc of the CD or DVD drive at `root`.
+pub(super) fn eject_disc(root: &str) -> Result<(), VolumeError> {
+    let letter = root_letter(root).ok_or_else(|| VolumeError::Other("Invalid drive".into()))?;
+    refuse_subst(letter)?;
+    eject::disc(&VolumeName::letter(letter), &Waiting)
+}
+
+/// Waits for a lock without anything to report.
+struct Waiting;
+
+impl FormatProgress for Waiting {
+    fn report(&self, _: FormatStage, _: u64, _: u64) {}
+    fn cancelled(&self) -> bool {
+        false
     }
 }
 

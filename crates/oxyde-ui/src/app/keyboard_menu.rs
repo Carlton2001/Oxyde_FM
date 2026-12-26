@@ -83,6 +83,7 @@ impl OxydeApp {
         let cloud_target = file
             .as_ref()
             .and_then(|file| file.cloud_status.map(|_| file.path.clone()));
+        let shell_target = file.as_ref().map(|file| file.path.clone());
         let items = match file {
             Some(file) => {
                 let pinned = self
@@ -117,6 +118,12 @@ impl OxydeApp {
         });
         if let Some(path) = cloud_target {
             self.resolve_cloud_availability_menu(&path, cx);
+        }
+        match shell_target {
+            Some(path) => {
+                self.show_pinned_shell_entries(self.context_action_paths(&path), false, cx)
+            }
+            None => self.show_pinned_background_entries(&pane_id, cx),
         }
         cx.notify();
     }

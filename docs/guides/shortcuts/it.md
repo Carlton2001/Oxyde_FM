@@ -45,6 +45,7 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Non selezionare nulla | `Ctrl+Maiusc+A` |
 | Invertire la selezione | `Ctrl+Maiusc+I` |
 | Menu contestuale | `Menu` · `Maiusc+F10` |
+| Altre opzioni (Windows): mostrare la voce scelta nel menu principale o toglierla | `P` |
 
 ## Aprire
 

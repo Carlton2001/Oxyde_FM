@@ -6,10 +6,17 @@ use std::rc::Rc;
 pub(crate) type Action = Rc<dyn Fn(&mut Window, &mut App)>;
 /// Left (`false`) and Right (`true`) on a row holding a value, such as a stepper.
 pub(crate) type Adjust = Rc<dyn Fn(bool, &mut Window, &mut App)>;
+/// P on a row whose entry can move to another menu, and where the row was drawn: the key
+/// also acts on the row under the pointer, which shows the pin.
+type Pin = (
+    Rc<dyn Fn(&mut App)>,
+    Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+);
 struct Row {
     action: Action,
     submenu: Option<Action>,
     adjust: Option<Adjust>,
+    pin: Option<Pin>,
     scroll: Option<(ScrollHandle, usize)>,
     /// Laid out side by side with the menu's other rows: Left and Right move between them.
     horizontal: bool,
@@ -245,9 +252,31 @@ fn key_at(nav_key: &NavKey, key: &str, window: &mut Window, cx: &mut App) -> boo
                 action(window, cx);
             }
         }
+        "p" => {
+            let pointer = window.mouse_position();
+            let under_pointer = |row: &&Row| {
+                let place = row.pin.as_ref().and_then(|(_, bounds)| bounds.get());
+                nav.pointed && place.is_some_and(|place| place.contains(&pointer))
+            };
+            let row = match nav.selected {
+                Some(index) => nav.rows.get(index),
+                None => nav.rows.iter().find(under_pointer),
+            };
+            let Some((toggle, _)) = row.and_then(|row| row.pin.clone()) else {
+                return false;
+            };
+            super::with_owner(window, cx, |_, cx| toggle(cx));
+            window.refresh();
+        }
         _ => return false,
     }
     true
+}
+
+/// The row the keyboard chose in the menu drawn in `window`, among those that can be.
+pub(crate) fn chosen_row(window: &Window, cx: &App) -> Option<usize> {
+    let nav = cx.try_global::<Navigations>()?.0.get(&window_key(window))?;
+    nav.selected.or(nav.opening.then_some(0))
 }
 
 /// The row Enter or Right acts on: the one chosen with the arrows, else the first while
@@ -284,6 +313,7 @@ pub(crate) struct KeyboardItem {
     submenu: Option<Action>,
     scroll: Option<(ScrollHandle, usize)>,
     adjust: Option<Adjust>,
+    pin: Option<Pin>,
     horizontal: bool,
     focus_on_click: bool,
     initial: Option<usize>,
@@ -300,6 +330,7 @@ pub(crate) fn item(
         submenu,
         scroll,
         adjust: None,
+        pin: None,
         horizontal: false,
         focus_on_click: false,
         initial: None,
@@ -315,6 +346,10 @@ impl KeyboardItem {
     /// Left and Right change the row's value instead of leaving or opening a submenu.
     pub(crate) fn adjust(mut self, adjust: Adjust) -> Self {
         self.adjust = Some(adjust);
+        self
+    }
+    pub(crate) fn pin(mut self, pin: Option<Pin>) -> Self {
+        self.pin = pin;
         self
     }
     /// One of a line of buttons, which Left and Right walk through as Up and Down do.
@@ -355,6 +390,7 @@ impl RenderOnce for KeyboardItem {
             submenu: self.submenu,
             scroll: self.scroll,
             adjust: self.adjust,
+            pin: self.pin,
             horizontal: self.horizontal,
             bounds: bounds.clone(),
         });

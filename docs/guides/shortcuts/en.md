@@ -45,6 +45,7 @@ In the sidebar and the settings, the arrows, `Home`, `End` and the pages move th
 | Select none | `Ctrl+Shift+A` |
 | Invert the selection | `Ctrl+Shift+I` |
 | Context menu | `Menu` · `Shift+F10` |
+| More options (Windows): show the chosen entry in the main menu, or take it out | `P` |
 
 ## Opening
 

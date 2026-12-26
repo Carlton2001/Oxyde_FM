@@ -125,6 +125,9 @@ pub struct AppConfig {
     /// Oxyde's own favorite folders, in their order: no system file manager shares them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favorites: Vec<String>,
+    /// Entries of the Windows menu shown in Oxyde's own, by canonical verb, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned_shell_entries: Vec<String>,
     /// The sidebar's Favorites entry is folded.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub favorites_collapsed: bool,
@@ -224,6 +227,7 @@ impl Default for AppConfig {
             show_cloud_roots: true,
             pinned_order: Vec::new(),
             favorites: Vec::new(),
+            pinned_shell_entries: Vec::new(),
             favorites_collapsed: false,
             pinned_collapsed: false,
             operations_list_width: None,
@@ -266,6 +270,7 @@ impl AppConfig {
         let color_vision = std::mem::take(&mut self.color_vision);
         let pinned_order = std::mem::take(&mut self.pinned_order);
         let favorites = std::mem::take(&mut self.favorites);
+        let pinned_shell_entries = std::mem::take(&mut self.pinned_shell_entries);
         let favorites_collapsed = self.favorites_collapsed;
         let pinned_collapsed = self.pinned_collapsed;
         // The applications added for Space stay offered; the Viewer takes Space back.
@@ -275,6 +280,7 @@ impl AppConfig {
         *self = Self {
             pinned_order,
             favorites,
+            pinned_shell_entries,
             favorites_collapsed,
             pinned_collapsed,
             viewer_applications,
@@ -317,6 +323,7 @@ mod reset_tests {
             duplicate_search_options: Some(serde_json::json!([true, false, true])),
             duplicate_search_window_size: Some(serde_json::json!([900.0, 650.0])),
             operations_list_width: Some(20.0),
+            pinned_shell_entries: vec!["rotate90".into()],
             window_placement: Some(super::WindowPlacement {
                 x: -800.0,
                 y: 30.0,
@@ -347,6 +354,7 @@ mod reset_tests {
         );
         assert_eq!(config.operations_list_width, Some(20.0));
         assert_eq!(config.window_placement, previous.window_placement);
+        assert_eq!(config.pinned_shell_entries, previous.pinned_shell_entries);
     }
 }
 

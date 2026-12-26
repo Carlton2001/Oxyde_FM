@@ -203,9 +203,19 @@ fn own_commands_separators_and_repeated_commands_are_left_out() {
     add(top.0, 4, "Scan with Defender");
     add(top.0, 6, "Ouvrir dans Oxyde");
     add(top.0, 8, "Tom && Jerry");
+    add(top.0, 9, "Create shortcut");
+    add(top.0, 10, "Open file location");
+    add(top.0, 11, "Copy as path");
     let extension: IContextMenu2 = Extension {
         fills: Vec::new(),
-        verbs: vec![(3, "copy"), (4, "scan"), (6, "Oxyde")],
+        verbs: vec![
+            (3, "copy"),
+            (4, "scan"),
+            (6, "Oxyde"),
+            (9, "link"),
+            (10, "opencontaining"),
+            (11, "copyaspath"),
+        ],
         asked: Cell::new(0),
     }
     .into();
@@ -219,9 +229,49 @@ fn own_commands_separators_and_repeated_commands_are_left_out() {
         shown,
         [
             (4, "Scan with Defender", Some("scan")),
-            (8, "Tom & Jerry", None)
+            (8, "Tom & Jerry", None),
+            (9, "Create shortcut", Some("link")),
+            (10, "Open file location", Some("opencontaining"))
         ]
     );
+}
+
+#[test]
+fn a_command_added_twice_by_its_extension_is_read_once() {
+    let top = Menu(unsafe { CreatePopupMenu() }.unwrap());
+    let entries = [
+        (3, "Copy link"),
+        (4, "Share"),
+        (5, "Share"),
+        (6, "Keep offline"),
+        (7, "Copy link"),
+        (8, "Keep offline"),
+        (9, "Install"),
+        (10, "Install"),
+        (11, "Print"),
+        (12, "Print"),
+    ];
+    for (id, label) in entries {
+        add(top.0, id, label);
+    }
+    let extension: IContextMenu2 = Extension {
+        fills: Vec::new(),
+        verbs: vec![
+            (4, "{A}"),
+            (5, "Windows.ModernShare"),
+            (6, "MakeAvailableOffline"),
+            (7, "{B}"),
+            (8, "MakeAvailableOffline"),
+            (11, "print"),
+        ],
+        asked: Cell::new(0),
+    }
+    .into();
+    let extension: IContextMenu = extension.cast().unwrap();
+    let items = Reader::new(&extension, Options::EAGER, 0).read_menu(top.0, 0);
+    let ids: Vec<_> = items.iter().map(|item| item.id).collect();
+    // Two programs can name different commands alike: only a certain twin goes.
+    assert_eq!(ids, [4, 5, 6, 7, 9, 10, 11, 12]);
 }
 
 #[test]
