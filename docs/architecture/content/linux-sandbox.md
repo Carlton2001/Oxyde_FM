@@ -78,6 +78,7 @@ One worker per request (`linux_preview.rs`), so a compromised decoder never sees
 ## Video on hover (GStreamer)
 
 - `linux_video.rs`: `playbin3 flags=video`, so audio and subtitles are never queued. `appsink` without clock, BGRA, at most 640 px per side, no enlarging. Loops by restarting after 200 ms.
+- A video filmed upright is stored lying, with the turn to give it. `playbin3` leaves that to its sink: `videoflip video-direction=auto`, after scaling, when fewer pixels remain. What follows it must take the turned size, or playback stops: hovering and the grid ask for a square.
 - `linux_video/stream.rs`: one video worker at a time; packets of at most 2 MiB; 15 s without a frame expires it.
 - Codecs are those installed. A missing one shows "Missing … video codec" with the GStreamer hint (`MediaInfo::missing_decoders`); Oxyde offers no install.
 - Read bus messages by exact type: extended types share bits with EOS and ERROR.
@@ -93,7 +94,8 @@ Wayland does not let GPUI insert a foreign surface, so the worker sends frames a
 | Parent | `linux_media.rs`: 22-byte commands, frames checked (3840 × 3840 max) |
 | Interface | `VideoLayout`, paints and frees each `RenderImage` |
 
-- With `native-video`, one `videoconvertscale` pass converts and scales. Reports give the source size: a rounded scaled size made the video tremble.
+- With `native-video`, a first `videoconvertscale` scales into a square of the Viewer's longer side, `videoflip` turns, and a second one fits the Viewer and converts. Scaling before converting makes 4K about three times lighter on the processor.
+- Reports give the source size, turned as shown: a rounded scaled size made the video tremble.
 - The sink follows the audio clock and drops frames rather than delay sound.
 - Frames match the displayed physical size, renegotiated 150 ms after a resize.
 - Volume is in the pipeline description, so playback never starts loud.

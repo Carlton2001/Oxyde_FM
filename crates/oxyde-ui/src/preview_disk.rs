@@ -317,7 +317,7 @@ fn grid_kind(path: &str, audio: bool) -> &'static str {
     }
     match get_preview_type(path) {
         PreviewType::Pdf => "grid-pdf",
-        PreviewType::Video => "grid-video-2s",
+        PreviewType::Video => "grid-video-2s-upright",
         _ => "grid-image",
     }
 }
@@ -369,7 +369,7 @@ fn grid_sized(image: RgbaImage) -> RgbaImage {
 
 fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<RgbaImage, String> {
     let kind = grid_kind(path, audio);
-    let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s");
+    let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s-upright");
     let key = Key::new(Path::new(path), kind);
     let lease = generation_lock(key.as_ref());
     let _guard = lease.as_ref().map(|lock| {

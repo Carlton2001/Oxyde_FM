@@ -198,6 +198,52 @@ fn plays_pauses_seeks_and_ends(camera: bool) {
     session.join().unwrap().unwrap();
 }
 
+/// A phone held upright films lying pictures, and says how to turn them. The Viewer is wider
+/// than high: once turned, the scaled picture no longer fits it.
+#[test]
+fn a_video_filmed_upright_is_shown_so_at_each_size() {
+    let directory = tempfile::tempdir().unwrap();
+    let Some(path) = encode(
+        directory.path(),
+        "upright.mp4",
+        "videotestsrc num-buffers=60 ! video/x-raw,width=1280,height=720,framerate=10/1 \
+        ! videoconvert ! openh264enc ! h264parse ! taginject tags=image-orientation=rotate-90 \
+        ! mp4mux ! filesink location={out}",
+    ) else {
+        return;
+    };
+    let (control, session) = play(
+        path,
+        ViewerMediaCommand {
+            rect: [0, 0, 640, 320],
+            ..Default::default()
+        },
+    );
+    let shown = |size| {
+        wait_for(&control, "a frame of that size", |control| {
+            let frame = control.frame.lock().unwrap().take();
+            frame.is_some_and(|frame| frame.dimensions() == size)
+        });
+    };
+    shown((180, 320));
+    wait_for(&control, "the size of the video", |control| {
+        control.video_dimensions.load(Ordering::Acquire) == 720 << 32 | 1280
+    });
+    control.command.lock().unwrap().rect = [0, 0, 320, 160];
+    shown((90, 160));
+    control.cancel();
+    session.join().unwrap().unwrap();
+}
+
+#[test]
+fn the_size_of_a_video_is_the_one_shown() {
+    use super::worker::as_shown;
+    assert_eq!(as_shown((1920, 1080), (640, 360)), [1920, 1080]);
+    assert_eq!(as_shown((1920, 1080), (360, 640)), [1080, 1920]);
+    assert_eq!(as_shown((1080, 1920), (360, 640)), [1080, 1920]);
+    assert_eq!(as_shown((720, 720), (128, 128)), [720, 720]);
+}
+
 /// Steps of a few seconds between distant key frames: the nearest one is often the frame
 /// playback came from.
 #[test]

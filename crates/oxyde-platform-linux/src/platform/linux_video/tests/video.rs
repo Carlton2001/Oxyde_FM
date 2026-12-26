@@ -53,6 +53,50 @@ fn frames_are_scaled_bgra_with_their_timestamps() {
     assert_eq!(frames[1].1 - frames[0].1, Duration::from_millis(100));
 }
 
+/// A wide video to turn by a quarter clockwise, as filmed by a phone held upright. Its left
+/// bar, grey, is then above the others and its right one, blue, below.
+pub(super) fn upright(directory: &Path) -> Option<PathBuf> {
+    encode(
+        directory,
+        "upright.mp4",
+        "videotestsrc num-buffers=20 ! video/x-raw,width=1280,height=720,framerate=10/1 \
+        ! videoconvert ! openh264enc ! h264parse ! taginject tags=image-orientation=rotate-90 \
+        ! mp4mux ! filesink location={out}",
+    )
+}
+
+fn assert_upright(image: &RgbaImage) {
+    let at = |above: f32| {
+        let (width, height) = image.dimensions();
+        image
+            .get_pixel(width * 3 / 4, (height as f32 * above) as u32)
+            .0
+    };
+    let [blue, green, red, _] = at(0.05);
+    assert!(blue.min(green).min(red) > 150, "grey above: {:?}", at(0.05));
+    let [blue, green, red, _] = at(0.95);
+    assert!(
+        blue > 150 && green.max(red) < 60,
+        "blue below: {:?}",
+        at(0.95)
+    );
+}
+
+#[test]
+fn a_video_filmed_upright_is_turned_on_hover_and_in_the_grid() {
+    let directory = tempfile::tempdir().unwrap();
+    let Some(path) = upright(directory.path()) else {
+        return;
+    };
+    for (image, _) in frames(&path, 2).unwrap() {
+        assert_eq!(image.dimensions(), (360, 640));
+        assert_upright(&image);
+    }
+    let image = grid_frame(&path).unwrap();
+    assert_eq!(image.dimensions(), (72, 128));
+    assert_upright(&image);
+}
+
 #[test]
 fn small_and_portrait_videos_keep_their_shape() {
     let directory = tempfile::tempdir().unwrap();

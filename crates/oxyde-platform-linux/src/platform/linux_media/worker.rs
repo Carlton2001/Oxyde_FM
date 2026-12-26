@@ -39,17 +39,26 @@ const SEEK_RETRY: Duration = Duration::from_secs(2);
 const SEEK_SETTLE: Duration = Duration::from_secs(2);
 
 /// Frames scaled to the displayed size, without enlarging; the sink follows the clock,
-/// dropping a frame rather than delaying the sound when Oxyde falls behind.
+/// dropping a frame rather than delaying the sound when Oxyde falls behind. A video filmed
+/// upright is turned as its file says, between two scalers: the first leaves fewer pixels to
+/// turn, the second fits what was turned. The player learns the turn after the size, and
+/// stops when nothing after it can take the turned one.
 fn video_output(width: u32, height: u32) -> CString {
+    let [filmed, shown] = caps(width, height);
     CString::new(format!(
-        "videoconvertscale name=source ! capsfilter name=size caps=\"{}\" ! \
+        "videoconvertscale name=source ! capsfilter name=filmed caps=\"{}\" ! \
+        videoflip video-direction=auto ! \
+        videoconvertscale ! capsfilter name=size caps=\"{}\" ! \
         appsink name=frames max-buffers=1 drop=true",
-        caps(width, height)
+        filmed.to_string_lossy(),
+        shown.to_string_lossy()
     ))
     .expect("no NUL in caps")
 }
 
-fn caps(width: u32, height: u32) -> String {
+/// The sizes a frame may have as filmed, where it fits whichever way it is turned, then
+/// as shown.
+fn caps(width: u32, height: u32) -> [CString; 2] {
     let bound = |side: u32| {
         if side == 0 {
             MAX_SIDE
@@ -57,11 +66,25 @@ fn caps(width: u32, height: u32) -> String {
             side.clamp(16, MAX_SIDE)
         }
     };
-    format!(
-        "video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,{}],height=[1,{}]",
-        bound(width),
-        bound(height)
-    )
+    let (width, height) = (bound(width), bound(height));
+    let side = width.max(height);
+    [("", side, side), (",format=BGRA", width, height)].map(|(format, width, height)| {
+        CString::new(format!(
+            "video/x-raw{format},pixel-aspect-ratio=1/1,width=[1,{width}],height=[1,{height}]"
+        ))
+        .expect("no NUL in caps")
+    })
+}
+
+/// The size of the source, turned or not as the `frame` made from it.
+pub(super) fn as_shown((width, height): (u32, u32), frame: (u32, u32)) -> [u32; 2] {
+    let ratio = |(width, height): (u32, u32)| (f64::from(width) / f64::from(height)).ln();
+    let (source, frame) = (ratio((width, height)), ratio(frame));
+    if (frame - source).abs() > (frame + source).abs() {
+        [height, width]
+    } else {
+        [width, height]
+    }
 }
 
 fn packet(kind: u8, parts: &[&[u8]], output: &mut impl Write) -> io::Result<()> {
@@ -227,9 +250,7 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         }
         if resized.is_some_and(|at| at.elapsed() >= RESIZE_SETTLE) {
             resized = None;
-            player.set_output_caps(
-                &CString::new(caps(command.width, command.height)).expect("no NUL in caps"),
-            );
+            player.set_output_caps(&caps(command.width, command.height));
         }
         let started = Instant::now();
         // A paused sink hands its frame over again: send it once.
@@ -241,8 +262,8 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
             let (image, _) = sample.image(MAX_SIDE).map_err(io::Error::other)?;
             size = player
                 .source_size()
-                .map_or([image.width(), image.height()], |(width, height)| {
-                    [width, height]
+                .map_or([image.width(), image.height()], |source| {
+                    as_shown(source, image.dimensions())
                 });
             packet(
                 FRAME,

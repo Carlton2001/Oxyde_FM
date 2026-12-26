@@ -16,9 +16,10 @@ const SIDE: u32 = 640;
 /// Video only, scaled by playbin's own converter, then BGRA for the UI. The sink
 /// does not wait for the clock: the UI paces frames by their timestamps. playbin3
 /// selects the video stream alone, where playbin still queued the ignored audio:
-/// 205 MiB instead of 770 MiB for a 4K HEVC clip.
+/// 205 MiB instead of 770 MiB for a 4K HEVC clip. It leaves turning the pictures of a phone
+/// held upright to its sink: once scaled, there are fewer pixels to turn.
 const PLAYER: &CStr = c"playbin3 flags=video";
-const OUTPUT: &CStr = c"videoconvert ! videoscale ! \
+const OUTPUT: &CStr = c"videoconvert ! videoscale ! videoflip video-direction=auto ! \
     video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,640],height=[1,640] ! \
     appsink name=frames sync=false max-buffers=2";
 /// Pause between loops, as on Windows.
@@ -27,7 +28,7 @@ const PULL_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// Grid thumbnails: scaled by playbin's converter straight to the grid's size.
 const GRID_SIDE: u32 = 128;
-const GRID_OUTPUT: &CStr = c"videoconvert ! videoscale ! \
+const GRID_OUTPUT: &CStr = c"videoconvert ! videoscale ! videoflip video-direction=auto ! \
     video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,128],height=[1,128] ! \
     appsink name=frames sync=false max-buffers=1";
 const GRID_DEADLINE: Duration = Duration::from_secs(10);

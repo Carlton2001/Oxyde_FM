@@ -349,8 +349,8 @@ pub(super) struct Player {
     pipeline: Owned,
     sink: Owned,
     bus: Owned,
-    /// The output's capsfilter named `size`, when it has one.
-    size: Option<Owned>,
+    /// The output's capsfilters named `filmed` and `size`, when it has them.
+    sizes: [Option<Owned>; 2],
     /// The output's first element named `source`, which receives decoded frames.
     source: Option<Owned>,
 }
@@ -407,7 +407,8 @@ impl Player {
             }
             forget_warning(gst, &mut error);
             let sink = (gst.gst_bin_get_by_name)(output, c"frames".as_ptr());
-            let size = (gst.gst_bin_get_by_name)(output, c"size".as_ptr());
+            let sizes =
+                [c"filmed", c"size"].map(|name| (gst.gst_bin_get_by_name)(output, name.as_ptr()));
             let source = (gst.gst_bin_get_by_name)(output, c"source".as_ptr());
             // The bin's floating reference goes to playbin3, which owns it from here.
             let mut value = Value {
@@ -420,8 +421,9 @@ impl Player {
             (gst.g_value_unset)(&mut value);
             let bus = (gst.gst_element_get_bus)(pipeline.1);
             if sink.is_null() || bus.is_null() {
-                for object in [sink, bus, size, source]
+                for object in [sink, bus, source]
                     .into_iter()
+                    .chain(sizes)
                     .filter(|object| !object.is_null())
                 {
                     (gst.gst_object_unref)(object);
@@ -432,7 +434,7 @@ impl Player {
                 gst,
                 sink: Owned(gst, sink),
                 bus: Owned(gst, bus),
-                size: (!size.is_null()).then(|| Owned(gst, size)),
+                sizes: sizes.map(|size| (!size.is_null()).then(|| Owned(gst, size))),
                 source: (!source.is_null()).then(|| Owned(gst, source)),
                 pipeline,
             };
@@ -626,9 +628,17 @@ impl Player {
         }
     }
 
-    /// Replaces the caps of the `size` capsfilter, which renegotiates the scaler.
-    pub(super) fn set_output_caps(&self, caps: &CStr) {
-        let Some(size) = &self.size else { return };
+    /// Replaces the caps of the `filmed` and `size` capsfilters, which renegotiates the
+    /// scalers.
+    pub(super) fn set_output_caps(&self, caps: &[CString; 2]) {
+        for (filter, caps) in self.sizes.iter().zip(caps) {
+            if let Some(filter) = filter {
+                self.set_caps(filter, caps);
+            }
+        }
+    }
+
+    fn set_caps(&self, filter: &Owned, caps: &CStr) {
         let gst = self.gst;
         // SAFETY: valid caps text; the value holds its own reference, released below.
         unsafe {
@@ -642,7 +652,7 @@ impl Player {
             };
             (gst.g_value_init)(&mut value, (gst.gst_caps_get_type)());
             (gst.g_value_set_boxed)(&mut value, caps);
-            (gst.g_object_set_property)(size.1, c"caps".as_ptr(), &value);
+            (gst.g_object_set_property)(filter.1, c"caps".as_ptr(), &value);
             (gst.g_value_unset)(&mut value);
             (gst.gst_mini_object_unref)(caps);
         }
