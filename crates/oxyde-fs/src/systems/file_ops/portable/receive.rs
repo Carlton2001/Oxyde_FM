@@ -8,7 +8,7 @@ use crate::platform::platform;
 use crate::systems::copy_output::Output;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::destination_tree::DestinationTree;
-use crate::systems::file_ops::FileOperationManager;
+use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -141,7 +141,11 @@ pub(super) fn run(
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(source);
         let received = receive(run, &mut devices, &tree, file, is_move);
-        received.map_err(|error| failure(error, copying(source, &file.destination)))?;
+        received.map_err(|error| {
+            let what = copying(source, &file.destination);
+            let what = device_conversion::explain(what(), &error, source);
+            failure(error, || what)
+        })?;
         run.file_done(source);
     }
     if is_move {

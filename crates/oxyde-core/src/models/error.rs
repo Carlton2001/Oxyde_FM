@@ -219,6 +219,8 @@ pub const OVERLAPPING_SOURCES: &str = "Overlapping source paths are not supporte
 pub const FILE_IDENTITY_UNAVAILABLE: &str = "Filesystem did not provide a stable file identity";
 /// A phone or a camera unplugged, locked or switched to another USB mode meanwhile.
 pub const PORTABLE_DEVICE_GONE: &str = "The portable device no longer answers";
+/// A file that an iPhone did not give, perhaps for lack of converting it.
+pub const DEVICE_CONVERSION: &str = "The device converts its photos and videos";
 /// A transfer between an archive and a portable device, refused before any write.
 pub const PORTABLE_ARCHIVE_TRANSFER: &str =
     "No direct transfer between an archive and a portable device";

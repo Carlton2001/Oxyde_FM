@@ -45,6 +45,20 @@ fn phones_and_cameras_are_known_by_their_mount() {
     ));
 }
 
+#[test]
+fn only_the_photos_of_an_iphone_are_converted() {
+    let Some(root) = fuse_root() else {
+        return;
+    };
+    let converted = |inner: &str| converts_media(&root.join(inner));
+    assert!(converted(
+        "gphoto2:host=Apple_Inc._iPhone_0123/202612__/IMG_1.MOV"
+    ));
+    assert!(!converted("afc:host=0123,port=3/Documents/film.mov"));
+    assert!(!converted("gphoto2:host=Canon_EOS/IMG_1.JPG"));
+    assert!(!converts_media(Path::new("/home/user/IMG_1.MOV")));
+}
+
 /// A live Samba share: `OXYDE_SMB_URI=smb://127.0.0.1:4450/Shared OXYDE_SMB_USER=oxyde
 /// OXYDE_SMB_PASSWORD=secret cargo test -p oxyde-platform-linux --lib linux_gio -- --ignored
 /// --test-threads=1`.

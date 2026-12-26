@@ -914,6 +914,9 @@ impl Platform for LinuxPlatform {
     fn listing_limit(&self, path: &std::path::Path) -> Option<std::time::Duration> {
         super::linux_gio::listing_limit(path)
     }
+    fn converts_media(&self, path: &std::path::Path) -> bool {
+        super::linux_gio::converts_media(path)
+    }
     fn lists_file_by_file(&self, path: &std::path::Path) -> bool {
         super::linux_gio::on_device(path)
     }

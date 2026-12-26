@@ -708,6 +708,11 @@ pub(super) fn on_camera(path: &Path) -> bool {
     mount_of(path).is_some_and(|mount| mount.starts_with(b"gphoto2:"))
 }
 
+/// Whether `path` lies among the photos of an iPhone, which GVfs names after their maker.
+pub(super) fn converts_media(path: &Path) -> bool {
+    mount_of(path).is_some_and(|mount| mount.starts_with(b"gphoto2:host=Apple_Inc."))
+}
+
 /// GIO's file at `path`, and whether GVfs answers for it rather than its FUSE folder.
 fn file_at(gio: &'static Gio, path: &Path) -> Option<(Owned, bool)> {
     let path = CString::new(path.as_os_str().as_bytes()).ok()?;

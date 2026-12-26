@@ -1,5 +1,13 @@
 use super::*;
 
+#[test]
+fn an_iphone_is_known_by_its_vendor() {
+    let id = |vendor: &str| format!(r"\\?\usb#{vendor}&pid_12a8&mi_00#7&1#{{6ac27878-a6fa}}");
+    assert!(made_by_apple(&id("vid_05ac")));
+    assert!(made_by_apple(&id("VID_05AC")));
+    assert!(!made_by_apple(&id("vid_18d1")));
+}
+
 /// Run by hand with an unlocked phone sharing its files:
 /// `cargo test -p oxyde-platform-windows --lib windows_portable -- --ignored --nocapture`.
 /// Prints counts and durations, not the names of the files.

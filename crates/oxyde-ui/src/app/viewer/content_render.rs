@@ -114,7 +114,15 @@ impl Viewer {
             .text_color(cx.theme().text_muted)
             .map(|body| match missing {
                 Some(info) => body.child(super::media_labels::missing_codec_notice(&info, cx)),
-                None => body.child(wrapping(cx.i18n().text(Message::ViewerFileUnavailable))),
+                None => body
+                    .child(wrapping(cx.i18n().text(Message::ViewerFileUnavailable)))
+                    .when(self.converted, |body| {
+                        body.child(
+                            wrapping(cx.i18n().text(Message::DeviceConversionAdvice))
+                                .text_size(rems(0.75))
+                                .opacity(0.75),
+                        )
+                    }),
             })
             .when(self.file.is_some(), |body| {
                 body.child(

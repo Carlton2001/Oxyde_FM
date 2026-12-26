@@ -1544,6 +1544,11 @@ pub trait Platform: Send + Sync {
     fn is_portable_path(&self, _path: &str) -> bool {
         false
     }
+    /// Whether `path` lies on a device that converts its photos and videos while it gives
+    /// them, unless it is set to keep the originals: an iPhone. Blocking on Windows.
+    fn converts_media(&self, _path: &std::path::Path) -> bool {
+        false
+    }
     /// The entries of a folder for which `is_portable_path`, for the interface. Setting
     /// `cancel` gives up. Blocking, for seconds on a large folder.
     fn list_portable(

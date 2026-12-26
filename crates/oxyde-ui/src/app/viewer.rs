@@ -54,6 +54,7 @@ struct Resolved {
     file: Option<FileEntry>,
     previous: Option<String>,
     next: Option<String>,
+    converted: bool,
 }
 
 pub(crate) struct Viewer {
@@ -62,6 +63,8 @@ pub(crate) struct Viewer {
     tab_id: String,
     source: Source,
     file: Option<FileEntry>,
+    /// Whether its device may fail to convert it, which a file that does not open tells.
+    converted: bool,
     /// Same-kind media around the file in the source pane, for skipping.
     neighbors: (Option<String>, Option<String>),
     autoscroll: autoscroll::AutoScroll,
@@ -331,7 +334,14 @@ impl Source {
         let kind = media_overlay::media_kind(&file);
         let same =
             |candidate: &&FileEntry| kind.is_some() && media_overlay::media_kind(candidate) == kind;
+        let media = matches!(
+            kind,
+            Some(media_overlay::MediaKind::Image | media_overlay::MediaKind::Video)
+        );
+        let converted =
+            media && crate::platform::platform().converts_media(std::path::Path::new(&file.path));
         Resolved {
+            converted,
             previous: self.files[..index]
                 .iter()
                 .rev()
@@ -458,6 +468,7 @@ impl Viewer {
             tab_id,
             source: Source::default(),
             file: None,
+            converted: false,
             neighbors: (None, None),
             autoscroll: Default::default(),
             content: content::Content::None,
@@ -554,6 +565,7 @@ impl Viewer {
                         && old.size == file.size
                 });
         self.file = resolved.file;
+        self.converted = resolved.converted;
         self.neighbors = (resolved.previous, resolved.next);
         if !unchanged {
             self.load_current(cx);

@@ -13,6 +13,7 @@ use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriori
 pub mod archives;
 mod copy;
 mod delete;
+mod device_conversion;
 mod execution;
 mod format;
 mod idle_workers;

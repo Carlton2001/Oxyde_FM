@@ -868,6 +868,10 @@ impl Platform for WindowsPlatform {
     fn is_portable_path(&self, path: &str) -> bool {
         super::windows_portable::is_path(path)
     }
+    fn converts_media(&self, path: &std::path::Path) -> bool {
+        path.to_str()
+            .is_some_and(super::windows_portable::converts_media)
+    }
     fn list_portable(
         &self,
         path: &str,

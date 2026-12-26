@@ -290,6 +290,15 @@ fn located(path: &str) -> io::Result<(Device, Vec<String>)> {
     Ok((device, folders))
 }
 
+/// Whether `path` lies on a device of Apple, by the vendor in its identifier.
+pub(super) fn converts_media(path: &str) -> bool {
+    is_path(path) && located(path).is_ok_and(|(device, _)| made_by_apple(&device.id))
+}
+
+fn made_by_apple(id: &str) -> bool {
+    id.to_lowercase().contains("vid_05ac")
+}
+
 /// The entries of a device, of a storage or of a folder. Setting `cancel` gives up.
 pub(super) fn list(path: &str, cancel: Arc<AtomicBool>) -> Result<Vec<FileEntry>, CommandError> {
     let listed = located(path).and_then(|(device, folders)| {

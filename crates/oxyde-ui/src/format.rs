@@ -978,6 +978,18 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     if detail.contains(oxyde_core::models::error::PORTABLE_DEVICE_GONE) {
         return i18n.text(Message::TransferPortableGone).to_string();
     }
+    if detail.contains(oxyde_core::models::error::DEVICE_CONVERSION) {
+        let mut args = FluentArgs::new();
+        args.set(
+            "path",
+            quoted_paths(detail).into_iter().next().unwrap_or_default(),
+        );
+        return format!(
+            "{}\n{}",
+            i18n.text_with_args(Message::TransferDeviceConversion, &args),
+            i18n.text(Message::DeviceConversionAdvice)
+        );
+    }
     if detail.contains(oxyde_core::models::error::PORTABLE_ARCHIVE_TRANSFER) {
         return i18n.text(Message::TransferPortableArchive).to_string();
     }

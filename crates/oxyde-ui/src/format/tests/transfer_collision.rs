@@ -60,8 +60,15 @@ fn what_a_phone_refuses_is_explained_in_every_language() {
     use oxyde_core::models::error::*;
     let link = format!("{PORTABLE_HOLDS_NO_LINK}: \"/a/link\"");
     let gone = format!("Cannot copy \"/a\" to \"/b\": {PORTABLE_DEVICE_GONE}");
+    let unconverted = format!(
+        "Cannot copy \"/a/IMG_1.MOV\" to \"/b/IMG_1.MOV\": Input/output error (os error 5) ({DEVICE_CONVERSION})"
+    );
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
+        let advised = error_detail(&unconverted, &i18n);
+        assert!(advised.contains("/a/IMG_1.MOV"), "{advised}");
+        assert!(advised.contains("iPhone"), "{advised}");
+        assert!(!advised.contains("/b/") && !advised.contains("os error"));
         assert!(error_detail(&link, &i18n).contains("/a/link"));
         for detail in [&link, &gone, PORTABLE_ARCHIVE_TRANSFER] {
             let translated = error_detail(detail, &i18n);

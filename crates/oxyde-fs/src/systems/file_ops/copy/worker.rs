@@ -1,3 +1,4 @@
+use super::super::device_conversion;
 use super::super::idle_workers::IdleWorkers;
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
@@ -202,6 +203,7 @@ impl FileOperationManager {
                         crate::systems::copied_source::CopiedSource::open_selected(selected)
                             .map_err(|error| {
                                 let message = format!("Cannot hold move source {:?}: {error}", src);
+                                let message = device_conversion::explain(message, &error, src);
                                 error_share.lock().unwrap().get_or_insert(message.clone());
                                 message
                             })?,
@@ -212,6 +214,7 @@ impl FileOperationManager {
                 let copy_source = if source_guard.is_none() {
                     Some(selected.open_copy().map_err(|error| {
                         let message = format!("Cannot hold copy source {:?}: {error}", src);
+                        let message = device_conversion::explain(message, &error, src);
                         error_share.lock().unwrap().get_or_insert(message.clone());
                         message
                     })?)
@@ -307,7 +310,10 @@ impl FileOperationManager {
                     let message = match error.kind() {
                         std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
                         std::io::ErrorKind::StorageFull => "error_disk_full".to_string(),
-                        _ => format!("Cannot copy {:?} to {:?}: {error}", src, dest),
+                        _ => {
+                            let message = format!("Cannot copy {:?} to {:?}: {error}", src, dest);
+                            device_conversion::explain(message, &error, src)
+                        }
                     };
                     let mut shared = error_share.lock().unwrap();
                     if shared.is_none() {
