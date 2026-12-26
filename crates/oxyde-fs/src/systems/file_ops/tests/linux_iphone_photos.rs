@@ -72,3 +72,48 @@ fn the_photos_of_an_iphone_are_copied() {
         println!("left: {:?} {size}", entry.path().file_name().unwrap());
     }
 }
+
+/// `OXYDE_IPHONE_ITEM` is one of its photos here, asked for under the name it has with the
+/// other setting of the phone.
+#[test]
+#[ignore = "needs an iPhone plugged in, which it mounts again and whose photo it copies"]
+fn a_retry_mounts_an_iphone_again() {
+    let photo = PathBuf::from(std::env::var("OXYDE_IPHONE_ITEM").expect("OXYDE_IPHONE_ITEM"));
+    let other = &crate::utils::device_media::renamed_photo(photo.to_str().unwrap())[0];
+    let root = crate::platform::platform().device_root(&photo).unwrap();
+    let unmounted = std::process::Command::new("gio")
+        .args(["mount", "-u"])
+        .arg(&root)
+        .status()
+        .unwrap();
+    assert!(unmounted.success() && !root.exists());
+    let target = tempfile::tempdir_in(dirs::cache_dir().unwrap()).unwrap();
+    let mut retry = FileOperation::new(
+        FileOpType::Copy,
+        vec![other.into()],
+        Some(target.path().into()),
+        None,
+    );
+    retry.folders.insert(other.into(), "202611__".into());
+    let retry = Arc::new(Mutex::new(retry));
+    let started = Instant::now();
+    tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(FileOperationManager::execute_operation(
+            Arc::new(HistoryManager::new()),
+            retry.clone(),
+        ));
+    println!(
+        "{:?} in {:?}",
+        retry.lock().unwrap().status,
+        started.elapsed()
+    );
+    let copied = target
+        .path()
+        .join("202611__")
+        .join(photo.file_name().unwrap());
+    assert_eq!(
+        std::fs::read(copied).unwrap(),
+        std::fs::read(photo).unwrap()
+    );
+}

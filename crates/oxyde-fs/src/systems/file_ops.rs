@@ -153,7 +153,9 @@ pub struct FileOperation {
     resume_requested: bool,
     execution_started: bool,
     /// The files a phone or a camera did not give, which the transfer went on without.
-    left_out: Option<crate::models::error::FilesNotGiven>,
+    left_out: left_out::LeftOut,
+    /// For a retry, the folder each source goes in, from the destination.
+    folders: HashMap<PathBuf, PathBuf>,
     /// A copy the user did not ask for as such, which Undo leaves alone.
     unrecorded: bool,
     /// The copy of a Redo, which runs in place of a transfer.
@@ -252,7 +254,8 @@ impl FileOperation {
             turbo_flag: self.turbo_flag.clone(),
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
-            left_out: None,
+            left_out: Default::default(),
+            folders: HashMap::new(),
             unrecorded: self.unrecorded,
             redo_copy: None,
             volume_format: self.volume_format.clone(),
@@ -335,7 +338,8 @@ impl FileOperation {
             turbo_flag: Arc::new(AtomicBool::new(false)),
             resume_requested: false,
             execution_started: false,
-            left_out: None,
+            left_out: Default::default(),
+            folders: HashMap::new(),
             unrecorded: false,
             redo_copy: None,
             volume_format: None,

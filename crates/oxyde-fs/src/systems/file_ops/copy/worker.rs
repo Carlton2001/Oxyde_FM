@@ -47,15 +47,6 @@ struct WaitingMove {
     output: CopiedFile,
 }
 
-/// The folder of the phone or camera holding `path`, there as long as the device is.
-fn device_root(path: &std::path::Path) -> Option<PathBuf> {
-    #[cfg(test)]
-    if let Some(root) = left_out::pretended::root(path) {
-        return Some(root);
-    }
-    platform().device_root(path)
-}
-
 /// Moves whose copies are flushed together, then whose sources are removed.
 struct MoveBatch {
     moves: std::collections::VecDeque<WaitingMove>,
@@ -212,14 +203,17 @@ impl FileOperationManager {
                     .map_err(|error| error.to_string())?;
                 // Goes on without a file its device does not give; ends the batch otherwise.
                 let failed = |error: std::io::Error, message: String, received: u64| {
-                    let after = device_root(src).map_or(After::Stop, |root| {
+                    let after = left_out::device_root(src).map_or(After::Stop, |root| {
                         left_out::after(&error, || root.symlink_metadata().is_ok())
                     });
                     let message = match after {
                         After::Others if !into_archive && !from_view => {
                             processed_bytes.fetch_sub(received, Ordering::Relaxed);
                             let mut operation = operation.lock().unwrap();
-                            operation.leave_out(src, selected.size, message);
+                            let folder = dest.parent().unwrap_or(dest);
+                            let folder = folder.strip_prefix(destination_tree.path());
+                            let folder = folder.unwrap_or(std::path::Path::new(""));
+                            operation.leave_out(src, folder, selected.size, message);
                             return Ok(());
                         }
                         After::Gone => {

@@ -126,6 +126,7 @@ impl FileOperationManager {
         is_move: bool,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Result<(), String> {
+        let (sources, missing) = Self::find_again(op, sources)?;
         let archives = archive_operations();
         let portable = destination
             .as_ref()
@@ -153,7 +154,11 @@ impl FileOperationManager {
             &trash_entries,
             None,
         )
-        .and_then(|()| op.lock().unwrap().without_left_out());
+        .and_then(|()| {
+            let mut operation = op.lock().unwrap();
+            operation.not_found_again(&missing);
+            operation.without_left_out()
+        });
         let mut metadata_errors = Vec::new();
         if is_move {
             // Also finalize fully moved entries after a later cancellation/error.
@@ -385,7 +390,10 @@ impl FileOperationManager {
             crate::systems::source_directories::SourceDirectories::counted_in(room.clone());
         let mut reserved_copy_names = std::collections::HashSet::new();
         let mut fresh_copy_directories = Vec::new();
-        let copy_name_suffix = op.lock().unwrap().copy_name_suffix.clone();
+        let (copy_name_suffix, folders) = {
+            let locked = op.lock().unwrap();
+            (locked.copy_name_suffix.clone(), locked.folders.clone())
+        };
 
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
@@ -395,7 +403,12 @@ impl FileOperationManager {
             let mut skipped = false;
             Self::archive_checkpoint(op)?;
             let src = selected.path();
-            let mut dest_root = target_in(&target_dir, &source_name(src)?);
+            let folder = folders
+                .get(src)
+                .filter(|folder| !folder.as_os_str().is_empty());
+            let dest_folder =
+                folder.map_or_else(|| target_dir.clone(), |folder| target_dir.join(folder));
+            let mut dest_root = target_in(&dest_folder, &source_name(src)?);
             let self_transfer = crate::systems::transfer_naming::same_entry(src, &dest_root)
                 || dest_root == src
                 || (dest_root.exists()
@@ -408,7 +421,7 @@ impl FileOperationManager {
                 }
                 dest_root = crate::systems::transfer_naming::copy_name(
                     src,
-                    &target_dir,
+                    &dest_folder,
                     selected.is_dir(),
                     &copy_name_suffix,
                     &mut reserved_copy_names,
@@ -416,6 +429,18 @@ impl FileOperationManager {
                 .map_err(|error| error.to_string())?;
                 if selected.is_dir() {
                     fresh_copy_directories.push(dest_root.clone());
+                }
+            }
+            if let Some(folder) = folder.filter(|_| is_move) {
+                for (path, moved) in super::retry::moved_folders(src, &dest_root, folder) {
+                    crate::systems::source_selection::SelectedEntry::select_in(
+                        &path,
+                        &mut selection_parents,
+                    )
+                    .and_then(|entry| entry.capture_directory(&moved, &mut source_directories))
+                    .map_err(|error| {
+                        format!("Cannot prepare source directory {path:?} for move: {error}")
+                    })?;
                 }
             }
             // As Explorer and Nautilus, a folder is renamed whole when its name is free on
@@ -989,12 +1014,13 @@ impl FileOperationManager {
         // archive sources retain only the ancestors of their still-held files.
         drop(files_to_process_arc);
         drop(selected_sources);
+        drop(selection_parents);
 
         // Final update to ensure 100% progress is shown before completion
         {
             let mut locked = op.lock().unwrap();
             locked.processed_bytes = locked.total_bytes;
-            locked.processed_files = locked.total_files - locked.left_out_files();
+            locked.processed_files = locked.total_files - locked.left_out.files.len();
             locked.bytes_per_second = 0;
             // Every file was read back: sizes changed since the plan do not leave it short.
             copy_stages.add_verified(

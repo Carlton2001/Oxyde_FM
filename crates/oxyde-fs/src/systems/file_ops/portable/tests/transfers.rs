@@ -235,6 +235,60 @@ fn what_a_phone_does_not_give_does_not_stop_the_others() {
     }
 }
 
+fn retried(outcome: Outcome) -> Outcome {
+    outcome.items();
+    let retry = outcome.op.lock().unwrap().left_out_retry().unwrap();
+    let (sources, target) = (retry.sources.clone(), retry.destination.clone());
+    let is_move = retry.op_type == FileOpType::Move;
+    let resolutions = retry.resolutions.clone();
+    let op = Arc::new(Mutex::new(retry));
+    let result = FileOperationManager::perform_copy(&op, sources, target, is_move, resolutions);
+    Outcome { result, op }
+}
+
+#[test]
+fn a_retry_asks_a_phone_only_for_what_it_did_not_give() {
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let phone = Phone::plug();
+        let disk = tempfile::tempdir().unwrap();
+        let album = phone.folder("Album");
+        phone.folder("Album/Sous");
+        for name in ["un.jpg", "deux.mov", "Sous/trois.jpg"] {
+            phone.file(&format!("Album/{name}"), &long());
+        }
+        phone.refusing("Album/deux.mov");
+        phone.refusing("Album/Sous/trois.jpg");
+        let target = disk.path().to_str().unwrap();
+        let first = run(kind.clone(), &[&album], target, &[]);
+        assert!(first.result.is_err());
+
+        phone.unplugged_after(0);
+        let unplugged = retried(first);
+        assert_eq!(unplugged.result, Err(PORTABLE_DEVICE_GONE.into()));
+
+        // Its photos come as they are from here on.
+        phone.unplugged_after(usize::MAX);
+        phone.giving_all();
+        phone.without("Album/Sous/trois.jpg");
+        phone.file("Album/Sous/trois.HEIC", b"original");
+        let done = retried(unplugged).done();
+        assert_eq!(done.lock().unwrap().total_files, 2);
+        assert_eq!(
+            tree(disk.path()),
+            [
+                "Album/",
+                "Album/Sous/",
+                "Album/Sous/trois.HEIC",
+                "Album/deux.mov",
+                "Album/un.jpg"
+            ]
+        );
+        if kind == FileOpType::Move {
+            assert!(phone.tree().is_empty(), "{:?}", phone.tree());
+        }
+    }
+}
+
 #[test]
 fn a_cancelled_copy_from_a_phone_leaves_nothing() {
     let phone = Phone::plug();

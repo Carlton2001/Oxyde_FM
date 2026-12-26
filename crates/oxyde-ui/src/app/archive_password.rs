@@ -529,7 +529,7 @@ impl OxydeApp {
         )
     }
 
-    fn requeue_operation(
+    pub(super) fn requeue_operation(
         &mut self,
         operation: oxyde_fs::systems::file_ops::FileOperation,
         staging: Option<std::rc::Rc<crate::platform::DropStaging>>,

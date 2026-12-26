@@ -22,3 +22,15 @@ fn a_large_library_is_not_read_through() {
     assert!(!gives_originals(folders));
     assert_eq!(asked, 3);
 }
+
+#[test]
+fn a_photo_is_looked_for_under_the_name_of_the_other_setting() {
+    let folder = "mtp://Phone/Internal/202611__";
+    let names = renamed_photo(&format!("{folder}/IMG_1.JPG"));
+    assert_eq!(names[0], format!("{folder}/IMG_1.HEIC"));
+    assert!(names.contains(&format!("{folder}/IMG_1.heic")));
+    assert_eq!(renamed_photo("IMG_1.heic")[0], "IMG_1.JPG");
+    // The video of a Live Photo beside it is another file, which keeps its name.
+    assert!(renamed_photo("IMG_1.MOV").is_empty());
+    assert!(renamed_photo("a.folder/IMG_1").is_empty());
+}

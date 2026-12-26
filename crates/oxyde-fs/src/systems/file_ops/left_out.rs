@@ -3,7 +3,7 @@
 use super::{FileOpType, FileOperation};
 use crate::models::error::{FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE};
 use std::io::{self, ErrorKind};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Names kept for the interface; the files beyond are counted.
 const NAMED: usize = 200;
@@ -42,18 +42,34 @@ pub(super) fn after(error: &io::Error, answers: impl FnOnce() -> bool) -> After 
     }
 }
 
+/// The folder of the phone or camera holding `path`, there as long as the device is.
+pub(super) fn device_root(path: &Path) -> Option<PathBuf> {
+    #[cfg(test)]
+    if let Some(root) = pretended::root(path) {
+        return Some(root);
+    }
+    crate::platform::platform().device_root(path)
+}
+
+/// What a transfer went on without.
+#[derive(Clone, Debug, Default)]
+pub(super) struct LeftOut {
+    /// Each file, with the folder it goes in, from the destination.
+    pub(super) files: Vec<(PathBuf, PathBuf)>,
+    /// Why the first is missing.
+    first: String,
+}
+
 impl FileOperation {
-    /// Goes on without `source`, planned for `size` bytes, that `cause` kept from being copied.
-    pub(super) fn leave_out(&mut self, source: &Path, size: u64, cause: String) {
+    /// Goes on without `source`, planned for `size` bytes, that `cause` kept from being copied
+    /// into `folder` of the destination.
+    pub(super) fn leave_out(&mut self, source: &Path, folder: &Path, size: u64, cause: String) {
         log::warn!("Left on its device: {cause}");
         let selected = source
             .ancestors()
             .find(|path| self.item_progress.contains_key(*path))
             .map(Path::to_path_buf);
-        if let Some(progress) = selected
-            .as_ref()
-            .and_then(|selected| self.item_progress.get_mut(selected))
-        {
+        if let Some(progress) = selected.and_then(|path| self.item_progress.get_mut(&path)) {
             progress.incomplete();
         }
         let reads = if self.op_type == FileOpType::Move {
@@ -63,40 +79,35 @@ impl FileOperation {
         };
         self.total_bytes = self.total_bytes.saturating_sub(size);
         self.verification_total = self.verification_total.saturating_sub(size * reads);
-        let name = selected
-            .as_ref()
-            .and_then(|selected| source.strip_prefix(selected.parent()?).ok())
-            .unwrap_or(source);
-        let left = self.left_out.get_or_insert_with(|| FilesNotGiven {
-            failed: 0,
-            total: 0,
-            names: Vec::new(),
-            first: cause,
-        });
-        left.failed += 1;
-        if left.names.len() < NAMED {
-            left.names.push(name.to_string_lossy().into_owned());
+        if self.left_out.files.is_empty() {
+            self.left_out.first = cause;
         }
+        self.left_out
+            .files
+            .push((source.to_path_buf(), folder.to_path_buf()));
     }
 
     /// How a transfer that reached its end ends. A file transferred alone keeps its precise
     /// error.
     pub(super) fn without_left_out(&self) -> Result<(), String> {
-        let Some(left) = &self.left_out else {
+        let LeftOut { files, first } = &self.left_out;
+        if files.is_empty() {
             return Ok(());
-        };
-        if self.total_files <= 1 {
-            return Err(left.first.clone());
         }
+        if self.total_files <= 1 {
+            return Err(first.clone());
+        }
+        let name = |(source, folder): &(PathBuf, PathBuf)| {
+            let name = folder.join(source.file_name().unwrap_or_default());
+            name.to_string_lossy().into_owned()
+        };
         let left = FilesNotGiven {
+            failed: files.len(),
             total: self.total_files,
-            ..left.clone()
+            names: files.iter().take(NAMED).map(name).collect(),
+            first: first.clone(),
         };
         Err(left.to_string())
-    }
-
-    pub(super) fn left_out_files(&self) -> usize {
-        self.left_out.as_ref().map_or(0, |left| left.failed)
     }
 }
 
@@ -119,8 +130,11 @@ pub(super) mod pretended {
 
     static DEVICES: Mutex<Vec<Pretended>> = Mutex::new(Vec::new());
 
+    /// Plugged in again, `root` refuses only what is given now.
     pub(in crate::systems::file_ops) fn plug(root: &Path, refused: &[&'static str]) {
-        DEVICES.lock().unwrap().push(Pretended {
+        let mut devices = DEVICES.lock().unwrap();
+        devices.retain(|device| device.root != root);
+        devices.push(Pretended {
             root: root.to_path_buf(),
             refused: refused.to_vec(),
             plugged: true,

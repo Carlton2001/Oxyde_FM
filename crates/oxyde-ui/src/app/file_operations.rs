@@ -8,12 +8,19 @@ const CHOOSER_PROGRESS_DELAY: std::time::Duration = std::time::Duration::from_se
 /// Notices waiting behind the one shown.
 const MAX_QUEUED_NOTICES: usize = 8;
 
-/// What a failed deletion left behind, tied to the notice it was reported with.
+/// What the Retry button of a failure's notice does again, tied to that notice.
 #[derive(Clone)]
-pub(crate) struct DeleteRetry {
+pub(crate) struct Retry {
     pub(crate) detail: String,
-    pub(crate) paths: Vec<String>,
-    pub(crate) permanent: bool,
+    pub(crate) work: RetriedWork,
+}
+
+#[derive(Clone)]
+pub(crate) enum RetriedWork {
+    /// What a deletion left behind.
+    Deletion { paths: Vec<String>, permanent: bool },
+    /// The files a phone or a camera did not give.
+    Transfer(Box<oxyde_fs::systems::file_ops::FileOperation>),
 }
 
 fn actionable_transfer_paths(
@@ -468,8 +475,14 @@ impl OxydeApp {
                             let outcomes = operations.operation_item_outcomes(&op_id);
                             let retry = {
                                 let (op_type, error) = (op_type.clone(), error.clone());
+                                let transfer = operations.left_out_retry(&op_id);
                                 tokio::task::spawn_blocking(move || {
-                                    delete_retry(outcomes?, &op_type, &error)
+                                    let work = match transfer {
+                                        Some(transfer) => RetriedWork::Transfer(Box::new(transfer)),
+                                        None => delete_retry(outcomes?, &op_type, &error)?,
+                                    };
+                                    let detail = error;
+                                    Some(Retry { detail, work })
                                 })
                                 .await
                                 .ok()
@@ -635,7 +648,7 @@ fn delete_retry(
     >,
     op_type: &oxyde_fs::systems::file_ops::FileOpType,
     error: &str,
-) -> Option<DeleteRetry> {
+) -> Option<RetriedWork> {
     use oxyde_fs::systems::file_ops::{FileOpType, ItemOutcome};
     // Closing programs would not help: the mount stays until unmounted.
     if oxyde_core::models::error::MountNotEntered::from_message(error).is_some() {
@@ -658,21 +671,17 @@ fn delete_retry(
         .map(|(path, _)| path.to_string_lossy().into_owned())
         .collect();
     paths.sort();
-    (!paths.is_empty()).then(|| DeleteRetry {
-        detail: error.to_string(),
-        paths,
-        permanent,
-    })
+    (!paths.is_empty()).then_some(RetriedWork::Deletion { paths, permanent })
 }
 
 impl OxydeApp {
     /// Shows a failure's notice, or queues it behind the one shown so that neither it
     /// nor the shown one's retry is lost.
-    pub(crate) fn report_notice(&mut self, notice: (Message, String), retry: Option<DeleteRetry>) {
+    pub(crate) fn report_notice(&mut self, notice: (Message, String), retry: Option<Retry>) {
         let window = self.reporting_window();
         if self.file_operation_notice.is_none() {
             self.file_operation_notice = Some(notice);
-            self.delete_retry = retry;
+            self.notice_retry = retry;
             self.notice_window = window;
         } else if self.queued_notices.len() < MAX_QUEUED_NOTICES {
             self.queued_notices.push_back((notice, retry, window));
@@ -684,11 +693,17 @@ impl OxydeApp {
         }
     }
 
-    pub(crate) fn retry_failed_delete(&mut self, cx: &mut Context<Self>) {
-        let retry = self.delete_retry.take();
+    pub(crate) fn retry_from_notice(&mut self, cx: &mut Context<Self>) {
+        let retry = self.notice_retry.take();
         self.dismiss_notice();
-        if let Some(retry) = retry {
-            self.queue_trash_delete(retry.paths, retry.permanent, cx);
+        match retry.map(|retry| retry.work) {
+            Some(RetriedWork::Deletion { paths, permanent }) => {
+                self.queue_trash_delete(paths, permanent, cx)
+            }
+            Some(RetriedWork::Transfer(operation)) => {
+                self.requeue_operation(*operation, None, None, cx)
+            }
+            None => {}
         }
         cx.notify();
     }

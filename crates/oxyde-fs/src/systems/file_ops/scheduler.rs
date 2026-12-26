@@ -302,7 +302,11 @@ impl FileOperationManager {
             (FileOpType::Copy | FileOpType::Move, Some(destination)) => op
                 .sources
                 .iter()
-                .filter_map(|source| source.file_name().map(|name| destination.join(name)))
+                .filter_map(|source| {
+                    let folder = op.folders.get(source).map(PathBuf::as_path);
+                    let folder = destination.join(folder.unwrap_or_else(|| "".as_ref()));
+                    source.file_name().map(|name| folder.join(name))
+                })
                 .collect(),
             (_, destination) => destination.iter().cloned().collect(),
         };
@@ -373,7 +377,10 @@ impl FileOperationManager {
     async fn check_queued_conflicts(op: Arc<Mutex<FileOperation>>) -> Result<(), String> {
         let (sources, destination, resolutions) = {
             let locked = op.lock().unwrap();
-            if !matches!(locked.op_type, FileOpType::Copy | FileOpType::Move) {
+            // A retry leaves alone the files that came since the transfer it completes.
+            if !matches!(locked.op_type, FileOpType::Copy | FileOpType::Move)
+                || !locked.folders.is_empty()
+            {
                 return Ok(());
             }
             (

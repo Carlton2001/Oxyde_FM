@@ -105,6 +105,9 @@ Closing Oxyde while an operation or batch rename is running or paused opens the 
 - Real receipts take priority over progress, and a final error removes none. Transfers track descendants and removal of the moved root; deletions track actual confirmation.
 - A transfer from a phone or a camera goes on without a file the device does not give (`file_ops/left_out.rs`), as an iPhone that fails to convert a video. It then ends in error with `FilesNotGiven`: counts, first cause and up to 200 names, listed by the notice. A move leaves these files on the device.
 - It still stops when the device is gone (`Platform::device_root`), the destination is full or refuses writes, or a copy differs from its source. Transfers to an archive also stop: an archive is complete or refused. So do transfers between folders of the computer, and those to a phone.
+- The notice's Retry asks the device for the missing files only, each into the folder that lacks it (`file_ops/retry.rs`), with the conflict decisions of the transfer. A file that came there meanwhile is kept, without a question. A retry that fails is offered again for what is still missing.
+- A retry finds the photos of an iPhone whose setting changed since: `IMG_1.JPG` is then `IMG_1.HEIC`. On Linux it mounts a phone plugged in again (`Platform::reach_device`). A retried move removes the folders it empties.
+- Closing the notice gives up the retry: the list is kept nowhere else.
 - A permanent deletion or move to the trash goes on after a refused item. `DeleteBatchFailure` then lists counts, cause and paths, with Retry on the items still on disk (`app/dialog_windows/fixed/notice.rs`).
 
 ## Turbo

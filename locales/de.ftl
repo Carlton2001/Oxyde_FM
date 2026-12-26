@@ -1747,8 +1747,8 @@ files-not-given = { $count ->
     }
 files-not-given-others = Die übrigen wurden übertragen.
 files-not-given-list = Fehlende Dateien
-files-not-given-hint = Um sie zu erhalten, kopieren Sie nur die Dateien dieser Liste erneut.
-files-not-given-originals-hint = Kopieren Sie nach dem erneuten Anschließen nur die Dateien dieser Liste. Die ganze Übertragung zu wiederholen würde die Fotos als HEIC neben den bereits kopierten JPG-Dateien hinzufügen.
+files-not-given-hint = Klicken Sie auf „Erneut versuchen“, um nur die fehlenden Dateien anzufordern.
+files-not-given-originals-hint = Klicken Sie auf „Erneut versuchen“, um nur die fehlenden Dateien anzufordern. Wenn Sie zuvor diese Einstellung ändern, kommen die Fotos als HEIC an.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

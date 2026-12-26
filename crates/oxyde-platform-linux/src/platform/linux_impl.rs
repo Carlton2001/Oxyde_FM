@@ -921,6 +921,9 @@ impl Platform for LinuxPlatform {
     fn device_root(&self, path: &std::path::Path) -> Option<std::path::PathBuf> {
         super::linux_gio::device_root(path)
     }
+    fn reach_device(&self, path: &std::path::Path) -> bool {
+        super::linux_volumes::mount_device_again(path)
+    }
     fn gives_files_whole(&self, path: &std::path::Path) -> bool {
         super::linux_gio::on_camera(path)
     }

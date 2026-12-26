@@ -27,6 +27,11 @@ fn files_a_device_did_not_give_are_counted_with_their_cause_in_every_language() 
         let shown = error_detail(&other.to_string(), &i18n);
         assert!(shown.contains("odd"), "{shown}");
         assert!(!shown.contains("Files not given"), "{shown}");
+        // No longer on the phone when it was asked for again.
+        let missing = std::io::Error::from_raw_os_error(2);
+        let missing = left(1, format!("Cannot find \"/a\": {missing}"));
+        let cause = files_not_given(&missing, &i18n).1;
+        assert!(cause.starts_with(i18n.text(Message::SystemErrorNotFound).as_ref()));
     }
 }
 

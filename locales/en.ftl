@@ -1410,8 +1410,8 @@ files-not-given = { $count ->
     }
 files-not-given-others = The others were transferred.
 files-not-given-list = Missing files
-files-not-given-hint = To get them, copy only the files in this list again.
-files-not-given-originals-hint = Once it is plugged in again, copy only the files in this list. Running the whole transfer again would add the photos in HEIC beside the JPG files already copied.
+files-not-given-hint = Click Retry to ask for the missing files only.
+files-not-given-originals-hint = Click Retry to ask for the missing files only. If you change this setting first, the photos will arrive in HEIC.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
 prepare-failed-title = Could not prepare

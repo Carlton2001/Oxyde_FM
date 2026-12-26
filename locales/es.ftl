@@ -1747,8 +1747,8 @@ files-not-given = { $count ->
     }
 files-not-given-others = Los demás se han transferido.
 files-not-given-list = Archivos que faltan
-files-not-given-hint = Para obtenerlos, vuelva a copiar solo los archivos de esta lista.
-files-not-given-originals-hint = Cuando vuelva a conectarlo, copie solo los archivos de esta lista. Repetir toda la transferencia añadiría las fotos en HEIC junto a los JPG ya copiados.
+files-not-given-hint = Haga clic en Reintentar para pedir solo los archivos que faltan.
+files-not-given-originals-hint = Haga clic en Reintentar para pedir solo los archivos que faltan. Si cambia antes este ajuste, las fotos llegarán en HEIC.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
 prepare-failed-title = No se pudo preparar

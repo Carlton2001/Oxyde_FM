@@ -198,6 +198,23 @@ pub(super) fn mount(uri: &str) -> Result<String, VolumeError> {
     Ok(path.to_string_lossy().into_owned())
 }
 
+/// Mounts the device that held `path`, plugged in again since. GVfs gives its files the same
+/// paths.
+pub(in super::super) fn mount_again(path: &Path) -> bool {
+    let Some(uri) = linux_gio::device_uri(path) else {
+        return false;
+    };
+    let device = plugged()
+        .into_iter()
+        .find(|device| linux_gio::same_location(&device.uri, &uri));
+    let Some(device) = device else {
+        return false;
+    };
+    mount(&device.uri)
+        .inspect_err(|error| log::warn!("{uri} not mounted again: {error:?}"))
+        .is_ok()
+}
+
 /// MTP and PTP serve one program at a time, and GVfs only says that the device did not
 /// open. A phone that KDE keeps for nobody is taken back; otherwise, the programs that have
 /// the device open are the error.

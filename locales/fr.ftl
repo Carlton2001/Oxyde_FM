@@ -1416,8 +1416,8 @@ files-not-given = { $count ->
     }
 files-not-given-others = Les autres ont été transférés.
 files-not-given-list = Fichiers manquants
-files-not-given-hint = Pour les obtenir, copiez de nouveau seulement les fichiers de cette liste.
-files-not-given-originals-hint = Une fois l’iPhone rebranché, copiez seulement les fichiers de cette liste : relancer tout le transfert ajouterait les photos en HEIC à côté des JPG déjà copiés.
+files-not-given-hint = Cliquez sur Réessayer pour ne redemander que les fichiers manquants.
+files-not-given-originals-hint = Cliquez sur Réessayer pour ne redemander que les fichiers manquants. Si vous changez d’abord ce réglage, les photos arriveront en HEIC.
 transfer-failed-title = Opération interrompue
 transfer-failed-heading = L’opération n’a pas pu aboutir.
 prepare-failed-title = Préparation impossible

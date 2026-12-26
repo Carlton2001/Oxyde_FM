@@ -697,6 +697,19 @@ fn device_root_under(path: &Path, root: &Path) -> Option<PathBuf> {
     device_mount_name(mount).then(|| root.join(mount))
 }
 
+/// The address of the device holding `path`, mounted or not: GVfs names its folder after it,
+/// as `mtp:host=Google_Pixel_8`.
+pub(super) fn device_uri(path: &Path) -> Option<String> {
+    mount_uri(&device_root(path)?)
+}
+
+fn mount_uri(mount: &Path) -> Option<String> {
+    let (scheme, host) = mount.file_name()?.to_str()?.split_once(":host=")?;
+    // Another parameter would follow a comma, which a value writes escaped.
+    let host = host.split(',').next()?;
+    Some(format!("{scheme}://{host}/"))
+}
+
 /// The name of the mount of GVfs holding `path`, which starts with its protocol.
 fn mount_of(path: &Path) -> Option<Vec<u8>> {
     let root = fuse_root()?;

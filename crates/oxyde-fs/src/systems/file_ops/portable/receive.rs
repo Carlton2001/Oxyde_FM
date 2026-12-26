@@ -11,6 +11,7 @@ use crate::systems::copy_output::Output;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_ops::left_out::{self, After};
+use crate::systems::file_ops::retry::moved_folders;
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -103,13 +104,23 @@ pub(super) fn run(
     let target = tree.path().to_path_buf();
     let mut devices = Devices::default();
     let mut plan = Plan::default();
+    let retried = run.op.lock().unwrap().folders.clone();
+    // Those a move was emptying before its retry.
+    let mut emptied: Vec<String> = Vec::new();
     for source in &sources {
         let reading = || format!("Cannot read {source:?}");
         let entry = devices
             .holding(text(source))
             .and_then(|device| device.entry(text(source)))
             .map_err(|error| failure(error, reading))?;
-        let destination = target.join(local(&entry.name));
+        let folder = retried.get(source).cloned().unwrap_or_default();
+        let destination = target.join(&folder).join(local(&entry.name));
+        for (path, _) in moved_folders(source, &destination, &folder) {
+            let path = text(&path).to_owned();
+            if !emptied.contains(&path) {
+                emptied.push(path);
+            }
+        }
         let (planned, is_dir) = (plan.len(), entry.is_dir);
         let skipped = plan
             .add(run, &mut devices, entry, destination.clone(), resolutions)
@@ -161,7 +172,9 @@ pub(super) fn run(
                 }
                 let mut operation = run.op.lock().unwrap();
                 operation.processed_bytes = before;
-                operation.leave_out(source, file.size, message);
+                let folder = file.destination.parent().unwrap_or(&target);
+                let folder = folder.strip_prefix(&target).unwrap_or(Path::new(""));
+                operation.leave_out(source, folder, file.size, message);
                 continue;
             }
         };
@@ -174,8 +187,8 @@ pub(super) fn run(
         run.file_done(source);
     }
     if is_move {
-        let folders: Vec<String> = plan.folders.into_iter().map(|(path, _)| path).collect();
-        run.remove_emptied(&mut devices, &folders)
+        emptied.extend(plan.folders.into_iter().map(|(path, _)| path));
+        run.remove_emptied(&mut devices, &emptied)
             .map_err(|error| failure(error, || "Cannot remove the moved folders".into()))?;
     }
     Ok(())

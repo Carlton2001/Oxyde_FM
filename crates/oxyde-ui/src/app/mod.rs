@@ -544,13 +544,13 @@ pub struct OxydeApp {
     file_operation_notice: Option<(Message, String)>,
     /// The main window the notice shown comes from (`reporting_window`).
     notice_window: Option<WindowId>,
-    /// Items a failed deletion left behind, offered for retry with the matching notice.
-    delete_retry: Option<file_operations::DeleteRetry>,
+    /// What the notice shown offers to do again.
+    notice_retry: Option<file_operations::Retry>,
     /// Failure notices reported while another is shown, with their retries and the
     /// window each comes from.
     queued_notices: std::collections::VecDeque<(
         (Message, String),
-        Option<file_operations::DeleteRetry>,
+        Option<file_operations::Retry>,
         Option<WindowId>,
     )>,
     toasts: Vec<Toast>,
@@ -928,7 +928,7 @@ impl OxydeApp {
             archive_folders: Default::default(),
             file_operation_notice: None,
             notice_window: None,
-            delete_retry: None,
+            notice_retry: None,
             queued_notices: std::collections::VecDeque::new(),
             toasts: Vec::new(),
             next_toast_id: 0,

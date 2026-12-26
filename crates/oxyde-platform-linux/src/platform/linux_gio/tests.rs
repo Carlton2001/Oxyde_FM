@@ -330,3 +330,17 @@ fn a_watched_call_reports_its_expired_limit_and_ends_with_its_call() {
     .unwrap();
     assert!(!asked.expired);
 }
+
+#[test]
+fn the_folder_of_a_device_tells_its_address() {
+    let uri = |name: &str| mount_uri(&Path::new("/run/user/1000/gvfs").join(name));
+    let iphone = uri("gphoto2:host=Apple_Inc._iPhone_00008020").unwrap();
+    assert!(same_location(
+        &iphone,
+        "gphoto2://Apple_Inc._iPhone_00008020/"
+    ));
+    let camera = uri("gphoto2:host=%5Busb%3A001%2C005%5D").unwrap();
+    assert!(same_location(&camera, "gphoto2://[usb:001,005]"));
+    assert!(!same_location(&camera, "gphoto2://[usb:001,006]"));
+    assert_eq!(uri("mtp:"), None);
+}

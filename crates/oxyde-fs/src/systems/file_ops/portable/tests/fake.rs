@@ -105,6 +105,17 @@ impl Phone {
         let path = format!("{STORAGE}/{path}");
         self.0.lock().unwrap().refused.push(path);
     }
+    pub(crate) fn giving_all(&self) {
+        self.0.lock().unwrap().refused.clear();
+    }
+    pub(crate) fn without(&self, path: &str) {
+        let path = format!("{STORAGE}/{path}");
+        self.0
+            .lock()
+            .unwrap()
+            .items
+            .retain(|item| item.path != path);
+    }
     pub(crate) fn corrupting(&self) {
         self.0.lock().unwrap().corrupts = true;
     }

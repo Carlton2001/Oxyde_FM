@@ -9,6 +9,7 @@ mod actions;
 mod apple;
 pub(super) use apple::gives_originals;
 mod devices;
+pub(super) use devices::mount_again as mount_device_again;
 mod disks;
 mod fallback;
 mod format;

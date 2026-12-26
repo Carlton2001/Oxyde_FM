@@ -55,7 +55,7 @@ pub(crate) fn open(path: &str) -> io::Result<Box<dyn PortableSession>> {
 
 /// The devices an operation reaches, each opened once.
 #[derive(Default)]
-struct Devices(Vec<(String, Box<dyn PortableSession>)>);
+pub(super) struct Devices(Vec<(String, Box<dyn PortableSession>)>);
 
 impl Devices {
     fn holding(&mut self, path: &str) -> io::Result<&mut dyn PortableSession> {
@@ -76,7 +76,7 @@ impl Devices {
         Ok(self.0[index].1.as_mut())
     }
 
-    fn entry(&mut self, path: &str) -> io::Result<Option<FileEntry>> {
+    pub(super) fn entry(&mut self, path: &str) -> io::Result<Option<FileEntry>> {
         match self.holding(path)?.entry(path) {
             Ok(entry) => Ok(Some(entry)),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),

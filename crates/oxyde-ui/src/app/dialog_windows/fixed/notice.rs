@@ -1,4 +1,5 @@
 //! Operation notices: a heading, the cause set apart, then what to do next.
+use crate::app::file_operations::RetriedWork;
 use crate::app::OxydeApp;
 use crate::components::confirmation::{self, Tone};
 use crate::components::dialog;
@@ -18,7 +19,7 @@ impl OxydeApp {
     /// Closes the notice shown; the next one queued takes its place.
     pub(crate) fn dismiss_notice(&mut self) {
         let next = self.queued_notices.pop_front();
-        self.delete_retry = next.as_ref().and_then(|(_, retry, _)| retry.clone());
+        self.notice_retry = next.as_ref().and_then(|(_, retry, _)| retry.clone());
         self.notice_window = next.as_ref().and_then(|(_, _, window)| *window);
         self.file_operation_notice = next.map(|(notice, _, _)| notice);
     }
@@ -43,18 +44,9 @@ const SHOWN_LAST_COPIES: usize = 5;
 const UNSCROLLED_LOCATIONS: usize = 8;
 
 /// A transfer that went on without what a phone or a camera did not give.
-fn files_left(left: FilesNotGiven, i18n: &I18n) -> Notice {
+fn files_left(left: FilesNotGiven, retry: bool, i18n: &I18n) -> Notice {
     let (heading, cause) = crate::format::files_not_given(&left, i18n);
     let omitted = left.failed.saturating_sub(left.names.len());
-    // The originals have other names than the photos the device converted.
-    let hint = if left
-        .first
-        .contains(oxyde_core::models::error::DEVICE_CONVERSION)
-    {
-        Message::FilesNotGivenOriginalsHint
-    } else {
-        Message::FilesNotGivenHint
-    };
     Notice {
         title: i18n.text(Message::FilesNotGivenTitle),
         heading,
@@ -72,7 +64,17 @@ fn files_left(left: FilesNotGiven, i18n: &I18n) -> Notice {
             args.set("number", format_number(omitted as u64, i18n.language()));
             i18n.text_with_args(Message::DuplicateLastCopyMore, &args)
         }),
-        hint: Some(i18n.text(hint)),
+        hint: retry.then(|| i18n.text(asked_again(&left.first))),
+    }
+}
+
+/// What Retry asks of a phone or a camera that did not give every file.
+fn asked_again(cause: &str) -> Message {
+    // The originals have other names than the photos the device converted.
+    if cause.contains(oxyde_core::models::error::DEVICE_CONVERSION) {
+        Message::FilesNotGivenOriginalsHint
+    } else {
+        Message::FilesNotGivenHint
     }
 }
 
@@ -113,12 +115,12 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
     }
 }
 
-fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
+fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) -> Notice {
     if key == Message::DuplicateLastCopy {
         return last_copy(detail, i18n);
     }
     if let Some(left) = FilesNotGiven::from_message(detail) {
-        return files_left(left, i18n);
+        return files_left(left, retry.is_some(), i18n);
     }
     if let Some((failure, _)) =
         oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
@@ -170,7 +172,8 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
     }
     let batch = DeleteBatchFailure::from_message(detail);
     // Only a deletion stops at a mount; retrying would not get past it.
-    if batch.is_some() || retry || MountNotEntered::from_message(detail).is_some() {
+    let deletion = matches!(retry, Some(RetriedWork::Deletion { .. }));
+    if batch.is_some() || deletion || MountNotEntered::from_message(detail).is_some() {
         let (heading, note, cause) = match &batch {
             Some(batch) => {
                 let mut args = FluentArgs::new();
@@ -195,7 +198,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
             locations: Vec::new(),
             locations_label: Message::ArchiveRecoveryLocations,
             more: None,
-            hint: retry.then(|| i18n.text(Message::DeleteRetryHint)),
+            hint: deletion.then(|| i18n.text(Message::DeleteRetryHint)),
         };
     }
     let (title, heading) = match key {
@@ -212,7 +215,7 @@ fn notice(key: Message, detail: &str, retry: bool, i18n: &I18n) -> Notice {
         locations: Vec::new(),
         locations_label: Message::ArchiveRecoveryLocations,
         more: None,
-        hint: None,
+        hint: retry.map(|_| i18n.text(asked_again(detail))),
     }
 }
 
@@ -315,11 +318,13 @@ pub(super) fn render_notice(
         return div();
     };
     let retry = app
-        .delete_retry
+        .notice_retry
         .as_ref()
-        .is_some_and(|retry| retry.detail == detail);
+        .filter(|retry| retry.detail == detail)
+        .map(|retry| &retry.work);
     let theme = *cx.theme();
     let notice = notice(key, &detail, retry, cx.i18n());
+    let retry = retry.is_some();
     let title = notice.title.clone();
     // A refusal destroyed nothing and failed nothing.
     let (icon, tone) = if key == Message::DuplicateLastCopy {
@@ -372,7 +377,7 @@ pub(super) fn render_notice(
                 Tone::Neutral.variant(),
             )
             .focus(&retry_focus)
-            .on_press(move |_, cx| retry_button.update(cx, |app, cx| app.retry_failed_delete(cx))),
+            .on_press(move |_, cx| retry_button.update(cx, |app, cx| app.retry_from_notice(cx))),
         )
     } else {
         modal
@@ -390,3 +395,7 @@ pub(super) fn render_notice(
         })
         .child(modal)
 }
+
+#[cfg(test)]
+#[path = "notice/tests/retries.rs"]
+mod tests;

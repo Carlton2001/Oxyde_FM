@@ -1554,6 +1554,11 @@ pub trait Platform: Send + Sync {
     fn device_root(&self, _path: &std::path::Path) -> Option<std::path::PathBuf> {
         None
     }
+    /// Shows again under `device_root` the files of the device that held `path`, plugged in
+    /// again since. Whether it did. Blocking, for seconds.
+    fn reach_device(&self, _path: &std::path::Path) -> bool {
+        false
+    }
     /// Whether the files of the device holding `path` are read whole when they are opened,
     /// which nothing stops, while the device answers nothing else.
     fn gives_files_whole(&self, _path: &std::path::Path) -> bool {

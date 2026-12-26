@@ -1,8 +1,14 @@
-//! A failed operation run again, once its archive is unlocked, for what the failure left
-//! untouched: what was done is not done twice and the conflict decisions still apply.
-use super::{FileOperation, FileOperationManager, ItemOutcome};
-use std::path::Path;
+//! A failed operation run again, for what the failure left: once its archive is unlocked, or
+//! for the files a phone or a camera did not give. What was done is not done twice and the
+//! conflict decisions still apply.
+use super::{left_out, portable, FileOpType, FileOperation, FileOperationManager};
+use super::{ItemOutcome, OpStatus};
+use crate::models::error::PORTABLE_DEVICE_GONE;
+use crate::utils::device_media;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
 impl FileOperationManager {
     /// Operation `id` again for the sources its failure left untouched, with its conflict
@@ -13,6 +19,110 @@ impl FileOperationManager {
         let operation = operations.get(id)?.lock().unwrap();
         operation.untouched_retry()
     }
+
+    /// Transfer `id` again for the files its phone or camera did not give, each into the
+    /// folder that lacks it. A retry that failed is run again for those it still lacks. None
+    /// when the transfer ended otherwise.
+    pub fn left_out_retry(&self, id: &str) -> Option<FileOperation> {
+        let operations = self.operations.lock().unwrap();
+        let operation = operations.get(id)?.lock().unwrap();
+        operation.left_out_retry()
+    }
+
+    /// The sources of a retry under the names they have now, then those the device no longer
+    /// has: an iPhone set to its originals since names its photos otherwise. Any other
+    /// operation keeps its sources.
+    pub(super) fn find_again(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: Vec<PathBuf>,
+    ) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
+        let first = match sources.first() {
+            Some(first) if !op.lock().unwrap().folders.is_empty() => first.clone(),
+            _ => return Ok((sources, Vec::new())),
+        };
+        let mut names = Self::present(op, &sources)?;
+        if names.iter().all(Option::is_none) {
+            if crate::platform::platform().reach_device(&first) {
+                names = Self::present(op, &sources)?;
+            }
+            if names.iter().all(Option::is_none) && !answers(&first) {
+                return Err(PORTABLE_DEVICE_GONE.into());
+            }
+        }
+        let mut taken: HashSet<PathBuf> = sources.iter().cloned().collect();
+        let (mut found, mut missing) = (Vec::new(), Vec::new());
+        let mut operation = op.lock().unwrap();
+        for (source, name) in sources.into_iter().zip(names) {
+            match name {
+                Some(name) if name == source => found.push(source),
+                Some(name) if taken.insert(name.clone()) => {
+                    operation.renamed(&source, &name);
+                    found.push(name);
+                }
+                _ => missing.push(source),
+            }
+        }
+        Ok((found, missing))
+    }
+
+    /// The name under which each source is on its device, if it is.
+    fn present(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: &[PathBuf],
+    ) -> Result<Vec<Option<PathBuf>>, String> {
+        let mut devices = portable::Devices::default();
+        let mut present = |path: &Path| {
+            if !portable::is_portable(path) {
+                return Ok(path.symlink_metadata().is_ok());
+            }
+            let found = path.to_str().map(|path| devices.entry(path)).transpose();
+            found
+                .map(|entry| entry.flatten().is_some())
+                .map_err(|error| {
+                    log::warn!("Device not reached again: {error}");
+                    PORTABLE_DEVICE_GONE.to_string()
+                })
+        };
+        let mut names = Vec::with_capacity(sources.len());
+        for source in sources {
+            Self::archive_checkpoint(op)?;
+            let others = source.to_str().map(device_media::renamed_photo);
+            let candidates = others.unwrap_or_default().into_iter().map(PathBuf::from);
+            let mut name = None;
+            for candidate in std::iter::once(source.clone()).chain(candidates) {
+                if present(&candidate)? {
+                    name = Some(candidate);
+                    break;
+                }
+            }
+            names.push(name);
+        }
+        Ok(names)
+    }
+}
+
+/// Whether the device holding `path` still shows its files.
+fn answers(path: &Path) -> bool {
+    portable::is_portable(path)
+        || left_out::device_root(path)
+            .and_then(|root| std::fs::read_dir(root).ok())
+            .is_some_and(|mut entries| entries.next().is_some())
+}
+
+/// The folders `folder` of the destination stands for, which hold `source` and which a move
+/// removes once they are empty: the outermost first, with where each goes.
+pub(super) fn moved_folders(
+    source: &Path,
+    destination: &Path,
+    folder: &Path,
+) -> Vec<(PathBuf, PathBuf)> {
+    let above = source.ancestors().zip(destination.ancestors()).skip(1);
+    let mut folders: Vec<_> = above
+        .take(folder.components().count())
+        .map(|(source, destination)| (source.to_path_buf(), destination.to_path_buf()))
+        .collect();
+    folders.reverse();
+    folders
 }
 
 impl FileOperation {
@@ -36,14 +146,46 @@ impl FileOperation {
         if remaining.is_empty() {
             return None;
         }
-        // Decisions are keyed by source path: those of the sources done would be dead weight.
+        Some(self.again(remaining))
+    }
+
+    pub(super) fn left_out_retry(&self) -> Option<FileOperation> {
+        let OpStatus::Error(error) = &self.status else {
+            return None;
+        };
+        let missing: Vec<(PathBuf, PathBuf)> = if !self.folders.is_empty() {
+            let done = |outcome| matches!(outcome, ItemOutcome::Completed | ItemOutcome::Skipped);
+            self.sources
+                .iter()
+                .zip(self.item_states())
+                .filter(|(_, outcome)| !done(*outcome))
+                .filter_map(|(source, _)| Some((source.clone(), self.folders.get(source)?.clone())))
+                .collect()
+        } else if self.without_left_out().as_ref() == Err(error) {
+            self.left_out.files.clone()
+        } else {
+            // It stopped before its end: the files it did not reach are missing too.
+            return None;
+        };
+        if missing.is_empty() || !matches!(self.op_type, FileOpType::Copy | FileOpType::Move) {
+            return None;
+        }
+        let mut retry = self.again(missing.iter().map(|(source, _)| source.clone()).collect());
+        retry.folders = missing.into_iter().collect();
+        Some(retry)
+    }
+
+    /// The same operation for `remaining` only.
+    fn again(&self, remaining: Vec<PathBuf>) -> FileOperation {
+        // Decisions are keyed by path: those of the sources done would be dead weight.
         let resolutions = self.resolutions.as_ref().map(|resolutions| {
             resolutions
                 .iter()
                 .filter(|(path, _)| {
+                    let path = Path::new(path);
                     remaining
                         .iter()
-                        .any(|source| Path::new(path).starts_with(source))
+                        .any(|source| path.starts_with(source) || source.starts_with(path))
                 })
                 .map(|(path, action)| (path.clone(), *action))
                 .collect()
@@ -59,7 +201,34 @@ impl FileOperation {
         retry.archive_context = self.archive_context.clone();
         retry.copy_name_suffix = self.copy_name_suffix.clone();
         retry.set_turbo(self.turbo_flag.load(Ordering::Relaxed));
-        Some(retry)
+        retry
+    }
+
+    /// Source `path` goes on as `name`, at the same place in the list.
+    fn renamed(&mut self, path: &Path, name: &Path) {
+        for source in self.sources.iter_mut().filter(|source| *source == path) {
+            *source = name.to_path_buf();
+        }
+        self.first_sources =
+            super::overview::first_by_name(&self.sources, super::overview::PREVIEW_LEN);
+        if let Some(progress) = self.item_progress.remove(path) {
+            self.item_progress.insert(name.to_path_buf(), progress);
+        }
+        if let Some(folder) = self.folders.remove(path) {
+            self.folders.insert(name.to_path_buf(), folder);
+        }
+    }
+
+    /// Goes on without `sources`, which the device of a retry no longer has.
+    pub(super) fn not_found_again(&mut self, sources: &[PathBuf]) {
+        // The code of a missing file on every system, which the interface words.
+        let cause = std::io::Error::from_raw_os_error(2);
+        for source in sources {
+            let folder = self.folders.get(source).cloned().unwrap_or_default();
+            let message = format!("Cannot find {source:?}: {cause}");
+            self.total_files += 1;
+            self.leave_out(source, &folder, 0, message);
+        }
     }
 }
 
