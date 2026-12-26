@@ -104,7 +104,7 @@ The packages and the install script take care of these; the signature check is o
 | PDF | `poppler-glib` | `libpoppler-glib8t64` | recommended |
 | Audio and video | `gstreamer1-plugins-base`, `-good` | `gstreamer1.0-plugins-base`, `-good` | recommended |
 | Network shares | `gvfs`, `gvfs-fuse`, `gvfs-smb` | `gvfs`, `gvfs-fuse`, `gvfs-backends` | recommended |
-| Phones and cameras | `gvfs-mtp`, `gvfs-gphoto2` | `gvfs-backends` | recommended |
+| Phones and cameras | `gvfs-mtp`, `gvfs-gphoto2`, `gvfs-afc` (iPhone) | `gvfs-backends` | recommended |
 | Volumes | `udisks2` | `udisks2` | recommended |
 | Signature check | `gnupg2` | `gpgv` | recommended, required for updates |
 

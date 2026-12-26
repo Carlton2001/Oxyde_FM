@@ -27,6 +27,7 @@ Requires:       default-fonts-core-sans
 Recommends:     gstreamer1-plugins-base
 Recommends:     gstreamer1-plugins-good
 Recommends:     gvfs
+Recommends:     gvfs-afc
 Recommends:     gvfs-fuse
 Recommends:     gvfs-gphoto2
 Recommends:     gvfs-mtp
