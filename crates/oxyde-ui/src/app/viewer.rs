@@ -16,6 +16,7 @@ mod media_labels;
 mod media_overlay;
 mod open_with_menu;
 mod pdf;
+mod portable;
 mod render;
 mod scrollbar;
 mod text;
@@ -73,6 +74,9 @@ pub(crate) struct Viewer {
     /// Generation of the image the Viewer currently wants, read by queued jobs.
     wanted: Arc<std::sync::atomic::AtomicU64>,
     loading: Option<Task<()>>,
+    /// The copy of the shown file on the computer, for one of a phone.
+    copy: Option<String>,
+    copying: Option<portable::Copying>,
     jobs: deletion::Jobs,
     deletions: std::collections::HashMap<String, Vec<std::path::PathBuf>>,
     scroll: scrollbar::ListScroll,
@@ -463,6 +467,8 @@ impl Viewer {
             generation: 0,
             wanted: Default::default(),
             loading: None,
+            copy: None,
+            copying: None,
             jobs: Default::default(),
             deletions,
             scroll: Default::default(),
@@ -577,6 +583,8 @@ impl Viewer {
         self.wanted
             .store(self.generation, std::sync::atomic::Ordering::Release);
         self.loading = None;
+        self.copy = None;
+        self.copying = None;
         self.replace_content(content::Content::None, cx);
         self.media = None;
         self.resume = None;
@@ -597,6 +605,19 @@ impl Viewer {
         if self.deletion_blocks(&file.path) {
             return;
         }
+        if portable::has_copy(file) {
+            let file = file.clone();
+            self.load_copy(&file, cx);
+            return;
+        }
+        self.load_shown(cx);
+    }
+
+    /// Loads the file, or its copy, once it can be read.
+    fn load_shown(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.file.as_ref() else {
+            return;
+        };
         if tree::has_tree(file) {
             let file = file.clone();
             self.load_tree(&file, cx);
@@ -623,13 +644,15 @@ impl Viewer {
             if self.external_open_pauses.contains(&file.path) {
                 self.resume = Some((0, true));
             }
-            if self.audio {
-                let path = file.path.clone();
+            if let Some(path) = self.readable_path().filter(|_| self.audio) {
                 self.load_audio(path, cx);
             }
             return;
         }
-        let file = file.clone();
+        let mut file = file.clone();
+        if let Some(copy) = &self.copy {
+            file.path = copy.clone();
+        }
         self.load_content(&file, cx);
     }
 

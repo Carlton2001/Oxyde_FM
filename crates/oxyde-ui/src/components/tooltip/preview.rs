@@ -200,9 +200,38 @@ impl PreviewTask {
         let video_cancellation = (preview_type == PreviewType::Video)
             .then(|| Arc::new(CancelVideoPreview(cancellation.clone())));
         // Kept, not detached: closing the tooltip drops it and its job leaves the queue unstarted.
+        let renderer = cx.svg_renderer();
         let load_task = cx.spawn(move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
+                let mut path = path;
+                if crate::portable_previews::on_device(&path) {
+                    use crate::portable_previews::{hovered_copy, hovered_image};
+                    let copy = match preview_type {
+                        PreviewType::Audio => None,
+                        _ => hovered_copy(path.clone()).await.ok(),
+                    };
+                    let Some(copy) = copy else {
+                        let image = match preview_type {
+                            PreviewType::Audio | PreviewType::Video => {
+                                hovered_image(path, preview_type, renderer).await
+                            }
+                            _ => Err("Could not be copied".into()),
+                        };
+                        let _ = this.update(&mut cx, |this, cx| {
+                            match image {
+                                Ok(image) => this.data = Some(PreviewData::Image(image)),
+                                Err(error) => {
+                                    log::debug!("Phone file without preview: {error}");
+                                    this.message = Some(Message::PreviewUnavailable);
+                                }
+                            }
+                            cx.notify();
+                        });
+                        return;
+                    };
+                    path = copy;
+                }
                 if preview_type == PreviewType::Video {
                     // Channel size 4: gives the decode thread a small buffer so it is never
                     // starved while the async side is sleeping, without letting it run

@@ -215,3 +215,237 @@ fn a_phone_takes_files_and_gives_them_back() {
         );
     });
 }
+
+/// Run by hand, best on a phone just plugged in: Explorer, told of a deletion, has the driver
+/// read the whole phone once, and nothing else is answered before the end.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn a_phone_still_answers_after_deletions() {
+    let mut folder = Folder::new();
+    let path = folder.path.clone();
+    for round in 0..5 {
+        folder.write("fichier.bin", 100_000, usize::MAX).unwrap();
+        folder.device.create_folder(&path, "dossier").unwrap();
+        for name in ["fichier.bin", "dossier"] {
+            let item = folder.at(name);
+            folder.device.remove(&item).unwrap();
+        }
+        std::thread::sleep(Duration::from_millis(700));
+        let started = std::time::Instant::now();
+        assert!(folder.names().is_empty(), "a deleted item is still listed");
+        println!("round {round} answered in {:?}", started.elapsed());
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+}
+
+/// Run by hand like the listing, in a folder of its own. Android would delete the file too.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn a_phone_keeps_a_folder_that_still_holds_a_file() {
+    let mut folder = Folder::new();
+    let path = folder.path.clone();
+    folder.device.create_folder(&path, "plein").unwrap();
+    let full = folder.at("plein");
+    let file = NewPortableFile {
+        folder: &full,
+        name: "gardé.txt",
+        size: 0,
+        modified: None,
+    };
+    folder.device.write(&file, &mut |_| Ok(0)).unwrap();
+
+    let (device, _) = located(&full).unwrap();
+    let (mut session, _) = Session::open_fully(&device.id).unwrap();
+    let names = portable_path::segments(&full).unwrap().split_off(1);
+    let item = session.item(&names, &AtomicBool::new(false)).unwrap();
+    let refused = session.remove_quietly(&item).unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::DirectoryNotEmpty);
+    let kept = session.list(&names, &AtomicBool::new(false)).unwrap();
+    assert_eq!(kept.len(), 1);
+}
+
+/// The size a JPEG announces, and the orientation its EXIF asks for.
+fn jpeg(bytes: &[u8]) -> (Option<(u16, u16)>, Option<u16>) {
+    let word = |at: usize| Some(u16::from_be_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]));
+    let (mut at, mut orientation) = (2, None);
+    while let (Some(marker), Some(length)) = (word(at), word(at + 2)) {
+        if marker == 0xffe1 && bytes.get(at + 4..at + 8) == Some(b"Exif") {
+            let tiff = at + 10;
+            let little = bytes.get(tiff) == Some(&b'I');
+            let read = |at: usize| {
+                let word = word(at)?;
+                Some(if little { word.swap_bytes() } else { word })
+            };
+            let count = read(tiff + 8).unwrap_or_default() as usize;
+            orientation = (0..count)
+                .map(|entry| tiff + 10 + 12 * entry)
+                .find(|entry| read(*entry) == Some(0x0112))
+                .and_then(|entry| read(entry + 8));
+        }
+        if (0xffc0..=0xffc2).contains(&marker) {
+            return (word(at + 7).zip(word(at + 5)), orientation);
+        }
+        at += 2 + length as usize;
+    }
+    (None, orientation)
+}
+
+/// Run by hand like the listing: what a preview costs, on a few recent photos. Prints sizes
+/// and durations, not the names of the files.
+#[test]
+#[ignore = "needs a phone plugged in"]
+fn a_phone_gives_its_thumbnails() {
+    for phone in drives() {
+        println!("{}", phone.path);
+        sharing(|sharing| println!("  {:?}", sharing.values().collect::<Vec<_>>()));
+        let folders = |path: &str| -> Vec<FileEntry> {
+            let entries = list(path, Default::default()).unwrap();
+            entries.into_iter().filter(|entry| entry.is_dir).collect()
+        };
+        for storage in folders(&phone.path) {
+            let mut seen = std::collections::HashMap::<String, usize>::new();
+            let shared = folders(&storage.path)
+                .into_iter()
+                .filter(|folder| ["DCIM", "Pictures", "Download"].contains(&folder.name.as_str()));
+            let shared: Vec<_> = shared.collect();
+            let inside: Vec<_> = shared
+                .iter()
+                .flat_map(|folder| folders(&folder.path))
+                .collect();
+            for folder in shared.iter().chain(&inside) {
+                let started = std::time::Instant::now();
+                let files = list(&folder.path, Default::default()).unwrap();
+                println!("  {} files in {:?}", files.len(), started.elapsed());
+                for file in files.iter().filter(|file| !file.is_dir).rev() {
+                    let extension = file.name.rsplit('.').next().unwrap_or_default();
+                    let known = seen.entry(extension.to_lowercase()).or_default();
+                    *known += 1;
+                    if *known <= 3 {
+                        measure(file);
+                    }
+                }
+            }
+            println!("  {seen:?}");
+        }
+    }
+}
+
+fn measure(file: &FileEntry) {
+    let extension = file.name.rsplit('.').next().unwrap_or_default();
+    let bytes = |content, limit| {
+        let mut bytes = Vec::new();
+        read(
+            &file.path,
+            content,
+            limit,
+            Default::default(),
+            &mut |piece| {
+                bytes.extend_from_slice(piece);
+                Ok(())
+            },
+        )
+        .map(|()| bytes)
+    };
+    let started = std::time::Instant::now();
+    let thumbnail = bytes(PortableContent::Thumbnail, 1 << 21);
+    let took = started.elapsed();
+    let thumbnail = thumbnail.map(|bytes| (bytes.len(), jpeg(&bytes)));
+    println!("    {extension}: {thumbnail:?} in {took:?}");
+    let started = std::time::Instant::now();
+    let whole = bytes(PortableContent::Whole, 16 << 20);
+    let took = started.elapsed();
+    let whole = whole.map(|bytes| (bytes.len(), jpeg(&bytes)));
+    println!(
+        "      listed {} bytes, read {whole:?} in {took:?}",
+        file.size
+    );
+}
+
+/// Run by hand like the listing: a file read by parts holds what a transfer of it holds, and
+/// giving up many readings leaves a phone that still answers. Reads only.
+#[test]
+#[ignore = "needs a phone plugged in"]
+fn a_phone_still_answers_after_many_readings_given_up() {
+    use std::time::Instant;
+    let phone = drives().remove(0);
+    let mut files = Vec::new();
+    for storage in list(&phone.path, Default::default()).unwrap() {
+        for folder in ["Download", "Pictures", "DCIM"] {
+            let folder = portable_path::child(&storage.path, folder);
+            for entry in list(&folder, Default::default()).unwrap_or_default() {
+                if entry.is_dir {
+                    files.extend(list(&entry.path, Default::default()).unwrap());
+                } else {
+                    files.push(entry);
+                }
+            }
+        }
+    }
+    files.retain(|file| !file.is_dir && file.size > 0);
+    files.sort_by_key(|file| std::cmp::Reverse(file.size));
+    let digest =
+        |read: &mut dyn FnMut(&mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()>| {
+            let (started, mut hash, mut size) = (Instant::now(), blake3::Hasher::new(), 0);
+            read(&mut |bytes| {
+                hash.update(bytes);
+                size += bytes.len() as u64;
+                Ok(())
+            })
+            .unwrap();
+            let took = started.elapsed();
+            (hash.finalize(), size, took)
+        };
+    let whole = PortableContent::Whole;
+    for file in files
+        .iter()
+        .filter(|file| file.size < 60 << 20)
+        .step_by(9)
+        .take(8)
+    {
+        let (device, names) = located(&file.path).unwrap();
+        let one = digest(&mut |receive| {
+            let (device, names) = (device.id.clone(), names.clone());
+            let bytes = worker::ask(device, Default::default(), move |session| {
+                let item = session.item(&names, &AtomicBool::new(false))?;
+                let mut bytes = Vec::new();
+                session.stream(&item, &WPD_RESOURCE_DEFAULT, &mut |piece| {
+                    bytes.extend_from_slice(piece);
+                    Ok(())
+                })?;
+                Ok(bytes)
+            })?;
+            receive(&bytes)
+        });
+        let parts =
+            digest(&mut |receive| read(&file.path, whole, u64::MAX, Default::default(), receive));
+        let copied = digest(&mut |receive| open(&file.path)?.read(&file.path, receive));
+        println!(
+            "{} bytes: {:?} in one transfer, {:?} by parts, {:?} by an operation",
+            file.size, one.2, parts.2, copied.2
+        );
+        assert_eq!((one.0, one.1), (copied.0, copied.1));
+        assert_eq!((one.0, one.1), (parts.0, parts.1));
+        assert_eq!(parts.1, file.size);
+    }
+    let (started, mut slowest) = (Instant::now(), Duration::ZERO);
+    for (index, file) in files.iter().cycle().take(120).enumerate() {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        let wait = Duration::from_millis(index as u64 * 7 % 90);
+        let stopper = std::thread::spawn(move || {
+            std::thread::sleep(wait);
+            stop.store(true, Ordering::Release);
+        });
+        let _ = read(&file.path, whole, u64::MAX, cancel, &mut |_| Ok(()));
+        stopper.join().unwrap();
+        // What the interface asks next, as when browsing on.
+        let next = Instant::now();
+        let small = &files[files.len() - 1 - index % 20];
+        digest(&mut |receive| read(&small.path, whole, u64::MAX, Default::default(), receive));
+        slowest = slowest.max(next.elapsed());
+    }
+    println!(
+        "120 given up in {:?}, the next file after {slowest:?} at most",
+        started.elapsed()
+    );
+}

@@ -1,13 +1,15 @@
 //! What file operations do on a device: contents, folders, names and removals.
 use super::super::windows_com::take_string;
 use super::dates;
+use super::parts::{COPIED_PART, PART};
 use super::session::{failure, missing, wide, Item, Session};
+use super::Takes;
 use crate::platform::NewPortableFile;
 use std::io;
 use std::sync::atomic::AtomicBool;
 use windows::core::{Error, Interface, PCWSTR, PWSTR};
 use windows::Win32::Devices::PortableDevices::*;
-use windows::Win32::Foundation::{ERROR_NOT_SUPPORTED, E_NOTIMPL};
+use windows::Win32::Foundation::{ERROR_NOT_SUPPORTED, E_NOTIMPL, PROPERTYKEY};
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
     CoCreateInstance, IStream, CLSCTX_INPROC_SERVER, STGC_DEFAULT, STGM_READ,
@@ -20,6 +22,27 @@ const PIECE: usize = 1 << 20;
 /// Nothing here is given up halfway: only listings are.
 static NEVER: AtomicBool = AtomicBool::new(false);
 
+/// Reads `size` bytes `part` by part; false when the device gives none.
+pub(super) fn by_parts(
+    size: u64,
+    part: &mut dyn FnMut(u64) -> io::Result<Option<Vec<u8>>>,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<bool> {
+    let mut offset = 0;
+    while offset < size {
+        let Some(part) = part(offset)? else {
+            return Ok(false);
+        };
+        // Shorter than announced: who receives it knows the size.
+        if part.is_empty() {
+            break;
+        }
+        receive(&part)?;
+        offset += part.len() as u64;
+    }
+    Ok(true)
+}
+
 impl Session {
     pub(super) fn read(
         &mut self,
@@ -30,14 +53,33 @@ impl Session {
         if item.is_dir {
             return Err(io::ErrorKind::IsADirectory.into());
         }
+        if item.size > u64::from(PART) {
+            let mut part = |offset| self.part(&item.id, offset, COPIED_PART);
+            if by_parts(item.size, &mut part, receive)? {
+                return Ok(());
+            }
+        }
+        self.stream(&item, &WPD_RESOURCE_DEFAULT, receive)
+    }
+
+    /// Reads one of the resources of `item`, the file itself or its thumbnail, in one transfer.
+    pub(super) fn stream(
+        &self,
+        item: &Item,
+        resource: &PROPERTYKEY,
+        receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
         let id = wide(&item.id);
+        // Cancelled transfers may stop a phone (see `parts`): what is short goes to its end.
+        let short = *resource == WPD_RESOURCE_THUMBNAIL || item.size <= u64::from(PART);
+        let mut stopped = Ok(());
         let mut suggested = 0;
         let mut stream = None;
         let resources = unsafe { self.content.Transfer() }.map_err(failure)?;
         unsafe {
             resources.GetStream(
                 PCWSTR(id.as_ptr()),
-                &WPD_RESOURCE_DEFAULT,
+                resource,
                 STGM_READ.0,
                 &mut suggested,
                 &mut stream,
@@ -58,13 +100,58 @@ impl Session {
             .ok()
             .map_err(failure)?;
             if length == 0 {
-                return Ok(());
+                return stopped;
             }
-            if let Err(stopped) = receive(&buffer[..length as usize]) {
+            if stopped.is_ok() {
+                stopped = receive(&buffer[..length as usize]);
+            }
+            if stopped.is_err() && !short {
                 // Otherwise the device would send the rest of the file first.
                 let _ = unsafe { resources.Cancel() };
-                return Err(stopped);
+                return stopped;
             }
+        }
+    }
+
+    /// What a storage takes, from what the device says of it and of itself. One that says
+    /// nothing is tried: it refuses by itself.
+    pub(super) fn takes(&self, storage: &Item) -> Takes {
+        let access = self.number(&storage.id, &WPD_STORAGE_ACCESS_CAPABILITY);
+        let commands = self.commands().unwrap_or_default();
+        let lacks = |command: &PROPERTYKEY| !commands.is_empty() && !commands.contains(command);
+        takes(
+            access,
+            lacks(&WPD_COMMAND_OBJECT_MANAGEMENT_CREATE_OBJECT_WITH_PROPERTIES_AND_DATA),
+            lacks(&WPD_COMMAND_OBJECT_MANAGEMENT_DELETE_OBJECTS),
+        )
+    }
+
+    fn number(&self, id: &str, key: &PROPERTYKEY) -> Option<u32> {
+        let id = wide(id);
+        let read = || unsafe {
+            let keys: IPortableDeviceKeyCollection =
+                CoCreateInstance(&PortableDeviceKeyCollection, None, CLSCTX_INPROC_SERVER)?;
+            keys.Add(key)?;
+            self.properties
+                .GetValues(PCWSTR(id.as_ptr()), &keys)?
+                .GetUnsignedIntegerValue(key)
+        };
+        read().ok()
+    }
+
+    /// The commands the driver accepts for this device.
+    fn commands(&self) -> Result<Vec<PROPERTYKEY>, Error> {
+        unsafe {
+            let commands = self.device.Capabilities()?.GetSupportedCommands()?;
+            let mut count = 0;
+            commands.GetCount(&mut count)?;
+            (0..count)
+                .map(|index| {
+                    let mut command = PROPERTYKEY::default();
+                    commands.GetAt(index, &mut command)?;
+                    Ok(command)
+                })
+                .collect()
         }
     }
 
@@ -213,10 +300,11 @@ impl Session {
         self.remove_object(item)
     }
 
-    /// Asked to delete with what it holds, even for a file, a Pixel 7 stops answering for a
-    /// minute or more and leaves file transfer; Explorer's own deletion does it too. The
-    /// contents are therefore removed first, one by one.
+    /// The contents of a folder are removed before, one by one: a large one can be stopped.
     fn remove_object(&self, item: &Item) -> io::Result<()> {
+        if self.remove_quietly(item)? {
+            return Ok(());
+        }
         let mut results = None;
         let ids = identifiers(&item.id).map_err(failure)?;
         unsafe {
@@ -273,6 +361,19 @@ impl Session {
         }
         self.added(folder, item);
         Ok(())
+    }
+}
+
+/// The strictest of what the storage says, and of the commands the device lacks.
+fn takes(access: Option<u32>, no_creation: bool, no_deletion: bool) -> Takes {
+    let access = access.map(|access| WPD_STORAGE_ACCESS_CAPABILITY_VALUES(access as i32));
+    let fixed = access == Some(WPD_STORAGE_ACCESS_CAPABILITY_READ_ONLY_WITHOUT_OBJECT_DELETION);
+    let no_file = access == Some(WPD_STORAGE_ACCESS_CAPABILITY_READ_ONLY_WITH_OBJECT_DELETION);
+    match (no_creation || no_file, no_deletion) {
+        _ if fixed => Takes::Nothing,
+        (true, true) => Takes::Nothing,
+        (true, false) => Takes::Deletions,
+        (false, _) => Takes::Files,
     }
 }
 
@@ -389,3 +490,7 @@ fn unsupported(error: Error) -> io::Error {
     }
     failure(error)
 }
+
+#[cfg(test)]
+#[path = "tests/contents.rs"]
+mod tests;

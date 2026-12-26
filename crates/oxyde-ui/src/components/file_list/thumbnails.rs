@@ -15,8 +15,11 @@ pub(super) fn is_audio(file: &oxyde_platform_api::models::FileEntry) -> bool {
 }
 
 /// Files inside archives have none: their path is not on disk. Nor do files left in the
-/// cloud: reading them would download them.
+/// cloud: reading them would download them. A phone gives its own.
 pub(crate) fn supports_thumbnail(file: &oxyde_platform_api::models::FileEntry) -> bool {
+    if crate::portable_previews::on_device(&file.path) {
+        return crate::portable_previews::has_thumbnail(file);
+    }
     file.archive_path.is_none()
         && !file.is_cloud_placeholder
         && (is_audio(file)
@@ -38,6 +41,21 @@ impl Asset for GridThumbnailAsset {
         cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         let renderer = cx.svg_renderer();
+        let device = crate::portable_previews::on_device(&source.path).then(|| {
+            let awaited = crate::portable_previews::Awaited::default();
+            let cancel = awaited.cancel();
+            let (source, renderer) = (source.clone(), renderer.clone());
+            let task = crate::preview_jobs::load_portable(move || {
+                crate::preview_disk::load_device_grid(
+                    &source.path,
+                    source.size,
+                    source.modified,
+                    cancel,
+                    &renderer,
+                )
+            });
+            (awaited, task)
+        });
         let (path, stamp, audio) = (source.path.clone(), source.stamp.clone(), source.audio);
         let cached = crate::preview_jobs::load_cached(move || {
             crate::preview_disk::cached_grid(&path, stamp.as_ref())
@@ -52,6 +70,11 @@ impl Asset for GridThumbnailAsset {
             .map_err(|error| ImageCacheError::Asset(error.into()))
         });
         async move {
+            if let Some((_awaited, task)) = device {
+                return task
+                    .await
+                    .map_err(|error| ImageCacheError::Asset(error.into()));
+            }
             if !audio {
                 if let Ok(image) = cached.await {
                     return Ok(image);

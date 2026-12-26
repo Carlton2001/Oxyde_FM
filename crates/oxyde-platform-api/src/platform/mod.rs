@@ -21,7 +21,7 @@ mod remote;
 mod volumes;
 pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
-pub use portable::{NewPortableFile, PortableSession};
+pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use volumes::{DriveActions, UnmountedVolume, VolumeError, Volumes, WriteProtection};
@@ -1530,6 +1530,26 @@ pub trait Platform: Send + Sync {
         _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         Err(crate::models::CommandError::PathNotFound(path.to_owned()))
+    }
+    /// The entry of a file for which `is_portable_path`, as its folder was last listed.
+    fn portable_entry(&self, _path: &str) -> std::io::Result<crate::models::FileEntry> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    /// What a file for which `is_portable_path` holds, for the interface, piece by piece,
+    /// refused past `limit` bytes. Setting `cancel` gives up. Blocking, as `list_portable`.
+    fn read_portable(
+        &self,
+        _path: &str,
+        _content: PortableContent,
+        _limit: u64,
+        _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        _receive: &mut dyn FnMut(&[u8]) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    /// Lets the empty file `file` hold nothing where nothing is written, instead of zeros.
+    fn leave_holes(&self, _file: &std::fs::File) -> std::io::Result<()> {
+        Ok(())
     }
     /// Opens the device holding `path` for file operations.
     fn portable_session(&self, _path: &str) -> std::io::Result<Box<dyn PortableSession>> {

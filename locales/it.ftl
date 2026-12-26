@@ -1130,7 +1130,7 @@ format-failure-capacity = Il supporto conserva solo { $usable } dei { $total } d
 drive-holders = Aperto in: { $applications }.
 drive-mount-failed = Impossibile montare il volume. { $detail }
 drive-mount-hibernated = Windows non è stato arrestato completamente (ibernazione o avvio rapido), quindi questo volume resta bloccato. Arresta completamente Windows, quindi riprova.
-drive-shares-nothing = Questo dispositivo non condivide alcun file. Se è un telefono, sbloccalo e scegli il trasferimento di file nelle sue impostazioni USB.
+drive-shares-nothing = Questo dispositivo non condivide alcun file. Sbloccalo, poi consenti il trasferimento di file sul suo schermo: nelle impostazioni USB su Android, con «Autorizza» su un iPhone.
 drive-held = Questo dispositivo è già aperto in { $detail } e accetta un solo programma alla volta. Chiudi quel programma, quindi riprova.
 
 
@@ -1900,6 +1900,7 @@ viewer-disable-highlighting = Disattiva evidenziazione sintattica
 group-scripts = Script
 
 viewer-loading = Caricamento del file…
+viewer-copying = Copia dal dispositivo… { $percent }%
 viewer-autoplay = Riproduzione automatica
 viewer-enable-autoplay = Attiva la riproduzione automatica dei prossimi file multimediali
 viewer-disable-autoplay = Disattiva la riproduzione automatica dei prossimi file multimediali

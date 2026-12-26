@@ -377,19 +377,23 @@ where
                     .map_err(video_error)?;
                 // Scale in the native video processor rather than converting a
                 // full-resolution RGB frame and resizing it in Rust every time.
-                let native_size = reader
-                    .GetNativeMediaType(stream, 0)
-                    .map_err(video_error)?
-                    .GetUINT64(&MF_MT_FRAME_SIZE)
-                    .map_err(video_error)?;
-                let width = (native_size >> 32) as u32;
-                let height = native_size as u32;
+                let native = reader.GetNativeMediaType(stream, 0).map_err(video_error)?;
+                let native_size = native.GetUINT64(&MF_MT_FRAME_SIZE).map_err(video_error)?;
+                let (mut width, mut height) = ((native_size >> 32) as u32, native_size as u32);
+                // The processor turns upright a video filmed by a phone held upright, and
+                // puts it between black bars when asked for its size lying on its side.
+                let turned = native
+                    .GetUINT32(&MF_MT_VIDEO_ROTATION)
+                    .is_ok_and(|degrees| degrees % 180 == 90);
+                if turned {
+                    std::mem::swap(&mut width, &mut height);
+                }
                 let stride = width
                     .checked_mul(4)
                     .filter(|stride| *stride <= i32::MAX as u32)
                     .ok_or_else(|| CommandError::Other("Video stride overflow".into()))?;
                 let desired = VideoLayout::new(width, height, stride as i32)?;
-                if width > VIDEO_THUMB_SIZE || height > VIDEO_THUMB_SIZE {
+                if turned || width > VIDEO_THUMB_SIZE || height > VIDEO_THUMB_SIZE {
                     request
                         .SetUINT64(
                             &MF_MT_FRAME_SIZE,
@@ -400,7 +404,7 @@ where
                 if let Err(error) = reader.SetCurrentMediaType(stream, None, &request) {
                     // Some installed processors cannot scale a particular format.
                     // Keep the former bounded Rust resize inside this worker.
-                    if width <= VIDEO_THUMB_SIZE && height <= VIDEO_THUMB_SIZE {
+                    if !turned && width <= VIDEO_THUMB_SIZE && height <= VIDEO_THUMB_SIZE {
                         return Err(CommandError::SystemError(format!(
                             "Video output negotiation: {error}"
                         )));

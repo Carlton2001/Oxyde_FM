@@ -140,7 +140,7 @@ impl Viewer {
         ]
         .map(|value| value.round() as i32);
         if self.media.is_none() {
-            let Some(path) = self.file.as_ref().map(|file| file.path.clone()) else {
+            let Some(path) = self.readable_path() else {
                 return;
             };
             let control = Arc::new(ViewerMediaControl::default());

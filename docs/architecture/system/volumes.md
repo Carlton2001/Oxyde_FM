@@ -67,7 +67,7 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 
 - The volume monitors of GVfs (`gvfs-mtp`, `gvfs-gphoto2`, `gvfs-afc`) list the devices plugged in, over the D-Bus interface GIO itself uses. Without them, or without `gvfs-fuse`, no phone shows.
 - One not mounted is an `UnmountedVolume` (`portable`): dimmed, mounted by a click. GNOME mounts it by itself. Mounted, it is a drive of type `PORTABLE_DRIVE`, with Unmount.
-- A phone that shares nothing can only be told once mounted: it is then hidden, and a click that mounted it says what to do (`VolumeError::SharesNothing`).
+- A phone that shares nothing, charging or locked, can only be told once mounted. It then stays dimmed, as if it was not, and a click says what to do (`VolumeError::SharesNothing`).
 - MTP serves one program at a time, and GVfs only says that the device did not open: `devices::mount_held` names the programs that have its `/dev/bus/usb` file open (`VolumeError::Busy`).
 - Fedora KDE and Kubuntu do not install GVfs: phones show once it is there. KDE's own bridge, `kio-fuse`, refuses `mtp:`.
 - KDE's `kiod6` opens a phone for Dolphin and keeps it, even with Dolphin closed. On a click, `linux_volumes/kiod.rs` asks it to quit, as `kquitapp6` does, when no MTP worker runs (no program uses the phone) and when it watches no file for another program. KDE starts it again when needed. Nothing happens without a click.
@@ -87,24 +87,31 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 They have no drive letter: `windows_portable.rs` reads them through Windows Portable Devices (WPD), as Explorer.
 
 - `Volumes::portable` lists them apart from the drives (`Places::portable_devices`); USB sticks, which WPD lists too, are left out. The `GUID_DEVINTERFACE_WPD` notification refreshes the list.
-- A device that shares no storage is hidden: a phone set to charge only has nothing to browse. It shows once "File transfer" is chosen on it.
+- A device that shares no storage is an `UnmountedVolume` (`Volumes::unmounted`): dimmed, and a click says to unlock it and allow the transfer. Windows does not tell a phone that only charges from a locked one. It takes its place by itself once it shares its files.
+- A storage that takes no file, as an iPhone's, is a read-only location ([rules](../interface/file-views.md#read-only-locations)), where Delete stays if the device allows it (`WriteProtection::deletable`). The storage's access and the commands of the driver decide (`Session::takes`).
+- Photos, videos, songs and PDFs show a thumbnail in the grid and a preview when hovered ([previews](../content/previews.md#phones-and-cameras)).
 - A folder is `mtp://<device>/<storage>/<folder>`, in the names shown, unescaped. `Platform::is_portable_path` recognizes it, `list_portable` lists it and `portable_session` transfers its files. `utils::portable_path` (`oxyde-core`) composes and compares these paths. The device itself holds storages only: no file operation there (`paths::is_network_place`).
 - `session.rs` keeps open devices on one thread, 30 s after the last request: object identifiers hold only while the device stays open. A failure opens it afresh.
+- Files are read part by part with Android's `GetPartialObject64`, through the MTP extensions of the driver (`windows_portable/mtp.rs`, `parts.rs`): 4 MiB for the interface, whose other requests pass between two parts, 16 MiB for operations. A stream of the driver asks for the whole file, and giving one up cancels the transfer: after about ten, a Pixel 7 gives no file any more, to Explorer either, until it is plugged in again (error 321). Parts take that the device is open for writing.
+- Devices without that request, as an iPhone or a camera, are read in one transfer. The interface never cancels one, and reads at most 64 MiB that way.
 - The first listing costs about 6 ms per file (436 photos: 2.8 s on a Pixel 7), later ones 0.2 ms while the device stays open.
 - Nothing reports changes on a phone: F5, folding and unfolding, or the end of an operation reads again.
-- Not offered: previews, thumbnails, search, archives, batch rename and properties, which need a system path (`FileEntry::has_system_path`). File choosers leave phones out.
+- Not offered: search, duplicates, archives, batch rename, properties, « Open with », the Windows menu, favorites, copying an image and folder sizes, which need a system path (`FileEntry::has_system_path`). File choosers leave phones out.
 
 #### Operations on a phone
 
 The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the queue, progress, conflicts and cancellation of any [operation](../files/operations.md).
 
-- One request at a time: a listing waits for the end of the file being transferred.
+- One request at a time: a listing waits for the end of the part being transferred, or of the file without parts.
 - Every copy is read back and compared; a move removes its source only after that. A file replaced on the phone keeps its content until the new one, written beside it, is compared.
 - Names Windows refuses are adapted on the computer (`names::local`). Links, and direct transfers between an archive and a phone, are refused before any write.
-- Deletion is permanent: the protocol has no trash. Items are removed one by one, the content of a folder first, without `PORTABLE_DEVICE_DELETE_WITH_RECURSION`: with it, even for one file, a Pixel 7 stops answering for a minute or two, then leaves file transfer. Explorer's own deletion does the same.
+- Deletion is permanent: the protocol has no trash. Items are removed one by one, the content of a folder first.
+- On Android, deletions go straight to the phone (`DeleteObject`, `windows_portable/mtp.rs`), not through the driver's `Delete`. The driver tells its other clients of that one; Explorer then asks it where the deleted object is, and it reads the whole phone to find out, answering nobody meanwhile: ten minutes on a Pixel 7. A deletion made in Explorer still causes it.
+- The driver goes on listing what was deleted that way: Oxyde asks the phone what is left (`Session::present`), Explorer shows those items until the phone is plugged in again.
+- Android deletes a folder with all it holds: the phone must first say it is empty, or the folder stays (`DirectoryNotEmpty`).
 - [Undo](../files/undo.md#reach-of-an-entry) removes a copy received from a phone; it stops at what a transfer changed on one.
 - Opening a file copies it first (`commands/portable.rs`, `app/portable_files.rs`): applications need a path. The copy is read-only, as changes would not reach the phone. Copies go after 7 days, or past 2 GiB.
-- With a phone plugged in: `cargo test -p oxyde-platform-windows --lib windows_portable -- --ignored --nocapture --test-threads=1`. The write test uses a folder of its own in `Download`.
+- With a phone plugged in: `cargo test -p oxyde-platform-windows --lib windows_portable -- --ignored --nocapture --test-threads=1`. The write tests use a folder of their own in `Download`.
 
 ## Display
 

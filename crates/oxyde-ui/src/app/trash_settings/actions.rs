@@ -232,7 +232,7 @@ impl OxydeApp {
             let last_copies = self.last_copy_check(pane.active_tab());
             if paths
                 .iter()
-                .any(|path| self.is_read_only_location(&pane_id, path))
+                .any(|path| self.is_read_only_location(&pane_id, path) && !self.only_deletes(path))
             {
                 return;
             }

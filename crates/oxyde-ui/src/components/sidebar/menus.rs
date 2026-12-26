@@ -612,8 +612,11 @@ pub(super) fn volume_context_menu(
             IconName::RectangleHorizontalPlus,
             AfterMount::NewTab,
         ),
-        mount(Message::MountDrive, IconName::Plug, AfterMount::Stay),
     ];
+    // Windows mounts no phone: it is there, and waits to be unlocked.
+    if !crate::platform::platform().is_portable_path(&volume.id) {
+        items.push(mount(Message::MountDrive, IconName::Plug, AfterMount::Stay));
+    }
     let actions = crate::platform::platform()
         .volumes()
         .actions(&volume.as_drive());

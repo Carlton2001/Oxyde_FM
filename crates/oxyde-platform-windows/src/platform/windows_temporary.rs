@@ -6,6 +6,8 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::GetVolumeInformationByHandleW;
+use windows::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+use windows::Win32::System::IO::DeviceIoControl;
 
 const FILE_PERSISTENT_ACLS: u32 = 0x0000_0008;
 
@@ -30,6 +32,15 @@ pub(super) fn protected_dir() -> io::Result<PathBuf> {
     Err(io::Error::other(
         "The temporary folder is on a volume without access rights",
     ))
+}
+
+/// Makes `file` sparse: what is never written takes no room, nor the time to write zeros.
+pub(super) fn leave_holes(file: &File) -> io::Result<()> {
+    let handle = HANDLE(file.as_raw_handle());
+    let mut returned = 0u32;
+    let returned = Some(&raw mut returned);
+    unsafe { DeviceIoControl(handle, FSCTL_SET_SPARSE, None, 0, None, 0, returned, None) }?;
+    Ok(())
 }
 
 fn keeps_access_rights(path: &Path) -> io::Result<bool> {

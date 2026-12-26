@@ -251,6 +251,20 @@ where
     )
 }
 
+/// Thumbnails of a phone, which answers one request at a time: one is read while the other
+/// is decoded. The listing of a folder waits for two requests at most, and the files of the
+/// computer for none.
+pub(crate) fn load_portable<T, E>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+) -> impl Future<Output = Result<T, String>> + Send
+where
+    T: Send + 'static,
+    E: Display + Send + 'static,
+{
+    static QUEUE: OnceLock<PreviewQueue> = OnceLock::new();
+    load_on(QUEUE.get_or_init(|| PreviewQueue::new(2)), work)
+}
+
 /// Native icons have their own bounded admission so document previews cannot
 /// delay even memory/disk icon hits. The platform bounds its Shell requests itself.
 pub(crate) fn load_icon<T, E>(

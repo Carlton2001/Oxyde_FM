@@ -211,7 +211,7 @@ fn a_folder_the_shown_one_refuses_still_offers_paste_into_it() {
         action(Message::PasteIntoFolder),
         action(Message::Rename),
     ];
-    without_writing_actions(&mut items, &i18n);
+    without_writing_actions(&mut items, false, &i18n);
     let labels: Vec<_> = items.iter().map(|item| item.label.clone()).collect();
     assert_eq!(
         labels,
@@ -220,4 +220,24 @@ fn a_folder_the_shown_one_refuses_still_offers_paste_into_it() {
             i18n.text(Message::PasteIntoFolder).to_string(),
         ]
     );
+}
+
+#[test]
+fn a_device_that_takes_no_file_still_lets_its_own_be_deleted() {
+    let i18n = I18n::for_language(crate::i18n::Language::English);
+    let kept = |deletable| {
+        let mut items: Vec<_> = [
+            Message::Cut,
+            Message::Copy,
+            Message::Rename,
+            Message::Delete,
+        ]
+        .map(|message| dropdown::DropdownItem::new(i18n.text(message).to_string(), |_, _| {}))
+        .into();
+        without_writing_actions(&mut items, deletable, &i18n);
+        items.into_iter().map(|item| item.label).collect::<Vec<_>>()
+    };
+    let text = |message| i18n.text(message).to_string();
+    assert_eq!(kept(true), [text(Message::Copy), text(Message::Delete)]);
+    assert_eq!(kept(false), [text(Message::Copy)]);
 }

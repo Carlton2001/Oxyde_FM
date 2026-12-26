@@ -1,5 +1,7 @@
 //! Windows volume domain: assembles drives, hardware queries and disk images.
-use super::{DriveActions, MountedDiskImage, VolumeError, Volumes};
+use super::{
+    DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, Volumes, WriteProtection,
+};
 use crate::commands::volume_format::{
     FormatFailure, FormatProgress, FormatRequest, FormatTarget, VolumeUsers,
 };
@@ -18,6 +20,20 @@ impl Volumes for WindowsVolumes {
 
     fn portable(&self) -> Vec<DriveInfo> {
         super::windows_portable::drives()
+    }
+
+    fn unmounted(&self) -> Vec<UnmountedVolume> {
+        super::windows_portable::unshared()
+    }
+
+    fn mount(&self, id: &str) -> Result<String, VolumeError> {
+        super::windows_portable::shared(id)
+    }
+
+    fn write_protection(&self, roots: &[DriveInfo]) -> WriteProtection {
+        let mut protection = WriteProtection::of_volumes(roots);
+        super::windows_portable::protect(&mut protection);
+        protection
     }
 
     fn mount_points(&self) -> Vec<String> {

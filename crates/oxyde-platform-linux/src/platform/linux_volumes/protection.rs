@@ -27,7 +27,11 @@ pub(super) fn write_protection(table: &[MountEntry], roots: &[DriveInfo]) -> Wri
         })
         .flat_map(|root| top_links(Path::new(&root.path)))
         .collect();
-    WriteProtection { mounts, links }
+    WriteProtection {
+        mounts,
+        links,
+        deletable: Vec::new(),
+    }
 }
 
 /// Links directly under `root`, with their target resolved lexically: the target is never

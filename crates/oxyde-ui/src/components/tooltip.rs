@@ -298,7 +298,7 @@ impl Tooltip {
             let previews = previews
                 && !file.is_dir
                 && file.archive_path.is_none()
-                && !file.is_cloud_placeholder;
+                && (!file.is_cloud_placeholder || crate::portable_previews::has_preview(&file));
             Self::new_for_file(
                 crate::format::entry_name(&file, cx.i18n()),
                 file.path.clone(),

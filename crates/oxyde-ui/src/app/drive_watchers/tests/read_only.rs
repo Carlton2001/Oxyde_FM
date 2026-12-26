@@ -11,6 +11,7 @@ fn protection(mounts: &[(&str, bool)], links: &[(&str, &str)]) -> WriteProtectio
             .iter()
             .map(|(link, target)| (link.to_string(), target.to_string()))
             .collect(),
+        deletable: Vec::new(),
     }
 }
 

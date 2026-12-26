@@ -18,8 +18,8 @@ pub struct DriveActions {
     pub own_format: bool,
 }
 
-/// A filesystem, or a phone or camera (Linux), that the system knows but has not mounted;
-/// `id` is what `mount` takes.
+/// A filesystem that the system knows but has not mounted, or a phone or camera not mounted
+/// (Linux) or sharing nothing yet; `id` is what `mount` takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnmountedVolume {
     pub id: String,
@@ -27,7 +27,7 @@ pub struct UnmountedVolume {
     /// 0 for a phone, which tells its size once mounted.
     pub size: u64,
     pub removable: bool,
-    /// A phone or a camera, listed as `PORTABLE_DRIVE` once mounted.
+    /// A phone or a camera, listed as `PORTABLE_DRIVE` once it shares its files.
     pub portable: bool,
     pub file_system: Option<String>,
     /// Filesystem UUID, as `DriveInfo::volume_id`.
@@ -78,6 +78,27 @@ pub struct WriteProtection {
     /// Symbolic links at the top of a read-only drive, with their lexical target: the
     /// read-only `/` of Fedora Atomic reaches the writable `/var/home` through `/home`.
     pub links: Vec<(String, String)>,
+    /// Among `mounts` that refuse writes, those whose files can still be deleted: an iPhone
+    /// takes none, but lets its photos go.
+    pub deletable: Vec<String>,
+}
+
+impl WriteProtection {
+    /// Which of `roots` refuse writes, asked one by one.
+    pub fn of_volumes(roots: &[DriveInfo]) -> Self {
+        let platform = super::platform();
+        Self {
+            mounts: roots
+                .iter()
+                .map(|drive| {
+                    let read_only = drive.drive_type != "remote"
+                        && platform.volume_is_read_only(std::path::Path::new(&drive.path));
+                    (drive.path.clone(), read_only)
+                })
+                .collect(),
+            ..Self::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +111,7 @@ pub enum VolumeError {
     NotAuthorized,
     /// Windows hibernated, or shut down with Fast Startup, and left its NTFS volume in use.
     WindowsHibernated,
-    /// A phone that only charges, or is locked: mounted, it holds nothing.
+    /// A phone that only charges, or is locked: it is there, and holds nothing.
     SharesNothing,
     Other(String),
 }
@@ -124,18 +145,7 @@ pub trait Volumes: Send + Sync {
     /// Which of `roots`, and of the mounts the list hides, refuse writes. Never stats a
     /// network drive.
     fn write_protection(&self, roots: &[DriveInfo]) -> WriteProtection {
-        let platform = super::platform();
-        WriteProtection {
-            mounts: roots
-                .iter()
-                .map(|drive| {
-                    let read_only = drive.drive_type != "remote"
-                        && platform.volume_is_read_only(std::path::Path::new(&drive.path));
-                    (drive.path.clone(), read_only)
-                })
-                .collect(),
-            links: Vec::new(),
-        }
+        WriteProtection::of_volumes(roots)
     }
     /// The returned guard owns the registration. Callbacks only notify `revision`.
     fn watch(
@@ -162,11 +172,12 @@ pub trait Volumes: Send + Sync {
         Vec::new()
     }
     /// Phones and cameras plugged in without a path (`PORTABLE_DRIVE`, Windows), apart from
-    /// `list`. Linux mounts them: `list` and `unmounted` have them.
+    /// `list`. Linux mounts them: `list` has them. One that shares nothing yet is among
+    /// `unmounted`, on both systems.
     fn portable(&self) -> Vec<DriveInfo> {
         Vec::new()
     }
-    /// Mounts an `UnmountedVolume` and returns its mount point.
+    /// Mounts an `UnmountedVolume` and returns its mount point, or the root of a phone.
     fn mount(&self, _id: &str) -> Result<String, VolumeError> {
         Err(VolumeError::Other("Mounting is not supported".into()))
     }

@@ -1,13 +1,17 @@
 //! What is done at once on a phone or a camera, and the copy an application opens. The
 //! device answers these blocking calls; transfers are operations.
 use crate::models::error::PORTABLE_DEVICE_GONE;
-use crate::models::CommandError;
-use crate::platform::{platform, NewPortableFile};
+use crate::models::{CommandError, FileEntry};
+use crate::platform::{platform, NewPortableFile, PortableContent};
 use crate::systems::file_ops::portable::{local, open};
 use crate::utils::portable_path;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, TryLockError};
 use std::time::{Duration, SystemTime};
+
+mod excerpt;
 
 fn command_error(error: io::Error) -> CommandError {
     match error.kind() {
@@ -75,8 +79,22 @@ pub struct OpenedCopy {
     pub complete: bool,
 }
 
-const KEPT_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
-const KEPT_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+/// How long copies stay on the computer, and how much they may take.
+struct Kept {
+    time: Duration,
+    bytes: u64,
+}
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const OPENED: Kept = Kept {
+    time: DAY.saturating_mul(7),
+    bytes: 2 * 1024 * 1024 * 1024,
+};
+/// Only spare another transfer to a file looked at again.
+const SHOWN: Kept = Kept {
+    time: DAY,
+    bytes: VIEWED_BYTES,
+};
 
 /// Prepares the copy of the file at `path`, and drops the old ones.
 pub fn prepare_opening(path: &str) -> Result<OpenedCopy, CommandError> {
@@ -90,15 +108,9 @@ fn prepare_opening_in(base: &Path, path: &str) -> Result<OpenedCopy, CommandErro
     let entry = open(path)
         .and_then(|mut device| device.entry(path))
         .map_err(command_error)?;
-    // Another content is another copy: an application may still hold the previous one.
-    let version = format!("{}\0{}\0{}", entry.path, entry.size, entry.modified);
-    let version = blake3::hash(version.as_bytes()).to_hex();
-    let folder = base.join(&version.as_str()[..NAME_LENGTH]);
-    let copy = folder.join(local(&entry.name));
-    let complete = std::fs::metadata(&copy).is_ok_and(|copied| {
-        copied.is_file() && copied.len() == entry.size && copied.permissions().readonly()
-    });
-    if let Err(error) = clean(base, &folder, entry.size) {
+    let (folder, copy) = place(base, &entry);
+    let complete = finished(&copy).is_some_and(|length| length == entry.size);
+    if let Err(error) = clean(base, &folder, entry.size, &OPENED) {
         log::warn!("Old copies of phone files not removed: {error}");
     }
     if !complete {
@@ -109,6 +121,189 @@ fn prepare_opening_in(base: &Path, path: &str) -> Result<OpenedCopy, CommandErro
         folder,
         path: copy,
         complete,
+    })
+}
+
+/// Another content is another copy: an application may still hold the previous one.
+fn place(base: &Path, entry: &FileEntry) -> (PathBuf, PathBuf) {
+    let version = format!("{}\0{}\0{}", entry.path, entry.size, entry.modified);
+    let version = blake3::hash(version.as_bytes()).to_hex();
+    let folder = base.join(&version.as_str()[..NAME_LENGTH]);
+    let copy = folder.join(local(&entry.name));
+    (folder, copy)
+}
+
+/// The length of a copy marked as whole.
+fn finished(copy: &Path) -> Option<u64> {
+    let copied = std::fs::metadata(copy).ok()?;
+    (copied.is_file() && copied.permissions().readonly()).then_some(copied.len())
+}
+
+/// The largest picture copied to be hovered, as the decoders read no more.
+pub const PREVIEW_BYTES: u64 = 64 * 1024 * 1024;
+/// The largest file copied to be viewed, half a minute for a Pixel 7.
+pub const VIEWED_BYTES: u64 = 1024 * 1024 * 1024;
+/// The largest picture read whole for its thumbnail, half a second for a Pixel 7. Smaller
+/// ones take it less time than their thumbnail, which it often lacks, and which is that of
+/// the camera: not turned upright.
+pub const WHOLE_BYTES: u64 = 16 * 1024 * 1024;
+/// A thumbnail takes some 10 KB.
+const THUMBNAIL_BYTES: u64 = 2 * 1024 * 1024;
+
+fn previews() -> io::Result<PathBuf> {
+    Ok(platform()
+        .protected_temporary_dir()?
+        .join("oxyde-portable-previews"))
+}
+
+/// Copies the file at `path` where what shows it can read it, unless it is already there or
+/// larger than `limit`. `copied` counts its bytes; setting `cancel` gives up.
+pub fn preview_copy(
+    path: &str,
+    limit: u64,
+    cancel: Arc<AtomicBool>,
+    copied: &AtomicU64,
+) -> Result<PathBuf, CommandError> {
+    // The Viewer and a hover may ask for one picture together.
+    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+    let _turn = loop {
+        match ONE_BY_ONE.try_lock() {
+            Ok(turn) => break turn,
+            Err(TryLockError::Poisoned(turn)) => break turn.into_inner(),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(20)),
+        }
+        // A video being copied takes long.
+        if cancel.load(Ordering::Acquire) {
+            return Err(command_error(io::ErrorKind::Interrupted.into()));
+        }
+    };
+    let entry = platform().portable_entry(path).map_err(command_error)?;
+    if entry.size > limit {
+        return Err(command_error(io::ErrorKind::FileTooLarge.into()));
+    }
+    preview_copy_in(&previews()?, &entry, |copy| {
+        let whole = PortableContent::Whole;
+        platform().read_portable(path, whole, limit, cancel, &mut |bytes| {
+            copy.write_all(bytes)?;
+            copied.fetch_add(bytes.len() as u64, Ordering::Relaxed);
+            Ok(())
+        })
+    })
+}
+
+fn preview_copy_in(
+    base: &Path,
+    entry: &FileEntry,
+    read: impl FnOnce(&mut std::fs::File) -> io::Result<()>,
+) -> Result<PathBuf, CommandError> {
+    let (folder, copy) = place(base, entry);
+    // Whatever its length: an iPhone that converts a photo announces that of the original.
+    if finished(&copy).is_some() {
+        return Ok(copy);
+    }
+    if let Err(error) = clean(base, &folder, entry.size, &SHOWN) {
+        log::warn!("Old previews of phone files not removed: {error}");
+    }
+    discard(&folder)?;
+    std::fs::create_dir_all(&folder)?;
+    let read = std::fs::File::create(&copy).and_then(|mut file| read(&mut file));
+    if let Err(error) = read {
+        if let Err(left) = discard(&folder) {
+            log::debug!("Unfinished preview kept: {left}");
+        }
+        return Err(command_error(error));
+    }
+    set_read_only(&copy, true)?;
+    Ok(copy)
+}
+
+/// What the thumbnail of a file of a device is made from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThumbnailSource {
+    /// The file, up to `WHOLE_BYTES`.
+    Whole,
+    /// The tags of a song.
+    Cover,
+    /// The first seconds of a video.
+    Frame,
+    /// The picture the device keeps, when it has one.
+    Device,
+}
+
+/// The copy a thumbnail is made from, on the computer until dropped.
+pub struct Thumbnail(PathBuf);
+
+impl Thumbnail {
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Thumbnail {
+    fn drop(&mut self) {
+        if let Some(Err(error)) = self.0.parent().map(discard) {
+            log::debug!("Thumbnail of a phone file not removed: {error}");
+        }
+    }
+}
+
+/// Reads what the thumbnail of the file at `path` is made from. A cover and the image of a
+/// video take the few parts that hold them, or the `Whole` file from a device that gives none.
+pub fn thumbnail(
+    path: &str,
+    source: ThumbnailSource,
+    cancel: Arc<AtomicBool>,
+) -> Result<Thumbnail, CommandError> {
+    static NUMBER: AtomicU64 = AtomicU64::new(0);
+    // Named like the other copies: `clean` removes it should Oxyde stop meanwhile.
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed) as u32;
+    let folder = previews()?.join(format!("{:08x}{number:08x}", std::process::id()));
+    std::fs::create_dir_all(&folder)?;
+    let name = match source {
+        ThumbnailSource::Device => "thumbnail".into(),
+        _ => local(path.rsplit('/').next().unwrap_or_default()),
+    };
+    // Dropped after `copy`, which would prevent its removal.
+    let thumbnail = Thumbnail(folder.join(name));
+    let mut copy = std::fs::File::create(thumbnail.path())?;
+    read_thumbnail(path, source, cancel, &mut copy).map_err(command_error)?;
+    Ok(thumbnail)
+}
+
+fn read_thumbnail(
+    path: &str,
+    source: ThumbnailSource,
+    cancel: Arc<AtomicBool>,
+    copy: &mut std::fs::File,
+) -> io::Result<()> {
+    let wanted = match source {
+        ThumbnailSource::Cover => Some(excerpt::Wanted::Cover),
+        ThumbnailSource::Frame => Some(excerpt::Wanted::Frame),
+        ThumbnailSource::Whole | ThumbnailSource::Device => None,
+    };
+    if let Some(wanted) = wanted {
+        platform().leave_holes(copy)?;
+        let size = platform().portable_entry(path)?.size;
+        let mut part = |offset, length| {
+            let mut bytes = Vec::with_capacity(length as usize);
+            let part = PortableContent::Part { offset, length };
+            platform().read_portable(path, part, length, cancel.clone(), &mut |piece| {
+                bytes.extend_from_slice(piece);
+                Ok(())
+            })?;
+            Ok(bytes)
+        };
+        match excerpt::copy(wanted, size, &mut part, copy) {
+            Err(error) if error.kind() == io::ErrorKind::Unsupported => copy.set_len(0)?,
+            copied => return copied,
+        }
+    }
+    let (content, limit) = match source {
+        ThumbnailSource::Device => (PortableContent::Thumbnail, THUMBNAIL_BYTES),
+        _ => (PortableContent::Whole, WHOLE_BYTES),
+    };
+    platform().read_portable(path, content, limit, cancel, &mut |piece| {
+        copy.write_all(piece)
     })
 }
 
@@ -152,7 +347,7 @@ fn discard(folder: &Path) -> io::Result<()> {
 
 /// Drops the copies too old, then the oldest until `incoming` bytes fit with the others.
 /// One still open in an application stays: the system refuses to remove it.
-fn clean(base: &Path, current: &Path, incoming: u64) -> io::Result<()> {
+fn clean(base: &Path, current: &Path, incoming: u64, kept: &Kept) -> io::Result<()> {
     let folders = match std::fs::read_dir(base) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         folders => folders?,
@@ -166,15 +361,21 @@ fn clean(base: &Path, current: &Path, incoming: u64) -> io::Result<()> {
             });
         let folder = folder.path();
         if ours && folder != current {
-            let created = std::fs::metadata(&folder)?.modified()?;
-            let bytes = std::fs::read_dir(&folder)?
+            // A thumbnail may be dropped at this moment.
+            let Ok(created) = std::fs::metadata(&folder).and_then(|folder| folder.modified())
+            else {
+                continue;
+            };
+            let bytes = std::fs::read_dir(&folder)
+                .into_iter()
+                .flatten()
                 .filter_map(|file| file.ok()?.metadata().ok())
                 .map(|file| file.len())
                 .sum();
             copies.push((created, bytes, folder));
         }
     }
-    for folder in outdated(copies, SystemTime::now(), incoming) {
+    for folder in outdated(copies, SystemTime::now(), incoming, kept) {
         if let Err(error) = discard(&folder) {
             log::debug!("Copy kept in {}: {error}", folder.display());
         }
@@ -187,14 +388,15 @@ fn outdated(
     mut copies: Vec<(SystemTime, u64, PathBuf)>,
     now: SystemTime,
     incoming: u64,
+    kept: &Kept,
 ) -> Vec<PathBuf> {
     copies.sort();
     let mut total = copies.iter().map(|(_, bytes, _)| bytes).sum::<u64>() + incoming;
     copies.retain(|(created, bytes, _)| {
         let expired = now
             .duration_since(*created)
-            .is_ok_and(|age| age >= KEPT_FOR);
-        let dropped = expired || total > KEPT_BYTES;
+            .is_ok_and(|age| age >= kept.time);
+        let dropped = expired || total > kept.bytes;
         if dropped {
             total -= bytes;
         }

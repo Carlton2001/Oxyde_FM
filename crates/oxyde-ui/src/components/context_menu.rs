@@ -161,10 +161,13 @@ const WRITING_ACTIONS: &[Message] = &[
     Message::TrashDeletePermanent,
 ];
 
-fn without_writing_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n) {
+/// With `deletable`, the deletion stays.
+fn without_writing_actions(items: &mut Vec<dropdown::DropdownItem>, deletable: bool, i18n: &I18n) {
+    let deletions = [Message::Delete, Message::TrashDeletePermanent];
     items.retain(|item| {
         !WRITING_ACTIONS
             .iter()
+            .filter(|message| !(deletable && deletions.contains(message)))
             .any(|message| item.label == i18n.text(*message).as_ref())
     });
 }
@@ -573,11 +576,13 @@ pub(crate) fn item_actions(
         history_actions::insert_menu_items(&mut items, i18n, h, view);
     }
     // The actions apply to the whole selection, which a search spreads over several volumes.
-    if std::iter::once(path.clone())
+    let read_only: Vec<String> = std::iter::once(path.clone())
         .chain(view.context_action_paths(&path))
-        .any(|item| view.is_read_only_location(&view.state.active_pane_id, &item))
-    {
-        without_writing_actions(&mut items, i18n);
+        .filter(|item| view.is_read_only_location(&view.state.active_pane_id, item))
+        .collect();
+    if !read_only.is_empty() {
+        let deletable = read_only.iter().all(|item| view.only_deletes(item));
+        without_writing_actions(&mut items, deletable, i18n);
     }
     context_menu_sections(items, i18n)
 }
@@ -682,7 +687,7 @@ pub(crate) fn pane_actions(
         items.retain(|item| item.label != i18n.text(Message::NewFile).as_ref());
     }
     if read_only {
-        without_writing_actions(&mut items, i18n);
+        without_writing_actions(&mut items, false, i18n);
     }
     if crate::platform::platform().is_portable_path(path) {
         without_path_actions(&mut items, i18n);

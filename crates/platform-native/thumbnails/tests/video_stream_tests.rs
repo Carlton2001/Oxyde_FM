@@ -225,3 +225,65 @@ fn native_scaled_frames_keep_colors_alpha_padding_and_signed_stride() {
         assert_eq!(image.get_pixel(639, 1).0[3], 255);
     }
 }
+
+/// Half a second of red, 320 by 240 pixels, that a player turns by 90 degrees.
+fn portrait_video(path: &Path) -> windows::core::Result<()> {
+    use windows::Win32::Media::MediaFoundation::*;
+    const SIZE: u64 = (320 << 32) | 240;
+    const ONCE: u64 = (1 << 32) | 1;
+    let frame = [0, 0, 255, 0].repeat(320 * 240);
+    unsafe {
+        let writer = MFCreateSinkWriterFromURL(&windows::core::HSTRING::from(path), None, None)?;
+        let kind = |subtype| {
+            let kind = MFCreateMediaType()?;
+            kind.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+            kind.SetGUID(&MF_MT_SUBTYPE, subtype)?;
+            kind.SetUINT64(&MF_MT_FRAME_SIZE, SIZE)?;
+            kind.SetUINT64(&MF_MT_FRAME_RATE, (20 << 32) | 1)?;
+            kind.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, ONCE)?;
+            kind.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
+            windows::core::Result::Ok(kind)
+        };
+        let coded = kind(&MFVideoFormat_H264)?;
+        coded.SetUINT32(&MF_MT_AVG_BITRATE, 500_000)?;
+        coded.SetUINT32(&MF_MT_VIDEO_ROTATION, 90)?;
+        let stream = writer.AddStream(&coded)?;
+        writer.SetInputMediaType(stream, &kind(&MFVideoFormat_RGB32)?, None)?;
+        writer.BeginWriting()?;
+        for index in 0..10 {
+            let buffer = MFCreateMemoryBuffer(frame.len() as u32)?;
+            let mut pixels = std::ptr::null_mut();
+            buffer.Lock(&mut pixels, None, None)?;
+            std::slice::from_raw_parts_mut(pixels, frame.len()).copy_from_slice(&frame);
+            buffer.Unlock()?;
+            buffer.SetCurrentLength(frame.len() as u32)?;
+            let sample = MFCreateSample()?;
+            sample.AddBuffer(&buffer)?;
+            sample.SetSampleTime(index * 500_000)?;
+            sample.SetSampleDuration(500_000)?;
+            writer.WriteSample(stream, &sample)?;
+        }
+        writer.Finalize()
+    }
+}
+
+#[test]
+fn a_video_filmed_upright_has_no_black_bars() {
+    let _com = crate::platform::windows_com::ComApartment::mta_or_existing().unwrap();
+    let _media = MediaFoundationGuard::new().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("portrait.mp4");
+    portrait_video(&path).unwrap();
+    let mut shown = None;
+    let keep = |image: RgbaImage, _| {
+        shown = Some(image);
+        false
+    };
+    stream_video_frames_local(path.to_string_lossy().into_owned(), keep, || false).unwrap();
+    let shown = shown.unwrap();
+    assert_eq!(shown.dimensions(), (240, 320));
+    for (x, y) in [(2, 2), (237, 2), (120, 160), (2, 317), (237, 317)] {
+        let [blue, green, red, _] = shown.get_pixel(x, y).0;
+        assert!(red > 200 && green < 60 && blue < 60, "{x} {y}");
+    }
+}

@@ -149,3 +149,14 @@ fn transparent_thumbnail_over_byte_budget_is_not_persisted() {
     assert!(!grid.file.exists());
     assert!(!grid.png_file().exists());
 }
+
+#[test]
+fn the_thumbnail_of_a_phone_is_kept_until_its_listing_tells_another_file() {
+    let root = tempfile::tempdir().unwrap();
+    let key =
+        |size, modified| Key::for_device("mtp://Pixel 7/DCIM/a.jpg", size, modified, root.path());
+    key(10, 1).write(&pixels(false));
+    assert_eq!(key(10, 1).read().unwrap().bgra, pixels(false).bgra);
+    assert!(key(11, 1).read().is_none());
+    assert!(key(10, 2).read().is_none());
+}

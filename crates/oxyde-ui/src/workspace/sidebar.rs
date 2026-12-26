@@ -96,7 +96,20 @@ impl WorkspaceState {
                 self.populate_subdir(places, &drive.path, 1, &mut new_items);
             }
         }
-        for volume in &places.unmounted_volumes {
+        let shown = |volume: &crate::platform::UnmountedVolume| {
+            // A phone that stopped sharing keeps its place among the drives for a moment.
+            let listed = |drive: &oxyde_platform_api::models::DriveInfo| {
+                drive.path == volume.id || drive.remote_path.as_deref() == Some(&volume.id)
+            };
+            let offered =
+                chooser.is_none() || !crate::platform::platform().is_portable_path(&volume.id);
+            offered && !(volume.portable && places.roots().any(listed))
+        };
+        for volume in places
+            .unmounted_volumes
+            .iter()
+            .filter(|volume| shown(volume))
+        {
             new_items.push(SidebarItem::Volume {
                 volume: volume.clone(),
             });

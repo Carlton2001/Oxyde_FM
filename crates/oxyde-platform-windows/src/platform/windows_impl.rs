@@ -875,6 +875,22 @@ impl Platform for WindowsPlatform {
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError> {
         super::windows_portable::list(path, cancel)
     }
+    fn portable_entry(&self, path: &str) -> std::io::Result<crate::models::FileEntry> {
+        super::windows_portable::shown_entry(path)
+    }
+    fn read_portable(
+        &self,
+        path: &str,
+        content: crate::platform::PortableContent,
+        limit: u64,
+        cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        receive: &mut dyn FnMut(&[u8]) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        super::windows_portable::read(path, content, limit, cancel, receive)
+    }
+    fn leave_holes(&self, file: &std::fs::File) -> std::io::Result<()> {
+        super::windows_temporary::leave_holes(file)
+    }
     fn portable_session(
         &self,
         path: &str,

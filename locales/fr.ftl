@@ -910,7 +910,7 @@ format-failure-capacity = Le support ne conserve que { $usable } sur les { $tota
 drive-holders = Ouvert dans : { $applications }.
 drive-mount-failed = Impossible de monter le volume. { $detail }
 drive-mount-hibernated = Windows n’a pas été complètement arrêté (veille prolongée ou démarrage rapide) : ce volume reste verrouillé. Arrêtez complètement Windows, puis réessayez.
-drive-shares-nothing = Cet appareil ne partage aucun fichier. S’il s’agit d’un téléphone, déverrouillez-le et choisissez le transfert de fichiers dans ses réglages USB.
+drive-shares-nothing = Cet appareil ne partage aucun fichier. Déverrouillez-le, puis autorisez le transfert de fichiers sur son écran : dans les réglages USB sur Android, avec « Se fier » sur un iPhone.
 drive-held = Cet appareil est déjà ouvert dans { $detail }, et ne sert qu’un programme à la fois. Quittez ce programme, puis réessayez.
 
 compression-fast = Rapide
@@ -1569,6 +1569,7 @@ viewer-disable-highlighting = Désactiver la coloration syntaxique
 group-scripts = Scripts
 
 viewer-loading = Chargement du fichier…
+viewer-copying = Copie depuis l’appareil… { $percent } %
 
 viewer-autoplay = Lecture automatique
 viewer-enable-autoplay = Activer la lecture automatique des prochains médias

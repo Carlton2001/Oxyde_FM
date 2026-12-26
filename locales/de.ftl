@@ -1130,7 +1130,7 @@ format-failure-capacity = Der Datenträger speichert nur { $usable } der angegeb
 drive-holders = Geöffnet in: { $applications }.
 drive-mount-failed = Datenträger konnte nicht eingehängt werden. { $detail }
 drive-mount-hibernated = Windows wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart), daher bleibt dieser Datenträger gesperrt. Fahren Sie Windows vollständig herunter und versuchen Sie es erneut.
-drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie das Telefon und wählen Sie in den USB-Einstellungen die Dateiübertragung.
+drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie es und erlauben Sie dann auf seinem Bildschirm die Dateiübertragung: in den USB-Einstellungen bei Android, mit „Vertrauen“ beim iPhone.
 drive-held = Dieses Gerät ist bereits in { $detail } geöffnet und lässt nur ein Programm gleichzeitig zu. Beenden Sie dieses Programm und versuchen Sie es erneut.
 
 
@@ -1900,6 +1900,7 @@ viewer-disable-highlighting = Syntaxhervorhebung deaktivieren
 group-scripts = Skripte
 
 viewer-loading = Datei wird geladen…
+viewer-copying = Vom Gerät wird kopiert… { $percent } %
 viewer-autoplay = Automatische Wiedergabe
 viewer-enable-autoplay = Automatische Wiedergabe für die nächsten Mediendateien aktivieren
 viewer-disable-autoplay = Automatische Wiedergabe für die nächsten Mediendateien deaktivieren

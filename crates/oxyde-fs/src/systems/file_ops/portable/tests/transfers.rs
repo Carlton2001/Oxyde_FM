@@ -138,6 +138,18 @@ fn a_move_from_a_phone_removes_what_it_copied_and_keeps_what_it_skipped() {
 }
 
 #[test]
+fn a_move_from_a_phone_keeps_a_folder_holding_a_file_it_did_not_list() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let album = phone.folder("Album");
+    phone.file("Album/pris.txt", b"phone");
+    phone.unlisted_file("Album/nouveau.txt");
+    moved(&[&album], disk.path().to_str().unwrap()).done();
+    assert_eq!(phone.tree(), ["Album/", "Album/nouveau.txt"]);
+    assert_eq!(tree(disk.path()), ["Album/", "Album/pris.txt"]);
+}
+
+#[test]
 fn a_file_of_the_computer_is_replaced_only_when_asked() {
     let phone = Phone::plug();
     let disk = tempfile::tempdir().unwrap();

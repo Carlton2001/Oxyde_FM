@@ -85,12 +85,12 @@ fn the_copies_too_old_go_then_the_oldest_when_room_is_needed() {
             .map(|(name, days)| (now - days * day, 5, PathBuf::from(name)))
             .to_vec()
     };
-    let dropped = |incoming| outdated(copies(), now, incoming);
+    let dropped = |incoming| outdated(copies(), now, incoming, &OPENED);
 
     assert_eq!(dropped(0), [PathBuf::from("old")]);
     let names = ["old", "older"].map(PathBuf::from);
-    assert_eq!(dropped(KEPT_BYTES - 5), names);
-    assert_eq!(dropped(KEPT_BYTES).len(), 3);
+    assert_eq!(dropped(OPENED.bytes - 5), names);
+    assert_eq!(dropped(OPENED.bytes).len(), 3);
 }
 
 #[test]
@@ -107,9 +107,39 @@ fn only_the_folders_of_copies_are_removed() {
     let current = copy("00000000000000bb");
     let foreign = copy("something else");
 
-    clean(base.path(), &current, KEPT_BYTES + 1).unwrap();
+    clean(base.path(), &current, OPENED.bytes + 1, &OPENED).unwrap();
     assert!(!copied.exists());
     assert!(current.exists() && foreign.exists());
     discard(&current).unwrap();
     discard(&foreign).unwrap();
+}
+
+#[test]
+fn a_picture_looked_at_again_is_not_read_again_until_it_changes() {
+    let base = tempfile::tempdir().unwrap();
+    let photo = |modified| FileEntry {
+        name: "photo.jpg".into(),
+        path: portable_path::child(STORAGE, "photo.jpg"),
+        size: 9,
+        modified,
+        ..Default::default()
+    };
+    let refused = |copy: &mut std::fs::File| {
+        copy.write_all(b"half")?;
+        Err(io::ErrorKind::NotConnected.into())
+    };
+
+    let copy = preview_copy_in(base.path(), &photo(1), |copy| {
+        copy.write_all(b"converted by the phone")
+    });
+    let copy = copy.unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"converted by the phone");
+    assert_eq!(
+        preview_copy_in(base.path(), &photo(1), refused).unwrap(),
+        copy
+    );
+    assert!(preview_copy_in(base.path(), &photo(2), refused).is_err());
+    let left = std::fs::read_dir(base.path()).unwrap().count();
+    assert_eq!(left, 1, "a transfer given up leaves nothing");
+    set_read_only(&copy, false).unwrap();
 }

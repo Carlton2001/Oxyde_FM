@@ -16,6 +16,7 @@ pub(crate) mod image_preview;
 pub mod memory_diagnostics;
 pub(crate) mod paths;
 pub(crate) mod platform;
+pub(crate) mod portable_previews;
 pub(crate) mod preview_budget;
 pub(crate) mod preview_disk;
 pub(crate) mod preview_jobs;

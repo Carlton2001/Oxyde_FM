@@ -53,6 +53,11 @@ fn extension(name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Rendered as a complete document.
+pub(super) fn is_document(name: &str) -> bool {
+    DOCUMENT_EXTENSIONS.contains(&extension(name).as_str())
+}
+
 pub(super) fn parse_document(text: &str) -> Vec<Block> {
     text.lines()
         .filter_map(|line| {
@@ -147,7 +152,7 @@ impl Viewer {
             }
             return;
         }
-        let kind = if DOCUMENT_EXTENSIONS.contains(&extension(&file.name).as_str()) {
+        let kind = if is_document(&file.name) {
             None
         } else {
             Some(get_preview_type(&file.name))

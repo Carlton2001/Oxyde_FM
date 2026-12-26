@@ -45,6 +45,8 @@ struct Key {
     side: u32,
     max_bytes: usize,
     shared_audio: bool,
+    /// A file of a phone: `stamp` is what its folder's listing tells, not read again.
+    on_device: bool,
 }
 struct Pixels {
     bgra: RgbaImage,
@@ -78,10 +80,29 @@ impl Key {
             side,
             max_bytes,
             shared_audio: kind.starts_with("grid-audio-cover"),
+            on_device: false,
         })
     }
+    fn for_device(source: &str, size: u64, modified: u64, root: &Path) -> Self {
+        let key = blake3::hash(
+            format!("compact-preview-v2|{GRID_SIDE}|grid-device|{source}|{size}|{modified}")
+                .as_bytes(),
+        );
+        Self {
+            source: source.into(),
+            stamp: Stamp {
+                length: size,
+                modified: std::time::UNIX_EPOCH + std::time::Duration::from_millis(modified),
+            },
+            file: root.join(format!("{}.jpg", key.to_hex())),
+            side: GRID_SIDE,
+            max_bytes: MAX_BYTES,
+            shared_audio: false,
+            on_device: true,
+        }
+    }
     fn valid(&self) -> bool {
-        read_stamp(&self.source).as_ref() == Some(&self.stamp)
+        self.on_device || read_stamp(&self.source).as_ref() == Some(&self.stamp)
     }
     fn read(&self) -> Option<Pixels> {
         let file = crate::platform::platform()
@@ -209,7 +230,7 @@ fn publish_cache_bytes(destination: &Path, bytes: &[u8]) -> std::io::Result<()> 
         .write_preview_cache(destination, &temporary, &mut |file| file.write_all(bytes))
 }
 
-fn first_frame(image: &RenderImage) -> Option<RgbaImage> {
+pub(crate) fn first_frame(image: &RenderImage) -> Option<RgbaImage> {
     let size = image.size(0);
     RgbaImage::from_raw(
         size.width.0 as u32,
@@ -235,6 +256,36 @@ pub(crate) fn load_grid(
     } else {
         load()
     }
+}
+
+/// The thumbnail of a file of a phone, unless an earlier visit left it on disk.
+pub(crate) fn load_device_grid(
+    path: &str,
+    size: u64,
+    modified: u64,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    renderer: &SvgRenderer,
+) -> Result<Arc<RenderImage>, String> {
+    let key = oxyde_platform_api::app_paths::cache_dir()
+        .map(|cache| Key::for_device(path, size, modified, &cache.join("thumbnails")));
+    let bgra = match key.as_ref().and_then(Key::read) {
+        Some(cached) => cached.bgra,
+        None => {
+            let bgra = crate::portable_previews::thumbnail_pixels(path, size, cancel, renderer)?;
+            let pixels = Pixels {
+                bgra: grid_sized(bgra),
+                animated: false,
+                limited: false,
+            };
+            if let Some(key) = &key {
+                key.write(&pixels);
+            }
+            pixels.bgra
+        }
+    };
+    // The songs of an album have one cover.
+    let image = Arc::new(RenderImage::new(vec![Frame::new(bgra)]));
+    Ok(crate::audio_covers::share(image))
 }
 
 /// The thumbnail already on disk for this revision, if any. A cover shares its image with
@@ -307,6 +358,15 @@ fn checked_grid_image_with_metadata(
     Ok(Arc::new(RenderImage::new(vec![Frame::new(pixels)])))
 }
 
+fn grid_sized(image: RgbaImage) -> RgbaImage {
+    if image.width() <= GRID_SIDE && image.height() <= GRID_SIDE {
+        return image;
+    }
+    image::DynamicImage::ImageRgba8(image)
+        .resize(GRID_SIDE, GRID_SIDE, image::imageops::FilterType::Triangle)
+        .to_rgba8()
+}
+
 fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<RgbaImage, String> {
     let kind = grid_kind(path, audio);
     let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s");
@@ -342,13 +402,7 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
             )
             .ok_or("Missing grid preview frame")?
         };
-        let pixels = if source.width() > GRID_SIDE || source.height() > GRID_SIDE {
-            image::DynamicImage::ImageRgba8(source)
-                .resize(GRID_SIDE, GRID_SIDE, image::imageops::FilterType::Triangle)
-                .to_rgba8()
-        } else {
-            source
-        };
+        let pixels = grid_sized(source);
         if let Some(key) = key {
             key.write(&Pixels {
                 bgra: pixels.clone(),

@@ -3,6 +3,7 @@
 use super::super::windows_com::{take_string, PropertyValue};
 use super::{bulk, dates};
 use crate::utils::portable_path;
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +38,9 @@ pub(super) struct Session {
     pub(super) content: IPortableDeviceContent,
     pub(super) properties: IPortableDeviceProperties,
     keys: IPortableDeviceKeyCollection,
+    pub(super) android: OnceCell<bool>,
+    /// Until it refuses one.
+    pub(super) gives_parts: bool,
     /// The folders read so far, by the names leading to them in lowercase.
     folders: HashMap<Vec<String>, Objects>,
 }
@@ -78,6 +82,11 @@ pub(super) fn failure(error: Error) -> io::Error {
     if code == E_ACCESSDENIED {
         return io::Error::from_raw_os_error(ERROR_ACCESS_DENIED.0 as i32);
     }
+    /// The answer of MTP for an object the device no longer has, passed on by the driver.
+    const NO_SUCH_OBJECT: HRESULT = HRESULT(0x8004_2009_u32 as i32);
+    if code == NO_SUCH_OBJECT {
+        return missing();
+    }
     // Unplugged, switched to another USB mode, or its driver stopped.
     let gone = [
         ERROR_GEN_FAILURE,
@@ -88,6 +97,8 @@ pub(super) fn failure(error: Error) -> io::Error {
         ERROR_BAD_COMMAND,
         ERROR_DEVICE_REMOVED,
         ERROR_SEM_TIMEOUT,
+        // A phone whose transfers stopped working, until it is plugged in again.
+        ERROR_DEVICE_UNREACHABLE,
     ];
     if gone.iter().any(|gone| code == gone.to_hresult())
         || code == E_WPD_DEVICE_NOT_OPEN
@@ -107,6 +118,14 @@ pub(super) fn failure(error: Error) -> io::Error {
 impl Session {
     pub(super) fn open(id: &str, access: Access) -> io::Result<Self> {
         Self::open_native(id, access).map_err(failure)
+    }
+
+    /// Opens the device with all the rights it grants: reading in parts takes that to write.
+    pub(super) fn open_fully(id: &str) -> io::Result<(Self, Access)> {
+        match Self::open(id, Access::Write) {
+            Ok(session) => Ok((session, Access::Write)),
+            Err(_) => Ok((Self::open(id, Access::Read)?, Access::Read)),
+        }
     }
 
     /// Opens the device again with other rights, keeping the folders already read.
@@ -155,6 +174,8 @@ impl Session {
                 content,
                 properties,
                 keys,
+                android: OnceCell::new(),
+                gives_parts: true,
                 folders: HashMap::new(),
             })
         }
@@ -223,7 +244,8 @@ impl Session {
     }
 
     pub(super) fn children(&self, parent: &str, cancel: &AtomicBool) -> io::Result<Vec<Item>> {
-        let ids = self.identifiers(parent).map_err(failure)?;
+        let mut ids = self.identifiers(parent).map_err(failure)?;
+        self.present(parent, &mut ids);
         let mut items = Vec::with_capacity(ids.len());
         let started = Instant::now();
         let mut read_at_once = false;

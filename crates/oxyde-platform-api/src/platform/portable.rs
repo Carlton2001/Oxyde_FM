@@ -4,6 +4,19 @@ use crate::models::FileEntry;
 use std::io;
 use std::sync::atomic::AtomicBool;
 
+/// What the interface reads of a file to show it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PortableContent {
+    Whole,
+    /// Some of it, `Unsupported` by the devices that only give whole files.
+    Part {
+        offset: u64,
+        length: u64,
+    },
+    /// The small picture the device keeps of a photo or a video, when it has one.
+    Thumbnail,
+}
+
 /// A file to create on a device.
 pub struct NewPortableFile<'a> {
     pub folder: &'a str,

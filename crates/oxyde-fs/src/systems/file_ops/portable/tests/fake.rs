@@ -19,6 +19,8 @@ struct Item {
 
 struct State {
     items: Vec<Item>,
+    /// Files it holds without listing them.
+    unlisted: Vec<String>,
     /// Whether it moves without transferring.
     relocates: bool,
     /// Changes the next file it takes.
@@ -45,6 +47,7 @@ impl Phone {
     pub(crate) fn plug() -> Self {
         let phone = Self(Arc::new(Mutex::new(State {
             items: Vec::new(),
+            unlisted: Vec::new(),
             relocates: true,
             corrupts: false,
             answers: usize::MAX,
@@ -77,6 +80,11 @@ impl Phone {
         let path = format!("{STORAGE}/{path}");
         self.put(&path, Some(content.to_vec()));
         path
+    }
+
+    pub(crate) fn unlisted_file(&self, path: &str) {
+        let path = self.file(path, b"");
+        self.0.lock().unwrap().unlisted.push(path);
     }
 
     pub(crate) fn replace(&self, path: &str, content: &[u8]) {
@@ -196,7 +204,8 @@ impl PortableSession for Phone {
             let within = |item: &&Item| {
                 split(&item.path).is_some_and(|(parent, _)| same_path(&parent, folder))
             };
-            Ok(state.items.iter().filter(within).map(entry).collect())
+            let listed = |item: &&Item| within(item) && !state.unlisted.contains(&item.path);
+            Ok(state.items.iter().filter(listed).map(entry).collect())
         })
     }
 
@@ -289,6 +298,9 @@ impl PortableSession for Phone {
     fn remove(&mut self, path: &str) -> io::Result<()> {
         self.answer("remove", |state| {
             state.find(path)?;
+            if state.unlisted.iter().any(|file| is_within(file, path)) {
+                return Err(io::ErrorKind::DirectoryNotEmpty.into());
+            }
             state.items.retain(|item| !is_within(&item.path, path));
             Ok(())
         })

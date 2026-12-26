@@ -12,19 +12,26 @@ impl Asset for TooltipPreviewAsset {
         source: Self::Source,
         _cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
-        let path = source.to_string();
+        let awaited = crate::portable_previews::Awaited::default();
+        let cancel = awaited.cancel();
         let task = crate::preview_jobs::load_hover(move || {
-            let result = super::pdf_cache::load(path);
-            result.map_err(|error| {
-                log::warn!("Could not load tooltip media preview: {error}");
-                ImageCacheError::Asset(error.to_string().into())
-            })
+            crate::portable_previews::readable(source.as_ref().as_ref(), cancel)
+                .map_err(|error| error.to_string())
+                .and_then(|path| {
+                    super::pdf_cache::load(path.to_string_lossy().into_owned())
+                        .map_err(|error| error.to_string())
+                })
+                .map_err(|error| {
+                    log::warn!("Could not load tooltip media preview: {error}");
+                    ImageCacheError::Asset(error.into())
+                })
         });
         async move {
             let image = task
                 .await
-                .map_err(|error| ImageCacheError::Asset(error.into()))?;
-            Ok(image)
+                .map_err(|error| ImageCacheError::Asset(error.into()));
+            drop(awaited);
+            image
         }
     }
 }
@@ -40,14 +47,19 @@ impl Asset for TooltipImageAsset {
         cx: &mut App,
     ) -> impl std::future::Future<Output = Self::Output> + Send + 'static {
         let renderer = cx.svg_renderer();
+        let awaited = crate::portable_previews::Awaited::default();
+        let cancel = awaited.cancel();
         // Preserve the typed decoder error across the job runner's worker errors.
         let task = crate::preview_jobs::load_hover(move || {
-            Ok::<_, String>(super::image_cache::load(&source, &renderer))
+            let loaded = crate::portable_previews::readable(&source, cancel)
+                .and_then(|path| super::image_cache::load(&path, &renderer));
+            Ok::<_, String>(loaded)
         });
         async move {
             let result = task
                 .await
                 .map_err(crate::image_preview::PreviewError::Worker)?;
+            drop(awaited);
             if let Err(error) = &result {
                 log::warn!("Could not load tooltip image preview: {error}");
             }

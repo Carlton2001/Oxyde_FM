@@ -198,12 +198,17 @@ impl Run {
         for folder in folders.iter().rev() {
             self.checkpoint()?;
             let device = devices.holding(folder)?;
-            if device.list(folder, &self.cancel)?.is_empty() {
-                device.remove(folder)?;
-                self.op
+            if !device.list(folder, &self.cancel)?.is_empty() {
+                continue;
+            }
+            match device.remove(folder) {
+                Ok(()) => self
+                    .op
                     .lock()
                     .unwrap()
-                    .item_directory_removed(Path::new(folder));
+                    .item_directory_removed(Path::new(folder)),
+                Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty => {}
+                Err(error) => return Err(error),
             }
         }
         Ok(())

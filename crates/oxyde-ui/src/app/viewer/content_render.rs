@@ -174,7 +174,7 @@ impl Viewer {
                 message(cx.i18n().text(Message::ViewerEmpty), cx)
             }
             Content::None | Content::Unavailable => self.render_unavailable_file(cx),
-            Content::Loading => message(cx.i18n().text(Message::ViewerLoading), cx),
+            Content::Loading => message(self.loading_message(cx), cx),
             // GPUI's img imposes the image ratio on its layout box, so the height
             // would follow the width. Paint into the available bounds instead.
             Content::Image(image, natural) => {

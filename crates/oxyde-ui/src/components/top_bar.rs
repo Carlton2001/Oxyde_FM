@@ -182,6 +182,7 @@ pub fn render_top_bar(
     let copyable = !is_trash_path && !crate::paths::is_network_place(&current_path);
     // Nothing can be written here: write actions hide, New folder stays disabled.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
+    let keeps_entries = read_only && !view.only_deletes_in(&current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
     let selection_locked = !active_tab.undeletable_entries.is_empty()
         && active_tab
@@ -306,7 +307,7 @@ pub fn render_top_bar(
                 (selected && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
                 (selected && copyable, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
                 (folder && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
-                (selected && !is_trash_path && !read_only && !selection_locked,
+                (selected && !is_trash_path && !keeps_entries && !selection_locked,
                     "delete-btn", if permanent_delete { "icons/trash-off.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),
                 (active_tab.quick_search.is_some(), "file-location-btn", "icons/folder-search.svg", Message::OpenFileLocation, String::new(), 12),

@@ -13,8 +13,8 @@ pub(super) struct Source {
     pub(super) path: SharedString,
     pub(super) stamp: Option<FileStamp>,
     pub(super) audio: bool,
-    size: u64,
-    modified: u64,
+    pub(super) size: u64,
+    pub(super) modified: u64,
     generation: u64,
 }
 

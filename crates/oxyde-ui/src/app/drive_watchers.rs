@@ -85,6 +85,19 @@ impl OxydeApp {
         in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
     }
 
+    /// Whether the read-only `folder` still lets its entries be deleted.
+    pub(crate) fn only_deletes_in(&self, folder: &str) -> bool {
+        let deletable = &self.write_protection.deletable;
+        deletable.iter().any(|root| path_on_drive(folder, root))
+    }
+
+    /// Whether what `path` leads to, in a location that is read-only, can still be deleted.
+    pub(crate) fn only_deletes(&self, path: &str) -> bool {
+        std::path::Path::new(path)
+            .parent()
+            .is_some_and(|folder| self.only_deletes_in(&folder.to_string_lossy()))
+    }
+
     /// Whether nothing can be written into the folder `path`, wherever it is
     /// shown: its volume refuses writes, it lies in an archive a tab browses
     /// and Oxyde cannot rewrite, or a tab listing it, or its parent, found its

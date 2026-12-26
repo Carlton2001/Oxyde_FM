@@ -50,6 +50,13 @@ Loaded by `app/viewer/content`.
 - Text wraps at spaces (JetBrains Mono, 4-column tabs, wide characters count double), computed in the background, keeping the initial indent.
 - Long contents are virtualized with the shared scrollbar.
 
+### Files of a phone
+
+On Windows, a phone's files have no path. `viewer/portable.rs` copies the shown one to a temporary folder ([previews](previews.md#phones-and-cameras)), then loads the copy as any file. All types above but archives and folders are shown.
+
+- At most 1 GiB, about half a minute for a Pixel 7. From 16 MiB, the wait shows a percentage.
+- Leaving the file gives up its copy between two parts. One already copied is shown at once.
+
 ## Syntax highlighting
 
 - The language comes from the name or extension, then from the first line (shebang, mode line). `.txt` stays plain. Analysis runs off the UI thread with theme colors.

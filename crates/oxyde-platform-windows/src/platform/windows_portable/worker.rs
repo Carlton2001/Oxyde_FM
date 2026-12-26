@@ -2,7 +2,8 @@
 //! request at a time, and reads faster while it stays open.
 use super::super::windows_com::ComApartment;
 use super::events::Watch;
-use super::session::{cancelled, Access, Item, Session};
+use super::session::{cancelled, Item, Session};
+use super::Storage;
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,9 +41,13 @@ pub(super) fn list(
         }
         let _ = reply.send(list_open(devices, &device, &names, &wanted));
     }))?;
+    wait(answer, &cancel)
+}
+
+fn wait<T>(answer: Receiver<io::Result<T>>, cancel: &AtomicBool) -> io::Result<T> {
     loop {
         match answer.recv_timeout(Duration::from_millis(100)) {
-            Ok(items) => return items,
+            Ok(answer) => return answer,
             // Given up: the device is not waited for.
             Err(_) if cancel.load(Ordering::Acquire) => return Err(cancelled()),
             Err(RecvTimeoutError::Timeout) => {}
@@ -53,27 +58,64 @@ pub(super) fn list(
     }
 }
 
-/// Whether `device` shares a storage, which a phone does not while it only charges, nor
-/// always while it is locked. None without an answer within `timeout`, as during a long
-/// transfer. One that shares nothing stays open, and tells when it does.
-pub(super) fn shares_files(device: String, timeout: Duration) -> Option<bool> {
+/// Asks `device` about a file of a folder listed before: the session, which knows its
+/// objects, is kept as long as the device answers.
+pub(super) fn ask<T: Send + 'static>(
+    device: String,
+    cancel: Arc<AtomicBool>,
+    request: impl FnOnce(&mut Session) -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    let (reply, answer) = channel();
+    let wanted = cancel.clone();
+    submit(Box::new(move |devices| {
+        if wanted.load(Ordering::Acquire) {
+            return;
+        }
+        let answer = opened(devices, &device).and_then(|open| request(&mut open.session));
+        let gone = |error: &io::Error| error.kind() == io::ErrorKind::NotConnected;
+        if answer.as_ref().err().is_some_and(gone) {
+            drop(devices.remove(&device));
+        }
+        let _ = reply.send(answer);
+    }))?;
+    wait(answer, &cancel)
+}
+
+fn opened<'a>(devices: &'a mut Devices, device: &str) -> io::Result<&'a mut Open> {
+    if !devices.contains_key(device) {
+        let (session, _) = Session::open_fully(device)?;
+        let watch = None;
+        devices.insert(device.to_owned(), Open { watch, session });
+    }
+    devices.get_mut(device).ok_or_else(super::session::missing)
+}
+
+/// The storages `device` shares: none while a phone only charges, nor always while it is
+/// locked. None without an answer within `timeout`, as during a long transfer. One that
+/// shares nothing stays open, and tells when it does.
+pub(super) fn storages(device: String, timeout: Duration) -> Option<Vec<Storage>> {
     let (reply, answer) = channel();
     submit(Box::new(move |devices| {
-        let shares = match list_open(devices, &device, &[], &AtomicBool::new(false)) {
-            Ok(storages) => !storages.is_empty(),
-            Err(error) => {
+        let items =
+            list_open(devices, &device, &[], &AtomicBool::new(false)).unwrap_or_else(|error| {
                 log::debug!("Portable device not read: {error}");
-                false
-            }
-        };
+                Vec::new()
+            });
+        let mut storages = Vec::new();
         if let Some(open) = devices.get_mut(&device) {
-            if shares {
+            if items.is_empty() {
+                if open.watch.is_none() {
+                    open.watch = Watch::start(&open.session.device);
+                }
+            } else {
                 open.watch = None;
-            } else if open.watch.is_none() {
-                open.watch = Watch::start(&open.session.device);
             }
+            storages.extend(items.into_iter().map(|item| Storage {
+                takes: open.session.takes(&item),
+                name: item.name,
+            }));
         }
-        let _ = reply.send(shares);
+        let _ = reply.send(storages);
     }))
     .ok()?;
     answer.recv_timeout(timeout).ok()
@@ -146,7 +188,7 @@ fn list_open(
             Err(_) => drop(devices.remove(device)),
         }
     }
-    let mut session = Session::open(device, Access::Read)?;
+    let (mut session, _) = Session::open_fully(device)?;
     let items = session.list(names, cancel);
     // A folder that is not there says nothing against the device.
     let answers = items.as_ref().err().is_none_or(|error| {

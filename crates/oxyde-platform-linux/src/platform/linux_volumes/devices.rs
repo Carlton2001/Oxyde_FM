@@ -5,7 +5,7 @@ use super::kiod;
 use crate::models::DriveInfo;
 use crate::platform::linux_gio::{self, RemoteMount};
 use crate::platform::{UnmountedVolume, VolumeError, PORTABLE_DRIVE};
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -23,17 +23,22 @@ const PATH: &str = "/org/gtk/Private/RemoteVolumeMonitor";
 /// A survey of the drives waits no longer for a monitor, nor for a phone.
 const ANSWER: Duration = Duration::from_secs(3);
 
-/// The devices GVfs mounted, for Oxyde or for the desktop, that share something: a phone
-/// left on charging is mounted empty, and comes back once it is told to share its files.
-pub(super) fn mounted() -> Vec<DriveInfo> {
-    // A phone busy with a transfer answers late: each is asked until it answers once.
-    static SHARING: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
-    let mounts = linux_gio::device_mounts();
-    let mut slot = SHARING
+/// Whether each device mounted was found to share something. A phone busy with a transfer
+/// answers late: it is asked until it answers once.
+static SHARING: Mutex<Option<HashMap<PathBuf, bool>>> = Mutex::new(None);
+
+fn sharing<T>(read: impl FnOnce(&mut HashMap<PathBuf, bool>) -> T) -> T {
+    let mut sharing = SHARING
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let sharing = slot.get_or_insert_default();
-    sharing.retain(|path| mounts.iter().any(|mount| mount.path == *path));
+    read(sharing.get_or_insert_default())
+}
+
+/// The devices GVfs mounted, for Oxyde or for the desktop, that share something: a phone
+/// left on charging is mounted empty, and stays among `unmounted` until it shares its files.
+pub(super) fn mounted() -> Vec<DriveInfo> {
+    let mounts = linux_gio::device_mounts();
+    sharing(|sharing| sharing.retain(|path, _| mounts.iter().any(|mount| mount.path == *path)));
     if mounts.is_empty() {
         return Vec::new();
     }
@@ -41,13 +46,16 @@ pub(super) fn mounted() -> Vec<DriveInfo> {
     mounts
         .into_iter()
         .filter(|mount| {
-            if sharing.contains(&mount.path) {
+            if sharing(|sharing| sharing.get(&mount.path) == Some(&true)) {
                 return true;
             }
             match linux_gio::children_within(&mount.uri, ANSWER) {
-                Ok(storages) if storages.is_empty() => false,
-                Ok(_) => sharing.insert(mount.path.clone()),
-                Err(_) => true,
+                Ok(storages) => {
+                    let shares = !storages.is_empty();
+                    sharing(|sharing| sharing.insert(mount.path.clone(), shares));
+                    shares
+                }
+                Err(_) => sharing(|sharing| sharing.get(&mount.path) != Some(&false)),
             }
         })
         .map(|mount| as_drive(mount, &plugged))
@@ -76,7 +84,7 @@ fn as_drive(mount: RemoteMount, plugged: &[Plugged]) -> DriveInfo {
     }
 }
 
-/// The devices plugged in that GVfs has not mounted.
+/// The devices plugged in that GVfs has not mounted, or found to share nothing.
 pub(super) fn unmounted() -> Vec<UnmountedVolume> {
     let plugged = plugged();
     if plugged.is_empty() {
@@ -88,6 +96,7 @@ pub(super) fn unmounted() -> Vec<UnmountedVolume> {
         .filter(|device| {
             !mounts
                 .iter()
+                .filter(|mount| sharing(|sharing| sharing.get(&mount.path) != Some(&false)))
                 .any(|mount| linux_gio::same_location(&mount.uri, &device.uri))
         })
         .map(|device| UnmountedVolume {
@@ -111,15 +120,19 @@ pub(super) fn is_device(id: &str) -> bool {
     id.contains("://")
 }
 
-/// Mounts the device and returns its folder. A phone that shares nothing stays mounted,
-/// hidden, as the desktop itself would leave it.
+/// Mounts the device and returns its folder. A phone that shares nothing stays mounted, as
+/// the desktop itself would leave it, and shown as if it was not.
 pub(super) fn mount(uri: &str) -> Result<String, VolumeError> {
     let path = match linux_gio::mount_device(uri) {
         Err(error @ VolumeError::Other(_)) => mount_held(uri, error)?,
         mounted => mounted?,
     };
-    if linux_gio::children(uri).is_ok_and(|storages| storages.is_empty()) {
-        return Err(VolumeError::SharesNothing);
+    if let Ok(storages) = linux_gio::children(uri) {
+        let shares = !storages.is_empty();
+        sharing(|sharing| sharing.insert(path.clone(), shares));
+        if !shares {
+            return Err(VolumeError::SharesNothing);
+        }
     }
     Ok(path.to_string_lossy().into_owned())
 }
