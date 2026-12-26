@@ -62,17 +62,22 @@ pub(super) fn stage(verification: &Verification, i18n: &I18n) -> SharedString {
     })
 }
 
-/// How much of the data is read back, or that all of it was once completed.
+/// How much of the data is read back, or that all of it was once completed. Only a copy
+/// compared with its source is said to be verified.
 pub(super) fn verified_text(
     verification: &Verification,
     completed: bool,
     i18n: &I18n,
 ) -> Option<SharedString> {
     let percent = percent(verification)?;
+    let (under_way, done) = match verification.compared {
+        true => (Message::OpsVerified, Message::OpsAllVerified),
+        false => (Message::OpsReadBack, Message::OpsAllReadBack),
+    };
     if completed {
-        return Some(i18n.text(Message::OpsAllVerified));
+        return Some(i18n.text(done));
     }
     let mut args = FluentArgs::new();
     args.set("percent", percent);
-    Some(i18n.text_with_args(Message::OpsVerified, &args))
+    Some(i18n.text_with_args(under_way, &args))
 }

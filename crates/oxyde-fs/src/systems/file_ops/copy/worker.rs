@@ -101,7 +101,7 @@ impl FileOperationManager {
             copy_stages,
             durability,
         } = inputs;
-        let _stages = crate::systems::copy_stages::Scope::enter(Some(copy_stages));
+        let _stages = crate::systems::copy_stages::Scope::enter(Some(copy_stages.clone()));
 
         let _timing_context = crate::systems::copy_diagnostics::WorkerScope::enter(
             operation.lock().unwrap().id.clone(),
@@ -284,6 +284,7 @@ impl FileOperationManager {
                 } else if source_guard.is_some() {
                     Compare::Move
                 } else if platform().on_network(source_file) {
+                    copy_stages.read_back_alone();
                     Compare::No
                 } else if from_view {
                     Compare::View

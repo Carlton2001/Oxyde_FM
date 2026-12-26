@@ -10,7 +10,7 @@ Oxyde is a native file manager for **Windows 10 and 11** and **Linux**, built in
 
 Oxyde does not consider an operation done because the system accepted it: each step is checked before the next one may destroy anything.
 
-- **Every copy is read back** from the destination and checked with BLAKE3, and flushed to the disk before the operation ends.
+- **Every copy is read back** from the destination, compared with its source and flushed to the disk before the operation ends. From a network share, comparing would download everything twice: the copy is read back alone, and Oxyde says so.
 - **A move never removes a source it has not proved**: the source goes only once its copy is on the disk and still matches it.
 - **Nothing is overwritten by surprise**: conflicts are settled before the first byte moves, and a replaced file stays intact until its replacement is complete and verified.
 - **Interruptions are cleaned up**: a cancel or a failure removes the partial file, and after a crash or a power cut the next start removes what was left and says where.

@@ -343,6 +343,8 @@ operations-stage-removing-source = Eliminando el origen…
 operations-stage-removing-short = Eliminando…
 operations-verified = Verificado: { $percent } %
 operations-all-verified = Datos verificados
+operations-read-back = Releído: { $percent } %
+operations-all-read-back = Copia releída
 
 operations-pause = Pausar
 

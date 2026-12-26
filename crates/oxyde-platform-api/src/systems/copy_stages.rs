@@ -3,7 +3,7 @@
 //! it. The copy layers have no operation of their own: a worker enters its
 //! operation's stages for its thread, and the helper threads it starts carry them.
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// From the least advanced: the one shown is the first a worker is in.
@@ -31,6 +31,7 @@ const STAGES: [CopyStage; 4] = [
 pub struct CopyStages {
     active: [AtomicUsize; 4],
     verified: AtomicU64,
+    uncompared: AtomicBool,
 }
 
 impl CopyStages {
@@ -45,9 +46,19 @@ impl CopyStages {
         self.verified.load(Ordering::Relaxed)
     }
 
+    /// Whether every output is compared with its source, rather than read back alone.
+    pub fn compared(&self) -> bool {
+        !self.uncompared.load(Ordering::Relaxed)
+    }
+
+    pub fn read_back_alone(&self) {
+        self.uncompared.store(true, Ordering::Relaxed);
+    }
+
     /// A run starting over.
     pub fn reset(&self) {
         self.verified.store(0, Ordering::Relaxed);
+        self.uncompared.store(false, Ordering::Relaxed);
     }
 
     pub fn add_verified(&self, bytes: u64) {

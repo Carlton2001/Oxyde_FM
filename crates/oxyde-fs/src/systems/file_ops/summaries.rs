@@ -21,6 +21,9 @@ pub struct Verification {
     pub stage: Option<CopyStage>,
     pub verified: u64,
     pub total: u64,
+    /// False when what was written is read back alone: comparing a source on the network
+    /// would download it twice.
+    pub compared: bool,
 }
 
 impl Verification {
@@ -36,6 +39,7 @@ impl FileOperation {
             stage: self.copy_stages.stage(),
             verified: self.copy_stages.verified().min(self.verification_total),
             total: self.verification_total,
+            compared: self.copy_stages.compared(),
         }
     }
 

@@ -48,7 +48,7 @@ A copy read back alone only proves that the device keeps the bytes it was given.
 - Below 8 MiB, both are read together and compared byte by byte. Above, each has its own reader and the BLAKE3 hashes are compared.
 - On a difference, both are read again. If the source changed meanwhile, or a program can still write to it, the copy is one of its states and is kept, as with any file manager. Otherwise the copy is removed and the item fails (`COPY_DIFFERS_FROM_SOURCE`).
 - A move removes its source only on that proof, and only if the source has not changed since. Linux checks its size and dates; Windows denies writers from before the copy.
-- Not compared: a copy from a network share, which would download it twice, and one that [shares its source's blocks](copies.md), whose copy is not read either. A move from a share still reads its source back.
+- Not compared: a copy from a network share, which would download it twice and ends on « Copy read back » instead of « Data verified », and one that [shares its source's blocks](copies.md), whose copy is not read either. A move from a share still reads its source back.
 
 These reads may come from the system cache: they catch errors of the copy and of memory, not of a disk that later returns other bytes.
 

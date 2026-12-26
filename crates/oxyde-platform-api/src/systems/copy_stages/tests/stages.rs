@@ -53,6 +53,10 @@ fn verified_bytes_counted_twice_are_withdrawn_and_reset_with_the_run() {
     stages.remove_verified(100);
     assert_eq!(stages.verified(), 0);
     stages.add_verified(7);
+    assert!(stages.compared());
+    stages.read_back_alone();
+    assert!(!stages.compared());
     stages.reset();
     assert_eq!(stages.verified(), 0);
+    assert!(stages.compared());
 }
