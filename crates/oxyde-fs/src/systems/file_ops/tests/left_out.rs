@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex};
 #[test]
 fn only_what_one_file_explains_lets_the_others_go_on() {
     let after = |error: io::Error, answers| after(&error, || answers);
-    // What GVfs answers for a video an iPhone did not convert, then once unplugged.
-    let unreadable = || io::Error::from_raw_os_error(5);
+    // What GVfs answers for a video an iPhone did not convert, then once unplugged: EIO, or
+    // ERROR_IO_DEVICE on Windows, where 5 refuses the access.
+    let unreadable = || io::Error::from_raw_os_error(if cfg!(windows) { 1117 } else { 5 });
     assert_eq!(after(unreadable(), true), After::Others);
     assert_eq!(after(unreadable(), false), After::Gone);
     for kind in [ErrorKind::NotFound, ErrorKind::TimedOut] {
