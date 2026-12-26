@@ -30,6 +30,17 @@ pub fn rename_captured_with_checkpoint(
             "Invalid rename destination",
         ));
     }
+    // The history gives back a name the device once took.
+    if let (None, Some(folder), Some(name)) =
+        (expected, destination.parent(), destination.file_name())
+    {
+        if platform().replacement_file_name(folder, name).is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "The device refuses this name",
+            ));
+        }
+    }
     let parents = HeldParents::new(source)?;
     // Direct UI renames stay in one directory. Existing history entries may
     // refer to distinct parents; retain both without weakening exclusive publication.

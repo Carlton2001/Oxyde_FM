@@ -126,8 +126,9 @@ fn casefold(directory: &File) -> bool {
     flags.is_ok_and(|flags| flags.bits() & CASEFOLD != 0)
 }
 
-/// The name of a file on a phone reached under `root`, GVfs's folder, when Android refuses
-/// `name`: each character it refuses becomes `_`. It takes them in the name of a folder.
+/// The name of an item on a phone reached under `root`, GVfs's folder, when Android refuses
+/// `name`: each character it refuses becomes `_`. It takes a folder of such a name, but then
+/// no file in it.
 pub(super) fn on_phone(folder: &Path, name: &OsStr, root: &Path) -> Option<OsString> {
     let refused = |character: char| character.is_control() || "<>:\"\\|?*".contains(character);
     let mount = folder.strip_prefix(root).ok()?.iter().next()?;

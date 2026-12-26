@@ -33,7 +33,7 @@ pub(super) fn check_conflicts_real(
             .map(|entry| entry.original_path.as_path())
             .unwrap_or(&source_path);
         if let Some(file_name) = display_path.file_name() {
-            let target_path = target_in(&target_base, file_name, &source_path);
+            let target_path = target_in(&target_base, file_name);
             if crate::systems::transfer_naming::same_entry(&source_path, &target_path) {
                 continue;
             }
@@ -118,7 +118,7 @@ fn add_conflict_recursive(
             let Ok(entry) = entry else { continue };
             let entry_path = entry.path();
             let entry_name = entry.file_name();
-            let target_child_path = target_in(target_path, &entry_name, &entry_path);
+            let target_child_path = target_in(target_path, &entry_name);
 
             if occupied(&target_child_path) {
                 add_conflict_recursive(

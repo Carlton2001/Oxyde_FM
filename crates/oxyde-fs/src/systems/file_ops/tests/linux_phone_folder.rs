@@ -115,7 +115,7 @@ fn files_go_to_a_phone_whose_folder_is_listed_meanwhile() {
     std::fs::remove_dir(&phone.folder).unwrap();
 }
 
-/// Android refuses `:` in the name of a file, not of a folder. Same command as below.
+/// Android refuses `:` in the name of a file and of the folders above it. Same command as below.
 #[test]
 #[ignore = "needs a phone plugged in, and writes to it"]
 fn files_take_on_a_phone_names_it_accepts() {
@@ -127,7 +127,7 @@ fn files_take_on_a_phone_names_it_accepts() {
     let alone = root.path().join("10:30 ?.txt");
     std::fs::write(&alone, b"alone").unwrap();
     let (inside, beside) = (
-        phone.folder.join("a : b/10_30 _.txt"),
+        phone.folder.join("a _ b/10_30 _.txt"),
         phone.folder.join("10_30 _.txt"),
     );
     phone.run(FileOpType::Copy, &folder, Some(&phone.folder), false);
@@ -150,9 +150,12 @@ fn files_take_on_a_phone_names_it_accepts() {
         ))
         .unwrap();
     let names: Vec<_> = conflicts.iter().map(|entry| entry.name.as_str()).collect();
-    assert_eq!(names, ["a : b", "10_30 _.txt", "10_30 _.txt"]);
+    assert_eq!(names, ["a _ b", "10_30 _.txt", "10_30 _.txt"]);
     phone.run(FileOpType::Copy, &alone, Some(&phone.folder), true);
     assert_eq!(std::fs::read(&beside).unwrap(), b"changed");
+    let (named, refused) = (phone.folder.join("a _ b"), phone.folder.join("a : b"));
+    assert!(crate::systems::item_rename::rename(&named, &refused).is_err());
+    assert!(named.exists());
 
     phone.run(FileOpType::Delete, &phone.folder, None, false);
     assert!(!phone.folder.exists());

@@ -33,7 +33,7 @@ fn casefold_ignores_case_and_normalization() {
 }
 
 #[test]
-fn a_file_takes_on_a_phone_a_name_android_accepts() {
+fn an_item_takes_on_a_phone_a_name_android_accepts() {
     let root = Path::new("/run/user/1000/gvfs");
     let on = |mount: &str, name: &str| on_phone(&root.join(mount), OsStr::new(name), root);
     let phone = "mtp:host=Google_Pixel_7_X/Internal/Download";

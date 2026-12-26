@@ -652,7 +652,7 @@ pub trait Platform: Send + Sync {
         None
     }
 
-    /// The name to give a file in `folder` when its device refuses `name`.
+    /// The name to give an item in `folder` when its device refuses `name`.
     fn replacement_file_name(
         &self,
         _folder: &std::path::Path,

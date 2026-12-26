@@ -394,7 +394,7 @@ impl FileOperationManager {
             let mut skipped = false;
             Self::archive_checkpoint(op)?;
             let src = selected.path();
-            let mut dest_root = target_in(&target_dir, &source_name(src)?, src);
+            let mut dest_root = target_in(&target_dir, &source_name(src)?);
             let self_transfer = crate::systems::transfer_naming::same_entry(src, &dest_root)
                 || dest_root == src
                 || (dest_root.exists()
@@ -494,15 +494,9 @@ impl FileOperationManager {
                     .path()
                     .strip_prefix(src)
                     .map_err(|error| error.to_string())?;
-                let dest_path = if relative.as_os_str().is_empty() {
-                    dest_root.clone()
-                } else {
-                    let planned = dest_root.join(relative);
-                    match (planned.parent(), planned.file_name()) {
-                        (Some(folder), Some(name)) => target_in(folder, name, entry.path()),
-                        _ => planned,
-                    }
-                };
+                let dest_path = relative
+                    .iter()
+                    .fold(dest_root.clone(), |folder, name| target_in(&folder, name));
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &mut archive_budget {
                     let name = dest_path

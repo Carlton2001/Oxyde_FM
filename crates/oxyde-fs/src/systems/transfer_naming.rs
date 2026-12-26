@@ -34,12 +34,11 @@ pub(crate) fn same_entry(source: &Path, target: &Path) -> bool {
     compare().unwrap_or(false)
 }
 
-/// Where the item `source`, to be named `name`, goes in `folder`. A phone refuses names of
-/// files a computer takes.
-pub(crate) fn target_in(folder: &Path, name: &OsStr, source: &Path) -> PathBuf {
+/// Where an item to be named `name` goes in `folder`. A phone refuses names a computer takes.
+pub(crate) fn target_in(folder: &Path, name: &OsStr) -> PathBuf {
     match platform().replacement_file_name(folder, name) {
-        Some(replacement) if !source.is_dir() => folder.join(replacement),
-        _ => folder.join(name),
+        Some(replacement) => folder.join(replacement),
+        None => folder.join(name),
     }
 }
 
