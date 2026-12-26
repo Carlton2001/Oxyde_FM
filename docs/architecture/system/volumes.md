@@ -76,7 +76,8 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 - That conversion fails at times, after 1 to 30 s (`EIO`): several videos and one photo of an iPhone XS Max (iOS 18.7), some of them at each attempt. Every converted video failed later in the same session.
 - With Settings > Apps > Photos > Transfer to Mac or PC > Keep Originals, then a new plug-in, none of 378 files failed. Photos are then HEIC, which [Oxyde decodes](../content/previews.md#heic-photos).
 - Oxyde can neither read nor change that setting, but a HEIC photo tells the originals: an iPhone that converts names them `.JPG`. Its latest folders are looked at once it is mounted (`linux_volumes/apple.rs`, `windows_portable/originals.rs`, `utils::device_media`), 0.35 s here. Until then, or without any HEIC photo, it is taken as converting, and all its videos [wait for Play](../content/viewer.md#files-of-a-phone).
-- An iPhone takes the standard `GetPartialObject` (0x101B): 33 MB/s, 4 MiB in 0.15 s, the same bytes as whole. GVfs does not use it, and Windows is to be tried.
+- Windows 11 gets the originals even from an iPhone set to Automatic (iOS 18.7): 102 files that Linux partly received as JPG, 20 of them failing, came whole.
+- An iPhone takes the standard `GetPartialObject` (0x101B): 33 MB/s, 4 MiB in 0.15 s, the same bytes as whole. GVfs does not use it. Through the driver of Windows, only a part at the start of the file is right: asked for one further on, the iPhone sends the file from its start.
 - When a photo or a video fails to open or to be copied, `Platform::converts_media` recognizes the device and the interface gives this advice. A copy [goes on without it](../files/operations.md#per-item-results).
 - macOS asks for the originals itself (`ICCameraDevice.mediaPresentation`), by a command that is not documented. Apple's other access (`afc://<serial>/`) gives them whatever the setting, but shows the storage of the phone rather than its library: edited and imported photos are elsewhere, others appear that the library does not list, and files can be written.
 - MTP serves one program at a time, and GVfs only says that the device did not open: `devices::mount_held` names the programs that have its `/dev/bus/usb` file open (`VolumeError::Busy`).
@@ -109,16 +110,32 @@ They have no drive letter: `windows_portable.rs` reads them through Windows Port
 
 - `Volumes::portable` lists them apart from the drives (`Places::portable_devices`); USB sticks, which WPD lists too, are left out. The `GUID_DEVINTERFACE_WPD` notification refreshes the list.
 - A device that shares no storage is an `UnmountedVolume` (`Volumes::unmounted`): dimmed, and a click says to unlock it and allow the transfer. Windows does not tell a phone that only charges from a locked one. It takes its place by itself once it shares its files.
+- An iPhone asks at each plug-in whether to give access to its photos. Until then, or while it is locked, its storage shows empty: it counts as shared by none (`worker::storages`). The driver tells when the storage fills up (`windows_portable/events.rs`).
 - A storage that takes no file, as an iPhone's, is a read-only location ([rules](../interface/file-views.md#read-only-locations)), where Delete stays if the device allows it (`WriteProtection::deletable`). The storage's access and the commands of the driver decide (`Session::takes`).
 - Photos, videos, songs and PDFs show a thumbnail in the grid and a preview when hovered ([previews](../content/previews.md#phones-and-cameras)).
 - A folder is `mtp://<device>/<storage>/<folder>`, in the names shown, unescaped. `Platform::is_portable_path` recognizes it, `list_portable` lists it and `portable_session` transfers its files. `utils::portable_path` (`oxyde-core`) composes and compares these paths. The device itself holds storages only: no file operation there (`paths::is_network_place`).
 - `session.rs` keeps open devices on one thread, 30 s after the last request: object identifiers hold only while the device stays open. A failure opens it afresh.
 - Files are read part by part with Android's `GetPartialObject64`, through the MTP extensions of the driver (`windows_portable/mtp.rs`, `parts.rs`): 4 MiB for the interface, whose other requests pass between two parts, 16 MiB for operations.
+- The driver keeps the size it first saw of a file, even of a video still being filmed. Operations ask the phone for the current one before reading parts, and leave out a file that ends before it: a move would remove it (`contents::whole`).
 - A stream of the driver asks for the whole file, and giving one up cancels the transfer: after about ten, a Pixel 7 gives no file any more, to Explorer either, until it is plugged in again (error 321). Parts take that the device is open for writing.
-- Devices without that request, as an iPhone or a camera, are read in one transfer. The interface never cancels one, and reads at most 64 MiB that way.
+- Devices without that request, as an iPhone or a camera, are read in one transfer. The interface never cancels that of a camera, and reads at most 64 MiB that way.
+- An iPhone bears it: after a hundred transfers cancelled in a row, each stopped in 30 ms, it gives its files as before. What the Viewer reads past 4 MiB takes a session of its own, which can stop anywhere (`stream_apart`).
+- During a transfer, an iPhone refuses other files at once (`ResourceBusy`): they are asked for again every 20 ms (`contents::in_turn`). Folders already listed since it was plugged in still open.
 - The first listing costs about 6 ms per file (436 photos: 2.8 s on a Pixel 7), later ones 0.2 ms while the device stays open.
+- The answers of an iPhone must stay in order: see [below](#an-iphone-kept-waiting).
 - Nothing reports changes on a phone: F5, folding and unfolding, or the end of an operation reads again.
 - Not offered: search, duplicates, archives, batch rename, properties, « Open with », the Windows menu, favorites, copying an image and folder sizes, which need a system path (`FileEntry::has_system_path`). File choosers leave phones out.
+
+#### An iPhone kept waiting
+
+An iPhone breaks a transfer nobody reads for five seconds. From then on, through the driver of Windows, each request gets the answer to the one before, in every program: a photo comes whole, with the name asked for and the content of another. Comparing the copy with what was read shows nothing.
+
+Cancelling, closing the device or its MTP session, and waiting a minute do not put it right; plugging it in again does (iPhone XS Max, iOS 18.7).
+
+- Oxyde never keeps it waiting. A pause gives up the transfer. When a destination keeps a piece for 3 s, what follows is read and dropped, and the file is asked for again (`windows_portable/patience.rs`), three times at most before it is left out.
+- Another program may still do it. When it opens an iPhone, Oxyde asks for its storages and its description in turn, 5 ms, and refuses it when the answers are not those (`Session::in_step`). It asks again when a file does not have the size announced, or a transfer fails.
+- An iPhone refused so is dimmed, and an operation ends as if it was unplugged: the files left are asked for again once it is plugged in.
+- The ignored tests of `windows_portable/tests/iphone.rs` only read.
 
 #### Operations on a phone
 
@@ -132,6 +149,7 @@ The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the
 - The driver goes on listing what was deleted that way: Oxyde asks the phone what is left (`Session::present`), Explorer shows those items until the phone is plugged in again.
 - Android deletes a folder with all it holds: the phone must first say it is empty, or the folder stays (`DirectoryNotEmpty`).
 - [Undo](../files/undo.md#reach-of-an-entry) removes a copy received from a phone; it stops at what a transfer changed on one.
+- A pause between two parts keeps the place reached. In a file given whole, it gives up the transfer, and the file is read again from its start (`Run::read`): the device answers the interface meanwhile.
 - Opening a file copies it first (`commands/portable.rs`, `app/portable_files.rs`): applications need a path. The copy is read-only, as changes would not reach the phone. Copies go after 7 days, or past 2 GiB.
 - With a phone plugged in: `cargo test -p oxyde-platform-windows --lib windows_portable -- --ignored --nocapture --test-threads=1`. The write tests use a folder of their own in `Download`.
 

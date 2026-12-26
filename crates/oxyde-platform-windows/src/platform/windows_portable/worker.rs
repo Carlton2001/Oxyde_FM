@@ -3,7 +3,7 @@
 use super::super::windows_com::ComApartment;
 use super::events::Watch;
 use super::session::{cancelled, Item, Session};
-use super::Storage;
+use super::{made_by_apple, Storage};
 use std::collections::HashMap;
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,13 +96,16 @@ fn opened<'a>(devices: &'a mut Devices, device: &str) -> io::Result<&'a mut Open
 pub(super) fn storages(device: String, timeout: Duration) -> Option<Vec<Storage>> {
     let (reply, answer) = channel();
     submit(Box::new(move |devices| {
-        let items =
+        let mut items =
             list_open(devices, &device, &[], &AtomicBool::new(false)).unwrap_or_else(|error| {
                 log::debug!("Portable device not read: {error}");
                 Vec::new()
             });
         let mut storages = Vec::new();
         if let Some(open) = devices.get_mut(&device) {
+            if made_by_apple(&device) {
+                items.retain(|storage| !open.session.is_empty(&storage.id));
+            }
             if items.is_empty() {
                 if open.watch.is_none() {
                     open.watch = Watch::start(&open.session.device);

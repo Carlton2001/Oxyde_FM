@@ -228,12 +228,11 @@ fn copy_name(
 
 fn transfer(run: &Run, devices: &mut Devices, file: &Transferred, is_move: bool) -> io::Result<()> {
     let mut spool = spool()?;
-    devices
-        .holding(&file.source)?
-        .read(&file.source, &mut |bytes| {
-            run.checkpoint()?;
-            spool.write_all(bytes)
-        })?;
+    let device = devices.holding(&file.source)?;
+    run.read(device, &file.source, &mut |piece| match piece {
+        Some(bytes) => spool.write_all(bytes),
+        None => spool.set_len(0).and_then(|()| spool.rewind()),
+    })?;
     if file.modified > 0 {
         let date = UNIX_EPOCH + Duration::from_millis(file.modified);
         spool.set_times(std::fs::FileTimes::new().set_modified(date))?;

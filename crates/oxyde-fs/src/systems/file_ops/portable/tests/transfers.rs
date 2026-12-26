@@ -35,6 +35,16 @@ impl Outcome {
 }
 
 fn run(kind: FileOpType, sources: &[&str], target: &str, replaced: &[&str]) -> Outcome {
+    prepared(kind, sources, target, replaced, |_| {})
+}
+
+fn prepared(
+    kind: FileOpType,
+    sources: &[&str],
+    target: &str,
+    replaced: &[&str],
+    prepare: impl FnOnce(&FileOperation),
+) -> Outcome {
     let resolutions = replaced
         .iter()
         .map(|path| (path.to_string(), ConflictAction::Replace))
@@ -46,6 +56,7 @@ fn run(kind: FileOpType, sources: &[&str], target: &str, replaced: &[&str]) -> O
         Some(target.into()),
         None,
     )));
+    prepare(&op.lock().unwrap());
     let result = FileOperationManager::perform_copy(
         &op,
         sources,
@@ -266,8 +277,14 @@ fn a_retry_asks_a_phone_only_for_what_it_did_not_give() {
         let unplugged = retried(first);
         assert_eq!(unplugged.result, Err(PORTABLE_DEVICE_GONE.into()));
 
-        // Its photos come as they are from here on.
+        // Plugged in again, its user is still to allow it.
         phone.unplugged_after(usize::MAX);
+        phone.hiding(true);
+        let unplugged = retried(unplugged);
+        assert_eq!(unplugged.result, Err(PORTABLE_DEVICE_GONE.into()));
+
+        // Its photos come as they are from here on.
+        phone.hiding(false);
         phone.giving_all();
         phone.without("Album/Sous/trois.jpg");
         phone.file("Album/Sous/trois.HEIC", b"original");
@@ -326,6 +343,31 @@ fn a_phone_unplugged_during_a_transfer_is_asked_later_for_the_rest() {
         }
         assert!(retries >= 3, "{retries}");
     }
+}
+
+#[test]
+fn a_pause_frees_the_phone_and_begins_its_file_again() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let target = disk.path().to_str().unwrap();
+    let source = phone.file("long.bin", &long());
+    let pausing = |op: &FileOperation| phone.pausing(op.pause_flag.clone());
+    prepared(FileOpType::Copy, &[&source], target, &[], pausing).done();
+    assert_eq!(fs::read(disk.path().join("long.bin")).unwrap(), long());
+    let reads = |phone: &Phone| {
+        let requests = phone.requests().into_iter();
+        requests.filter(|request| *request == "read").count()
+    };
+    assert_eq!(reads(&phone), 2);
+
+    // Read back once copied elsewhere on the phone.
+    let folder = phone.folder("Copies");
+    phone.without_moves();
+    let sent = disk.path().join("long.bin");
+    let sent = sent.to_str().unwrap();
+    prepared(FileOpType::Copy, &[sent], &folder, &[], pausing).done();
+    prepared(FileOpType::Copy, &[&source], STORAGE, &[], pausing).done();
+    assert_eq!(phone.content("Copies/long.bin").unwrap(), long());
 }
 
 #[test]

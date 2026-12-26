@@ -36,7 +36,10 @@ pub trait PortableSession {
     /// then follows what the session changes.
     fn entry(&mut self, path: &str) -> io::Result<FileEntry>;
     /// Reads the file `path` whole, piece by piece. An error of `receive` stops it and is
-    /// returned.
+    /// returned. `receive` is given nothing while the device cannot answer yet, and may then
+    /// wait; it answers `WouldBlock` to a piece it cannot take for a while. Unless the device
+    /// gives a file by parts, `WouldBlock` is then returned, the device free to answer others,
+    /// and the file is to be read again.
     fn read(
         &mut self,
         path: &str,

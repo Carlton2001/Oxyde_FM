@@ -910,7 +910,7 @@ format-failure-capacity = Le support ne conserve que { $usable } sur les { $tota
 drive-holders = Ouvert dans : { $applications }.
 drive-mount-failed = Impossible de monter le volume. { $detail }
 drive-mount-hibernated = Windows n’a pas été complètement arrêté (veille prolongée ou démarrage rapide) : ce volume reste verrouillé. Arrêtez complètement Windows, puis réessayez.
-drive-shares-nothing = Cet appareil ne partage aucun fichier. Déverrouillez-le, puis autorisez le transfert de fichiers sur son écran : dans les réglages USB sur Android, avec « Se fier » sur un iPhone.
+drive-shares-nothing = Cet appareil ne partage aucun fichier. Déverrouillez-le, puis autorisez le transfert de fichiers sur son écran : dans les réglages USB sur Android, avec « Se fier » ou « Autoriser » sur un iPhone. Si rien ne change, rebranchez-le.
 drive-held = Cet appareil est déjà ouvert dans { $detail }, et ne sert qu’un programme à la fois. Quittez ce programme, puis réessayez.
 
 compression-fast = Rapide
@@ -1326,7 +1326,7 @@ transfer-source-special = { $path } est un lien ou un fichier spécial qu’Oxyd
 transfer-source-unverified = L’identité de la source ne peut pas être vérifiée sur cet emplacement. L’opération a été arrêtée ; les éléments déjà transférés sont conservés. Essayez depuis un dossier local compatible.
 transfer-target-not-replaceable = L’élément existant ne peut pas être remplacé car ce n’est pas un fichier ordinaire (un lien, par exemple). Il a été conservé ; renommez-le ou déplacez-le puis réessayez.
 transfer-copy-differs = La copie de { $path } ne correspond pas à l’original, que rien n’a modifié entre-temps. Oxyde l’a supprimée et a gardé l’original. La cause est souvent un disque, une clé, un câble ou une barrette de mémoire défectueux : vérifiez-les avant de réessayer.
-transfer-portable-gone = L’appareil ne répond plus. Rebranchez-le, déverrouillez-le, choisissez de nouveau le transfert de fichiers, puis réessayez.
+transfer-portable-gone = L’appareil ne répond plus. Rebranchez-le, déverrouillez-le, autorisez de nouveau le transfert de fichiers, puis réessayez.
 transfer-device-conversion = L’appareil n’a pas fourni { $path }.
 device-conversion-advice = Réglé sur Automatique, un iPhone convertit ses photos et ses vidéos pendant le transfert, ce qui échoue souvent. Sur l’iPhone, ouvrez Réglages > Apps > Photos, choisissez Garder les originaux en bas de la page, puis rebranchez-le.
 transfer-portable-archive = Une archive et un appareil mobile n’échangent pas de fichiers directement. Passez par un dossier de l’ordinateur.

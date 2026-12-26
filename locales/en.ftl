@@ -904,7 +904,7 @@ format-failure-capacity = The medium keeps only { $usable } of the { $total } it
 drive-holders = Open in: { $applications }.
 drive-mount-failed = Unable to mount the volume. { $detail }
 drive-mount-hibernated = Windows was not fully shut down (hibernation or Fast Startup), so this volume stays locked. Shut Windows down completely, then try again.
-drive-shares-nothing = This device shares no files. Unlock it, then allow file transfer on its screen: in the USB settings on Android, with “Trust” on an iPhone.
+drive-shares-nothing = This device shares no files. Unlock it, then allow file transfer on its screen: in the USB settings on Android, with “Trust” or “Allow” on an iPhone. If nothing changes, plug it in again.
 drive-held = This device is already open in { $detail }, and serves one program at a time. Quit that program, then try again.
 
 compression-fast = Fast
@@ -1320,7 +1320,7 @@ transfer-source-special = { $path } is a link or a special file that Oxyde canno
 transfer-source-unverified = The source identity cannot be verified at this location. The operation stopped; items already transferred were kept. Try from a compatible local folder.
 transfer-target-not-replaceable = The existing item cannot be replaced because it is not a regular file (for example a link). It was kept; rename or move it and try again.
 transfer-copy-differs = The copy of { $path } does not match the original, which nothing changed meanwhile. Oxyde removed the copy and kept the original. The cause is often a faulty disk, USB drive, cable or memory module: check them before trying again.
-transfer-portable-gone = The device no longer answers. Plug it in again, unlock it, choose file transfer again, then retry.
+transfer-portable-gone = The device no longer answers. Plug it in again, unlock it, allow file transfer again, then retry.
 transfer-device-conversion = The device did not provide { $path }.
 device-conversion-advice = Set to Automatic, an iPhone converts its photos and videos as it transfers them, which often fails. On the iPhone, open Settings > Apps > Photos, choose Keep Originals at the bottom of the page, then plug it in again.
 transfer-portable-archive = An archive and a mobile device do not exchange files directly. Go through a folder on the computer.

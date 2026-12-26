@@ -1565,7 +1565,7 @@ pub trait Platform: Send + Sync {
         false
     }
     /// Whether the files of the device holding `path` are read whole when they are opened,
-    /// which nothing stops, while the device answers nothing else.
+    /// while the device answers nothing else.
     fn gives_files_whole(&self, _path: &std::path::Path) -> bool {
         false
     }

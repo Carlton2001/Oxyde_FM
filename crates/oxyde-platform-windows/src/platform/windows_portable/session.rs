@@ -1,7 +1,8 @@
 //! A device open for one thread. The identifiers it gives its objects hold only while it
 //! stays plugged in, so paths are resolved by reading their folders.
 use super::super::windows_com::{take_string, PropertyValue};
-use super::{bulk, dates};
+use super::patience::lost_step;
+use super::{bulk, contents, dates, made_by_apple};
 use crate::utils::portable_path;
 use std::cell::OnceCell;
 use std::collections::HashMap;
@@ -34,6 +35,8 @@ pub(super) enum Access {
 }
 
 pub(super) struct Session {
+    /// The Plug and Play identifier of the device.
+    pub(super) id: String,
     pub(super) device: IPortableDevice,
     pub(super) content: IPortableDeviceContent,
     pub(super) properties: IPortableDeviceProperties,
@@ -120,9 +123,11 @@ impl Session {
         Self::open_native(id, access).map_err(failure)
     }
 
-    /// Opens the device with all the rights it grants: reading in parts takes that to write.
+    /// Opens the device with all the rights it grants: reading in parts takes that to write,
+    /// and so does checking that an iPhone answers what it is asked.
     pub(super) fn open_fully(id: &str) -> io::Result<(Self, Access)> {
         match Self::open(id, Access::Write) {
+            Ok(session) if session.is_apple() && !session.in_step() => Err(lost_step()),
             Ok(session) => Ok((session, Access::Write)),
             Err(_) => Ok((Self::open(id, Access::Read)?, Access::Read)),
         }
@@ -134,6 +139,10 @@ impl Session {
         std::mem::swap(&mut again.folders, &mut self.folders);
         *self = again;
         Ok(())
+    }
+
+    pub(super) fn is_apple(&self) -> bool {
+        made_by_apple(&self.id)
     }
 
     fn open_native(id: &str, access: Access) -> Result<Self, Error> {
@@ -151,8 +160,8 @@ impl Session {
             client.SetUnsignedIntegerValue(&WPD_CLIENT_DESIRED_ACCESS, rights)?;
             let device: IPortableDevice =
                 CoCreateInstance(&PortableDeviceFTM, None, CLSCTX_INPROC_SERVER)?;
-            let id = wide(id);
-            device.Open(PCWSTR(id.as_ptr()), &client)?;
+            let wide_id = wide(id);
+            device.Open(PCWSTR(wide_id.as_ptr()), &client)?;
             let content = device.Content()?;
             let properties = content.Properties()?;
             let keys: IPortableDeviceKeyCollection =
@@ -170,6 +179,7 @@ impl Session {
                 keys.Add(&key)?;
             }
             Ok(Self {
+                id: id.to_owned(),
                 device,
                 content,
                 properties,
@@ -184,7 +194,12 @@ impl Session {
     /// The folder `names` lead to from the root of the device, read again.
     pub(super) fn list(&mut self, names: &[String], cancel: &AtomicBool) -> io::Result<Vec<Item>> {
         let id = self.folder(names, cancel)?;
-        let items = self.children(&id, cancel)?;
+        let items = contents::in_turn(&mut || self.children(&id, cancel), &mut |_| match cancel
+            .load(Ordering::Acquire)
+        {
+            true => Err(cancelled()),
+            false => Ok(()),
+        })?;
         let mut objects = Objects::with_capacity(items.len());
         for item in &items {
             objects
@@ -272,6 +287,12 @@ impl Session {
     /// Files read one by one before judging the time they take.
     const SAMPLE: usize = 12;
     const SLOW: Duration = Duration::from_millis(2);
+
+    /// Whether a folder or a storage holds nothing, as that of an iPhone that is locked, or
+    /// does not allow its photos yet.
+    pub(super) fn is_empty(&self, parent: &str) -> bool {
+        self.identifiers(parent).is_ok_and(|ids| ids.is_empty())
+    }
 
     fn identifiers(&self, parent: &str) -> Result<Vec<String>, Error> {
         let parent = wide(parent);

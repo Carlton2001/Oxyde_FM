@@ -8,6 +8,7 @@ mod events;
 mod mtp;
 mod originals;
 mod parts;
+mod patience;
 mod session;
 mod worker;
 
@@ -19,7 +20,7 @@ use crate::platform::{
 };
 use crate::utils::change_signal::ChangeSignal;
 use crate::utils::portable_path;
-use contents::by_parts;
+use contents::{by_parts, in_turn};
 use parts::PART;
 use session::{Access, Item, Session};
 use std::collections::HashMap;
@@ -341,7 +342,7 @@ pub(super) fn shown_entry(path: &str) -> io::Result<FileEntry> {
     Ok(entry(&folder, item))
 }
 
-/// The most read in one transfer, which is never cancelled (see `parts`).
+/// The most read in one transfer that is never cancelled (see `parts`).
 const IN_ONE_TRANSFER: u64 = 64 * 1024 * 1024;
 
 /// Reads a file, some of it or its thumbnail, refused past `limit` bytes. Setting `cancel` gives up
@@ -360,6 +361,16 @@ pub(super) fn read(
     if item.is_dir {
         return Err(io::ErrorKind::IsADirectory.into());
     }
+    // Given nothing while the device is busy: see `in_turn`.
+    let receive: &mut dyn FnMut(&[u8]) -> io::Result<()> = &mut |piece| {
+        if cancel.load(Ordering::Acquire) {
+            return Err(session::cancelled());
+        }
+        if piece.is_empty() {
+            return Ok(());
+        }
+        receive(piece)
+    };
     let some = matches!(content, PortableContent::Part { .. });
     let (start, size, resource) = match content {
         PortableContent::Whole => (0, item.size, &WPD_RESOURCE_DEFAULT),
@@ -384,22 +395,51 @@ pub(super) fn read(
     if some {
         return Err(io::ErrorKind::Unsupported.into());
     }
+    if size > u64::from(PART) && made_by_apple(&device.id) {
+        return stream_apart(&device.id, &item, limit, receive);
+    }
     if size > IN_ONE_TRANSFER {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    let bytes = worker::ask(device.id, cancel, move |session| {
-        let mut bytes = Vec::with_capacity(size as usize);
-        session.stream(&item, resource, &mut |piece| {
-            bytes.extend_from_slice(piece);
-            Ok(())
-        })?;
-        Ok(bytes)
-    })?;
+    let mut ask = || {
+        let item = item.clone();
+        worker::ask(device.id.clone(), cancel.clone(), move |session| {
+            let mut bytes = Vec::with_capacity(size as usize);
+            session.stream(&item, resource, &mut |piece| {
+                bytes.extend_from_slice(piece);
+                Ok(())
+            })?;
+            Ok(bytes)
+        })
+    };
+    let bytes = in_turn(&mut ask, receive)?;
     // An iPhone that converts a photo announces the size of the original.
     if bytes.len() as u64 > limit {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     receive(&bytes)
+}
+
+/// Reads a file of an iPhone through a session of its own, so that folders are still listed
+/// meanwhile. Unlike a Pixel, it bears its transfers being cancelled: a hundred in a row
+/// leave it fine, each stopped in 30 ms.
+fn stream_apart(
+    id: &str,
+    item: &Item,
+    limit: u64,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    let _com = ComApartment::mta_or_existing().map_err(session::failure)?;
+    let (session, _) = Session::open_fully(id)?;
+    let mut received = 0;
+    session.stream_in_turn(item, &WPD_RESOURCE_DEFAULT, &mut |piece| {
+        received += piece.len() as u64;
+        // A video that is converted announces the size of the original.
+        if received > limit {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        receive(piece)
+    })
 }
 
 fn entry(folder: &str, item: Item) -> FileEntry {
@@ -545,3 +585,7 @@ impl PortableSession for OpenDevice {
 #[cfg(test)]
 #[path = "windows_portable/tests/device.rs"]
 mod device_tests;
+
+#[cfg(test)]
+#[path = "windows_portable/tests/iphone.rs"]
+mod iphone_tests;

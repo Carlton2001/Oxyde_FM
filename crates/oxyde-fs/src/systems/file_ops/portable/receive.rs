@@ -13,7 +13,7 @@ use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_ops::left_out::{self, After};
 use crate::systems::file_ops::retry::moved_folders;
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -229,8 +229,14 @@ fn receive(
     output.capture(&writer)?;
     let device = devices.holding(&file.source)?;
     let mut hasher = blake3::Hasher::new();
-    device.read(&file.source, &mut |bytes| {
-        run.checkpoint()?;
+    let before = run.op.lock().unwrap().processed_bytes;
+    run.read(device, &file.source, &mut |piece| {
+        let Some(bytes) = piece else {
+            hasher.reset();
+            run.op.lock().unwrap().processed_bytes = before;
+            writer.set_len(0)?;
+            return writer.rewind();
+        };
         writer.write_all(bytes)?;
         hasher.update(bytes);
         run.advance(bytes.len() as u64);

@@ -1,12 +1,14 @@
 //! What file operations do on a device: contents, folders, names and removals.
-use super::super::windows_com::take_string;
+use super::super::windows_com::{take_string, ComApartment};
 use super::dates;
 use super::parts::{COPIED_PART, PART};
+use super::patience;
 use super::session::{failure, missing, wide, Item, Session};
 use super::Takes;
 use crate::platform::NewPortableFile;
 use std::io;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 use windows::core::{Error, Interface, PCWSTR, PWSTR};
 use windows::Win32::Devices::PortableDevices::*;
 use windows::Win32::Foundation::{ERROR_NOT_SUPPORTED, E_NOTIMPL, PROPERTYKEY};
@@ -22,6 +24,71 @@ const PIECE: usize = 1 << 20;
 /// Nothing here is given up halfway: only listings are.
 static NEVER: AtomicBool = AtomicBool::new(false);
 
+/// A stream another thread reads while this one does not.
+struct Lent<'a>(&'a IStream);
+
+// SAFETY: every thread that reads a device is in the multithreaded apartment.
+unsafe impl Send for Lent<'_> {}
+
+impl Lent<'_> {
+    /// Whether more may follow.
+    fn lose(&self, buffer: &mut [u8]) -> bool {
+        let _com = ComApartment::mta_or_existing();
+        next(self.0, buffer).is_ok_and(|length| length > 0)
+    }
+}
+
+/// Reads what comes next in `stream`: nothing at its end.
+fn next(stream: &IStream, buffer: &mut [u8]) -> io::Result<usize> {
+    let mut length = 0;
+    let room = buffer.len() as u32;
+    unsafe { stream.Read(buffer.as_mut_ptr().cast(), room, Some(&mut length)) }
+        .ok()
+        .map_err(failure)?;
+    Ok(length as usize)
+}
+
+/// Before asking again a device that another session holds for the length of a file.
+const BUSY: Duration = Duration::from_millis(20);
+
+/// Waits for the end of a transfer of another session, which some devices, as an iPhone, let
+/// nothing pass. `error` tells one that has not begun; `receive` is given nothing, and can
+/// stop.
+fn wait_for_turn(
+    error: io::Error,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    if error.kind() != io::ErrorKind::ResourceBusy {
+        return Err(error);
+    }
+    receive(&[])?;
+    std::thread::sleep(BUSY);
+    Ok(())
+}
+
+/// Repeats `ask` while another session holds the device; `receive` as in `wait_for_turn`.
+pub(super) fn in_turn<T>(
+    ask: &mut dyn FnMut() -> io::Result<T>,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<T> {
+    loop {
+        match ask() {
+            Ok(answer) => return Ok(answer),
+            Err(error) => wait_for_turn(error, receive)?,
+        }
+    }
+}
+
+/// Gives `piece` once a pause that refuses it is over: between two parts, nothing is under way.
+fn give(piece: &[u8], receive: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+    loop {
+        match receive(piece) {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => receive(&[])?,
+            given => return given,
+        }
+    }
+}
+
 /// Reads `size` bytes `part` by part; false when the device gives none.
 pub(super) fn by_parts(
     size: u64,
@@ -30,17 +97,31 @@ pub(super) fn by_parts(
 ) -> io::Result<bool> {
     let mut offset = 0;
     while offset < size {
-        let Some(part) = part(offset)? else {
+        let Some(part) = in_turn(&mut || part(offset), receive)? else {
             return Ok(false);
         };
-        // Shorter than announced: who receives it knows the size.
+        // Shorter than announced: see `whole`.
         if part.is_empty() {
             break;
         }
-        receive(&part)?;
+        give(&part, receive)?;
         offset += part.len() as u64;
     }
     Ok(true)
+}
+
+/// Refuses a file that ends before its size, which would pass for a whole one: a move would
+/// then remove it. `now` asks the device again, which may have shortened it since.
+fn whole(received: u64, size: u64, now: impl FnOnce() -> Option<u64>) -> io::Result<()> {
+    if received >= size {
+        return Ok(());
+    }
+    let size = now().unwrap_or(size);
+    if received >= size {
+        return Ok(());
+    }
+    let message = format!("The device gave {received} bytes out of {size}");
+    Err(io::Error::new(io::ErrorKind::UnexpectedEof, message))
 }
 
 impl Session {
@@ -53,29 +134,109 @@ impl Session {
         if item.is_dir {
             return Err(io::ErrorKind::IsADirectory.into());
         }
-        if item.size > u64::from(PART) {
+        let (mut size, mut received) = (item.size, 0);
+        let mut receive = |piece: &[u8]| {
+            receive(piece)?;
+            received += piece.len() as u64;
+            Ok(())
+        };
+        let mut read = false;
+        if size > u64::from(PART) && self.is_android() {
+            // Parts are asked up to that size, not to the end of the file.
+            size = self.size_now(&item.id).unwrap_or(size);
             let mut part = |offset| self.part(&item.id, offset, COPIED_PART);
-            if by_parts(item.size, &mut part, receive)? {
-                return Ok(());
+            read = by_parts(size, &mut part, &mut receive)?;
+        }
+        if !read {
+            self.stream_in_turn(&item, &WPD_RESOURCE_DEFAULT, &mut receive)?;
+        }
+        // An iPhone that converts a photo gives another size: see `stream`.
+        if self.is_apple() {
+            return Ok(());
+        }
+        whole(received, size, || self.size_now(&item.id))
+    }
+
+    /// `stream`, once no other session holds the device.
+    pub(super) fn stream_in_turn(
+        &self,
+        item: &Item,
+        resource: &PROPERTYKEY,
+        receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<()> {
+        loop {
+            let mut begun = false;
+            let read = self.stream(item, resource, &mut |piece| {
+                begun = true;
+                receive(piece)
+            });
+            match read {
+                Err(error) if !begun => wait_for_turn(error, receive)?,
+                read => return read,
             }
         }
-        self.stream(&item, &WPD_RESOURCE_DEFAULT, receive)
     }
 
     /// Reads one of the resources of `item`, the file itself or its thumbnail, in one transfer.
+    /// `WouldBlock` when `receive` kept an iPhone waiting too long: see `patience`.
     pub(super) fn stream(
         &self,
         item: &Item,
         resource: &PROPERTYKEY,
         receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
     ) -> io::Result<()> {
-        let id = wide(&item.id);
-        // Cancelled transfers may stop a phone (see `parts`): what is short goes to its end.
+        // Cancelled transfers may stop a phone (see `parts`): what is short goes to its end,
+        // whatever becomes of it.
         let short = *resource == WPD_RESOURCE_THUMBNAIL || item.size <= u64::from(PART);
+        let resources = unsafe { self.content.Transfer() }.map_err(failure)?;
+        let (mut received, mut whole) = (0, Vec::new());
         let mut stopped = Ok(());
+        let read = if short {
+            self.pieces(&resources, item, resource, false, &mut |piece| {
+                whole.extend_from_slice(piece);
+                true
+            })
+        } else {
+            let watched = self.is_apple();
+            self.pieces(&resources, item, resource, watched, &mut |piece| {
+                received += piece.len() as u64;
+                stopped = receive(piece);
+                stopped.is_ok()
+            })
+        };
+        stopped?;
+        // An iPhone that converts a photo gives another size too.
+        let size = received + whole.len() as u64;
+        let doubtful = match &read {
+            Ok(()) => *resource == WPD_RESOURCE_DEFAULT && size != item.size,
+            Err(error) => !matches!(
+                error.kind(),
+                io::ErrorKind::ResourceBusy | io::ErrorKind::NotConnected
+            ),
+        };
+        if doubtful && self.is_apple() && !self.in_step() {
+            return Err(self.out_of_step());
+        }
+        read?;
+        match whole.is_empty() {
+            true => Ok(()),
+            false => receive(&whole),
+        }
+    }
+
+    /// Gives a resource piece by piece to `take`, which returns false to cancel the transfer.
+    /// `watched` when it may take long: see `patience`.
+    fn pieces(
+        &self,
+        resources: &IPortableDeviceResources,
+        item: &Item,
+        resource: &PROPERTYKEY,
+        watched: bool,
+        take: &mut dyn FnMut(&[u8]) -> bool,
+    ) -> io::Result<()> {
+        let id = wide(&item.id);
         let mut suggested = 0;
         let mut stream = None;
-        let resources = unsafe { self.content.Transfer() }.map_err(failure)?;
         unsafe {
             resources.GetStream(
                 PCWSTR(id.as_ptr()),
@@ -87,29 +248,39 @@ impl Session {
         }
         .map_err(failure)?;
         let stream = stream.ok_or_else(missing)?;
-        let mut buffer = vec![0; piece(suggested)];
-        loop {
-            let mut length = 0;
-            unsafe {
-                stream.Read(
-                    buffer.as_mut_ptr().cast(),
-                    buffer.len() as u32,
-                    Some(&mut length),
-                )
+        let size = piece(suggested);
+        let each = |take: &mut dyn FnMut(&[u8]) -> bool| {
+            let mut buffer = vec![0; size];
+            loop {
+                let length = next(&stream, &mut buffer)?;
+                if length == 0 {
+                    return Ok(());
+                }
+                if !take(&buffer[..length]) {
+                    // Otherwise the device would send the rest of the file first.
+                    let _ = unsafe { resources.Cancel() };
+                    return Ok(());
+                }
             }
-            .ok()
-            .map_err(failure)?;
-            if length == 0 {
-                return stopped;
-            }
-            if stopped.is_ok() {
-                stopped = receive(&buffer[..length as usize]);
-            }
-            if stopped.is_err() && !short {
-                // Otherwise the device would send the rest of the file first.
-                let _ = unsafe { resources.Cancel() };
-                return stopped;
-            }
+        };
+        if !watched {
+            return each(take);
+        }
+        let (lent, mut scrap, mut lost) = (Lent(&stream), Vec::new(), false);
+        let lose = move || {
+            scrap.resize(size, 0);
+            lent.lose(&mut scrap)
+        };
+        patience::watched(None, lose, |kept| {
+            each(&mut |piece| {
+                let (more, late) = kept.during(|| take(piece));
+                lost |= late;
+                more && !late
+            })
+        })?;
+        match lost {
+            true => Err(io::ErrorKind::WouldBlock.into()),
+            false => Ok(()),
         }
     }
 

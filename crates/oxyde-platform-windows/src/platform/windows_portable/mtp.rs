@@ -4,15 +4,20 @@ use super::super::windows_com::take_string;
 use super::session::{failure, wide, Item, Session};
 use std::collections::HashSet;
 use std::io;
-use windows::core::{Error, PCWSTR};
+use windows::core::{Error, HRESULT, PCWSTR};
 use windows::Win32::Devices::PortableDevices::*;
 use windows::Win32::Foundation::{E_UNEXPECTED, PROPERTYKEY};
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::VT_UI4;
 
+pub(super) const DEVICE_INFO: u32 = 0x1001;
+pub(super) const STORAGES: u32 = 0x1004;
 const GET_OBJECT_HANDLES: u32 = 0x1007;
 const DELETE_OBJECT: u32 = 0x100B;
+const OBJECT_PROPERTY: u32 = 0x9803;
+/// The property that tells the size of an object, on eight bytes.
+const OBJECT_SIZE: u32 = 0xDC04;
 /// `GetPartialObject64` of Android, which tells its devices from the others.
 pub(super) const PARTIAL_OBJECT: u32 = 0x95C1;
 const DONE: u32 = 0x2001;
@@ -54,9 +59,20 @@ fn prepared(
     }
 }
 
+/// An answer of the device as the driver passes it on by itself.
+const fn code(answer: u32) -> HRESULT {
+    HRESULT((0x8004_0000 | answer) as i32)
+}
+
 fn refused(operation: u32, answer: u32) -> Error {
     let message = format!("The device answered 0x{answer:04X} to 0x{operation:04X}");
-    Error::new(E_UNEXPECTED, message)
+    Error::new(code(answer), message)
+}
+
+/// Whether the device lost the thread of its session: not open, an unexpected request, or an
+/// unfinished transfer.
+pub(super) fn is_lost(error: &Error) -> bool {
+    [0x2003, 0x2004, 0x2007].map(code).contains(&error.code())
 }
 
 /// The handle MTP knows an object by, from the identifier the driver makes of it.
@@ -137,8 +153,20 @@ impl Session {
         }
     }
 
+    /// The size of the object `id` now, when the device tells it. The driver keeps the one it
+    /// first saw, even of a video that was still being filmed.
+    pub(super) fn size_now(&self, id: &str) -> Option<u64> {
+        match self.request(OBJECT_PROPERTY, &[handle(id)?, OBJECT_SIZE]) {
+            Ok(answer) => Some(u64::from_le_bytes(answer.try_into().ok()?)),
+            Err(error) => {
+                log::debug!("The device does not tell the size of a file: {error}");
+                None
+            }
+        }
+    }
+
     /// The operations of the device's maker.
-    fn operations(&self) -> Result<Vec<u32>, Error> {
+    pub(super) fn operations(&self) -> Result<Vec<u32>, Error> {
         let answer = self.send(&command(&WPD_COMMAND_MTP_EXT_GET_SUPPORTED_VENDOR_OPCODES)?)?;
         unsafe {
             let codes = answer.GetIPortableDevicePropVariantCollectionValue(

@@ -83,6 +83,30 @@ impl Devices {
             Err(error) => Err(error),
         }
     }
+
+    /// Whether the device holding `path` shows any file. Plugged in, a phone waits for its
+    /// user to allow it: an Android then shows no storage, an iPhone an empty one.
+    fn show_files(&mut self, path: &str) -> io::Result<bool> {
+        let never = AtomicBool::new(false);
+        let device = portable_path::segments(path).and_then(|names| names.into_iter().next());
+        let root = portable_path::root(&device.ok_or(io::ErrorKind::NotFound)?);
+        let session = self.holding(path)?;
+        for storage in session.list(&root, &never)? {
+            if !session.list(&storage.path, &never)?.is_empty() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+
+pub(super) fn shows_files(path: &Path) -> bool {
+    Devices::default()
+        .show_files(text(path))
+        .unwrap_or_else(|error| {
+            log::warn!("Device not reached again: {error}");
+            false
+        })
 }
 
 fn same_device(left: &str, right: &str) -> bool {
@@ -92,6 +116,9 @@ fn same_device(left: &str, right: &str) -> bool {
         _ => false,
     }
 }
+
+/// How many times a file is asked for when its destination keeps the device waiting.
+const SLOW_TRIES: usize = 3;
 
 /// An operation under way, as its steps see it.
 struct Run {
@@ -124,6 +151,41 @@ impl Run {
                 io::Error::other(error)
             }
         })
+    }
+
+    /// Reads the file `path` of `device`. `take` is given its pieces, or None to begin again:
+    /// a pause gives up a transfer in one piece, since an iPhone breaks one that waits for
+    /// five seconds, and shows nothing of itself meanwhile. So does a destination as slow.
+    fn read(
+        &self,
+        device: &mut dyn PortableSession,
+        path: &str,
+        take: &mut dyn FnMut(Option<&[u8]>) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let pause = self.op.lock().unwrap().pause_flag.clone();
+        let mut slow = 0;
+        loop {
+            let mut paused = false;
+            let read = device.read(path, &mut |bytes| {
+                paused = !bytes.is_empty() && pause.load(Ordering::Relaxed);
+                if paused {
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                self.checkpoint()?;
+                take(Some(bytes))
+            });
+            match read {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    slow += usize::from(!paused);
+                    if slow == SLOW_TRIES {
+                        return Err(io::ErrorKind::TimedOut.into());
+                    }
+                    self.checkpoint()?;
+                    take(None)?;
+                }
+                read => return read,
+            }
+        }
     }
 
     fn advance(&self, bytes: u64) {
@@ -164,11 +226,19 @@ impl Run {
         stage: CopyStage,
     ) -> io::Result<()> {
         let _reading = self.stages.enter(stage);
-        let mut hasher = blake3::Hasher::new();
-        device.read(path, &mut |bytes| {
-            self.checkpoint()?;
-            hasher.update(bytes);
-            self.stages.add_verified(bytes.len() as u64);
+        let (mut hasher, mut verified) = (blake3::Hasher::new(), 0);
+        self.read(device, path, &mut |piece| {
+            match piece {
+                Some(bytes) => {
+                    hasher.update(bytes);
+                    verified += bytes.len() as u64;
+                    self.stages.add_verified(bytes.len() as u64);
+                }
+                None => {
+                    hasher.reset();
+                    self.stages.remove_verified(std::mem::take(&mut verified));
+                }
+            }
             Ok(())
         })?;
         if hasher.finalize().to_hex().as_str() == expected {

@@ -1130,7 +1130,7 @@ format-failure-capacity = Der Datenträger speichert nur { $usable } der angegeb
 drive-holders = Geöffnet in: { $applications }.
 drive-mount-failed = Datenträger konnte nicht eingehängt werden. { $detail }
 drive-mount-hibernated = Windows wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart), daher bleibt dieser Datenträger gesperrt. Fahren Sie Windows vollständig herunter und versuchen Sie es erneut.
-drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie es und erlauben Sie dann auf seinem Bildschirm die Dateiübertragung: in den USB-Einstellungen bei Android, mit „Vertrauen“ beim iPhone.
+drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie es und erlauben Sie dann auf seinem Bildschirm die Dateiübertragung: in den USB-Einstellungen bei Android, mit „Vertrauen“ oder „Erlauben“ beim iPhone. Wenn sich nichts ändert, schließen Sie es erneut an.
 drive-held = Dieses Gerät ist bereits in { $detail } geöffnet und lässt nur ein Programm gleichzeitig zu. Beenden Sie dieses Programm und versuchen Sie es erneut.
 
 
@@ -1657,7 +1657,7 @@ transfer-source-special = { $path } ist eine Verknüpfung oder eine Spezialdatei
 transfer-source-unverified = Die Identität der Quelle kann an diesem Speicherort nicht überprüft werden. Der Vorgang wurde gestoppt; bereits übertragene Elemente bleiben erhalten. Versuchen Sie es von einem kompatiblen lokalen Ordner aus.
 transfer-target-not-replaceable = Das vorhandene Element kann nicht ersetzt werden, da es keine reguläre Datei ist (zum Beispiel ein Link). Es wurde beibehalten; benennen Sie es um oder verschieben Sie es und versuchen Sie es erneut.
 transfer-copy-differs = Die Kopie von { $path } stimmt nicht mit dem Original überein, das in der Zwischenzeit nicht geändert wurde. Oxyde hat die Kopie entfernt und das Original beibehalten. Ursache ist oft ein defekter Datenträger, USB-Stick, ein Kabel oder ein Speichermodul: Prüfen Sie diese, bevor Sie es erneut versuchen.
-transfer-portable-gone = Das Gerät antwortet nicht mehr. Schließen Sie es erneut an, entsperren Sie es, wählen Sie erneut die Dateiübertragung und versuchen Sie es noch einmal.
+transfer-portable-gone = Das Gerät antwortet nicht mehr. Schließen Sie es erneut an, entsperren Sie es, erlauben Sie erneut die Dateiübertragung und versuchen Sie es noch einmal.
 transfer-device-conversion = Das Gerät hat { $path } nicht bereitgestellt.
 device-conversion-advice = Steht es auf Automatisch, konvertiert ein iPhone seine Fotos und Videos während der Übertragung, was oft fehlschlägt. Öffnen Sie auf dem iPhone Einstellungen > Apps > Fotos, wählen Sie unten auf der Seite Originale behalten und schließen Sie es dann erneut an.
 transfer-portable-archive = Zwischen einem Archiv und einem Mobilgerät werden Dateien nicht direkt übertragen. Verwenden Sie einen Ordner auf dem Computer als Zwischenschritt.

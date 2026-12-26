@@ -103,10 +103,12 @@ impl FileOperationManager {
 
 /// Whether the device holding `path` still shows its files.
 fn answers(path: &Path) -> bool {
-    portable::is_portable(path)
-        || left_out::device_root(path)
-            .and_then(|root| std::fs::read_dir(root).ok())
-            .is_some_and(|mut entries| entries.next().is_some())
+    if portable::is_portable(path) {
+        return portable::shows_files(path);
+    }
+    left_out::device_root(path)
+        .and_then(|root| std::fs::read_dir(root).ok())
+        .is_some_and(|mut entries| entries.next().is_some())
 }
 
 /// The folders `folder` of the destination stands for, which hold `source` and which a move

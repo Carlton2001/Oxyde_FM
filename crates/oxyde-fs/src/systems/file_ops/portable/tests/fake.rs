@@ -21,10 +21,14 @@ struct State {
     items: Vec<Item>,
     /// Files it holds without listing them.
     unlisted: Vec<String>,
+    /// Whether its user is still to allow it: its storage then looks empty.
+    hides: bool,
     /// Whether it moves without transferring.
     relocates: bool,
     /// Files it does not manage to give, once begun.
     refused: Vec<String>,
+    /// Set for a while once the next file it gives is begun.
+    pauses: Option<Arc<AtomicBool>>,
     /// Changes the next file it takes.
     corrupts: bool,
     /// Requests it still answers.
@@ -50,8 +54,10 @@ impl Phone {
         let phone = Self(Arc::new(Mutex::new(State {
             items: Vec::new(),
             unlisted: Vec::new(),
+            hides: false,
             relocates: true,
             refused: Vec::new(),
+            pauses: None,
             corrupts: false,
             answers: usize::MAX,
             free: u64::MAX,
@@ -101,6 +107,9 @@ impl Phone {
     pub(crate) fn without_moves(&self) {
         self.0.lock().unwrap().relocates = false;
     }
+    pub(crate) fn hiding(&self, hides: bool) {
+        self.0.lock().unwrap().hides = hides;
+    }
     pub(crate) fn refusing(&self, path: &str) {
         let path = format!("{STORAGE}/{path}");
         self.0.lock().unwrap().refused.push(path);
@@ -115,6 +124,10 @@ impl Phone {
             .unwrap()
             .items
             .retain(|item| item.path != path);
+    }
+    /// Pauses an operation by its flag during the next file it reads.
+    pub(crate) fn pausing(&self, flag: Arc<AtomicBool>) {
+        self.0.lock().unwrap().pauses = Some(flag);
     }
     pub(crate) fn corrupting(&self) {
         self.0.lock().unwrap().corrupts = true;
@@ -168,11 +181,15 @@ impl Phone {
 }
 
 impl State {
+    fn shows(&self, item: &Item) -> bool {
+        !self.hides || is_within(STORAGE, &item.path)
+    }
+
     fn find(&self, path: &str) -> io::Result<usize> {
         let found = self
             .items
             .iter()
-            .position(|item| same_path(&item.path, path));
+            .position(|item| same_path(&item.path, path) && self.shows(item));
         found.ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 
@@ -222,7 +239,9 @@ impl PortableSession for Phone {
             let within = |item: &&Item| {
                 split(&item.path).is_some_and(|(parent, _)| same_path(&parent, folder))
             };
-            let listed = |item: &&Item| within(item) && !state.unlisted.contains(&item.path);
+            let listed = |item: &&Item| {
+                within(item) && state.shows(item) && !state.unlisted.contains(&item.path)
+            };
             Ok(state.items.iter().filter(listed).map(entry).collect())
         })
     }
@@ -255,7 +274,18 @@ impl PortableSession for Phone {
             receive(&content[..content.len() / 2])?;
             return Err(io::Error::other("the device failed"));
         }
-        content.chunks(1000).try_for_each(receive)
+        let paused = self.0.lock().unwrap().pauses.take();
+        for (index, piece) in content.chunks(1000).enumerate() {
+            if let Some(flag) = paused.clone().filter(|_| index == 1) {
+                flag.store(true, Ordering::Relaxed);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    flag.store(false, Ordering::Relaxed);
+                });
+            }
+            receive(piece)?;
+        }
+        Ok(())
     }
 
     fn write(

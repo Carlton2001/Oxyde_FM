@@ -45,3 +45,72 @@ fn a_file_is_read_part_by_part_to_its_end() {
     let none = by_parts(10, &mut |_| Ok(None), &mut |_| panic!("nothing to receive"));
     assert!(!none.unwrap());
 }
+
+#[test]
+fn a_file_cut_short_does_not_pass_for_a_whole_one() {
+    let kept = |received, size, now: Option<u64>| whole(received, size, || now).is_ok();
+    assert!(whole(10, 10, || panic!("nothing to ask")).is_ok());
+    // The driver had seen it before its end was written.
+    assert!(kept(12, 10, None));
+    assert!(!kept(8, 10, None));
+    assert!(!kept(8, 10, Some(10)));
+    // Shortened since the driver saw it.
+    assert!(kept(8, 10, Some(8)));
+    assert!(!kept(8, 10, Some(9)));
+}
+
+#[test]
+fn a_pause_between_two_parts_asks_for_none_again() {
+    let (mut offsets, mut received, mut paused) = (Vec::new(), Vec::new(), true);
+    let mut part = |offset: u64| {
+        offsets.push(offset);
+        Ok(Some(vec![offset as u8; 4]))
+    };
+    let read = by_parts(8, &mut part, &mut |bytes| {
+        received.push(bytes.to_vec());
+        match bytes {
+            [4, ..] if std::mem::take(&mut paused) => Err(io::ErrorKind::WouldBlock.into()),
+            _ => Ok(()),
+        }
+    });
+    assert!(read.unwrap());
+    assert_eq!(received, [vec![0; 4], vec![4; 4], vec![], vec![4; 4]]);
+    assert_eq!(offsets, [0, 4]);
+}
+
+#[test]
+fn a_device_held_by_another_session_is_asked_again() {
+    let busy = || io::Error::from(io::ErrorKind::ResourceBusy);
+    let (mut asked, mut received) = (0, Vec::new());
+    let mut part = |offset: u64| {
+        asked += 1;
+        match asked {
+            1 | 2 | 4 => Err(busy()),
+            _ => Ok(Some(vec![offset as u8; 4])),
+        }
+    };
+    let read = by_parts(8, &mut part, &mut |bytes| {
+        received.push(bytes.to_vec());
+        Ok(())
+    });
+    assert!(read.unwrap());
+    // Given nothing while it waits, once for each refusal.
+    let none = Vec::new;
+    assert_eq!(received, [none(), none(), vec![0; 4], none(), vec![4; 4]]);
+
+    // Stopped while it waits.
+    let mut waits = 0;
+    let stopped = in_turn::<()>(&mut || Err(busy()), &mut |_| {
+        waits += 1;
+        match waits {
+            3 => Err(super::super::session::cancelled()),
+            _ => Ok(()),
+        }
+    });
+    assert_eq!(stopped.unwrap_err().kind(), io::ErrorKind::Interrupted);
+    // Any other refusal is final.
+    let refused = in_turn::<()>(&mut || Err(io::ErrorKind::NotConnected.into()), &mut |_| {
+        panic!("nothing to wait for")
+    });
+    assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::NotConnected);
+}

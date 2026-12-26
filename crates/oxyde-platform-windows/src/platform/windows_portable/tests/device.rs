@@ -52,6 +52,27 @@ fn a_phone_is_listed_down_to_its_photos() {
     ));
 }
 
+/// The driver keeps the size it first saw, the phone tells the current one.
+#[test]
+#[ignore = "needs a phone plugged in"]
+fn a_phone_tells_the_size_of_its_files() {
+    let _com = ComApartment::mta_or_existing().unwrap();
+    let id = devices().unwrap().remove(0).id;
+    let (mut session, _) = Session::open_fully(&id).unwrap();
+    let never = AtomicBool::new(false);
+    let storage = session.list(&[], &never).unwrap().remove(0).name;
+    let camera = [storage, "DCIM".into(), "Camera".into()];
+    let files = session.list(&camera, &never).unwrap();
+    let mut told = 0;
+    for file in files.iter().filter(|file| !file.is_dir).take(50) {
+        let size = session.size_now(&file.id);
+        assert!(size.is_none_or(|size| size == file.size), "{size:?}");
+        told += usize::from(size.is_some());
+    }
+    println!("{told} sizes told, {} files", files.len());
+    assert!(told > 0);
+}
+
 /// A folder of the test's own in the phone's downloads, removed with it.
 struct Folder {
     device: Box<dyn PortableSession>,
@@ -273,7 +294,7 @@ fn a_phone_keeps_a_folder_that_still_holds_a_file() {
 }
 
 /// The size a JPEG announces, and the orientation its EXIF asks for.
-fn jpeg(bytes: &[u8]) -> (Option<(u16, u16)>, Option<u16>) {
+pub(super) fn jpeg(bytes: &[u8]) -> (Option<(u16, u16)>, Option<u16>) {
     let word = |at: usize| Some(u16::from_be_bytes([*bytes.get(at)?, *bytes.get(at + 1)?]));
     let (mut at, mut orientation) = (2, None);
     while let (Some(marker), Some(length)) = (word(at), word(at + 2)) {
