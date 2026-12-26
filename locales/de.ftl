@@ -1854,6 +1854,7 @@ viewer-file-unavailable = Diese Datei kann nicht angezeigt werden.
 viewer-video-receiving = Video wird vom Gerät empfangen…
 viewer-video-queued = Das Gerät überträgt zuerst noch ein anderes Video…
 viewer-video-whole = Das Gerät muss es zuerst vollständig bereitstellen, etwa { $seconds } s, und kann währenddessen nichts anderes bereitstellen.
+viewer-video-too-large = Dieses Video ist zu groß, um hier abgespielt zu werden. „Öffnen“ kopiert es auf den Computer und übergibt es dann Ihrem Player.
 viewer-video-codec-missing = { $codec ->
     [unknown] Videocodec fehlt
    *[other] Videocodec { $codec } fehlt

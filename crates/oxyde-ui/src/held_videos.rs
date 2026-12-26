@@ -1,8 +1,9 @@
-//! Videos of a camera or an iPhone, which only gives a file whole: it answers nothing else
-//! meanwhile, nothing stops it, and an iPhone may convert them first, often in vain. The
-//! picture the device keeps stands for them, until the user plays one or stays on a short one.
+//! Videos of a camera or an iPhone, which only gives a file whole: it gives no other
+//! meanwhile, and an iPhone may convert them first, often in vain. The picture the device
+//! keeps stands for them, until the user plays one or stays on a short one.
 use crate::platform::platform;
 use gpui::{RenderImage, SvgRenderer};
+use oxyde_fs::commands::portable::VIEWED_BYTES;
 use oxyde_platform_api::models::FileEntry;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,6 +20,8 @@ pub(crate) enum Held {
     /// Read in about so many seconds.
     Long(u64),
     Short,
+    /// More than the Viewer copies to the computer: an application may open it.
+    TooLarge,
 }
 
 impl Held {
@@ -30,6 +33,9 @@ impl Held {
 
 /// Why the video at `path`, of `size` bytes, waits for the user, if it does. Blocking on Windows.
 pub(crate) fn held(path: &str, size: u64) -> Option<Held> {
+    if size > VIEWED_BYTES && crate::portable_previews::on_device(path) {
+        return Some(Held::TooLarge);
+    }
     let (platform, path) = (platform(), Path::new(path));
     let whole = platform.gives_files_whole(path);
     whole.then(|| reason(platform.converts_media(path), size))

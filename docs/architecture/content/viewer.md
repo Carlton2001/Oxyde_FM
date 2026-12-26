@@ -54,12 +54,12 @@ Loaded by `app/viewer/content`.
 
 On Windows, a phone's files have no path. `viewer/portable.rs` copies the shown one to a temporary folder ([previews](previews.md#phones-and-cameras)), then loads the copy as any file. All types above but archives and folders are shown.
 
-- At most 1 GiB, about half a minute for a Pixel 7. From 16 MiB, the wait shows a percentage.
-- Leaving the file gives up its copy between two parts. One already copied is shown at once.
+- At most 1 GiB, about half a minute for a Pixel 7. From 16 MiB, the wait shows a percentage. A larger video shows its picture, and Open in place of Play (`Held::TooLarge`).
+- Leaving the file gives up its copy between two parts, at once on an iPhone. One already copied is shown at once.
 
 On Linux, GVfs gives a path to the files of a phone.
 
-The videos of an iPhone, and on Linux those of a camera, wait for **Play** (`held_videos.rs`, `viewer/waiting.rs`). Such a device gives a file whole (`Platform::gives_files_whole`): it answers nothing else meanwhile, and GVfs cannot stop it (1.4 GB: 45 s). An iPhone may also convert the video first, often in vain.
+The videos of an iPhone, and on Linux those of a camera, wait for **Play** (`held_videos.rs`, `viewer/waiting.rs`). Such a device gives a file whole (`Platform::gives_files_whole`): it gives no other file meanwhile, and GVfs cannot stop it (1.4 GB: 45 s). An iPhone may also convert the video first, often in vain.
 
 - The picture the device keeps shows at once, with Play over it. Going from one video to the next, or hovering one, reads none. It is the picture of the grid, at most 128 pixels wide or high.
 - Below it, only what the user has to know: the setting that keeps the originals when the iPhone converts, or the seconds needed past 64 MiB.

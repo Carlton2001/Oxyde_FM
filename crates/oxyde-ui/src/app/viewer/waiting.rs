@@ -67,6 +67,9 @@ impl Viewer {
 
     /// Reads the video that was waiting for it, and plays it, autoplay or not.
     pub(super) fn ask(&mut self, cx: &mut Context<Self>) {
+        if self.held == Some(Held::TooLarge) {
+            return;
+        }
         self.asked = true;
         self.load_current(cx);
         self.resume = Some((0, false));
@@ -120,6 +123,8 @@ impl Viewer {
     }
 
     pub(super) fn render_waiting(&self, held: Held, cx: &mut Context<Self>) -> AnyElement {
+        let playable = held != Held::TooLarge;
+        self.open_offered.set(!playable);
         let play = div()
             .id("viewer-ask-video")
             .size(rems(3.5))
@@ -145,6 +150,7 @@ impl Viewer {
                 Some(cx.i18n().text_with_args(Message::ViewerVideoWhole, &args))
             }
             Held::Short => None,
+            Held::TooLarge => Some(cx.i18n().text(Message::ViewerVideoTooLarge)),
         };
         div()
             .size_full()
@@ -158,12 +164,13 @@ impl Viewer {
             .px(rems(4.0))
             .text_color(crate::theme::ThemeContext::theme(&**cx).text_muted)
             .child(
-                self.poster(false, play)
+                self.poster(false, div().when(playable, |over| over.child(play)))
                     .id("viewer-poster")
                     .group("viewer-poster")
                     .on_click(cx.listener(|this, _, _, cx| this.ask(cx))),
             )
             .children(why.map(explanation))
+            .when(!playable, |body| body.child(self.open_button(cx)))
             .into_any_element()
     }
 

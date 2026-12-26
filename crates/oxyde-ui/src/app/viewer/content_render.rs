@@ -103,7 +103,6 @@ impl Viewer {
     /// Sized by its parent: the whole Viewer, or the player bar's place under an audio card.
     pub(super) fn unavailable_file_notice(&self, cx: &mut Context<Self>) -> Div {
         self.open_offered.set(self.file.is_some());
-        let handle = cx.entity().downgrade();
         let missing = self
             .media
             .as_ref()
@@ -125,15 +124,16 @@ impl Viewer {
                         body.child(explanation(cx.i18n().text(Message::DeviceConversionAdvice)))
                     }),
             })
-            .when(self.file.is_some(), |body| {
-                body.child(
-                    crate::elements::button::Button::new("viewer-open-file")
-                        .label(cx.i18n().text(Message::Open))
-                        .icon("icons/folder-open.svg")
-                        .on_click(move |_, cx| {
-                            let _ = handle.update(cx, |this, cx| this.open_in_application(cx));
-                        }),
-                )
+            .when(self.file.is_some(), |body| body.child(self.open_button(cx)))
+    }
+
+    pub(super) fn open_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let handle = cx.entity().downgrade();
+        crate::elements::button::Button::new("viewer-open-file")
+            .label(cx.i18n().text(Message::Open))
+            .icon("icons/folder-open.svg")
+            .on_click(move |_, cx| {
+                let _ = handle.update(cx, |this, cx| this.open_in_application(cx));
             })
     }
 

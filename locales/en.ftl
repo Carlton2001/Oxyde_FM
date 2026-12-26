@@ -1517,6 +1517,7 @@ viewer-file-unavailable = This file cannot be displayed.
 viewer-video-receiving = Receiving the video from the device…
 viewer-video-queued = The device is finishing another video first…
 viewer-video-whole = The device must first provide all of it, about { $seconds } s, and can provide nothing else meanwhile.
+viewer-video-too-large = This video is too large to be played here. “Open” copies it to the computer, then hands it to your player.
 viewer-video-codec-missing = { $codec ->
     [unknown] Missing video codec
    *[other] Missing { $codec } video codec
