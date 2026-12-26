@@ -59,6 +59,13 @@ impl Profile {
     }
 }
 
+/// The document of a worker.
+pub(super) struct Source<'a> {
+    /// None for a file without a name, which the worker opens by its number.
+    pub(super) path: Option<&'a Path>,
+    pub(super) file: File,
+}
+
 /// A worker command ready for its own arguments. The descriptors it passes stay open
 /// until it has started.
 pub(super) struct Launch {
@@ -71,7 +78,7 @@ pub(super) struct Launch {
 pub(super) fn command(
     executable: &Path,
     profile: Profile,
-    source: Option<(&Path, File)>,
+    source: Option<Source>,
 ) -> io::Result<Launch> {
     if !available() {
         return without_bubblewrap(executable, profile, source);
@@ -79,11 +86,7 @@ pub(super) fn command(
     bubblewrap(executable, profile, source)
 }
 
-fn bubblewrap(
-    executable: &Path,
-    profile: Profile,
-    source: Option<(&Path, File)>,
-) -> io::Result<Launch> {
+fn bubblewrap(executable: &Path, profile: Profile, source: Option<Source>) -> io::Result<Launch> {
     let mut arguments = Arguments::default();
     arguments.base();
     arguments.add(["--clearenv", "--setenv", "MALLOC_ARENA_MAX", "2"]);
@@ -140,21 +143,33 @@ fn bubblewrap(
         arguments.add(["--seccomp".into(), descriptor.as_raw_fd().to_string()]);
         descriptors.push(descriptor);
     }
-    let source = source.map(|(path, file)| {
-        let inside = inside_name(path);
-        arguments.add([
-            OsString::from("--ro-bind-fd"),
-            file.as_raw_fd().to_string().into(),
-            inside.clone(),
-        ]);
+    let source = source.map(|Source { path, file }| {
+        let inside = path.map_or_else(|| number_name(&file), inside_name);
+        if path.is_some() {
+            arguments.add([
+                OsString::from("--ro-bind-fd"),
+                file.as_raw_fd().to_string().into(),
+                inside.clone(),
+            ]);
+        }
         descriptors.push(file.into());
         inside
     });
     arguments.add(["--".into(), executable.as_os_str().to_owned()]);
     let mut command = Command::new(BWRAP);
     command.args(arguments.0);
+    inherit(&mut command, &descriptors);
+    Ok(Launch {
+        command,
+        source,
+        _descriptors: descriptors,
+    })
+}
+
+/// Leaves `descriptors` open in the program `command` starts. Its launch keeps them open.
+fn inherit(command: &mut Command, descriptors: &[OwnedFd]) {
     let inherited: Vec<RawFd> = descriptors.iter().map(AsRawFd::as_raw_fd).collect();
-    // SAFETY: only fcntl between fork and exec, on descriptors this launch keeps open.
+    // SAFETY: only fcntl between fork and exec, on descriptors the launch keeps open.
     unsafe {
         command.pre_exec(move || {
             for &descriptor in &inherited {
@@ -166,18 +181,13 @@ fn bubblewrap(
             Ok(())
         });
     }
-    Ok(Launch {
-        command,
-        source,
-        _descriptors: descriptors,
-    })
 }
 
 /// As close to the sandbox above as Landlock allows: the same files and environment.
 fn without_bubblewrap(
     executable: &Path,
     profile: Profile,
-    source: Option<(&Path, File)>,
+    source: Option<Source>,
 ) -> io::Result<Launch> {
     let mut command = Command::new(executable);
     command.env_clear().env("MALLOC_ARENA_MAX", "2");
@@ -244,11 +254,17 @@ fn without_bubblewrap(
         }
     }
     let path = source
-        .map(|(path, file)| {
+        .map(|Source { path, file }| {
             if let Some(ruleset) = &ruleset {
                 ruleset.allow_file(&file, landlock::READ)?;
             }
-            io::Result::Ok(path.as_os_str().to_owned())
+            if let Some(path) = path {
+                return io::Result::Ok(path.as_os_str().to_owned());
+            }
+            let name = number_name(&file);
+            descriptors.push(file.into());
+            inherit(&mut command, &descriptors);
+            Ok(name)
         })
         .transpose()?;
     // Only the player has a sound server to reach, by a path Landlock does not cover.
@@ -287,6 +303,10 @@ fn store_entries(value: &std::ffi::OsStr) -> Option<OsString> {
     std::env::join_paths(kept)
         .ok()
         .filter(|joined| !joined.is_empty())
+}
+
+fn number_name(file: &File) -> OsString {
+    format!("/proc/self/fd/{}", file.as_raw_fd()).into()
 }
 
 /// Formats without a signature are recognized by their extension; the rest of the
@@ -465,8 +485,11 @@ fn available() -> bool {
             let program =
                 true_program().ok_or_else(|| io::Error::other("no true program to try it with"))?;
             // A document as workers receive one: an open descriptor mounted alone.
-            let document = File::open(&program)?;
-            let mut launch = bubblewrap(&program, Profile::Codec, Some((&program, document)))?;
+            let source = Source {
+                path: Some(&program),
+                file: File::open(&program)?,
+            };
+            let mut launch = bubblewrap(&program, Profile::Codec, Some(source))?;
             launch
                 .command
                 .stdin(Stdio::null())

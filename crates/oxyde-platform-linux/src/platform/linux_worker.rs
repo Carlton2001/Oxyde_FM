@@ -1,6 +1,6 @@
 //! Self-workers for native decoders, as Nautilus runs its thumbnailers apart: a
 //! hostile file only reaches a confined process, bounded in private memory and in time.
-use super::linux_sandbox::{self, Profile};
+use super::linux_sandbox::{self, Profile, Source};
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -28,14 +28,25 @@ impl Worker {
         path: Option<&Path>,
         memory_bytes: u64,
     ) -> io::Result<Self> {
+        let source = path.map(document).transpose()?;
+        Self::start_on(executable, mode, source, memory_bytes)
+    }
+
+    /// As `start`, for a document already open, which may have no path.
+    pub(super) fn start_on(
+        executable: &Path,
+        mode: &str,
+        source: Option<Source>,
+        memory_bytes: u64,
+    ) -> io::Result<Self> {
         let profile = Profile::of(mode);
         if profile.reads_media() {
             refresh_media_registry(executable);
         }
-        Self::launch(
+        Self::launch_on(
             executable,
             profile,
-            path,
+            source,
             memory_bytes,
             |command, source| {
                 command
@@ -56,9 +67,17 @@ impl Worker {
         memory_bytes: u64,
         arguments: impl FnOnce(&mut Command, Option<&OsStr>),
     ) -> io::Result<Self> {
-        let source = path
-            .map(|path| open_document(path).map(|file| (path, file)))
-            .transpose()?;
+        let source = path.map(document).transpose()?;
+        Self::launch_on(executable, profile, source, memory_bytes, arguments)
+    }
+
+    fn launch_on(
+        executable: &Path,
+        profile: Profile,
+        source: Option<Source>,
+        memory_bytes: u64,
+        arguments: impl FnOnce(&mut Command, Option<&OsStr>),
+    ) -> io::Result<Self> {
         // glibc reserves 64 MiB per thread arena, which decoders with many threads would
         // spend on reservations rather than pixels: the launch limits arenas to two.
         let mut launch = linux_sandbox::command(executable, profile, source)?;
@@ -249,9 +268,16 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
     Ok(remaining)
 }
 
+fn document(path: &Path) -> io::Result<Source<'_>> {
+    Ok(Source {
+        path: Some(path),
+        file: open_document(path)?,
+    })
+}
+
 /// The document as one descriptor. A named pipe would block its opening, and only
 /// regular files are documents.
-fn open_document(path: &Path) -> io::Result<std::fs::File> {
+pub(super) fn open_document(path: &Path) -> io::Result<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(rustix::fs::OFlags::NONBLOCK.bits() as i32)

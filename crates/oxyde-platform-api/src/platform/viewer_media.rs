@@ -202,6 +202,8 @@ pub struct ViewerMediaControl<I> {
     pub frame_ready: tokio::sync::Notify,
     /// Codecs and rates, once the worker has identified the streams.
     pub info: Mutex<Option<MediaInfo>>,
+    /// The device of the file is still giving another one, which nothing stops.
+    pub queued: AtomicBool,
     supervisor: Mutex<Option<std::thread::Thread>>,
 }
 

@@ -1,8 +1,15 @@
 use super::*;
 
+fn opened(path: &Path) -> Source<'_> {
+    Source {
+        path: Some(path),
+        file: File::open(path).unwrap(),
+    }
+}
+
 /// Runs a shell script in the sandbox of `profile`, given `source` open.
 fn run(profile: Profile, source: Option<&Path>, script: &str) -> std::process::Output {
-    let source = source.map(|path| (path, File::open(path).unwrap()));
+    let source = source.map(|path| opened(path));
     let mut launch = command(Path::new("/usr/bin/sh"), profile, source).unwrap();
     launch.command.arg("-c").arg(script).arg("sandbox");
     if let Some(source) = &launch.source {
@@ -98,7 +105,7 @@ fn run_without_bubblewrap(
     source: Option<&Path>,
     script: &str,
 ) -> std::process::Output {
-    let source = source.map(|path| (path, File::open(path).unwrap()));
+    let source = source.map(|path| opened(path));
     let mut launch = without_bubblewrap(Path::new("/usr/bin/sh"), profile, source).unwrap();
     launch.command.arg("-c").arg(script).arg("sandbox");
     if let Some(source) = &launch.source {
@@ -158,8 +165,7 @@ print(\"refused\")'";
 #[test]
 fn the_probe_runs_a_program_in_the_sandbox_workers_receive() {
     let program = true_program().unwrap();
-    let document = File::open(&program).unwrap();
-    let launch = bubblewrap(&program, Profile::Codec, Some((&program, document)));
+    let launch = bubblewrap(&program, Profile::Codec, Some(opened(&program)));
     // Where bubblewrap runs at all, the probe and a worker's launch agree.
     if let Ok(mut launch) = launch {
         let worked = launch
@@ -219,4 +225,33 @@ fn only_store_entries_of_a_search_path_reach_the_workers() {
         None
     );
     assert_eq!(store_entries(std::ffi::OsStr::new("")), None);
+}
+
+#[test]
+fn a_worker_opens_a_document_without_a_name() {
+    use std::io::Write;
+    type Confine = fn(&Path, Profile, Option<Source>) -> io::Result<Launch>;
+    let mut ways: Vec<Confine> = Vec::new();
+    if available() {
+        ways.push(bubblewrap);
+    }
+    if landlock::Ruleset::new().is_some() {
+        ways.push(without_bubblewrap);
+    }
+    for confine in ways {
+        let mut file = tempfile::tempfile().unwrap();
+        file.write_all(b"copy ").unwrap();
+        let source = Source { path: None, file };
+        let mut launch = confine(Path::new("/usr/bin/sh"), Profile::Player, Some(source)).unwrap();
+        let source = launch.source.clone().unwrap();
+        // Each opening reads it from its start.
+        let script = "cat \"$1\" \"$1\"; test -e /oxyde && echo bound; echo done";
+        let command = launch.command.args(["-c", script, "sandbox"]).arg(source);
+        let output = command.stdin(Stdio::null()).output().unwrap();
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "copy copy done\n",
+            "{output:?}"
+        );
+    }
 }

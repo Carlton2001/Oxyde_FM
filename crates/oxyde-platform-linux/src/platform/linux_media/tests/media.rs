@@ -49,12 +49,27 @@ fn play(
     Arc<ViewerMediaControl>,
     std::thread::JoinHandle<io::Result<()>>,
 ) {
+    play_on(path, false, command)
+}
+
+/// As `play`, for a video of a camera or not.
+fn play_on(
+    path: PathBuf,
+    camera: bool,
+    command: ViewerMediaCommand,
+) -> (
+    Arc<ViewerMediaControl>,
+    std::thread::JoinHandle<io::Result<()>>,
+) {
     let control = Arc::new(ViewerMediaControl::default());
     *control.command.lock().unwrap() = command;
     let session = control.clone();
     (
         control,
-        std::thread::spawn(move || supervise_in(&oxyde(), &path, &session)),
+        std::thread::spawn(move || {
+            let reading = Mutex::new(None);
+            supervise_in(&oxyde(), &path, camera.then_some(&reading), &session)
+        }),
     )
 }
 
@@ -74,24 +89,22 @@ fn a_video_of_a_camera_waits_for_its_turn_and_one_left_never_has_it() {
     let reading = Mutex::new(());
     let (left, shown) = (ViewerMediaControl::default(), ViewerMediaControl::default());
     left.cancel();
-    assert!(turn(&left, Duration::ZERO, &reading).is_none());
-
-    let started = Instant::now();
-    let settled = Duration::from_millis(60);
-    let first = turn(&shown, settled, &reading).unwrap();
-    assert!(started.elapsed() >= settled);
+    assert!(turn(&left, &reading).is_none());
+    let first = turn(&shown, &reading).unwrap();
+    assert!(!shown.queued.load(Ordering::Acquire));
 
     // Left while another is read: given up at once, not after that one.
     let next = ViewerMediaControl::default();
     std::thread::scope(|scope| {
-        let waiting = scope.spawn(|| turn(&next, Duration::ZERO, &reading).is_none());
-        std::thread::sleep(settled);
-        assert!(!waiting.is_finished());
+        let waiting = scope.spawn(|| turn(&next, &reading).is_none());
+        wait_for(&next, "its turn", |next| {
+            next.queued.load(Ordering::Acquire)
+        });
         next.cancel();
         assert!(waiting.join().unwrap());
     });
     drop(first);
-    assert!(turn(&shown, Duration::ZERO, &reading).is_some());
+    assert!(turn(&shown, &reading).is_some());
 }
 
 #[test]
@@ -119,12 +132,22 @@ fn commands_survive_the_pipe_and_sizes_stay_bounded() {
 
 #[test]
 fn video_plays_at_the_viewer_size_then_pauses_seeks_and_ends() {
+    plays_pauses_seeks_and_ends(false);
+}
+
+#[test]
+fn a_copied_video_of_a_camera_plays_pauses_seeks_and_ends() {
+    plays_pauses_seeks_and_ends(true);
+}
+
+fn plays_pauses_seeks_and_ends(camera: bool) {
     let directory = tempfile::tempdir().unwrap();
     let Some(path) = clip(directory.path()) else {
         return;
     };
-    let (control, session) = play(
+    let (control, session) = play_on(
         path,
+        camera,
         ViewerMediaCommand {
             rect: [0, 0, 320, 320],
             ..Default::default()
@@ -179,6 +202,15 @@ fn video_plays_at_the_viewer_size_then_pauses_seeks_and_ends() {
 /// playback came from.
 #[test]
 fn exact_seeks_land_between_distant_key_frames() {
+    seeks_exactly(false);
+}
+
+#[test]
+fn exact_seeks_in_a_copied_video_land_between_distant_key_frames() {
+    seeks_exactly(true);
+}
+
+fn seeks_exactly(camera: bool) {
     let directory = tempfile::tempdir().unwrap();
     // Thirty seconds whose only key frame is the first.
     let Some(path) = encode(
@@ -190,8 +222,9 @@ fn exact_seeks_land_between_distant_key_frames() {
     ) else {
         return;
     };
-    let (control, session) = play(
+    let (control, session) = play_on(
         path,
+        camera,
         ViewerMediaCommand {
             paused: true,
             rect: [0, 0, 320, 320],
@@ -338,5 +371,23 @@ fn the_videos_of_an_iphone_passed_over_do_not_delay_the_next_one() {
             session.join().unwrap().unwrap();
         }
         let _ = session.join().unwrap();
+    }
+}
+
+/// `OXYDE_CAMERA_VIDEO` is a video on a camera or an iPhone, by the folder of GVfs.
+#[test]
+#[ignore = "needs a camera"]
+fn the_first_picture_of_a_video_of_a_camera() {
+    let path = PathBuf::from(std::env::var_os("OXYDE_CAMERA_VIDEO").unwrap());
+    for camera in [true, false] {
+        let started = Instant::now();
+        let (control, session) = play_on(path.clone(), camera, ViewerMediaCommand::default());
+        while control.frame.lock().unwrap().is_none() {
+            assert!(!session.is_finished() && started.elapsed() < Duration::from_secs(60));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        eprintln!("copied: {camera}, {:?}", started.elapsed());
+        control.cancel();
+        session.join().unwrap().unwrap();
     }
 }
