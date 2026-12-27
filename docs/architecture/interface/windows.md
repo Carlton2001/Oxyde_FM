@@ -35,7 +35,7 @@ On Windows, Properties and dialogs stay above the main window without a taskbar 
 
 ### Kept menus on Windows
 
-Creating a popup costs about 200 ms, so `show_kept` hides instead of destroying the place and context menus (one window per submenu depth, `popup/window/parking.rs`); `prepare_kept` creates the first ones ahead. A kept window is shown cloaked, measured, then revealed. Elsewhere `show_kept` is `show`.
+Creating a popup costs about 200 ms, so `show_kept` hides instead of destroying the place and context menus (one window per submenu depth, `popup/window/parking.rs`); `prepare_kept` creates the first ones ahead. A kept window is shown cloaked, measured, then revealed. Hidden, it runs no timer: the check that closes a menu with its family starts again when it shows. Elsewhere `show_kept` is `show`.
 
 ## Modal prompts
 

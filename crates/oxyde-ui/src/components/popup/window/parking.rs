@@ -1,7 +1,7 @@
 //! Kept menus: once closed, their window stays hidden instead of being destroyed, and shows
 //! again without the delay of creating a window, as the tooltips' surface does. Windows hides a
 //! popup window and shows it again where asked; a Wayland popup cannot outlive its grab.
-use super::{close_for, restore, Key, MenuWindow, Surfaces};
+use super::{close_for, restore, watch, Key, MenuWindow, Surfaces};
 use gpui::*;
 use raw_window_handle::HasWindowHandle;
 
@@ -131,6 +131,7 @@ pub(super) fn wake(root: &mut MenuWindow, window: &mut Window, cx: &mut Context<
     }
     root.parked = false;
     root.measured = None;
+    root._watcher = watch(Window::window_handle(window), cx);
     // Hidden, it would paint nothing: it shows once its first frame is measured.
     if let Ok(raw) = HasWindowHandle::window_handle(window) {
         let _ = crate::platform::platform().ready_hover_window(raw.as_raw());

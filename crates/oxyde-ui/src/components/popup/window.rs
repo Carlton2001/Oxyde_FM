@@ -742,32 +742,7 @@ fn show_inner<T: 'static>(
                 }
                 let root = cx.new(|cx: &mut Context<MenuWindow>| {
                     let observer = cx.observe(&source, |_, _, cx| cx.notify());
-                    let watcher = cx.spawn(async move |this, cx| loop {
-                        cx.background_executor()
-                            .timer(Duration::from_millis(100))
-                            .await;
-                        let alive = this
-                            .update(cx, |root, cx| {
-                                if root.parked {
-                                    return true;
-                                }
-                                if !family_active(&root.spec, cx) {
-                                    let close = root.spec.close.clone();
-                                    cx.defer(move |cx| close(cx));
-                                }
-                                if !(root.spec.alive)(cx) {
-                                    let handle = window_handle;
-                                    cx.defer(move |cx| retire_if_closed(handle, cx));
-                                    true
-                                } else {
-                                    true
-                                }
-                            })
-                            .unwrap_or(false);
-                        if !alive {
-                            break;
-                        }
-                    });
+                    let watcher = watch(window_handle, cx);
                     MenuWindow {
                         spec: root_spec,
                         measured: None,
@@ -1040,6 +1015,35 @@ impl Render for MenuWindow {
         }
         .into_any_element()
     }
+}
+
+/// Closes the menu once its family is no longer active, and retires its window once closed.
+/// It ends when the window parks, which leaves nothing to check: [`parking::wake`] starts it
+/// again.
+fn watch(handle: AnyWindowHandle, cx: &mut Context<MenuWindow>) -> Task<()> {
+    cx.spawn(async move |this, cx| loop {
+        cx.background_executor()
+            .timer(Duration::from_millis(100))
+            .await;
+        let shown = this
+            .update(cx, |root, cx| {
+                if root.parked {
+                    return false;
+                }
+                if !family_active(&root.spec, cx) {
+                    let close = root.spec.close.clone();
+                    cx.defer(move |cx| close(cx));
+                }
+                if !(root.spec.alive)(cx) {
+                    cx.defer(move |cx| retire_if_closed(handle, cx));
+                }
+                true
+            })
+            .unwrap_or(false);
+        if !shown {
+            break;
+        }
+    })
 }
 
 fn retire_if_closed(handle: AnyWindowHandle, cx: &mut App) {
