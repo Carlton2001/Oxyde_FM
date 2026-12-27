@@ -141,7 +141,7 @@ fn the_location_filter_reads_what_its_column_shows() {
     let i18n = crate::i18n::I18n::default();
     let folders = tab.result_folders().unwrap();
     assert_eq!(folders.of("/home/me/work/2025/x", &i18n), "work/2025");
-    assert_eq!(folders.of("/home/me/x", &i18n), "(dossier fouillé)");
+    assert_eq!(folders.of("/home/me/x", &i18n), "(dossier de départ)");
 }
 
 #[test]
