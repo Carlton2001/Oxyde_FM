@@ -76,6 +76,11 @@ fn play_on(
 fn wait_for(control: &ViewerMediaControl, what: &str, done: impl Fn(&ViewerMediaControl) -> bool) {
     let started = Instant::now();
     while !done(control) {
+        assert_ne!(
+            control.status(),
+            MEDIA_FAILED,
+            "playback failed, waiting for {what}"
+        );
         assert!(
             started.elapsed() < Duration::from_secs(10),
             "timed out waiting for {what}"
@@ -231,6 +236,48 @@ fn a_video_filmed_upright_is_shown_so_at_each_size() {
     });
     control.command.lock().unwrap().rect = [0, 0, 320, 160];
     shown((90, 160));
+    control.cancel();
+    session.join().unwrap().unwrap();
+}
+
+#[test]
+fn a_video_shrunk_while_it_plays_goes_on() {
+    shrinks_while_playing("");
+}
+
+#[test]
+fn an_upright_video_shrunk_while_it_plays_goes_on() {
+    shrinks_while_playing("! taginject tags=image-orientation=rotate-90 ");
+}
+
+/// The Viewer's size changes as the next picture, scaled to the old one, is on its way.
+fn shrinks_while_playing(tags: &str) {
+    let directory = tempfile::tempdir().unwrap();
+    let Some(path) = encode(
+        directory.path(),
+        "shrunk.mp4",
+        &format!(
+            "videotestsrc num-buffers=200 ! video/x-raw,width=1280,height=720,framerate=10/1 \
+            ! videoconvert ! openh264enc ! h264parse {tags}! mp4mux ! filesink location={{out}}"
+        ),
+    ) else {
+        return;
+    };
+    let rect = |step: i32| [0, 0, 16 * step, 9 * step];
+    let (control, session) = play(
+        path,
+        ViewerMediaCommand {
+            rect: rect(40),
+            ..Default::default()
+        },
+    );
+    for step in (20..=40).rev() {
+        control.command.lock().unwrap().rect = rect(step);
+        wait_for(&control, "a frame of the new size", |control| {
+            let frame = control.frame.lock().unwrap().take();
+            frame.is_some_and(|frame| frame.height() <= 9 * step as u32)
+        });
+    }
     control.cancel();
     session.join().unwrap().unwrap();
 }

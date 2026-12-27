@@ -43,12 +43,16 @@ const SEEK_SETTLE: Duration = Duration::from_secs(2);
 /// upright is turned as its file says, between two scalers: the first leaves fewer pixels to
 /// turn, the second fits what was turned. The player learns the turn after the size, and
 /// stops when nothing after it can take the turned one.
+///
+/// A size changes while the next picture, scaled to the old one, is on its way: `delayed`
+/// lets that one through, where the player would stop on it.
 fn video_output(width: u32, height: u32) -> CString {
     let [filmed, shown] = caps(width, height);
     CString::new(format!(
-        "videoconvertscale name=source ! capsfilter name=filmed caps=\"{}\" ! \
+        "videoconvertscale name=source ! \
+        capsfilter name=filmed caps-change-mode=delayed caps=\"{}\" ! \
         videoflip video-direction=auto ! \
-        videoconvertscale ! capsfilter name=size caps=\"{}\" ! \
+        videoconvertscale ! capsfilter name=size caps-change-mode=delayed caps=\"{}\" ! \
         appsink name=frames max-buffers=1 drop=true",
         filmed.to_string_lossy(),
         shown.to_string_lossy()
