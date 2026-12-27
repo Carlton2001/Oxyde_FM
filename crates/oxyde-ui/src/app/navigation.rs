@@ -802,6 +802,9 @@ impl OxydeApp {
             .filter(|tab| tab.path == path)
             .map(|tab| tab.id.clone())
         {
+            if let Some(tab) = self.tab_mut(&id) {
+                tab.subfolder_checks.demand();
+            }
             self.refresh_folder_size_requests(&id, cx);
         }
         self.request_tab_listing(pane_id, tab_idx, path, reset_scroll, cx);
@@ -945,16 +948,6 @@ impl OxydeApp {
                 };
                 let result = match result {
                     Ok(entries) => {
-                        // Asked once the list shows: an archive's members have no permissions.
-                        let subfolders: Vec<String> = if archive_root.is_some() {
-                            Vec::new()
-                        } else {
-                            entries
-                                .iter()
-                                .filter(|entry| entry.is_dir)
-                                .map(|entry| entry.path.clone())
-                                .collect()
-                        };
                         let owner = super::file_preparation::Owner::Listing {
                             id: tab_id.clone(),
                             path: path.clone(),
@@ -981,11 +974,10 @@ impl OxydeApp {
                             });
                             return;
                         }
-                        Ok(subfolders)
+                        Ok(())
                     }
                     Err(error) => Err(error),
                 };
-                let handle_for_subdirectory_check = handle.clone();
                 handle.update(&mut cx, move |this, cx| {
                     if this
                         .listing_cancels
@@ -1000,8 +992,7 @@ impl OxydeApp {
                     this.pending_file_requests.remove(&tab_id);
                     // A tab can be moved to another pane while its listing is in flight.
                     // Its stable id, not the pane captured at request time, owns the result.
-                    let mut refresh_subdirectory_flags = false;
-                    let mut subfolders = Vec::new();
+                    let mut listed = false;
                     let mut vanished = false;
                     let mut locked = None;
                     if let Some(tab) = this.tab_mut(&tab_id) {
@@ -1010,8 +1001,8 @@ impl OxydeApp {
                         }
                         let restored = std::mem::take(&mut tab.restored);
                         match result {
-                            Ok(listed) => {
-                                subfolders = listed;
+                            Ok(()) => {
+                                listed = true;
                                 tab.archive_root = archive_root;
                                 tab.denied_folder = denied.then(|| path.clone());
                                 if tab.archive_root.is_some() {
@@ -1019,9 +1010,6 @@ impl OxydeApp {
                                 }
                                 tab.queue_missing_folder_sizes();
                                 tab.load_status = crate::workspace::TabLoadStatus::Ready;
-                                // A phone's folder would be listed a second time for them.
-                                refresh_subdirectory_flags = path != "trash://"
-                                    && !crate::platform::platform().is_portable_path(&path);
                                 if reset_scroll {
                                     tab.list_scroll = UniformListScrollHandle::new();
                                 }
@@ -1091,43 +1079,9 @@ impl OxydeApp {
                     }
                     this.reconcile_watchers(cx);
                     this.schedule_folder_sizes(&tab_id, cx);
-                    this.request_denied_subfolders(
-                        tab_id.clone(),
-                        request_id,
-                        path.clone(),
-                        subfolders,
-                        cx,
-                    );
-                    if refresh_subdirectory_flags {
-                        let handle = handle_for_subdirectory_check.clone();
-                        let tab_id = tab_id.clone();
-                        let directory = path.clone();
-                        cx.spawn(move |_, cx: &mut AsyncApp| {
-                            let mut cx = cx.clone();
-                            async move {
-                                if let Ok(nodes) = oxyde_fs::commands::sidebar::get_sidebar_nodes(
-                                    directory.clone(),
-                                )
-                                .await
-                                {
-                                    handle.update(&mut cx, |this, cx| {
-                                        let tab_is_still_here = this
-                                            .tab_mut(&tab_id)
-                                            .map(|tab| tab.path == directory)
-                                            .unwrap_or(false);
-                                        if !tab_is_still_here {
-                                            return;
-                                        }
-                                        for node in nodes {
-                                            std::sync::Arc::make_mut(&mut this.folder_has_subdirs)
-                                                .insert(node.path, node.has_subdirs);
-                                        }
-                                        cx.notify();
-                                    });
-                                }
-                            }
-                        })
-                        .detach();
+                    // A refresh that failed keeps its answers with its list.
+                    if listed {
+                        this.check_subfolders(&tab_id, cx);
                     }
                 });
             }

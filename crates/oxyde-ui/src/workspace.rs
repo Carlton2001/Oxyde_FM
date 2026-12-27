@@ -223,6 +223,7 @@ pub struct TabState {
     pub denied_subfolders: std::sync::Arc<std::collections::HashSet<String>>,
     /// Its entries the user may not rename or remove (others' files in `/tmp`).
     pub undeletable_entries: std::sync::Arc<std::collections::HashSet<String>>,
+    pub(crate) subfolder_checks: crate::app::subfolder_checks::SubfolderChecks,
     pub files: std::sync::Arc<Vec<FileEntry>>,
     pub show_size_histogram: bool,
     pub size_calculation: Option<std::sync::Arc<gpui::Task<()>>>,

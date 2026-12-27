@@ -156,6 +156,7 @@ impl TabState {
             denied_folder: None,
             denied_subfolders: Default::default(),
             undeletable_entries: Default::default(),
+            subfolder_checks: Default::default(),
             files: Default::default(),
             show_size_histogram: false,
             size_calculation: None,

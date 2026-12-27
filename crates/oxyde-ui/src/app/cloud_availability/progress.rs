@@ -356,6 +356,9 @@ impl OxydeApp {
                 }
             });
             for (pane, index, path, id, files) in requests {
+                if let Some(tab) = this.tab_mut(&id) {
+                    tab.subfolder_checks.demand();
+                }
                 // Coalesce with a refresh the filesystem watcher already started.
                 if this.pending_file_requests.contains_key(&id) {
                     this.watcher_pending_listings.insert(id.clone());

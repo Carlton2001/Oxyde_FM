@@ -14,7 +14,7 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 | Phone or camera that takes no file | `WriteProtection`; Delete stays where the device allows it |
 | Network listing or network place | `paths::is_network_listing`, `is_network_place` |
 
-- Listed subfolders refusing writes are probed after the list shows (`app/write_access.rs`), for drops; never inside shares or on Linux pseudo and FUSE mounts.
+- Listed subfolders refusing writes are probed after the list shows, for drops, and [less often while the folder keeps changing](../files/watchers.md#subfolders-of-a-changing-folder); never inside shares or on Linux pseudo and FUSE mounts.
 - A server's share takes paste and drops only once known writable; until then it is refused.
 - Copy disappears for network places, except Windows shares from their server's list.
 - The navigation bar offers what the menus offer. Undo and Redo are absent only from the trash.

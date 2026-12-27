@@ -278,6 +278,7 @@ impl OxydeApp {
         self.sidebar_follow_task = None;
         self.pending_sidebar_requests.clear();
         self.pending_watchers.clear();
+        self.put_off_subfolder_checks_on(&path, cx);
         let watchers = std::mem::take(&mut self._path_watchers);
         self.reconcile_watchers(cx);
         cx.notify();
@@ -648,6 +649,7 @@ impl OxydeApp {
                                             });
                                             size_updates.push(tab.id.clone());
                                             if change.listing {
+                                                tab.subfolder_checks.name(&change.children);
                                                 reloads.push((
                                                     p.id.clone(),
                                                     idx,

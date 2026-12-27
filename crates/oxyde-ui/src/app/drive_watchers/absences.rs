@@ -56,6 +56,7 @@ impl OxydeApp {
         if back.is_empty() {
             return;
         }
+        self.recheck_subfolders_on(back);
         let on_back = |path: &str| back.iter().any(|root| path_on_drive(path, root));
         let mut renewed: Vec<String> = self
             ._path_watchers

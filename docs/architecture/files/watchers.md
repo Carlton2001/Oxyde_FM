@@ -25,6 +25,21 @@ Watchers ask `notify` for core events only (`EventKindMask::CORE`): creations, m
 
 Without that mask, opens and closes from Oxyde's own listings and size scans reach the queue. Installing a recursive watch on a large tree then overflows it (`max_queued_events`) and asks to remeasure everything. With the mask, an overflow is always a real loss.
 
+## Subfolders of a changing folder
+
+After a listing, a tab opens the listed subfolders to know which show an arrow and which refuse writes (`app/subfolder_checks.rs`). Opening them all can cost several times the listing, which a download or a build repeats twice a second.
+
+| Listing | Subfolders asked |
+| --- | --- |
+| Navigation, F5, finished operation, setting, drive back | All, at once |
+| Watcher | New ones, those an event named, those whose date, permissions or kind changed |
+| Watcher, `SPACING` and `COST_FACTOR` times its duration, at most `MAX_SPACING`, after the last complete check | All |
+
+- A last complete check follows the changes. Its timer exists only after a partial check.
+- It is needed: FAT and some servers keep no date for a folder's children, and NTFS updates the date seen in the parent, and tells the watcher, only once something opens the subfolder.
+- Events name the subfolders whose permissions change, which no date shows. Polling and overflows name nothing.
+- One check runs at a time per tab. Leaving the folder stops it and drops its answers. Ejecting its drive puts it off, as a folder it opens would keep the drive.
+
 ## Drive gone for a moment
 
 - A drive missing from the surveys is forgotten after two seconds (`drive_watchers/absences.rs`), so a tab survives a quick remount.

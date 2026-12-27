@@ -164,6 +164,7 @@ impl TabState {
         self.files = Default::default();
         self.cached_filtered_files = Default::default();
         self.presentation_cache.get_mut().take();
+        self.forget_subfolders();
         self.invalidate_preparation();
     }
     pub(crate) fn preparation(&self, update: FileUpdate) -> Request {

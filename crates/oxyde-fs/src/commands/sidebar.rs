@@ -107,6 +107,34 @@ fn get_sidebar_nodes_blocking(
     Ok(nodes)
 }
 
+/// Whether each of `subfolders`, which a listing of `folder` just named, shows an arrow: what
+/// `get_sidebar_nodes` answers, without listing `folder` a second time. Fails once `folder`
+/// can no longer be reached, or `stop` is set. Blocking.
+pub fn subfolder_arrows(
+    folder: &str,
+    subfolders: Vec<String>,
+    stop: &AtomicBool,
+) -> Result<Vec<(String, bool)>, CommandError> {
+    let pb = path_text::decode(folder);
+    // Gone, its subfolders would all pass for empty.
+    if !pb.is_dir() {
+        return Err(CommandError::PathError(format!(
+            "Path is not a directory: {folder}"
+        )));
+    }
+    let presumed = crate::platform::platform().lists_file_by_file(&pb);
+    subfolders
+        .into_iter()
+        .map(|path| {
+            if stop.load(Ordering::Relaxed) {
+                return Err(CommandError::Other("Arrows no longer wanted".into()));
+            }
+            let arrow = presumed || holds_folder(&path_text::decode(&path));
+            Ok((path, arrow))
+        })
+        .collect()
+}
+
 /// The folders of a phone or camera. Each shows an arrow, as in Explorer: knowing whether
 /// it holds a folder would list it whole.
 fn portable_nodes(path: &str) -> Result<Vec<SidebarNode>, CommandError> {
@@ -265,6 +293,10 @@ fn shows_again(devices: &[Option<u64>], device: Option<u64>) -> bool {
 fn is_bulk_expand_excluded(path: &str, name: &str) -> bool {
     crate::platform::platform().bulk_expand_excluded(path, name)
 }
+
+#[cfg(test)]
+#[path = "sidebar/tests/arrows.rs"]
+mod arrows_tests;
 
 #[cfg(test)]
 #[path = "sidebar/tests/expand_all.rs"]
