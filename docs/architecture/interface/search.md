@@ -23,7 +23,7 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 | Path | Contract |
 | --- | --- |
 | Path completion | Up to 12 folders after 150 ms; Up/Down, Tab and click keep editing, Enter submits; no virtual completion |
-| Quick search | Opens on a click or Ctrl+F, never on hover; recursive names, `*` and `?`, starts after 350 ms or Enter; no content, no archives |
+| Quick search | Opens on a click or Ctrl+F, never on hover; recursive names, `*` and `?`, starts after 200 ms or Enter; no content, no archives |
 | Advanced search | Criteria in its window, which closes once the search starts; results in the originating panel |
 | Archive search | Names and metadata through a worker; unsupported criteria are flagged |
 | Duplicates | Criteria in its window, results in a tab of the main window; name and size by default |

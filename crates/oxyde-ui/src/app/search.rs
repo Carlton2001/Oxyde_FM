@@ -589,7 +589,7 @@ impl OxydeApp {
         let id = tab_id.to_owned();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(std::time::Duration::from_millis(350))
+                .timer(std::time::Duration::from_millis(200))
                 .await;
             let _ = this.update(cx, |this, cx| {
                 if this
