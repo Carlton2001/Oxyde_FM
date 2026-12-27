@@ -1011,7 +1011,7 @@ results-folders = Dossiers
 results-filter = Filtrer les résultats…
 duplicate-column-copies = Copies
 duplicate-common-folder = Emplacement commun
-results-searched-folder = (dossier fouillé)
+results-searched-folder = (dossier de départ)
 duplicate-several-locations = (plusieurs emplacements)
 duplicate-single-file = un seul fichier
 duplicate-single-file-hint = Plusieurs noms d’un même fichier sur le disque (liens physiques) : en supprimer un ne libère aucune place.
@@ -1025,9 +1025,9 @@ duplicate-names-of = { $count ->
     }
 results-ignored = Ignoré : { $folder }
 results-ignored-hint = Les résultats de ce dossier sont masqués. Cliquez pour les afficher à nouveau.
-results-no-folders = Tous les résultats sont directement dans le dossier fouillé.
+results-no-folders = Tous les résultats sont directement dans le dossier de départ.
 duplicate-ignored-hint = Les copies de ce dossier ne comptent pas : un groupe ne reste que s’il en a une ailleurs. Cliquez pour les compter à nouveau.
-duplicate-no-folders = Toutes les copies sont directement dans le dossier fouillé.
+duplicate-no-folders = Toutes les copies sont directement dans le dossier de départ.
 duplicate-groups-shown = { $groups ->
     [one] { $shown } sur { $group_count } groupe de doublons
    *[other] { $shown } sur { $group_count } groupes de doublons
