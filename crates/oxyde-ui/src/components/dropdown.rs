@@ -32,9 +32,6 @@ pub(crate) fn context_shortcut(item: &DropdownItem, i18n: &I18n, shift: bool) ->
 #[cfg(test)]
 #[path = "dropdown/tests/context_shortcuts.rs"]
 mod context_shortcuts;
-#[cfg(test)]
-#[path = "dropdown/tests/native_icons.rs"]
-mod native_icons;
 
 #[derive(Clone)]
 pub enum IconName {
@@ -80,6 +77,9 @@ pub enum IconName {
     },
     #[cfg(target_os = "windows")]
     ShellIcon(std::sync::Arc<RenderImage>),
+    /// What Windows draws before an entry of its menus.
+    #[cfg(target_os = "windows")]
+    ShellEntry(oxyde_platform_api::models::MenuIcon),
     /// An image file, such as an application's icon; the window icon when missing.
     Image(Option<std::path::PathBuf>),
     HardDrive,
@@ -92,32 +92,20 @@ pub enum IconName {
     Undo,
     Redo,
     ReopenClosedTab,
-    Shield,
-    Printer,
     SlidersHorizontal,
-    Play,
-    Search,
     ScanSearch,
-    Code,
     Terminal,
-    GitBranch,
-    Share,
     Server,
     ServerOff,
-    Cast,
     Pin,
     PinOff,
     Star,
     StarOff,
     ArchiveRestore,
     FolderInput,
-    Refresh,
     BrushCleaning,
-    CheckCircle,
     Pencil,
-    SquarePen,
     ExternalLink,
-    ShieldCheck,
     Archive,
     Scissors,
     ClipboardPaste,
@@ -133,7 +121,6 @@ pub enum IconName {
     TrashPermanent,
     Restore,
     CopyPlus,
-    AppWindow,
     AppWindowPlus,
     RectangleHorizontalPlus,
     CopyX,
@@ -162,7 +149,7 @@ impl IconName {
             Self::NativeFolder(_) => "icons/folder.svg",
             Self::FileType { icon, .. } => icon.path(),
             #[cfg(target_os = "windows")]
-            Self::ShellIcon(_) => "icons/app-window.svg",
+            Self::ShellIcon(_) | Self::ShellEntry(_) => "icons/app-window.svg",
             Self::Image(_) => "icons/app-window.svg",
             Self::Folder => "icons/folder.svg",
             Self::FolderOpen => "icons/folder-open.svg",
@@ -177,32 +164,20 @@ impl IconName {
             Self::Files => "icons/files.svg",
             Self::Picture => "icons/image.svg",
             Self::Route => "icons/route.svg",
-            Self::Shield => "icons/shield.svg",
-            Self::Printer => "icons/printer.svg",
             Self::SlidersHorizontal => "icons/sliders-horizontal.svg",
-            Self::Play => "icons/play.svg",
-            Self::Search => "icons/search.svg",
             Self::ScanSearch => "icons/scan-search.svg",
-            Self::Code => "icons/code.svg",
             Self::Terminal => "icons/terminal.svg",
-            Self::GitBranch => "icons/git-branch.svg",
-            Self::Share => "icons/share-2.svg",
             Self::Server => "icons/server.svg",
             Self::ServerOff => "icons/server-off.svg",
-            Self::Cast => "icons/cast.svg",
             Self::Pin => "icons/pin.svg",
             Self::PinOff => "icons/pin-off.svg",
             Self::Star => "icons/star.svg",
             Self::StarOff => "icons/star-off.svg",
             Self::ArchiveRestore => "icons/archive-arrow-down.svg",
             Self::FolderInput => "icons/folder-input.svg",
-            Self::Refresh => "icons/refresh-cw.svg",
             Self::BrushCleaning => "icons/brush-cleaning.svg",
-            Self::CheckCircle => "icons/circle-check.svg",
             Self::Pencil => "icons/pencil.svg",
-            Self::SquarePen => "icons/square-pen.svg",
             Self::ExternalLink => "icons/external-link.svg",
-            Self::ShieldCheck => "icons/shield-check.svg",
             Self::Archive => "icons/archive.svg",
             Self::Scissors => "icons/scissors.svg",
             Self::ClipboardPaste => "icons/clipboard-paste.svg",
@@ -218,7 +193,6 @@ impl IconName {
             Self::TrashPermanent => "icons/trash-off.svg",
             Self::Trash => "icons/trash.svg",
             Self::CopyPlus => "icons/copy-plus.svg",
-            Self::AppWindow => "icons/app-window.svg",
             Self::AppWindowPlus => "icons/app-window-plus.svg",
             Self::RectangleHorizontalPlus => "icons/rectangle-horizontal-plus.svg",
             Self::Plus => "icons/plus.svg",
@@ -239,72 +213,6 @@ impl IconName {
             Self::ArrowLeftToLine => "icons/arrow-left-to-line.svg",
             Self::CopyMinus => "icons/copy-minus.svg",
         }
-    }
-}
-
-/// Match the semantic Lucide icon used by the former Tauri context menu.
-pub fn native_menu_icon(verb: Option<&str>, label: &str) -> Option<IconName> {
-    let verb = verb.unwrap_or_default().to_lowercase();
-    let label = label.to_lowercase();
-    let has = |terms: &[&str]| terms.iter().any(|term| label.contains(term));
-
-    if verb == "runas" || has(&["administrateur", "administrator"]) {
-        Some(IconName::Shield)
-    } else if verb == "opencontaining" {
-        Some(IconName::FolderSearch)
-    } else if has(&["git ", "github", "commit", "tortoisegit"]) {
-        Some(IconName::GitBranch)
-    } else if has(&["ouvrir", "open"]) && has(&[" avec ", " dans ", " with ", " in "]) {
-        // In an application: the open folder is Open's.
-        Some(IconName::AppWindow)
-    } else if verb == "open" || has(&["ouvrir", "open"]) {
-        Some(IconName::FolderOpen)
-    } else if verb == "print" || has(&["imprimer", "print"]) {
-        Some(IconName::Printer)
-    } else if verb == "properties" || has(&["propriétés", "properties"]) {
-        Some(IconName::SlidersHorizontal)
-    } else if verb == "play" || has(&["jouer", "lecture", "play"]) {
-        Some(IconName::Play)
-    } else if verb == "edit" || has(&["modifier", "edit"]) {
-        // The pencil is Rename's.
-        Some(IconName::SquarePen)
-    } else if verb == "find" || has(&["rechercher", "find"]) {
-        Some(IconName::Search)
-    } else if has(&["code", "visual studio"]) {
-        Some(IconName::Code)
-    } else if has(&["terminal", "powershell", "cmd"]) {
-        Some(IconName::Terminal)
-    } else if verb == "share" || has(&["partager", "share"]) {
-        Some(IconName::Share)
-    } else if has(&[
-        "scan",
-        "defender",
-        "antivirus",
-        "malware",
-        "eset",
-        "kaspersky",
-        "norton",
-        "bitdefender",
-    ]) {
-        Some(IconName::ShieldCheck)
-    } else if verb == "cast" || has(&["diffuser", "cast"]) {
-        Some(IconName::Cast)
-    } else if verb == "pin" || has(&["épingler", "pin", "accès rapide"]) {
-        Some(IconName::Pin)
-    } else if verb == "format" || has(&["formater", "format"]) {
-        Some(IconName::HardDrive)
-    } else if has(&["extraire", "extract", "unzip"]) {
-        Some(IconName::ArchiveRestore)
-    } else if has(&["compresser", "compress", "zip", "rar", "7z", "ajouter à"]) {
-        Some(IconName::Archive)
-    } else if has(&["synchroniser", "sync"]) {
-        Some(IconName::Refresh)
-    } else if has(&["libérer de l'espace", "free up space"]) {
-        Some(IconName::BrushCleaning)
-    } else if has(&["toujours conserver", "always keep"]) {
-        Some(IconName::CheckCircle)
-    } else {
-        None
     }
 }
 
@@ -819,6 +727,12 @@ impl<T: crate::components::scrollbar::ScrollbarState + 'static> RenderOnce for G
                                                         #[cfg(target_os = "windows")]
                                                         if let IconName::ShellIcon(image) = icon {
                                                             return d.child(img(image.clone()).size_full().object_fit(ObjectFit::Contain))
+                                                                .when(item.is_dimmed, |d| d.opacity(0.5));
+                                                        }
+                                                        #[cfg(target_os = "windows")]
+                                                        if let IconName::ShellEntry(entry) = icon {
+                                                            return d.children(crate::components::icons::shell_entry_icon(entry, icon_color)
+                                                                .map(|image| img(image).size_full().object_fit(ObjectFit::Contain)))
                                                                 .when(item.is_dimmed, |d| d.opacity(0.5));
                                                         }
                                                         if let IconName::Image(Some(path)) = icon {

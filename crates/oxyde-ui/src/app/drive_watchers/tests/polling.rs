@@ -50,3 +50,21 @@ fn only_network_shares_are_polled_on_linux() {
     assert!(polls("/home/user/mnt/share/docs", &drives));
     assert!(!polls("/home/user/mnt/shared", &drives));
 }
+
+#[::core::prelude::v1::test]
+fn a_disc_taken_out_or_replaced_is_told_from_one_just_read() {
+    let disc = |label: &str, file_system: Option<&str>| DriveInfo {
+        label: label.into(),
+        file_system: file_system.map(str::to_owned),
+        ..drive("/disc", "cdrom")
+    };
+    let empty = [disc("Local Disk", None)];
+    let first = [disc("FIRST", Some("UDF"))];
+    let second = [disc("SECOND", Some("UDF"))];
+    assert_eq!(changed_discs(&first, &empty), ["/disc"]);
+    assert_eq!(changed_discs(&first, &second), ["/disc"]);
+    assert!(changed_discs(&empty, &first).is_empty());
+    assert!(changed_discs(&first, &first).is_empty());
+    // Gone with its drive, as an image unmounted: `missing_roots` tells it.
+    assert!(changed_discs(&first, &[]).is_empty());
+}

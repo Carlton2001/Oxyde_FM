@@ -48,7 +48,11 @@ On Windows the handler opens the whole selection, which must share one extension
 
 ## More options (Windows)
 
-The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`). Commands every menu of Oxyde has are removed (`windows_shell/menu_read.rs`). Those it offers on some items only (format, eject, disconnect, mount, extract, cloud availability) are removed where its own menu shows them (`app/own_shell_commands.rs`), and the commands an extension adds twice are shown once.
+The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`).
+
+Commands every menu of Oxyde has are removed (`windows_shell/menu_read.rs`). Those it offers on some items only (format, eject, disconnect, mount, extract, cloud availability) are removed where its own menu shows them (`app/own_shell_commands.rs`), and the commands an extension adds twice are shown once.
+
+Entries keep the icon Windows gives them, whatever the "system icons" setting, or none: Oxyde does not guess one from a label, which changes with the language, nor from an identifier, which does not tell what a program's command does. A glyph of a single shade takes the color of the text (`components/icons/menu_entry.rs`), so that no theme hides it.
 
 "Open file location" of a shortcut shows the target in Oxyde (`app/shortcut_target.rs`). A drive's Rename stays left out: Windows only runs it inside File Explorer.
 

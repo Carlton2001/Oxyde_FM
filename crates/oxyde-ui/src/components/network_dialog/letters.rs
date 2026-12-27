@@ -1,7 +1,7 @@
 use super::update_letter_scroll;
 use crate::app::{network::drive_letter_used, OxydeApp};
 use crate::components::scrollbar::{render_scrollbar_on_track, ScrollbarAxis};
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::I18nContext;
 use crate::scale::rem_pixels;
 use crate::theme::ThemeContext;
 use gpui::{prelude::*, *};
@@ -56,11 +56,7 @@ pub(super) fn render(
             .map(|drive| {
                 drive.remote_path.clone().unwrap_or_else(|| {
                     if drive.label == "Local Disk" {
-                        let mut args = FluentArgs::new();
-                        args.set("drive", value.clone());
-                        cx.i18n()
-                            .text_with_args(Message::LocalDrive, &args)
-                            .to_string()
+                        crate::format::drive_label(&drive.drive_type, "", &value, cx.i18n())
                     } else {
                         drive.label.clone()
                     }

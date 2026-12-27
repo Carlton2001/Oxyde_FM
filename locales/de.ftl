@@ -494,6 +494,7 @@ drag-items = { $count ->
 native-menu-loading = Menü wird geladen…
 
 local-drive = Lokaler Datenträger ({ $drive })
+disc-drive = CD/DVD-Laufwerk ({ $drive })
 unlabeled-volume = { $size } Datenträger
 volume-name-local = Dieser Name gilt nur in Oxyde: Der Datenträger wird nicht verändert, und andere Systeme und Anwendungen benennen ihn weiterhin wie bisher. Leeren Sie das Feld, um den ursprünglichen Namen wiederherzustellen.
 

@@ -20,7 +20,8 @@ pub use volume_names::{given_volume_name, VolumeNames};
 mod transfer_collision_tests;
 impl gpui::Global for DateFormatPreference {}
 
-pub fn drive_label(label: &str, path: &str, i18n: &crate::i18n::I18n) -> String {
+/// `kind` is `DriveInfo::drive_type`: without a disc, a CD drive has no name of its own.
+pub fn drive_label(kind: &str, label: &str, path: &str, i18n: &crate::i18n::I18n) -> String {
     // A root keeps its separator: `/` would otherwise name nothing.
     let path = Some(path.trim_end_matches(['/', '\\']))
         .filter(|path| !path.is_empty())
@@ -28,8 +29,12 @@ pub fn drive_label(label: &str, path: &str, i18n: &crate::i18n::I18n) -> String 
     if label.is_empty() || label == "Local Disk" {
         let mut args = crate::i18n::FluentArgs::new();
         args.set("drive", path);
-        i18n.text_with_args(crate::i18n::Message::LocalDrive, &args)
-            .to_string()
+        let unnamed = if kind == "cdrom" {
+            crate::i18n::Message::DiscDrive
+        } else {
+            crate::i18n::Message::LocalDrive
+        };
+        i18n.text_with_args(unnamed, &args).to_string()
     } else if cfg!(target_os = "windows") {
         format!("{label} ({path})")
     } else {
@@ -56,7 +61,7 @@ pub fn system_drive_name(
     if drive.drive_type == crate::platform::PORTABLE_DRIVE {
         drive.label.clone()
     } else if cfg!(target_os = "windows") || !drive.label.is_empty() || drive.volume_bytes == 0 {
-        drive_label(&drive.label, &drive.path, i18n)
+        drive_label(&drive.drive_type, &drive.label, &drive.path, i18n)
     } else {
         unlabeled_volume(drive.volume_bytes, i18n)
     }
@@ -653,23 +658,30 @@ mod tests {
 
     #[test]
     fn drive_labels_translate_system_defaults_and_preserve_volume_names() {
-        for (language, expected) in [
-            (Language::French, "Disque local"),
-            (Language::English, "Local Disk"),
-            (Language::German, "Lokaler Datenträger"),
-            (Language::Spanish, "Disco local"),
-            (Language::Italian, "Disco locale"),
+        for (language, expected, disc) in [
+            (Language::French, "Disque local", "Lecteur CD/DVD (D:)"),
+            (Language::English, "Local Disk", "CD/DVD Drive (D:)"),
+            (
+                Language::German,
+                "Lokaler Datenträger",
+                "CD/DVD-Laufwerk (D:)",
+            ),
+            (Language::Spanish, "Disco local", "Unidad de CD/DVD (D:)"),
+            (Language::Italian, "Disco locale", "Unità CD/DVD (D:)"),
         ] {
             let i18n = crate::i18n::I18n::for_language(language);
             for label in ["", "Local Disk"] {
-                let displayed = drive_label(label, "C:\\", &i18n);
+                let displayed = drive_label("fixed", label, "C:\\", &i18n);
                 assert!(displayed.starts_with(expected));
                 assert!(displayed.contains("C:"));
                 assert!(!displayed.contains('\\'));
                 assert!(!displayed.contains("[local-drive]"));
+                let empty = drive_label("cdrom", label, "D:\\", &i18n);
+                let plain = empty.replace(['\u{2068}', '\u{2069}'], "");
+                assert_eq!(plain, disc);
             }
             assert_eq!(
-                drive_label("Mes données", "D:\\", &i18n),
+                drive_label("cdrom", "Mes données", "D:\\", &i18n),
                 if cfg!(windows) {
                     "Mes données (D:)"
                 } else {
@@ -677,7 +689,7 @@ mod tests {
                 }
             );
             #[cfg(not(windows))]
-            assert_eq!(drive_label("Root", "/", &i18n), "Root");
+            assert_eq!(drive_label("fixed", "Root", "/", &i18n), "Root");
         }
     }
 }

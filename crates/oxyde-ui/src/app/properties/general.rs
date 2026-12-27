@@ -207,12 +207,8 @@ pub(super) fn render(
         _ => render_file_icon(p.path.clone(), icon, rems(3.0), &theme, system_icons, true),
     };
     let name = if let Some(drive) = &dialog.drive {
-        if cfg!(target_os = "windows") {
-            format!("{} ({})", drive.label, drive.path.trim_end_matches('\\'))
-        } else {
-            // Linux file managers name volumes alone; the location row below shows the path.
-            crate::format::drive_name(drive, cx)
-        }
+        // Linux file managers name volumes alone; the location row below shows the path.
+        crate::format::drive_name(drive, cx)
     } else {
         presentation.name.to_owned()
     };

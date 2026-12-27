@@ -1,6 +1,8 @@
 use super::VolumeError;
 use crate::models::DriveInfo;
 
+mod discs;
+
 fn mounted_drive_label(volume_label: String, remote_path: Option<&str>) -> String {
     let mut parts = remote_path
         .and_then(|path| path.strip_prefix("\\\\"))
@@ -197,6 +199,7 @@ pub fn watch_drive_changes(
         handles: Vec<usize>,
         // Stable Arc allocation remains alive until all callbacks are unregistered.
         revision: std::sync::Arc<ChangeSignal>,
+        _discs: Option<discs::DiscWatch>,
     }
     impl Drop for Registration {
         fn drop(&mut self) {
@@ -226,6 +229,7 @@ pub fn watch_drive_changes(
     super::windows_portable::wake_with(&revision);
     let mut registration = Registration {
         handles: Vec::new(),
+        _discs: discs::DiscWatch::start(revision.clone()),
         revision,
     };
     for guid in [

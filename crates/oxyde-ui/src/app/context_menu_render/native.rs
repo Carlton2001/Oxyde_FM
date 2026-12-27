@@ -28,11 +28,8 @@ impl OxydeApp {
         let is_bg_cap = *is_background;
         let h_app = h.clone();
         let items_cap = items.clone();
-        let system_icons = self.use_system_icons();
         let whole = *level == NativeMenuLevel::Menu;
-        let first_level = whole && m_idx == 1;
-        let reserve_icon_space =
-            first_level || system_icons && items.iter().any(|item| item.icon.is_some());
+        let reserve_icon_space = items.iter().any(|item| item.icon.is_some());
         let pins = if whole {
             self.native_menu_pins(items, &h)
         } else {
@@ -50,7 +47,7 @@ impl OxydeApp {
 
                 crate::components::dropdown::DropdownItem {
                     label: it.label.clone(),
-                    icon: native_entry_icon(it, system_icons, first_level),
+                    icon: native_entry_icon(it),
                     badge: None,
                     stay_open: has_sub,
                     has_submenu: has_sub,

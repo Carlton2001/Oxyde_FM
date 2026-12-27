@@ -3,7 +3,7 @@ use crate::app::FileDropTargetExt;
 use crate::app::{FileDragData, OxydeApp};
 use crate::components::tabs::{Tab, TabBar, TabDragPreview, TabPosition};
 use crate::elements::motion;
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{I18nContext, Message};
 use gpui::prelude::*;
 use gpui::*;
 
@@ -82,19 +82,7 @@ impl OxydeApp {
                 norm_drive == norm_tab
             }
         })?;
-        let norm_drive = drive.path.trim_end_matches(std::path::is_separator);
-        Some(if !cfg!(target_os = "windows") {
-            // Linux names a volume alone, as the sidebar.
-            crate::format::drive_name(drive, cx)
-        } else if drive.label.is_empty() {
-            let mut args = FluentArgs::new();
-            args.set("drive", norm_drive);
-            cx.i18n()
-                .text_with_args(Message::LocalDrive, &args)
-                .to_string()
-        } else {
-            format!("{} ({})", drive.label, norm_drive)
-        })
+        Some(crate::format::drive_name(drive, cx))
     }
 
     pub(super) fn render_pane_tabs(

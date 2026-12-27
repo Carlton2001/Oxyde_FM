@@ -22,7 +22,7 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 
 | Platform | Eject | Unmount | Format |
 | --- | --- | --- | --- |
-| Windows | USB | Never | Local fixed or removable drive with its own letter; SUBST refused |
+| Windows | USB, CD and DVD | Never | Local fixed or removable drive with its own letter; SUBST refused |
 | Linux | Removable or optical | Other volumes | Volume with a device, if GNOME Disks is there |
 
 Linux offers nothing for `/`, network mounts (except GVfs unmount) or without UDisks2.
@@ -103,6 +103,8 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 ## Windows
 
 `WindowsVolumes` follows Explorer. A removable drive opens Oxyde's [Format window](format.md); a fixed one opens Disk Management. On an ejection veto, `windows_eject_holders.rs` reads Kernel-PnP event 225, the only place Windows names the processes.
+
+Drives are read again when a device interface comes or goes, and when a disc does, which Windows only tells windows about (`windows_drives/discs.rs`); every 30 s otherwise. An empty CD drive shows as "CD/DVD Drive".
 
 ### Phones and cameras
 

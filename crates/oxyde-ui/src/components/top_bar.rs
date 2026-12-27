@@ -24,7 +24,7 @@ fn drive_display(part: &str, view: &OxydeApp, i18n: &crate::i18n::I18n) -> Strin
         if let SidebarItem::Drive { drive, .. } = item {
             if drive.path.to_uppercase().starts_with(&part_upper) && !drive.label.is_empty() {
                 // Named as the sidebar names it: an unnamed disk is « Local Disk » translated.
-                return crate::format::drive_label(&drive.label, part, i18n);
+                return crate::format::drive_label(&drive.drive_type, &drive.label, part, i18n);
             }
         }
     }

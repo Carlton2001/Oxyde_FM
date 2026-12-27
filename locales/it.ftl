@@ -494,6 +494,7 @@ drag-items = { $count ->
 native-menu-loading = Caricamento del menu…
 
 local-drive = Disco locale ({ $drive })
+disc-drive = Unità CD/DVD ({ $drive })
 unlabeled-volume = Volume da { $size }
 volume-name-local = Questo nome vale solo in Oxyde: il disco non viene modificato, e gli altri sistemi e applicazioni continuano a chiamarlo come prima. Svuota il campo per ripristinare il nome originale.
 

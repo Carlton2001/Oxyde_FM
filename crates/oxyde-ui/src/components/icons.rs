@@ -1,6 +1,10 @@
 mod colors;
+#[cfg(target_os = "windows")]
+mod menu_entry;
 mod system_cache;
 pub use colors::FileIconPalette;
+#[cfg(target_os = "windows")]
+pub(crate) use menu_entry::shell_entry_icon;
 
 use std::collections::HashSet;
 use std::sync::LazyLock;

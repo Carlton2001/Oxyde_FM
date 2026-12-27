@@ -170,61 +170,59 @@ fn render_body(
     for (index, drive) in dialog.drives.iter().enumerate() {
         let h = handle.clone();
         let selected = index == dialog.selected;
-        rows =
-            rows.child(
-                div()
-                    .id(("trash-drive", index))
-                    .when(index + 1 == dialog.drives.len(), |row| {
-                        row.rounded_b(rems(0.3125))
-                    })
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.5))
-                    .px(rems(0.75))
-                    .py(rems(0.625))
-                    .border_t(rems(0.0625))
-                    .border_color(theme.border)
-                    .bg(if selected {
-                        theme.selected
-                    } else {
-                        theme.surface
-                    })
-                    .text_color(if selected { theme.accent } else { theme.text })
-                    .when(!selected, |row| row.hover(|row| row.bg(theme.hover)))
-                    .child(
-                        svg()
-                            .path("icons/hard-drive.svg")
-                            .size(rems(0.8125))
-                            .flex_none()
-                            .text_color(if selected { theme.accent } else { theme.text }),
-                    )
-                    .child(div().flex_1().min_w_0().truncate().child(
-                        if cfg!(target_os = "windows") {
-                            format!("{} ({})", drive.label, drive.path.trim_end_matches('\\'))
+        rows = rows.child(
+            div()
+                .id(("trash-drive", index))
+                .when(index + 1 == dialog.drives.len(), |row| {
+                    row.rounded_b(rems(0.3125))
+                })
+                .flex()
+                .items_center()
+                .gap(rems(0.5))
+                .px(rems(0.75))
+                .py(rems(0.625))
+                .border_t(rems(0.0625))
+                .border_color(theme.border)
+                .bg(if selected {
+                    theme.selected
+                } else {
+                    theme.surface
+                })
+                .text_color(if selected { theme.accent } else { theme.text })
+                .when(!selected, |row| row.hover(|row| row.bg(theme.hover)))
+                .child(
+                    svg()
+                        .path("icons/hard-drive.svg")
+                        .size(rems(0.8125))
+                        .flex_none()
+                        .text_color(if selected { theme.accent } else { theme.text }),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .child(crate::format::drive_name(drive, cx)),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(if selected {
+                            theme.accent
                         } else {
-                            // Linux file managers name volumes alone.
-                            crate::format::drive_name(drive, cx)
-                        },
-                    ))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(if selected {
-                                theme.accent
-                            } else {
-                                theme.text_muted
-                            })
-                            .child(crate::format::format_size(
-                                drive.free_bytes,
-                                false,
-                                false,
-                                cx.i18n().language(),
-                            )),
-                    )
-                    .on_mouse_down(MouseButton::Left, move |_, _, cx| {
-                        h.update(cx, |this, cx| this.select_trash_drive(index, false, cx));
-                    }),
-            );
+                            theme.text_muted
+                        })
+                        .child(crate::format::format_size(
+                            drive.free_bytes,
+                            false,
+                            false,
+                            cx.i18n().language(),
+                        )),
+                )
+                .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                    h.update(cx, |this, cx| this.select_trash_drive(index, false, cx));
+                }),
+        );
     }
     table = table.child(crate::components::scroll_area::scroll_area(
         "trash-drive-scroll-state",

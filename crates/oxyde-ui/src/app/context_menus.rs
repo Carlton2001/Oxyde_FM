@@ -22,32 +22,22 @@ pub(crate) enum NativeMenuLevel {
     Pinned(String),
 }
 
-/// With system icons, the bitmap Windows gives the entry, which names the application behind
-/// it; otherwise Oxyde's icon for a command it recognizes, in the first level.
+/// The icon Windows gives the entry, as in its own menu; none when it gives none, since an
+/// identifier or a label does not tell what the command of a program does.
+#[cfg(target_os = "windows")]
 pub(super) fn native_entry_icon(
     entry: &oxyde_platform_api::models::WinMenuItem,
-    system_icons: bool,
-    first_level: bool,
 ) -> Option<crate::components::dropdown::IconName> {
-    #[cfg(target_os = "windows")]
-    let shell = entry
-        .icon
-        .as_ref()
-        .filter(|_| system_icons)
-        .and_then(crate::components::icons::menu_icon)
-        .map(crate::components::dropdown::IconName::ShellIcon);
-    #[cfg(not(target_os = "windows"))]
-    let shell = {
-        let _ = system_icons;
-        None
-    };
-    shell.or_else(|| {
-        first_level
-            .then(|| {
-                crate::components::dropdown::native_menu_icon(entry.verb.as_deref(), &entry.label)
-            })
-            .flatten()
-    })
+    let icon = entry.icon.clone();
+    icon.map(crate::components::dropdown::IconName::ShellEntry)
+}
+
+/// Only Windows has these menus.
+#[cfg(not(target_os = "windows"))]
+pub(super) fn native_entry_icon(
+    _entry: &oxyde_platform_api::models::WinMenuItem,
+) -> Option<crate::components::dropdown::IconName> {
+    None
 }
 
 /// Counts one native menu load until its Shell call returns.

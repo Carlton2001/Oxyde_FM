@@ -313,18 +313,13 @@ impl OxydeApp {
         let Some(h) = self.handle.clone() else {
             return;
         };
-        let system_icons = self.use_system_icons();
         let entries = self.without_own_commands(entries.to_vec(), cx.i18n());
         let Some(open) = &mut self.shell_pins.open else {
             return;
         };
         let shown = open.rows.len();
         open.rows = rows(&self.config.pinned_shell_entries, &entries, &open.rows);
-        let items: Vec<_> = open
-            .rows
-            .iter()
-            .map(|row| row_item(row, system_icons, &h))
-            .collect();
+        let items: Vec<_> = open.rows.iter().map(|row| row_item(row, &h)).collect();
         let Some(menu) = self
             .context_menus
             .first_mut()
@@ -468,13 +463,13 @@ pub(super) fn read_submenu(
     }
 }
 
-fn row_item(row: &Row, system_icons: bool, h: &Entity<OxydeApp>) -> DropdownItem {
+fn row_item(row: &Row, h: &Entity<OxydeApp>) -> DropdownItem {
     let entry = &row.entry;
     let (click, pin) = (h.clone(), verb(entry).to_owned());
     let mut item = DropdownItem::new(entry.label.clone(), move |_, cx| {
         click.update(cx, |this, cx| this.run_pinned_shell_entry(&pin, cx));
     });
-    item.icon = super::context_menus::native_entry_icon(entry, system_icons, true);
+    item.icon = super::context_menus::native_entry_icon(entry);
     item.is_dimmed = !row.offered;
     if entry.has_submenu {
         let (h, pin) = (h.clone(), verb(entry).to_owned());
