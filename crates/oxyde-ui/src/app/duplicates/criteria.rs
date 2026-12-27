@@ -8,15 +8,17 @@ use gpui::*;
 use oxyde_search::commands::duplicates::DuplicateSearchOptions;
 use serde::Deserialize;
 
-pub(super) const COUNT: usize = 4;
+pub(super) const COUNT: usize = 5;
+/// The first ones tell what is compared; the others what is left out.
+const COMPARED: usize = 3;
 
-/// In the order shown: name, size, content, then the folders left out.
+/// In the order shown: name, size, content, then the folders and the hard links left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Criteria([bool; COUNT]);
 
 impl Default for Criteria {
     fn default() -> Self {
-        Self([true, true, false, true])
+        Self([true, true, false, true, true])
     }
 }
 
@@ -27,19 +29,20 @@ impl From<DuplicateSearchOptions> for Criteria {
             options.by_size,
             options.by_content,
             options.skip_managed_folders,
+            options.skip_hard_links,
         ])
     }
 }
 
 impl Criteria {
-    /// As the preferences keep them. Those saved before folders could be left out hold
-    /// three values.
+    /// As the preferences keep them. Those saved before something could be left out hold
+    /// fewer values.
     pub(super) fn saved(value: Option<&serde_json::Value>) -> Self {
         let Some(saved) = value.and_then(|value| <Vec<bool>>::deserialize(value).ok()) else {
             return Self::default();
         };
         let mut criteria = Self::default();
-        if saved.len() < COUNT - 1 {
+        if saved.len() < COMPARED {
             return criteria;
         }
         for (value, saved) in criteria.0.iter_mut().zip(saved) {
@@ -53,18 +56,19 @@ impl Criteria {
     }
 
     pub(super) fn options(self) -> DuplicateSearchOptions {
-        let [by_name, by_size, by_content, skip_managed_folders] = self.0;
+        let [by_name, by_size, by_content, skip_managed_folders, skip_hard_links] = self.0;
         DuplicateSearchOptions {
             by_name,
             by_size,
             by_content,
             skip_managed_folders,
+            skip_hard_links,
         }
     }
 
     /// Whether something is compared.
     pub(super) fn compares(self) -> bool {
-        self.0[..COUNT - 1].contains(&true)
+        self.0[..COMPARED].contains(&true)
     }
 }
 
@@ -108,13 +112,24 @@ impl DuplicateWindow {
                 .mb(rems(0.5)),
             )
             .child(comparisons)
-            .child(panel().mt(rems(0.75)).child(self.criterion(
-                compared.len(),
-                Message::DuplicateSkipManaged,
-                theme,
-                window,
-                cx,
-            )))
+            .child(
+                panel()
+                    .mt(rems(0.75))
+                    .child(self.criterion(
+                        COMPARED,
+                        Message::DuplicateSkipManaged,
+                        theme,
+                        window,
+                        cx,
+                    ))
+                    .child(self.criterion(
+                        COMPARED + 1,
+                        Message::DuplicateSkipHardLinks,
+                        theme,
+                        window,
+                        cx,
+                    )),
+            )
     }
 
     fn criterion(

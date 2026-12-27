@@ -1290,6 +1290,7 @@ duplicate-tab-title = Duplicados
 duplicate-searched-in = Duplicados en { $folders }
 
 duplicate-skip-managed = Omitir las carpetas del sistema y de las aplicaciones
+duplicate-skip-hard-links = Omitir los enlaces físicos
 
 results-edit = Modificar…
 

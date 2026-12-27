@@ -300,3 +300,24 @@ fn small_and_larger_files_share_the_last_pass() {
     assert_eq!(progress.total, 40);
     assert!(progress.current <= 40);
 }
+
+#[test]
+fn the_names_of_one_file_are_left_out_on_demand_but_not_beside_a_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let [a, link, copy] = ["a", "link", "copy"].map(|name| root.path().join(name));
+    std::fs::write(&a, b"content").unwrap();
+    std::fs::hard_link(&a, &link).unwrap();
+    let groups = |paths: &[&PathBuf], skip_hard_links| {
+        let options = DuplicateSearchOptions {
+            by_size: true,
+            skip_hard_links,
+            ..Default::default()
+        };
+        let files = paths.iter().map(|path| scanned(path)).collect();
+        publish(vec![(7, files)], &options, &AtomicBool::new(false)).len()
+    };
+    assert_eq!(groups(&[&a, &link], false), 1);
+    assert_eq!(groups(&[&a, &link], true), 0);
+    std::fs::write(&copy, b"content").unwrap();
+    assert_eq!(groups(&[&a, &link, &copy], true), 1);
+}

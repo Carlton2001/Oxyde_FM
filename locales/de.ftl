@@ -1290,6 +1290,7 @@ duplicate-tab-title = Duplikate
 duplicate-searched-in = Duplikate in { $folders }
 
 duplicate-skip-managed = System- und Anwendungsordner überspringen
+duplicate-skip-hard-links = Harte Verknüpfungen überspringen
 
 results-edit = Bearbeiten…
 

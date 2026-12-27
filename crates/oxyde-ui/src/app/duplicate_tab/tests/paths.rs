@@ -9,6 +9,7 @@ fn a_location_gives_back_its_roots_and_options() {
         by_name: true,
         by_content: true,
         skip_managed_folders: true,
+        skip_hard_links: true,
         ..Default::default()
     };
     let path = duplicates_path(&roots, options);

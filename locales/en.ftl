@@ -997,6 +997,7 @@ duplicate-disk = Disk #{ $disk }
 duplicate-tab-title = Duplicates
 duplicate-searched-in = Duplicates in { $folders }
 duplicate-skip-managed = Skip system and application folders
+duplicate-skip-hard-links = Skip hard links
 results-edit = Edit…
 results-stop = Stop
 results-stopped = Search stopped.

@@ -71,6 +71,9 @@ pub struct DuplicateSearchOptions {
     /// Leaves out the folders the system and the applications fill, unless given.
     #[serde(default)]
     pub skip_managed_folders: bool,
+    /// Leaves out the groups that are one file under several names, which free nothing.
+    #[serde(default)]
+    pub skip_hard_links: bool,
 }
 
 const PARTIAL_HASH_SIZE: usize = 4096;
@@ -196,7 +199,9 @@ fn publish(
                 ));
             }
         }
-        if files.len() > 1 {
+        let one_file = options.skip_hard_links
+            && is_one_file(files.iter().map(|file| file.path.as_str()), cancel);
+        if files.len() > 1 && !one_file {
             files.sort_by(|a, b| a.path.cmp(&b.path));
             result_groups.push(DuplicateGroup {
                 size: if options.by_size || options.by_content {

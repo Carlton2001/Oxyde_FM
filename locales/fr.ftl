@@ -1003,6 +1003,7 @@ duplicate-disk = Disque #{ $disk }
 duplicate-tab-title = Doublons
 duplicate-searched-in = Doublons dans { $folders }
 duplicate-skip-managed = Ignorer les dossiers système et d’applications
+duplicate-skip-hard-links = Ignorer les liens physiques
 results-edit = Modifier…
 results-stop = Arrêter
 results-stopped = Recherche arrêtée.
