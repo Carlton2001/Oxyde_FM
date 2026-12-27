@@ -77,3 +77,12 @@ fn an_item_gone_from_under_the_pointer_is_found_out_at_the_next_frame() {
     session.timing.enter("b".into());
     assert!(!session.timing.leave("a"));
 }
+
+#[test]
+fn a_change_before_the_tooltip_shows_waits_for_it() {
+    let mut session = Session::default();
+    session.timing.enter("a".into());
+    session.refresh = Some(std::rc::Rc::new(|_, _| unreachable!()));
+    assert!(session.due_refresh().is_none());
+    assert!(session.refresh.is_some());
+}

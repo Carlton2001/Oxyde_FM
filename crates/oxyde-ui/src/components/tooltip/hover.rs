@@ -98,6 +98,13 @@ impl Session {
         self.timing.hovered.clone().filter(|_| !drawn)
     }
 
+    /// The tooltip to build again. A change during the delay before it shows stays noted until
+    /// it does: what was prepared at the start of that delay is already out of date.
+    fn due_refresh(&mut self) -> Option<Builder> {
+        self.tooltip.as_ref()?;
+        self.refresh.take()
+    }
+
     fn clear(&mut self) {
         self.timing.reset();
         self.tooltip = None;
@@ -541,7 +548,7 @@ pub(crate) fn region_container(
                 .windows
                 .get_mut(&id)
                 .unwrap();
-            if let Some(builder) = session.refresh.take().filter(|_| session.tooltip.is_some()) {
+            if let Some(builder) = session.due_refresh() {
                 let (key, revision) = (session.timing.hovered.clone(), session.timing.revision);
                 if let Some(key) = key {
                     let view = builder(window, cx);
