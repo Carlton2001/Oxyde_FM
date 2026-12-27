@@ -178,7 +178,11 @@ fn a_refused_password_is_told_from_another_failure() {
         ));
     }
     assert!(matches!(
-        unlock("/org/freedesktop/UDisks2/drives/key", "password"),
+        unlock(
+            "/org/freedesktop/UDisks2/drives/key",
+            "password",
+            Default::default()
+        ),
         Err(VolumeError::Other(_))
     ));
 }

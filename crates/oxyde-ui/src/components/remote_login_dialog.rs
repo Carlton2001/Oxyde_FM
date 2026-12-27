@@ -3,32 +3,16 @@
 use crate::app::OxydeApp;
 use crate::components::dialog;
 use crate::components::modal::{form_row, Modal};
+use crate::components::password_save;
 use crate::elements::button::ButtonVariant;
 use crate::elements::pointer_click::PointerClickExt;
 use crate::i18n::{I18nContext, Message};
-use crate::platform::PasswordSave;
 use crate::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 
 const ANONYMOUS: usize = 0;
 const REMEMBER: usize = 1;
-/// The choices of GTK's mount dialog, in its order.
-const SAVES: [(PasswordSave, Message); 3] = [
-    (PasswordSave::Never, Message::RemoteRememberNever),
-    (PasswordSave::Session, Message::RemoteRememberSession),
-    (PasswordSave::Permanently, Message::RemoteRememberAlways),
-];
-
-/// The next choice, wrapping, for arrow keys and Space.
-fn cycled(save: PasswordSave, backwards: bool) -> PasswordSave {
-    let index = SAVES
-        .iter()
-        .position(|(choice, _)| *choice == save)
-        .unwrap_or(0);
-    let step = if backwards { SAVES.len() - 1 } else { 1 };
-    SAVES[(index + step) % SAVES.len()].0
-}
 const CANCEL: usize = 2;
 const CONNECT: usize = 3;
 
@@ -120,43 +104,17 @@ pub(crate) fn render_remote_login_dialog(
         body = body.child(form_row(cx.i18n().text(label), field, cx));
     }
     if prompt.saving && !login.anonymous {
-        // GTK's stacked radio sentences under the fields; one focus stop for the group.
-        let mut choices = div()
-            .id("remote-remember")
-            .track_focus(&login.controls[REMEMBER])
-            .flex()
-            .flex_col()
-            .min_w_0();
-        let group_ring =
-            crate::elements::focus_ring::keyboard_focused(&login.controls[REMEMBER], window);
-        for (index, (save, label)) in SAVES.into_iter().enumerate() {
-            let select = handle.clone();
-            choices = choices.child(
-                div()
-                    .id(("remote-remember-choice", index))
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.5))
-                    .py_1()
-                    .min_w_0()
-                    // The group is one focus stop: the ring marks its chosen radio.
-                    .child(crate::elements::focus_ring::focus_ring(
-                        crate::elements::radio::radio(theme, login.save == save),
-                        group_ring && login.save == save,
-                        true,
-                        theme,
-                    ))
-                    .child(div().min_w_0().child(cx.i18n().text(label)))
-                    .on_click(move |_, window, cx| {
-                        select.update(cx, |view, cx| {
-                            if let Some(login) = &view.remote_login {
-                                window.focus(&login.controls[REMEMBER], cx);
-                            }
-                            view.set_remote_password_save(save, cx);
-                        })
-                    }),
-            );
-        }
+        let select = handle.clone();
+        let choices = password_save::choices(
+            "remote-remember",
+            login.save,
+            &login.controls[REMEMBER],
+            move |save, cx| {
+                select.update(cx, |view, cx| view.set_remote_password_save(save, cx));
+            },
+            window,
+            cx,
+        );
         body = body.child(form_row(SharedString::default(), choices, cx));
     }
     if prompt.retry {
@@ -239,14 +197,13 @@ pub(crate) fn render_remote_login_dialog(
                         dialog::cycle(&order, event.keystroke.modifiers.shift, window, cx);
                     }
                     "space" if focused(ANONYMOUS) => view.toggle_remote_anonymous(cx),
-                    "space" | "right" | "left" | "down" | "up" if focused(REMEMBER) => {
-                        let save = cycled(
-                            login.save,
-                            matches!(event.keystroke.key.as_str(), "left" | "up"),
-                        );
+                    "enter" => view.answer_remote_login(false, window, cx),
+                    key if focused(REMEMBER) => {
+                        let Some(save) = password_save::stepped(login.save, key) else {
+                            return;
+                        };
                         view.set_remote_password_save(save, cx);
                     }
-                    "enter" => view.answer_remote_login(false, window, cx),
                     _ => return,
                 }
                 cx.stop_propagation();

@@ -1,5 +1,6 @@
 //! UDisks2 client: block devices with a filesystem, the drive that holds them, and the
 //! calls that unlock, mount, unmount and eject them.
+use crate::platform::VeraCryptOptions;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -207,10 +208,18 @@ pub(super) fn mount(object: &str) -> zbus::Result<String> {
     })
 }
 
-/// `Encrypted.Unlock`, which returns the block of the unlocked volume.
-pub(super) fn unlock(object: &str, password: &str) -> zbus::Result<String> {
+/// `Encrypted.Unlock`, which returns the block of the unlocked volume and heeds `options` for
+/// VeraCrypt alone.
+pub(super) fn unlock(
+    object: &str,
+    password: &str,
+    options: VeraCryptOptions,
+) -> zbus::Result<String> {
     with_connection(|connection| {
-        let options: HashMap<&str, Value> = HashMap::new();
+        let options = HashMap::from([
+            ("pim", Value::from(options.pim)),
+            ("hidden", Value::from(options.hidden)),
+        ]);
         let unlocked: zbus::zvariant::OwnedObjectPath =
             Proxy::new(connection, SERVICE, object, ENCRYPTED)?
                 .call("Unlock", &(password, options))?;

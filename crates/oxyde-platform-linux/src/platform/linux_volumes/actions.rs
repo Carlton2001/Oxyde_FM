@@ -1,8 +1,9 @@
 //! Unlocking, mounting, unmounting and ejection through UDisks2. The calls let polkit ask for
 //! authentication, as GNOME does; they block until the user answers.
 use super::layers;
+use super::secrets;
 use super::udisks::{self, Block, ENCRYPTED};
-use crate::platform::VolumeError;
+use crate::platform::{PasswordForm, PasswordSave, VeraCryptOptions, VolumeError};
 use std::time::{Duration, Instant};
 
 const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
@@ -21,10 +22,55 @@ pub(super) struct Release {
 }
 
 /// Mounts a block listed by `inventory::unmounted` where UDisks2 chooses, under
-/// `/run/media/$USER`.
+/// `/run/media/$USER`. A locked one opens with the password kept in the keyring, if any.
 pub(super) fn mount(id: &str) -> Result<String, VolumeError> {
     check_block(id)?;
-    udisks::mount(id).map_err(mount_error)
+    let blocks = udisks::blocks().map_err(volume_error)?;
+    match blocks.iter().find(|block| block.object == id) {
+        Some(block) if layers::is_locked(block, &blocks) => unlock_with_kept(block, &blocks),
+        _ => udisks::mount(id).map_err(mount_error),
+    }
+}
+
+fn unlock_with_kept(block: &Block, blocks: &[Block]) -> Result<String, VolumeError> {
+    // Without a UUID, as VeraCrypt volumes, nothing would tell whose password it is.
+    let kept = (!block.uuid.is_empty()).then(|| secrets::lookup(&block.uuid));
+    let form = PasswordForm {
+        saving: matches!(kept, Some(Ok(_))),
+        // UDisks2 only tells them from random data once unlocked.
+        veracrypt: matches!(block.id_type.as_str(), "crypto_TCRYPT" | "crypto_unknown"),
+    };
+    let password = match kept {
+        Some(Ok(Some(password))) => password,
+        Some(Err(error)) => {
+            log::info!("No keyring for the password of {}: {error}", block.object);
+            return Err(VolumeError::PasswordRequired(form));
+        }
+        _ => return Err(VolumeError::PasswordRequired(form)),
+    };
+    match open(block, &password, Default::default(), blocks) {
+        // Changed since: the one the user types replaces it.
+        Err(VolumeError::WrongPassword) => Err(VolumeError::PasswordRequired(form)),
+        result => result,
+    }
+}
+
+/// Keeps the password of an encrypted block in the keyring, or forgets it.
+pub(super) fn save_password(
+    id: &str,
+    password: &str,
+    save: PasswordSave,
+    label: &str,
+) -> Result<(), VolumeError> {
+    let blocks = udisks::blocks().map_err(volume_error)?;
+    let uuid = blocks
+        .iter()
+        .find(|block| block.object == id)
+        .map(|block| block.uuid.as_str())
+        .filter(|uuid| !uuid.is_empty())
+        .ok_or_else(|| VolumeError::Other(format!("{id} has no UUID")))?;
+    secrets::save(uuid, password, save, label)
+        .map_err(|error| VolumeError::Other(error.to_string()))
 }
 
 fn check_block(id: &str) -> Result<(), VolumeError> {
@@ -46,22 +92,40 @@ fn mount_error(error: zbus::Error) -> VolumeError {
 /// Unlocks an encrypted block listed by `inventory::unmounted` and mounts what it holds: its
 /// filesystem, or the largest of its LVM volumes, the others being listed beside it. One that
 /// gives nothing to mount is locked again.
-pub(super) fn unlock(id: &str, password: &str) -> Result<String, VolumeError> {
+pub(super) fn unlock(
+    id: &str,
+    password: &str,
+    options: VeraCryptOptions,
+) -> Result<String, VolumeError> {
     check_block(id)?;
-    let before = udisks::blocks().map_err(volume_error)?;
-    let bitlocker = before
+    let blocks = udisks::blocks().map_err(volume_error)?;
+    let block = blocks
         .iter()
-        .any(|block| block.object == id && block.id_type == "BitLocker");
-    let volume = udisks::unlock(id, password).map_err(|error| match volume_error(error) {
-        VolumeError::Other(detail) if refused_password(&detail, bitlocker) => {
-            VolumeError::WrongPassword
+        .find(|block| block.object == id)
+        .ok_or_else(|| VolumeError::Other(format!("{id} is gone")))?;
+    open(block, password, options, &blocks)
+}
+
+/// `before` is what the system listed while `block` was locked.
+fn open(
+    block: &Block,
+    password: &str,
+    options: VeraCryptOptions,
+    before: &[Block],
+) -> Result<String, VolumeError> {
+    let bitlocker = block.id_type == "BitLocker";
+    let volume = udisks::unlock(&block.object, password, options).map_err(|error| {
+        match volume_error(error) {
+            VolumeError::Other(detail) if refused_password(&detail, bitlocker) => {
+                VolumeError::WrongPassword
+            }
+            error => error,
         }
-        error => error,
     })?;
-    let mounted = mount_unlocked(&volume, &before);
+    let mounted = mount_unlocked(&volume, before);
     if mounted.is_err() {
         // One whose LVM volumes the system started is in use, and stays unlocked for them.
-        lock(id);
+        lock(&block.object);
     }
     mounted
 }

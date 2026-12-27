@@ -2,7 +2,8 @@
 //! (Linux), and Windows asks BitLocker's in a window of its own.
 use super::password_prompt::{PasswordAsker, PasswordPrompt};
 use super::*;
-use crate::platform::{UnmountedVolume, VolumeError};
+use crate::components::input::{TextInput, TextInputOptions};
+use crate::platform::{PasswordForm, PasswordSave, UnmountedVolume, VeraCryptOptions, VolumeError};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -11,11 +12,36 @@ use std::sync::{
 pub(crate) struct VolumePasswordPrompt {
     pub volume: UnmountedVolume,
     pub field: PasswordPrompt,
+    /// How long to keep the password, and the focus of the choice, where it can be kept.
+    pub save: Option<(PasswordSave, FocusHandle)>,
+    pub veracrypt: Option<VeraCryptFields>,
     then: AfterMount,
     /// The pane active at the request, where the volume opens.
     pane: String,
     /// Tells a running attempt that nobody waits for it any more.
     cancelled: Arc<AtomicBool>,
+}
+
+pub(crate) struct VeraCryptFields {
+    pub pim: Entity<TextInput>,
+    /// Kept as typed, as `PasswordPrompt::value`.
+    typed_pim: String,
+    pub hidden: bool,
+    pub hidden_focus: FocusHandle,
+}
+
+impl VolumePasswordPrompt {
+    /// The typed PIM, 0 when there is none; `None` while it is not a number.
+    pub(crate) fn pim(&self) -> Option<u32> {
+        let typed = self
+            .veracrypt
+            .as_ref()
+            .map_or("", |fields| fields.typed_pim.trim());
+        if typed.is_empty() {
+            return Some(0);
+        }
+        typed.parse().ok()
+    }
 }
 
 pub(crate) const ASKER: PasswordAsker = PasswordAsker {
@@ -25,14 +51,15 @@ pub(crate) const ASKER: PasswordAsker = PasswordAsker {
 
 impl OxydeApp {
     /// Asks the password of a locked volume over the main window, then unlocks it and opens it
-    /// as `then` says.
+    /// as `then` says in `pane`.
     pub(super) fn ask_volume_password(
         &mut self,
         volume: UnmountedVolume,
+        form: PasswordForm,
         then: AfterMount,
+        pane: String,
         cx: &mut Context<Self>,
     ) {
-        let pane = self.state.active_pane_id.clone();
         let Some(window) = self.current_main_window() else {
             return;
         };
@@ -45,6 +72,13 @@ impl OxydeApp {
                     this.volume_password = Some(VolumePasswordPrompt {
                         volume,
                         field: PasswordPrompt::new(false, ASKER, window, cx),
+                        save: (form.saving).then(|| (PasswordSave::Never, cx.focus_handle())),
+                        veracrypt: (form.veracrypt).then(|| VeraCryptFields {
+                            pim: pim_input(window, cx),
+                            typed_pim: String::new(),
+                            hidden: false,
+                            hidden_focus: cx.focus_handle(),
+                        }),
                         then,
                         pane,
                         cancelled: Default::default(),
@@ -54,6 +88,53 @@ impl OxydeApp {
             });
         })
         .detach();
+    }
+
+    pub(crate) fn set_volume_password_save(&mut self, save: PasswordSave, cx: &mut Context<Self>) {
+        if let Some((kept, _)) =
+            (self.volume_password.as_mut()).and_then(|prompt| prompt.save.as_mut())
+        {
+            *kept = save;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn toggle_hidden_volume(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(fields) =
+            (self.volume_password.as_mut()).and_then(|prompt| prompt.veracrypt.as_mut())
+        {
+            fields.hidden = !fields.hidden;
+            window.focus(&fields.hidden_focus, cx);
+            cx.notify();
+        }
+    }
+
+    /// Space and the arrows, on the choices beside the password; false leaves the key.
+    pub(crate) fn press_volume_password_key(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(prompt) = &self.volume_password else {
+            return false;
+        };
+        if let Some((save, focus)) = &prompt.save {
+            if focus.is_focused(window) {
+                let stepped = crate::components::password_save::stepped(*save, key);
+                if let Some(save) = stepped {
+                    self.set_volume_password_save(save, cx);
+                }
+                return stepped.is_some();
+            }
+        }
+        let on_hidden = (prompt.veracrypt.as_ref())
+            .is_some_and(|fields| fields.hidden_focus.is_focused(window));
+        if on_hidden && key == "space" {
+            self.toggle_hidden_volume(window, cx);
+            return true;
+        }
+        false
     }
 
     /// Cancels, or tries the typed password in the background, where deriving the key takes a
@@ -84,9 +165,27 @@ impl OxydeApp {
         else {
             return;
         };
+        let Some(pim) = prompt.pim() else {
+            return;
+        };
+        let hidden = (prompt.veracrypt.as_ref()).is_some_and(|fields| fields.hidden);
+        let options = VeraCryptOptions { pim, hidden };
         prompt.field.checking = true;
         let password = std::mem::take(&mut prompt.field.value);
         let id = prompt.volume.id.clone();
+        let mut args = FluentArgs::new();
+        args.set(
+            "name",
+            crate::components::sidebar::volume_row::name(&prompt.volume, cx),
+        );
+        let keeping = prompt.save.as_ref().map(|(save, _)| Keeping {
+            id: id.clone(),
+            password: password.clone(),
+            save: *save,
+            label: (cx.i18n())
+                .text_with_args(Message::VolumePasswordLabel, &args)
+                .to_string(),
+        });
         let (then, pane) = (prompt.then, prompt.pane.clone());
         let cancelled = prompt.cancelled.clone();
         self.mounting_volume = Some(id.clone());
@@ -95,7 +194,7 @@ impl OxydeApp {
             let given_up = cancelled.clone();
             let result = tokio::task::spawn_blocking(move || {
                 let volumes = crate::platform::platform().volumes();
-                let path = volumes.unlock(&id, &password)?;
+                let path = volumes.unlock(&id, &password, options)?;
                 if given_up.load(Ordering::Acquire) {
                     // Cancelled meanwhile: unmounting locks it again.
                     volumes.unmount(&path)?;
@@ -130,7 +229,41 @@ impl OxydeApp {
                         let _ = window.update(cx, |_, window, cx| window.focus(&focus, cx));
                     });
                 }
+                if let Some(keeping) = keeping.filter(|_| matches!(result, Ok(Ok(_)))) {
+                    this.keep_volume_password(keeping, cx);
+                }
                 this.finish_mount(result, then, pane, cx);
+            });
+        })
+        .detach();
+    }
+
+    /// Keeps the password that opened a volume, or forgets the one it replaces. The volume is
+    /// already shown: the system may ask to unlock the keyring first.
+    fn keep_volume_password(&mut self, keeping: Keeping, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let result = tokio::task::spawn_blocking(move || {
+                crate::platform::platform().volumes().save_password(
+                    &keeping.id,
+                    &keeping.password,
+                    keeping.save,
+                    &keeping.label,
+                )
+            })
+            .await;
+            let error = match result {
+                Ok(Ok(())) => return,
+                Ok(Err(error)) => error.to_string(),
+                Err(error) => error.to_string(),
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.toast(
+                    ToastKind::Error,
+                    Message::VolumePasswordNotSaved,
+                    error,
+                    0,
+                    cx,
+                );
             });
         })
         .detach();
@@ -208,4 +341,50 @@ impl OxydeApp {
             prompt.cancelled.store(true, Ordering::Release);
         }
     }
+}
+
+/// A password to keep, and the name the system lists it under.
+struct Keeping {
+    id: String,
+    password: zeroize::Zeroizing<String>,
+    save: PasswordSave,
+    label: String,
+}
+
+fn pim_input(window: &mut Window, cx: &mut Context<OxydeApp>) -> Entity<TextInput> {
+    let handle = cx.entity();
+    let (change, submit, cancel, menu) = (handle.clone(), handle.clone(), handle.clone(), handle);
+    let placeholder = cx.i18n().text(Message::PatternOptional);
+    cx.new(|cx| {
+        TextInput::new(
+            cx,
+            placeholder,
+            String::new(),
+            move |text, _, cx| {
+                change.update(cx, |this, cx| {
+                    if let Some(fields) =
+                        (this.volume_password.as_mut()).and_then(|prompt| prompt.veracrypt.as_mut())
+                    {
+                        fields.typed_pim = text.to_string();
+                        cx.notify();
+                    }
+                })
+            },
+            move |window, cx| {
+                submit.update(cx, |this, cx| {
+                    this.answer_volume_password(false, window, cx)
+                })
+            },
+            move |window, cx| {
+                cancel.update(cx, |this, cx| this.answer_volume_password(true, window, cx))
+            },
+            move |input, selected, point, window, cx| {
+                menu.update(cx, |this, cx| {
+                    this.open_text_context_menu(input, selected, point, window, cx)
+                })
+            },
+            TextInputOptions::default(),
+            window,
+        )
+    })
 }

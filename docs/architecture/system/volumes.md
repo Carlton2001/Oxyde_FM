@@ -9,14 +9,14 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 | Group | Methods |
 | --- | --- |
 | Listing | `list`, `roots`, `mount_points`, `unmounted`, `portable`, `watch`, `polls`, `write_protection` |
-| Actions | `actions`, `mount`, `unlock`, `open_unlock_window`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
+| Actions | `actions`, `mount`, `unlock`, `save_password`, `open_unlock_window`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
 | Hardware | `is_ssd`, `is_internal_ssd`, `physical_disk_id` |
 | Images | `mounted_disk_images`, `mount_disk_image`, `unmount_disk_image` |
 
 - A `DriveInfo` is identified by path; `file_system`, `device` and the disk model show in Properties.
 - `volume_id` is the filesystem UUID (`None` on Windows, network mounts, without UDisks2).
 - `UnmountedVolume` is a separate list (empty on Windows); `as_drive()` gives it actions and Properties.
-- `VolumeError`: `Cancelled` (no message), `NotAuthorized`, `Busy`, `WindowsHibernated`, `WrongPassword`, `NoFileSystem`, `Other`.
+- `VolumeError`: `Cancelled` (no message), `NotAuthorized`, `Busy`, `WindowsHibernated`, `PasswordRequired`, `WrongPassword`, `NoFileSystem`, `Other`.
 - `locked`, on both, tells an encrypted volume the system cannot read yet: a padlock in the sidebar. A `DriveInfo` is only locked on Windows, an `UnmountedVolume` only on Linux.
 
 `actions` is pure:
@@ -38,6 +38,7 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 | `inventory.rs` | Pure mapping to `DriveInfo`, tested on fixtures |
 | `actions.rs` | Unlock, mount, unmount and eject, polkit dialogs |
 | `layers.rs` | What an unlocked or LVM volume lies on |
+| `secrets.rs` | Passwords of encrypted volumes in the keyring |
 | `format.rs` | Opens GNOME Disks |
 | `holders.rs` | Names processes holding a busy volume |
 | `watch.rs`, `signals.rs` | Mount table and UDisks2 signals |
@@ -63,13 +64,15 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 
 LUKS, BitLocker and VeraCrypt volumes that UDisks2 recognizes, as in Nautilus.
 
-- A locked one is dimmed under Drives. A click, or Unlock in its menu, asks its password (`app/volume_password.rs`, whose window `app/password_prompt.rs` shares with archives), then mounts it. A wrong one keeps the window open; nothing is remembered.
+- A locked one is dimmed under Drives. A click, or Unlock in its menu, calls `mount`, which opens it with the password kept in the keyring, else gives `PasswordRequired` and what to ask. The window (`app/volume_password.rs`, sharing `app/password_prompt.rs` with archives) then calls `unlock`. A wrong password keeps it open.
+- Passwords are kept as GVfs keeps them, by the UUID of the volume (`secrets.rs`, Secret Service): Nautilus and Oxyde find each other's. The window offers GTK's three durations, as for servers. One that no longer opens the volume is replaced, or deleted when the new one is not kept. The keyring may ask for its own password first. Nothing is offered without a keyring, nor for a volume without a UUID, such as VeraCrypt's.
+- VeraCrypt: UDisks2 looks for such volumes only when `/etc/udisks2/tcrypt.conf` exists (an empty file; restart `udisks2`). Without it neither Nautilus nor Oxyde lists them. It then lists as locked any disk filled with random data (`crypto_unknown`). The window also asks the PIM and whether to open the hidden volume, as Nautilus does. A wrong password takes about 8 s to refuse, twice that for a hidden volume: every hash is tried.
 - libblockdev only tells a wrong password by its text (`actions::refused_password`), and as an invalid argument for BitLocker.
 - Unmounting locks it again, and ejecting locks every volume of the drive.
 - Over LVM, as Ubuntu and older Fedora encrypt their disk, the largest logical volume is mounted and the others are listed, once the system has started them (5 s at most). Unmounting leaves the disk unlocked: stopping LVM is not Oxyde's to do.
 - A Fedora whose `/etc/lvm/devices/system.devices` does not name the disk does not start them: the volume is locked again, with a message (`NoFileSystem`).
-- Not offered: key files, a VeraCrypt volume that UDisks2 cannot tell from noise, and the passwords kept by GNOME Keyring.
-- With a real encrypted disk: `tests/encrypted.rs`, ignored by default, whose header names its variables.
+- Not offered: key files, and a Windows system disk encrypted by VeraCrypt.
+- With a real encrypted disk: `tests/encrypted.rs`, and with a real keyring: `tests/secrets.rs`. Both are ignored by default, and their headers tell how to run them.
 
 ### Disk images
 

@@ -1,7 +1,8 @@
 //! Linux volume domain: UDisks2 inventory, unmounting and ejection, mount table fallback
 //! and notifications.
 use super::{
-    DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, Volumes, WriteProtection,
+    DriveActions, MountedDiskImage, PasswordSave, UnmountedVolume, VeraCryptOptions, VolumeError,
+    Volumes, WriteProtection,
 };
 use crate::models::DriveInfo;
 
@@ -21,6 +22,7 @@ mod kiod;
 mod layers;
 mod mounts;
 mod protection;
+mod secrets;
 mod signals;
 mod udisks;
 mod usb;
@@ -175,8 +177,23 @@ impl Volumes for LinuxVolumes {
         actions::mount(id)
     }
 
-    fn unlock(&self, id: &str, password: &str) -> Result<String, VolumeError> {
-        actions::unlock(id, password)
+    fn unlock(
+        &self,
+        id: &str,
+        password: &str,
+        options: VeraCryptOptions,
+    ) -> Result<String, VolumeError> {
+        actions::unlock(id, password, options)
+    }
+
+    fn save_password(
+        &self,
+        id: &str,
+        password: &str,
+        save: PasswordSave,
+        label: &str,
+    ) -> Result<(), VolumeError> {
+        actions::save_password(id, password, save, label)
     }
 
     fn unmount(&self, path: &str) -> Result<(), VolumeError> {

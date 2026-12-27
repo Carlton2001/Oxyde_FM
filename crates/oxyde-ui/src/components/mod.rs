@@ -20,6 +20,7 @@ pub(crate) mod open_many_confirmation;
 pub(crate) mod open_with_dialog;
 pub mod operations;
 pub(crate) mod password_dialog;
+pub(crate) mod password_save;
 pub(crate) mod popup;
 pub(crate) mod quit_confirmation;
 pub(crate) mod regex_field;

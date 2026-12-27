@@ -1,5 +1,5 @@
 //! Volume domain: drive inventory, change notifications, ejection and disk images.
-use super::MountedDiskImage;
+use super::{MountedDiskImage, PasswordSave};
 use crate::commands::volume_format::{
     FormatFailure, FormatProgress, FormatRequest, FormatTarget, VolumeUsers,
 };
@@ -105,6 +105,24 @@ impl WriteProtection {
     }
 }
 
+/// What to ask for an encrypted volume beside its password.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PasswordForm {
+    /// `save_password` can keep the password.
+    pub saving: bool,
+    /// A VeraCrypt volume, or what may be one: `VeraCryptOptions` go with its password.
+    pub veracrypt: bool,
+}
+
+/// What a VeraCrypt volume may need beside its password; ignored for the others.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VeraCryptOptions {
+    /// 0 when it was created without one.
+    pub pim: u32,
+    /// Opens the volume hidden in the free space of this one.
+    pub hidden: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VolumeError {
     /// The user dismissed the authentication dialog: nothing to report.
@@ -117,6 +135,8 @@ pub enum VolumeError {
     WindowsHibernated,
     /// A phone that only charges, or is locked: it is there, and holds nothing.
     SharesNothing,
+    /// `mount` was given a `locked` volume whose password the system does not keep.
+    PasswordRequired(PasswordForm),
     /// `unlock` was given another password than the volume's.
     WrongPassword,
     /// The volume is unlocked, and holds no filesystem to mount: LVM volumes, or nothing.
@@ -133,6 +153,7 @@ impl std::fmt::Display for VolumeError {
             Self::NotAuthorized => formatter.write_str("Not authorized"),
             Self::WindowsHibernated => formatter.write_str("Windows is hibernated"),
             Self::SharesNothing => formatter.write_str("The device shares no files"),
+            Self::PasswordRequired(_) => formatter.write_str("The volume needs its password"),
             Self::WrongPassword => formatter.write_str("Wrong password"),
             Self::NoFileSystem => formatter.write_str("The volume holds no known filesystem"),
             Self::Other(detail) => formatter.write_str(detail),
@@ -193,8 +214,26 @@ pub trait Volumes: Send + Sync {
     }
     /// Unlocks a `locked` volume, mounts it and returns its mount point. Unmounting it locks
     /// it again.
-    fn unlock(&self, _id: &str, _password: &str) -> Result<String, VolumeError> {
+    fn unlock(
+        &self,
+        _id: &str,
+        _password: &str,
+        _options: VeraCryptOptions,
+    ) -> Result<String, VolumeError> {
         Err(VolumeError::Other("Unlocking is not supported".into()))
+    }
+    /// Keeps the password of an encrypted volume for `mount`, under `label` in the system's
+    /// own list, or forgets it.
+    fn save_password(
+        &self,
+        _id: &str,
+        _password: &str,
+        _save: PasswordSave,
+        _label: &str,
+    ) -> Result<(), VolumeError> {
+        Err(VolumeError::Other(
+            "Keeping passwords is not supported".into(),
+        ))
     }
     /// Opens the system's own window that unlocks a `locked` drive; blocks until it closes or
     /// the drive opens.

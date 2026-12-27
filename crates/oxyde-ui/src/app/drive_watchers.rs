@@ -364,22 +364,15 @@ impl OxydeApp {
     }
 
     /// Mounts a sidebar volume in the background, then opens it as `then` asks, in the pane
-    /// active at the request. An encrypted one asks its password first.
+    /// active at the request. An encrypted one asks its password, unless the system keeps it.
     pub(crate) fn mount_volume(&mut self, id: String, then: AfterMount, cx: &mut Context<Self>) {
         self.context_menus.clear();
         if self.mounting_volume.is_some() || self.ejecting_drive {
             return;
         }
-        let locked = self
-            .places
-            .unmounted_volumes
-            .iter()
-            .find(|volume| volume.id == id && volume.locked);
-        if let Some(volume) = locked.cloned() {
-            self.ask_volume_password(volume, then, cx);
-            cx.notify();
-            return;
-        }
+        let volume = (self.places.unmounted_volumes.iter())
+            .find(|volume| volume.id == id)
+            .cloned();
         self.mounting_volume = Some(id.clone());
         let origin_pane = self.state.active_pane_id.clone();
         cx.notify();
@@ -390,6 +383,16 @@ impl OxydeApp {
             })
             .await;
             let _ = this.update(cx, |this, cx| {
+                if let (
+                    Ok(Err(crate::platform::VolumeError::PasswordRequired(form))),
+                    Some(volume),
+                ) = (&result, volume)
+                {
+                    this.mounting_volume = None;
+                    this.ask_volume_password(volume, *form, then, origin_pane, cx);
+                    cx.notify();
+                    return;
+                }
                 this.finish_mount(result, then, origin_pane, cx)
             });
         })
