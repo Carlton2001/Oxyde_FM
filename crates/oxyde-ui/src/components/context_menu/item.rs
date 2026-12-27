@@ -82,7 +82,6 @@ pub(super) fn oxyde_context_menu_items_raw(
     });
 
     if crate::app::open_with::offers(&path, is_dir)
-        && !entry.is_navigable_archive()
         && crate::platform::platform().open_with_applies(&view.open_with_paths(&path))
     {
         let (menu, prompt) = (h_app.clone(), h_app.clone());

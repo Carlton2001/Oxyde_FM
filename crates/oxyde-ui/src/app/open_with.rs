@@ -51,12 +51,18 @@ impl OpenWithPrompt {
     }
 }
 
-/// Whether Oxyde offers « Open With » for `path`: a local file outside an archive.
+/// Whether Oxyde offers « Open With » for `path`: a local file, an archive included,
+/// but not what an archive holds.
 pub(crate) fn offers(path: &str, is_dir: bool) -> bool {
     !is_dir
         && crate::platform::platform().offers_open_with()
         && !path.contains("://")
-        && oxyde_core::utils::archive::split_virtual_path(path).is_none()
+        && !is_archive_member(path)
+}
+
+fn is_archive_member(path: &str) -> bool {
+    oxyde_core::utils::archive::split_virtual_path(path)
+        .is_some_and(|(_, internal)| !internal.is_empty())
 }
 
 /// The menu's icon for an application, the window icon when it has none.
@@ -380,3 +386,7 @@ impl OxydeApp {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "open_with/tests/offered.rs"]
+mod offered_tests;

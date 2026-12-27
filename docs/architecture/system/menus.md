@@ -37,7 +37,7 @@ The templates folder (`XDG_TEMPLATES_DIR`, `linux_templates.rs`), as Nautilus; o
 
 ## Open With
 
-For local files outside archives (`app/open_with.rs`): recommended applications, default first, then Other application…
+For local files, archives included but not their members (`app/open_with.rs`): recommended applications, default first, then Other application…
 
 | Platform | Source | Other application |
 | --- | --- | --- |
