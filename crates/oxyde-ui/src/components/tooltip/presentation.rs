@@ -1,7 +1,7 @@
 use super::placement::PreviewTooltip;
 use super::position::CursorTooltip;
 use super::{DriveTooltip, Tooltip};
-use crate::format::{format_date, format_size};
+use crate::format::{format_counts, format_date, format_size};
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::rem_pixels;
 use crate::theme::OxydeTheme;
@@ -88,6 +88,10 @@ fn positions(mut glyphs: Vec<(usize, f32)>, width: f32) -> impl Fn(usize) -> f32
 #[cfg(test)]
 #[path = "presentation/tests/positions.rs"]
 mod positions_tests;
+
+#[cfg(test)]
+#[path = "presentation/tests/details.rs"]
+mod details_tests;
 
 fn filename_line_ranges(
     name: &str,
@@ -450,7 +454,7 @@ impl Render for Tooltip {
             let body: Vec<SharedString> = if let Some(file) = &info.network {
                 network_tooltip_lines(file, cx.i18n())
             } else {
-                file_detail_lines(info, cx)
+                file_detail_lines(info, cx.i18n(), crate::format::date_format(cx))
                     .into_iter()
                     .chain(info.location.clone())
                     .chain(info.extra.iter().cloned())
@@ -818,9 +822,12 @@ impl Render for Tooltip {
     }
 }
 
-/// Type, size, permissions and modification date lines, measured before layout so they never wrap.
-fn file_detail_lines(info: &super::FileInfo, cx: &App) -> Vec<SharedString> {
-    let i18n = cx.i18n();
+/// Type, size, contents, permissions and modification date lines, measured before layout so they never wrap.
+fn file_detail_lines(
+    info: &super::FileInfo,
+    i18n: &crate::i18n::I18n,
+    dates: crate::format::DateFormat,
+) -> Vec<SharedString> {
     let mut args = FluentArgs::new();
     args.set("value", info.type_label.clone());
     let type_line = i18n.text_with_args(Message::TooltipType, &args);
@@ -830,14 +837,15 @@ fn file_detail_lines(info: &super::FileInfo, cx: &App) -> Vec<SharedString> {
     );
     let size_line = i18n.text_with_args(Message::TooltipSize, &args);
     let mut lines = vec![type_line, size_line];
+    if let Some((files, folders)) = info.counts {
+        args.set("value", format_counts(files, folders, i18n).to_string());
+        lines.push(i18n.text_with_args(Message::TooltipContains, &args));
+    }
     if let Some(mode) = info.mode {
         args.set("value", crate::format::permissions::paired(mode));
         lines.push(i18n.text_with_args(Message::TooltipPermissions, &args));
     }
-    args.set(
-        "value",
-        format_date(info.date, crate::format::date_format(cx)),
-    );
+    args.set("value", format_date(info.date, dates));
     lines.push(i18n.text_with_args(Message::TooltipModified, &args));
     lines
 }

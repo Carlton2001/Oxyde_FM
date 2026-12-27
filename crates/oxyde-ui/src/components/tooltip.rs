@@ -68,6 +68,8 @@ struct FileInfo {
     notice: Vec<SharedString>,
     network: Option<oxyde_platform_api::models::FileEntry>,
     size: (u64, bool, bool),
+    /// Files and folders inside a folder that was measured.
+    counts: Option<(u64, u64)>,
     /// Unix permission bits, shown above the modification date.
     mode: Option<u32>,
     date: u64,
@@ -192,6 +194,8 @@ impl Tooltip {
             file.size,
             file.modified,
             file.is_calculated,
+            file.files_count,
+            file.folders_count,
             file.cloud_status,
             provisional_size,
         )
@@ -224,6 +228,7 @@ impl Tooltip {
                             notice: Vec::new(),
                             network: Some(file.clone()),
                             size: (0, false, false),
+                            counts: None,
                             mode: None,
                             date: 0,
                         }),
@@ -289,6 +294,7 @@ impl Tooltip {
                 notice,
                 network: None,
                 size: (file.size, file.is_dir, file.is_calculated),
+                counts: file.files_count.zip(file.folders_count),
                 mode: file.mode,
                 date: file.modified,
             };

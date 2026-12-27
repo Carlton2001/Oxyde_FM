@@ -4,7 +4,7 @@ use super::PropertyPresentation;
 use crate::components::icons::{get_icon_type, render_file_icon};
 use crate::components::tooltip::NativeTooltipExt;
 use crate::format::{date_format, format_date, format_size};
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{I18nContext, Message};
 use crate::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -279,22 +279,9 @@ pub(super) fn render(
             super::location_text(presentation.location, cx.i18n()),
         ));
         if let (Some(files), Some(folders)) = (p.files_count, p.folders_count) {
-            let mut args = FluentArgs::new();
-            args.set(
-                "files",
-                crate::format::format_number(files, cx.i18n().language()),
-            );
-            args.set(
-                "folders",
-                crate::format::format_number(folders, cx.i18n().language()),
-            );
-            args.set("file_count", files);
-            args.set("folder_count", folders);
             details = details.child(row(
                 cx.i18n().text(Message::PropertiesContains),
-                cx.i18n()
-                    .text_with_args(Message::PropertiesCounts, &args)
-                    .to_string(),
+                crate::format::format_counts(files, folders, cx.i18n()).to_string(),
             ));
         }
         body = body.child(section::section(

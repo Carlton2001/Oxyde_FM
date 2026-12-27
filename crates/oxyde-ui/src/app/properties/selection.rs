@@ -242,17 +242,6 @@ pub(super) fn render(
         .gap(rems(1.25))
         .child(super::section::header(graphic, name, total, theme));
     if let Some(summary) = &dialog.selection {
-        let mut args = FluentArgs::new();
-        args.set(
-            "files",
-            crate::format::format_number(summary.files, cx.i18n().language()),
-        );
-        args.set(
-            "folders",
-            crate::format::format_number(summary.folders, cx.i18n().language()),
-        );
-        args.set("file_count", summary.files);
-        args.set("folder_count", summary.folders);
         let details = super::section::card(theme)
             .child(row(
                 cx.i18n().text(Message::ColumnLocation),
@@ -268,9 +257,7 @@ pub(super) fn render(
             ))
             .child(row(
                 cx.i18n().text(Message::PropertiesContains),
-                cx.i18n()
-                    .text_with_args(Message::PropertiesCounts, &args)
-                    .to_string(),
+                crate::format::format_counts(summary.files, summary.folders, cx.i18n()).to_string(),
             ))
             .when(summary.unreadable > 0, |card| {
                 card.child(row(

@@ -20,6 +20,8 @@ Symbolic links and junctions are excluded, as are `System Volume Information` an
 
 A value to refresh takes the `accent` color (also the type label in the grid). The tooltip says a refresh is pending, which may be precautionary, without claiming a change.
 
+The tooltip of a measured folder also tells how many files and folders it holds, at any depth, as Properties does.
+
 ## Scheduling
 
 - Two physical traversals at most, even after a cancel.

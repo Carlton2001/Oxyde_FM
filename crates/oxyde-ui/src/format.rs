@@ -3,6 +3,9 @@ use chrono::{DateTime, Local, NaiveDateTime};
 pub use oxyde_config::models::preferences::DateFormat;
 use oxyde_config::models::preferences::Language;
 pub struct DateFormatPreference(pub DateFormat);
+#[cfg(test)]
+#[path = "format/tests/counts.rs"]
+mod counts_tests;
 mod disks;
 #[cfg(test)]
 #[path = "format/tests/files_not_given.rs"]
@@ -133,6 +136,20 @@ pub(crate) fn size_in_bytes(value: &str, unit: usize) -> Result<Option<u64>, ()>
         .and_then(|v| u64::try_from(v).ok())
         .map(Some)
         .ok_or(())
+}
+
+/// What a folder holds in all, as « 12 files, 3 folders ».
+pub(crate) fn format_counts(
+    files: u64,
+    folders: u64,
+    i18n: &crate::i18n::I18n,
+) -> gpui::SharedString {
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("files", format_number(files, i18n.language()));
+    args.set("folders", format_number(folders, i18n.language()));
+    args.set("file_count", files);
+    args.set("folder_count", folders);
+    i18n.text_with_args(crate::i18n::Message::PropertiesCounts, &args)
 }
 
 /// Byte units by power of 1024, as sizes are shown.

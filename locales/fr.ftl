@@ -121,6 +121,7 @@ selected-mixed = { $folder_count ->
     } sélectionnés ({ $size })
 tooltip-type = Type : { $value }
 tooltip-size = Taille : { $value }
+tooltip-contains = Contenu : { $value }
 tooltip-modified = Modifié le : { $value }
 tooltip-permissions = Droits : { $value }
 tooltip-location = Emplacement : { $value }

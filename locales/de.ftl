@@ -159,6 +159,7 @@ selected-mixed = { $folder_count ->
 tooltip-type = Typ: { $value }
 
 tooltip-size = Größe: { $value }
+tooltip-contains = Inhalt: { $value }
 
 tooltip-modified = Geändert: { $value }
 tooltip-permissions = Rechte: { $value }
