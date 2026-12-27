@@ -17,9 +17,7 @@ oxyde-core = { path = "../oxyde-core" }
 oxyde-platform-api = { path = "../oxyde-platform-api" }
 oxyde-archive = { path = "../oxyde-archive" }
 blake3.workspace = true
-dashmap = "6.1.0"
 glob.workspace = true
-jwalk.workspace = true
 log.workspace = true
 rayon.workspace = true
 regex.workspace = true

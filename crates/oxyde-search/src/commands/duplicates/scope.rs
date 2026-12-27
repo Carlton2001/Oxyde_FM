@@ -1,6 +1,8 @@
 //! What a duplicate search walks under the folders it was given.
-use crate::utils::visibility::{is_visible, DirectoryAttributes, WalkAttributes};
+use crate::utils::visibility::{is_visible, DirectoryAttributes};
+use std::cell::LazyCell;
 use std::ffi::OsStr;
+use std::fs::Metadata;
 use std::path::Path;
 
 /// The entries Oxyde's listings show, which the search follows.
@@ -29,51 +31,20 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    /// Drops from a folder's `children` the folders not to walk, before their contents
-    /// are read.
-    pub(super) fn prune<C: jwalk::ClientState>(
-        self,
-        folder: &Path,
-        children: &mut Vec<jwalk::Result<jwalk::DirEntry<C>>>,
-    ) {
-        let mut attributes = None;
-        children.retain(|child| {
-            let Ok(entry) = child else {
-                return true;
-            };
-            if !entry.file_type().is_dir() {
-                return true;
-            }
-            let path = entry.path();
-            if is_recycle_bin(&path) || self.managed.is_some_and(|managed| managed(&path)) {
-                return false;
-            }
-            if self.shown.everything() {
-                return true;
-            }
-            let Ok(metadata) = entry.metadata() else {
-                return true;
-            };
-            self.shown.admits(
-                attributes
-                    .get_or_insert_with(|| DirectoryAttributes::load(folder))
-                    .of(&metadata, &entry.file_name().to_string_lossy()),
-            )
-        });
+    /// Whether the walk goes on inside `folder`, an entry of another one.
+    pub(super) fn enters(self, folder: &Path) -> bool {
+        !is_recycle_bin(folder) && !self.managed.is_some_and(|managed| managed(folder))
     }
 
-    pub(super) fn admits_file(
+    /// Whether the listings show an entry of the folder `attributes` describe, which are not
+    /// loaded when everything is shown.
+    pub(super) fn shows(
         self,
-        attributes: &mut WalkAttributes,
-        path: &Path,
-        metadata: &std::fs::Metadata,
+        attributes: &LazyCell<DirectoryAttributes, impl FnOnce() -> DirectoryAttributes>,
+        metadata: &Metadata,
+        name: &str,
     ) -> bool {
-        self.shown.everything()
-            || self.shown.admits(attributes.of(
-                path,
-                metadata,
-                &path.file_name().unwrap_or_default().to_string_lossy(),
-            ))
+        self.shown.everything() || self.shown.admits(attributes.of(metadata, name))
     }
 
     /// Whether walking `outer` reaches `inner`, a folder in it: no folder passed over lies

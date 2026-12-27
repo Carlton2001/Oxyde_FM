@@ -87,3 +87,29 @@ fn a_location_out_of_reach_is_left_out_of_the_search() {
     );
     assert_eq!(groups.len(), 1);
 }
+
+#[test]
+fn copies_are_found_across_several_locations() {
+    let root = tempfile::tempdir().unwrap();
+    let locations = ["one", "two", "three"].map(|name| root.path().join(name));
+    for (index, location) in locations.iter().enumerate() {
+        std::fs::create_dir_all(location.join("inside")).unwrap();
+        std::fs::write(location.join("inside/same.txt"), b"identical").unwrap();
+        std::fs::write(location.join(format!("{index}.txt")), vec![0; 20 + index]).unwrap();
+    }
+    for criteria in 1..8 {
+        // Given twice, a location counts once.
+        let searched = [&locations[..], &locations[..1]].concat();
+        let (groups, scanned) = search(searched, criteria);
+        // Comparing contents then counts its own files.
+        assert!(criteria > 3 || scanned == 6, "{scanned}");
+        assert_eq!(groups.len(), 1, "criteria: {criteria}");
+        let files = groups[0].files.iter().map(|file| file.path.as_str());
+        let expected = ["one", "three", "two"].map(|name| Path::new(name).join("inside/same.txt"));
+        assert!(files
+            .map(Path::new)
+            .zip(&expected)
+            .all(|(file, end)| file.ends_with(end)));
+        assert_eq!(groups[0].files.len(), 3);
+    }
+}

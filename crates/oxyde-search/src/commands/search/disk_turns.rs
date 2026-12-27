@@ -8,7 +8,7 @@ use std::{
 };
 
 /// Files read at once on one disk, all searches together, and content threads of one search.
-pub(super) const MAX_READERS: usize = 8;
+pub(in crate::commands) const MAX_READERS: usize = 8;
 
 /// Longest wait before the cancellation is checked again.
 pub(super) const CANCELLATION_CHECK: Duration = Duration::from_millis(10);
@@ -199,7 +199,7 @@ pub fn search_as_on_an_internal_ssd_for_tests() {
 }
 
 /// What one search knows of the disks it reads.
-pub(super) struct Disks {
+pub(in crate::commands) struct Disks {
     /// The searched folder, and where it really is: the walk enters it through a link, the
     /// ones below are not followed.
     root: PathBuf,
@@ -213,7 +213,7 @@ pub(super) struct Disks {
 }
 
 impl Disks {
-    pub(super) fn new(root: &Path) -> Self {
+    pub(in crate::commands) fn new(root: &Path) -> Self {
         #[cfg(feature = "test-support")]
         if INTERNAL_DISKS.load(std::sync::atomic::Ordering::Relaxed) {
             return Self::with(root, |_| 1 << 41, |_| true);
@@ -221,7 +221,11 @@ impl Disks {
         Self::with(root, get_physical_disk_id, is_internal_ssd)
     }
 
-    pub(super) fn with(root: &Path, number: fn(&Path) -> u64, internal: fn(&Path) -> bool) -> Self {
+    pub(in crate::commands) fn with(
+        root: &Path,
+        number: fn(&Path) -> u64,
+        internal: fn(&Path) -> bool,
+    ) -> Self {
         Self {
             root: root.to_path_buf(),
             real_root: std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
@@ -233,12 +237,12 @@ impl Disks {
 
     /// Several files at once only on an internal solid-state disk: a hard disk, a network
     /// share, a removable drive or an unknown medium reads one file at a time.
-    pub(super) fn reads_several(&self) -> bool {
+    pub(in crate::commands) fn reads_several(&self) -> bool {
         self.disk_of_target(&self.real_root).several
     }
 
     /// The same for a folder of the walk, which may be on another disk than the searched one.
-    pub(super) fn folder_takes_several(&self, folder: &Path) -> bool {
+    pub(in crate::commands) fn folder_takes_several(&self, folder: &Path) -> bool {
         self.disk_of_target(&self.real(folder)).several
     }
 

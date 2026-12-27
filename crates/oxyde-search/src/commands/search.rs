@@ -15,7 +15,7 @@ mod advanced;
 mod content;
 mod content_pool;
 mod criteria;
-mod disk_turns;
+pub(super) mod disk_turns;
 mod found;
 mod utf16_text;
 mod walk;

@@ -1,10 +1,14 @@
 //! What becomes of the files a search found: whether they are still there, what comparing
 //! a group's contents tells, and which deletions would take the last copy.
-use super::{identical_files, DuplicatesProgress, ScannedFile};
+use super::{
+    identical_files,
+    turns::{Turn, Turns},
+    DuplicatesProgress, ScannedFile,
+};
 use crate::models::file_entry::{
     file_entry_from_metadata, DuplicateContent, DuplicateMember, FileEntry,
 };
-use crate::utils::{open_regular::open_regular, path_text};
+use crate::utils::{open_regular::open_to_identify, path_text};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -141,6 +145,9 @@ pub enum Comparison {
 pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison {
     let mut by_size: HashMap<u64, Vec<ScannedFile>> = HashMap::new();
     let mut names: HashMap<PathBuf, &FoundFile> = HashMap::new();
+    let turns = Turns::new();
+    // The disk of each folder: files come from anywhere.
+    let mut folders: HashMap<Option<PathBuf>, Turn> = HashMap::new();
     for file in group {
         let path = path_text::decode(&file.path);
         let Ok(metadata) = std::fs::symlink_metadata(&path) else {
@@ -154,6 +161,10 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
                     path: path.clone(),
                     size: metadata.len(),
                     modified: metadata.modified().ok(),
+                    turn: folders
+                        .entry(path.parent().map(Path::to_path_buf))
+                        .or_insert_with(|| turns.of(&path))
+                        .clone(),
                 });
             names.insert(path, file);
         }
@@ -214,7 +225,7 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
 }
 
 /// As a listing gives a date.
-fn milliseconds(date: Option<SystemTime>) -> u64 {
+pub(super) fn milliseconds(date: Option<SystemTime>) -> u64 {
     date.and_then(|date| date.duration_since(SystemTime::UNIX_EPOCH).ok())
         .map_or(0, |elapsed| elapsed.as_millis() as u64)
 }
@@ -280,7 +291,7 @@ pub fn is_one_file<'a>(paths: impl IntoIterator<Item = &'a str>, cancel: &Atomic
 
 /// Which file on the disk a path names, where the volume tells.
 fn identity(path: &str) -> Option<crate::platform::FileIdentity> {
-    let opened = open_regular(&path_text::decode(path)).ok()?;
+    let opened = open_to_identify(&path_text::decode(path)).ok()?;
     crate::platform::platform()
         .file_identity(&opened)
         .ok()

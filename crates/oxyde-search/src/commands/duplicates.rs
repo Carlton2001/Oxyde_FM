@@ -1,9 +1,8 @@
-use crate::models::file_entry::{DuplicateContent, DuplicateMember};
+use crate::models::file_entry::{file_entry_from_metadata, DuplicateContent, DuplicateMember};
 use crate::models::{CommandError, FileEntry};
-use dashmap::DashMap;
-use jwalk::WalkDir;
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -11,11 +10,16 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use crate::utils::hardware::{get_physical_disk_id, is_ssd};
+use crate::commands::search::disk_turns::Disks;
+use crate::utils::hardware::get_physical_disk_id;
+use listing::{list_files, ListedFile};
 use scope::Scope;
+use turns::{Turn, Turns};
 
+mod listing;
 mod results;
 mod scope;
+mod turns;
 
 pub use results::{
     compare_contents, is_one_file, is_unchanged, last_copies, still_duplicated, Comparison,
@@ -76,15 +80,54 @@ pub struct DuplicateSearchOptions {
     pub skip_hard_links: bool,
 }
 
+impl DuplicateSearchOptions {
+    /// What files have in common before any content is read.
+    fn key(&self, name: &OsStr, size: u64) -> GroupKey {
+        GroupKey {
+            name: self.by_name.then(|| name.to_string_lossy().to_lowercase()),
+            size: (self.by_size || self.by_content).then_some(size),
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct GroupKey {
+    name: Option<String>,
+    size: Option<u64>,
+}
+
+fn by_key<F>(
+    files: impl IntoIterator<Item = F>,
+    key: impl Fn(&F) -> GroupKey,
+) -> HashMap<GroupKey, Vec<F>> {
+    let mut groups: HashMap<GroupKey, Vec<F>> = HashMap::new();
+    for file in files {
+        groups.entry(key(&file)).or_default().push(file);
+    }
+    groups
+}
+
+/// The groups of at least two files, each with its size, 0 when no size is compared.
+fn alike<F>(groups: HashMap<GroupKey, Vec<F>>) -> Vec<(u64, Vec<F>)> {
+    groups
+        .into_iter()
+        .filter(|(_, files)| files.len() > 1)
+        .map(|(key, files)| (key.size.unwrap_or(0), files))
+        .collect()
+}
+
 const PARTIAL_HASH_SIZE: usize = 4096;
 
-/// A file as the scan found it.
+/// A file as it was before its content was first read.
 #[derive(Clone, Debug)]
 struct ScannedFile {
     path: PathBuf,
+    /// The size and the date are the file's own, never those its folder lists.
     size: u64,
     /// `None` where the file system keeps no date: the size alone is then compared.
     modified: Option<SystemTime>,
+    /// Taken for each read of it.
+    turn: Turn,
 }
 
 impl ScannedFile {
@@ -170,48 +213,68 @@ fn hash_whole_file(
     Ok(hash.filter(|_| file.is_unchanged(&metadata)))
 }
 
-/// The groups shown, from which the user deletes files: each entry describes its file now.
-/// A file compared by content is left out unless it is still the one that was read, and a
-/// file compared by size unless it still has that size.
-fn publish(
-    groups: Vec<(u64, Vec<ScannedFile>)>,
+/// A file of a group about to be shown.
+trait Member: Send + Sync {
+    /// How the list describes it, `None` once it is not what was compared any more.
+    fn entry(&self) -> Option<FileEntry>;
+
+    fn turn(&self) -> &Turn;
+}
+
+impl Member for ScannedFile {
+    /// Asks the file again: users delete on the strength of its content.
+    fn entry(&self) -> Option<FileEntry> {
+        let metadata = self
+            .turn
+            .read(|| std::fs::symlink_metadata(&self.path))
+            .ok()?;
+        self.is_unchanged(&metadata)
+            .then(|| file_entry_from_metadata(&self.path, &metadata))
+    }
+
+    fn turn(&self) -> &Turn {
+        &self.turn
+    }
+}
+
+/// The groups shown, from which the user deletes files: those that keep two members.
+fn publish<F: Member>(
+    groups: Vec<(u64, Vec<F>)>,
     options: &DuplicateSearchOptions,
     cancel: &AtomicBool,
 ) -> Vec<DuplicateGroup> {
-    let mut result_groups = Vec::new();
-    for (size, scanned) in groups {
-        let mut files = Vec::new();
-        for file in scanned {
-            if cancel.load(Ordering::Relaxed) {
-                return vec![];
+    let mut result_groups: Vec<DuplicateGroup> = groups
+        .into_par_iter()
+        .filter_map(|(size, members)| {
+            let mut files: Vec<FileEntry> = members
+                .par_iter()
+                .filter(|_| !cancel.load(Ordering::Relaxed))
+                .filter_map(Member::entry)
+                .collect();
+            if files.len() < 2 {
+                return None;
             }
-            let Ok(metadata) = std::fs::symlink_metadata(&file.path) else {
-                continue;
-            };
-            let changed = if options.by_content {
-                !file.is_unchanged(&metadata)
-            } else {
-                options.by_size && metadata.len() != file.size
-            };
-            if !changed {
-                files.push(crate::models::file_entry::file_entry_from_metadata(
-                    &file.path, &metadata,
-                ));
+            // Names of one file are on one disk: a file on another one ends the check.
+            let one_file = options.skip_hard_links
+                && members[0]
+                    .turn()
+                    .read(|| is_one_file(files.iter().map(|file| file.path.as_str()), cancel));
+            if one_file {
+                return None;
             }
-        }
-        let one_file = options.skip_hard_links
-            && is_one_file(files.iter().map(|file| file.path.as_str()), cancel);
-        if files.len() > 1 && !one_file {
             files.sort_by(|a, b| a.path.cmp(&b.path));
-            result_groups.push(DuplicateGroup {
+            Some(DuplicateGroup {
                 size: if options.by_size || options.by_content {
                     size
                 } else {
                     files.iter().map(|file| file.size).min().unwrap_or(0)
                 },
                 files,
-            });
-        }
+            })
+        })
+        .collect();
+    if cancel.load(Ordering::Relaxed) {
+        return vec![];
     }
     result_groups.sort_by(|a, b| {
         b.size
@@ -248,6 +311,78 @@ fn report(
     }
 }
 
+/// Counts one more file done of a pass over `total`, reported from time to time.
+fn advance(progress: &Mutex<DuplicatesProgress>, done: &AtomicUsize, total: usize) {
+    let count = done.fetch_add(1, Ordering::Relaxed) + 1;
+    if count.is_multiple_of(20) {
+        report(progress, DuplicateStage::Hashing, count, total);
+    }
+}
+
+/// A locked or vanished file is skipped, but the window says the result is incomplete.
+fn skip_unreadable(progress: &Mutex<DuplicatesProgress>, cancel: &AtomicBool) {
+    if !cancel.load(Ordering::Relaxed) {
+        if let Ok(mut value) = progress.lock() {
+            value.unreadable += 1;
+        }
+    }
+}
+
+/// The candidates as they are before any content is read, asked of each file: what follows is
+/// compared to it, and a folder may list a late size or date, which would hide a change. A
+/// file listed with another size than its own joins those of that size, even one that was
+/// `listed` alone.
+fn ask_files(
+    listed: HashMap<GroupKey, Vec<&ListedFile>>,
+    options: &DuplicateSearchOptions,
+    progress: &Mutex<DuplicatesProgress>,
+    cancel: &AtomicBool,
+) -> Vec<(u64, Vec<ScannedFile>)> {
+    let key =
+        |file: &ScannedFile| options.key(file.path.file_name().unwrap_or_default(), file.size);
+    let (candidates, mut alone): (HashMap<_, _>, HashMap<_, _>) =
+        listed.into_iter().partition(|(_, files)| files.len() > 1);
+    let mut to_ask: Vec<&ListedFile> = candidates.into_values().flatten().collect();
+    let mut files: Vec<ScannedFile> = Vec::new();
+    while !to_ask.is_empty() {
+        let (asked, total) = (AtomicUsize::new(0), to_ask.len());
+        report(progress, DuplicateStage::Hashing, 0, total);
+        let answers: Vec<(bool, ScannedFile)> = to_ask
+            .into_par_iter()
+            .filter_map(|file| {
+                if cancel.load(Ordering::Relaxed) {
+                    return None;
+                }
+                let path = file.path();
+                let turn = file.turn().clone();
+                let Ok(metadata) = turn.read(|| std::fs::symlink_metadata(&path)) else {
+                    skip_unreadable(progress, cancel);
+                    return None;
+                };
+                advance(progress, &asked, total);
+                metadata.is_file().then(|| {
+                    let resized = metadata.len() != file.size();
+                    let file = ScannedFile {
+                        path,
+                        size: metadata.len(),
+                        modified: metadata.modified().ok(),
+                        turn,
+                    };
+                    (resized, file)
+                })
+            })
+            .collect();
+        to_ask = answers
+            .iter()
+            .filter(|(resized, _)| *resized)
+            .filter_map(|(_, file)| alone.remove(&key(file)))
+            .flatten()
+            .collect();
+        files.extend(answers.into_iter().map(|(_, file)| file));
+    }
+    alike(by_key(files, key))
+}
+
 /// Groups of at least two files whose whole contents have the same hash.
 fn identical_files(
     groups_to_process: Vec<(u64, Vec<ScannedFile>)>,
@@ -255,15 +390,9 @@ fn identical_files(
     progress: &Mutex<DuplicatesProgress>,
     cancel: &AtomicBool,
 ) -> Vec<(u64, Vec<ScannedFile>)> {
-    // A locked or vanished file is skipped, but the window says the result is incomplete.
-    let skip_unreadable = |_error: std::io::Error| {
-        if !cancel.load(Ordering::Relaxed) {
-            if let Ok(mut value) = progress.lock() {
-                value.unreadable += 1;
-            }
-        }
+    let hash_or_skip = |result: std::io::Result<blake3::Hash>| {
+        result.map_err(|_| skip_unreadable(progress, cancel)).ok()
     };
-    let hash_or_skip = |result: std::io::Result<blake3::Hash>| result.map_err(skip_unreadable).ok();
     // A partial hash of a small file already reads all of it. Small files wait for the last
     // pass and are read once, as late as the full hash that decides for the larger ones.
     let mut final_check_list = Vec::new();
@@ -276,15 +405,6 @@ fn identical_files(
         }
     }
 
-    // One file at a time per disk that pays for seeks; a solid-state disk
-    // reads several at once, bounded by the pool.
-    let vol_semaphores: Arc<DashMap<u64, Option<Arc<Mutex<()>>>>> = Arc::new(DashMap::new());
-    let disk_lock = |path: &Path| {
-        vol_semaphores
-            .entry(get_physical_disk_id(path))
-            .or_insert_with(|| (!is_ssd(path)).then(|| Arc::new(Mutex::new(()))))
-            .clone()
-    };
     let hashed = AtomicUsize::new(0);
     let hash_total = flat_potential.len();
     if hash_total > 0 {
@@ -296,18 +416,11 @@ fn identical_files(
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            let lock = disk_lock(&file.path);
-            let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-            let hash = hash_or_skip(calculate_hash(
-                &file.path,
-                Some(PARTIAL_HASH_SIZE),
-                false,
-                cancel,
-            ))?;
-            let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-            if count.is_multiple_of(20) {
-                report(progress, DuplicateStage::Hashing, count, hash_total);
-            }
+            let hash = hash_or_skip(
+                file.turn
+                    .read(|| calculate_hash(&file.path, Some(PARTIAL_HASH_SIZE), false, cancel)),
+            )?;
+            advance(progress, &hashed, hash_total);
             Some((size, file, hash))
         })
         .collect();
@@ -347,18 +460,11 @@ fn identical_files(
                 if cancel.load(Ordering::Relaxed) {
                     return None;
                 }
-                let lock = disk_lock(&file.path);
-                let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
-                let hash = hash_or_skip(calculate_hash(
-                    &file.path,
-                    Some(PARTIAL_HASH_SIZE),
-                    true,
-                    cancel,
-                ))?;
-                let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-                if count.is_multiple_of(20) {
-                    report(progress, DuplicateStage::Hashing, count, hash_total);
-                }
+                let hash =
+                    hash_or_skip(file.turn.read(|| {
+                        calculate_hash(&file.path, Some(PARTIAL_HASH_SIZE), true, cancel)
+                    }))?;
+                advance(progress, &hashed, hash_total);
                 Some((size, start, file, hash))
             })
             .collect();
@@ -395,17 +501,15 @@ fn identical_files(
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
-            let lock = disk_lock(&file.path);
-            let _guard = lock.as_ref().map(|lock| lock.lock().unwrap());
             // A file that changed since the scan is dropped, without counting as unreadable.
-            let hash = hash_whole_file(&file, cancel).unwrap_or_else(|error| {
-                skip_unreadable(error);
-                None
-            })?;
-            let count = hashed.fetch_add(1, Ordering::Relaxed) + 1;
-            if count.is_multiple_of(20) {
-                report(progress, DuplicateStage::Hashing, count, hash_total);
-            }
+            let hash = file
+                .turn
+                .read(|| hash_whole_file(&file, cancel))
+                .unwrap_or_else(|_| {
+                    skip_unreadable(progress, cancel);
+                    None
+                })?;
+            advance(progress, &hashed, hash_total);
             Some((size, file, hash))
         })
         .collect();
@@ -521,111 +625,52 @@ async fn find_in_scope(
             }
         }
         report(&progress, DuplicateStage::Scanning, 0, 0);
-        // 1. Collect all files and group by selected criteria (Parallel Scan)
-        #[derive(PartialEq, Eq, Hash, Debug)]
-        struct GroupKey {
-            name: Option<String>,
-            size: Option<u64>,
+        // The locations of one disk are walked one after the other, all disks at once.
+        let mut by_disk: BTreeMap<u64, Vec<PathBuf>> = BTreeMap::new();
+        for root in roots {
+            let disk = get_physical_disk_id(&root);
+            by_disk.entry(disk).or_default().push(root);
         }
-
-        let initial_groups: Arc<Mutex<HashMap<GroupKey, Vec<ScannedFile>>>> =
-            Arc::new(Mutex::new(HashMap::new()));
-        let file_count = Arc::new(AtomicUsize::new(0));
-
-        roots.par_iter().for_each(|root_path| {
-            if cancel_flag.load(Ordering::Relaxed) {
-                return;
+        let turns = Turns::new();
+        let file_count = AtomicUsize::new(0);
+        let count = || {
+            let count = file_count.fetch_add(1, Ordering::Relaxed) + 1;
+            if count.is_multiple_of(100) {
+                report(&progress, DuplicateStage::Scanning, count, 0);
             }
-
-            let is_target_ssd = is_ssd(root_path);
-            let num_threads = if is_target_ssd { 16 } else { 2 };
-
-            let mut attributes = crate::utils::visibility::WalkAttributes::default();
-            for entry in WalkDir::new(root_path)
-                // `scope` decides: the walker only knows names starting with a dot.
-                .skip_hidden(false)
-                .parallelism(jwalk::Parallelism::RayonNewPool(num_threads))
-                .process_read_dir(move |depth, folder, _, children| {
-                    // Without a depth, the entry is the folder given, always walked.
-                    if depth.is_some() {
-                        scope.prune(folder, children);
-                    }
+        };
+        let listed: Vec<Vec<ListedFile>> = by_disk
+            .into_par_iter()
+            .flat_map_iter(|(_, roots)| {
+                roots.into_iter().map(|root| {
+                    let disks = Disks::new(&root);
+                    list_files(&root, &disks, &turns, scope, &cancel_flag, &count)
                 })
-                .into_iter()
-                .filter_map(|e| e.ok())
-            {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    break;
-                }
-                if entry.file_type().is_file() {
-                    if let Ok(metadata) = entry.metadata() {
-                        let size = metadata.len();
-                        let path = entry.path();
-                        if !scope.admits_file(&mut attributes, &path, &metadata) {
-                            continue;
-                        }
-                        let mut key = GroupKey {
-                            name: None,
-                            size: None,
-                        };
-                        if options.by_name {
-                            key.name = Some(
-                                entry
-                                    .file_name()
-                                    .to_string_lossy()
-                                    .to_string()
-                                    .to_lowercase(),
-                            );
-                        }
-                        if options.by_size || options.by_content {
-                            key.size = Some(size);
-                        }
-
-                        let mut groups = initial_groups.lock().unwrap();
-                        groups.entry(key).or_default().push(ScannedFile {
-                            path,
-                            size,
-                            modified: metadata.modified().ok(),
-                        });
-                        let count = file_count.fetch_add(1, Ordering::Relaxed) + 1;
-                        if count.is_multiple_of(100) {
-                            report(&progress, DuplicateStage::Scanning, count, 0);
-                        }
-                    }
-                }
-            }
-        });
-
+            })
+            .collect();
         report(
             &progress,
             DuplicateStage::Scanning,
             file_count.load(Ordering::Relaxed),
             0,
         );
-        let initial_groups = Arc::try_unwrap(initial_groups)
-            .unwrap()
-            .into_inner()
-            .unwrap();
-
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(vec![]);
         }
 
-        // Filter groups with at least 2 files
-        let groups_to_process: Vec<(u64, Vec<ScannedFile>)> = initial_groups
-            .into_iter()
-            .filter(|(_, files)| files.len() > 1)
-            .map(|(key, files)| (key.size.unwrap_or(0), files))
-            .collect();
-
-        // If not checking content, we are done
+        let groups = by_key(listed.iter().flatten(), |file| {
+            options.key(file.name(), file.size())
+        });
         if !options.by_content {
-            return Ok(publish(groups_to_process, &options, &cancel_flag));
+            return Ok(publish(alike(groups), &options, &cancel_flag));
         }
-
-        let final_groups =
-            identical_files(groups_to_process, options.by_name, &progress, &cancel_flag);
-        Ok(publish(final_groups, &options, &cancel_flag))
+        let candidates = ask_files(groups, &options, &progress, &cancel_flag);
+        drop(listed);
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Ok(vec![]);
+        }
+        let identical = identical_files(candidates, options.by_name, &progress, &cancel_flag);
+        Ok(publish(identical, &options, &cancel_flag))
     })
     .await
     .map_err(|e| CommandError::IoError(format!("Task execution failed: {}", e)))?
