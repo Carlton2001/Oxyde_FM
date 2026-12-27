@@ -339,6 +339,37 @@ impl TabState {
         self.show_size_histogram && self.measures_folders()
     }
 
+    /// The measurements shown for `paths` that no change has put in doubt since.
+    pub(crate) fn settled_folder_sizes(
+        &self,
+        paths: &[String],
+    ) -> HashMap<String, FolderSizeResult> {
+        if !self.shows_folder_sizes() {
+            return HashMap::new();
+        }
+        let paths: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let sizes = &self.folder_sizes;
+        self.files
+            .iter()
+            .filter(|file| {
+                paths.contains(file.path.as_str())
+                    && measurable(file)
+                    && file.is_calculated
+                    && !sizes.pending.contains_key(&file.path)
+                    && !sizes.running.contains_key(&file.path)
+                    && !sizes.provisional.contains(&file.path)
+            })
+            .filter_map(|file| {
+                let size = FolderSizeResult {
+                    size: file.size,
+                    files_count: file.files_count?,
+                    folders_count: file.folders_count?,
+                };
+                Some((file.path.clone(), size))
+            })
+            .collect()
+    }
+
     pub(crate) fn refresh_folder_sizes(&mut self) {
         if !self.shows_folder_sizes() {
             return;

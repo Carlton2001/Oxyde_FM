@@ -3,6 +3,8 @@ use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
+use oxyde_platform_api::models::FolderSizeResult;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug)]
@@ -111,12 +113,43 @@ fn inspect_selection(
     Ok((summary, directories, permissions))
 }
 
+impl SelectionProperties {
+    /// Adds what a folder of the selection holds.
+    fn add(&mut self, size: &FolderSizeResult) {
+        self.size = self.size.saturating_add(size.size);
+        self.files = self.files.saturating_add(size.files_count);
+        self.folders = self.folders.saturating_add(size.folders_count);
+    }
+
+    /// Adds the folders of `directories` already measured, and returns the others.
+    fn add_measured(
+        &mut self,
+        mut directories: Vec<String>,
+        measured: &HashMap<String, FolderSizeResult>,
+    ) -> Vec<String> {
+        directories.retain(|path| match measured.get(path) {
+            Some(size) => {
+                self.add(size);
+                false
+            }
+            None => true,
+        });
+        directories
+    }
+}
+
 fn flag_closed(cancellation: &AtomicBool) -> bool {
     cancellation.load(Ordering::Relaxed)
 }
 
 impl PropertiesWindow {
-    pub(super) fn load_selection(&mut self, paths: Vec<String>, cx: &mut Context<Self>) {
+    /// `measured` holds the sizes of the folders that the main window keeps up to date.
+    pub(super) fn load_selection(
+        &mut self,
+        paths: Vec<String>,
+        measured: HashMap<String, FolderSizeResult>,
+        cx: &mut Context<Self>,
+    ) {
         let cancellation = self.cancellation.clone();
         self.properties_dialog.as_mut().unwrap().calculating = true;
         self._calculation = Some(cx.spawn(async move |this, cx| {
@@ -127,7 +160,8 @@ impl PropertiesWindow {
                 .update(cx, |this, cx| {
                     let dialog = this.properties_dialog.as_mut()?;
                     let directories = match result {
-                        Ok(Ok((summary, directories, permissions))) => {
+                        Ok(Ok((mut summary, directories, permissions))) => {
+                            let directories = summary.add_measured(directories, &measured);
                             dialog.selection = Some(summary);
                             dialog.permissions = permissions;
                             dialog.calculating = !directories.is_empty();
@@ -173,10 +207,7 @@ impl PropertiesWindow {
                         match result {
                             Ok(size) => {
                                 if let Some(summary) = &mut dialog.selection {
-                                    summary.size = summary.size.saturating_add(size.size);
-                                    summary.files = summary.files.saturating_add(size.files_count);
-                                    summary.folders =
-                                        summary.folders.saturating_add(size.folders_count);
+                                    summary.add(&size);
                                 }
                             }
                             Err(error) => {

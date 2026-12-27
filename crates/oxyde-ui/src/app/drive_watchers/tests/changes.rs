@@ -127,6 +127,26 @@ fn manual_size_flush_keeps_listing_work_and_consumes_each_size_change_once() {
 }
 
 #[test]
+fn a_queued_change_is_seen_for_its_subfolder_only_and_stays_queued() {
+    let root = root();
+    let path = root.to_string_lossy().into_owned();
+    let child = |name: &str| root.join(name).to_string_lossy().into_owned();
+    let changes = Arc::new(Mutex::new(HashMap::new()));
+    assert!(!size_change_queued(&changes, &path, &child("deep")));
+    let mut change = DirectoryChanges::default();
+    change.record(
+        &path,
+        &Event::new(EventKind::Modify(ModifyKind::Any)).add_path(root.join("deep").join("file")),
+    );
+    changes.lock().unwrap().insert(path.clone(), change);
+    assert!(size_change_queued(&changes, &path, &child("deep")));
+    assert!(size_change_queued(&changes, &path, &child("deep")));
+    assert!(!size_change_queued(&changes, &path, &child("deeper")));
+    changes.lock().unwrap().get_mut(&path).unwrap().rescan();
+    assert!(size_change_queued(&changes, &path, &child("deeper")));
+}
+
+#[test]
 fn manual_size_flush_preserves_full_rescan_without_repeating_it() {
     let path = root().to_string_lossy().into_owned();
     let mut change = DirectoryChanges::default();

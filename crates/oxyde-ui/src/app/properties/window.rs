@@ -6,6 +6,8 @@ use crate::i18n::{I18nContext, Message};
 use crate::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
+use oxyde_platform_api::models::FolderSizeResult;
+use std::collections::HashMap;
 
 pub(crate) fn close_properties_windows(cx: &mut App) -> bool {
     let mut closed = false;
@@ -104,7 +106,8 @@ impl OxydeApp {
             .iter()
             .find(|drive| crate::paths::paths_match(&drive.path, &path))
             .cloned();
-        self.open_properties_window(paths, drive, false, window, cx);
+        let measured = self.known_folder_sizes(&paths);
+        self.open_properties_window(paths, drive, false, measured, window, cx);
     }
 
     /// Properties of an unmounted volume of the sidebar, from what the system knows of it
@@ -127,14 +130,23 @@ impl OxydeApp {
             return;
         };
         // Names the window, which has no file to load, so that it comes forward again.
-        self.open_properties_window(vec![format!("volume:{id}")], Some(drive), true, window, cx);
+        self.open_properties_window(
+            vec![format!("volume:{id}")],
+            Some(drive),
+            true,
+            HashMap::new(),
+            window,
+            cx,
+        );
     }
 
+    /// `measured` holds the sizes already known among `paths`, which are not walked.
     fn open_properties_window(
         &mut self,
         paths: Vec<String>,
         drive: Option<oxyde_platform_api::models::DriveInfo>,
         unmounted: bool,
+        measured: HashMap<String, FolderSizeResult>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -275,9 +287,10 @@ impl OxydeApp {
                         if unmounted {
                             // Everything shown is in `drive`.
                         } else if paths.len() > 1 {
-                            view.load_selection(paths, cx);
+                            view.load_selection(paths, measured, cx);
                         } else {
-                            view.load(path, cx);
+                            let measured = measured.get(&path).cloned();
+                            view.load(path, measured, cx);
                         }
                         view
                     })

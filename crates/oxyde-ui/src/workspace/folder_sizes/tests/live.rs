@@ -562,3 +562,64 @@ fn a_full_watcher_invalidation_still_forces_all_sizes_on_refresh() {
     tab.refresh_folder_sizes();
     assert_eq!(tab.folder_sizes.take_available(2).len(), 2);
 }
+
+#[test]
+fn only_the_sizes_that_nothing_put_in_doubt_are_settled() {
+    let mut tab = TabState::new("tab".into(), "C:/".into());
+    tab.show_size_histogram = true;
+    let folder = |name: &str| FileEntry {
+        name: name.into(),
+        path: format!("C:/{name}"),
+        is_dir: true,
+        ..Default::default()
+    };
+    tab.files = vec![folder("first"), folder("second")].into();
+    tab.queue_missing_folder_sizes();
+    let paths = ["C:/first", "C:/second", "C:/absent"].map(String::from);
+    let settled = |tab: &TabState| {
+        let mut settled: Vec<_> = tab.settled_folder_sizes(&paths).into_keys().collect();
+        settled.sort();
+        settled
+    };
+    assert!(settled(&tab).is_empty());
+
+    let jobs = tab.folder_sizes.take_available(2);
+    for (path, revision) in &jobs {
+        tab.folder_sizes
+            .complete(path.clone(), *revision, size(100));
+    }
+    // Measured, not shown yet.
+    assert!(settled(&tab).is_empty());
+    let sizes = FileUpdate::FolderSizes(
+        jobs.iter()
+            .map(|(path, _)| (path.clone(), size(100)))
+            .collect(),
+    );
+    assert!(tab.apply_preparation(tab.preparation(sizes).calculate()));
+    tab.folder_sizes.published(&jobs);
+    assert_eq!(settled(&tab), ["C:/first", "C:/second"]);
+    let first = &tab.settled_folder_sizes(&paths)["C:/first"];
+    assert_eq!(
+        (first.size, first.files_count, first.folders_count),
+        (100, 1, 0)
+    );
+    assert_eq!(tab.settled_folder_sizes(&paths[..1]).len(), 1);
+
+    // A change puts one in doubt until its next measurement is shown.
+    let changed = HashSet::from(["C:/first".to_owned()]);
+    tab.invalidate_folder_sizes(Some(&changed));
+    assert_eq!(settled(&tab), ["C:/second"]);
+    tab.refresh_folder_sizes();
+    let jobs = tab.folder_sizes.take_available(2);
+    assert_eq!(jobs.len(), 1);
+    assert_eq!(settled(&tab), ["C:/second"]);
+    tab.folder_sizes
+        .complete(jobs[0].0.clone(), jobs[0].1, size(200));
+    assert_eq!(settled(&tab), ["C:/second"]);
+    tab.folder_sizes.published(&jobs);
+    assert_eq!(settled(&tab), ["C:/first", "C:/second"]);
+
+    // Turned off, nothing follows the changes any more.
+    tab.reset_folder_sizes();
+    assert!(settled(&tab).is_empty());
+}

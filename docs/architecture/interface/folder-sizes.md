@@ -24,6 +24,8 @@ A value to refresh takes the `accent` color (also the type label in the grid). T
 
 The tooltip of a measured folder also tells how many files and folders it holds, at any depth, as Properties does.
 
+Properties take the size and the counts shown in the active tab instead of walking the folder again (`known_folder_sizes`), for one folder or among a selection. They still walk a folder whose size is to refresh, or that no recursive native watcher follows without error: a size shown there may be outdated.
+
 ## Scheduling
 
 - Two physical traversals at most, even after a cancel.

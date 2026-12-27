@@ -5,7 +5,7 @@ use crate::paths::paths_match;
 use gpui::*;
 mod absences;
 mod changes;
-pub(super) use changes::{take_size_changes, SizeChanges};
+pub(super) use changes::{size_change_queued, take_size_changes, SizeChanges};
 pub use changes::{DirectoryChanges, DirectoryWatcher, WatcherChanges};
 use std::collections::{HashMap, HashSet};
 #[cfg(test)]

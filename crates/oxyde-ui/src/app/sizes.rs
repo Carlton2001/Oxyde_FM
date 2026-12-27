@@ -1,4 +1,4 @@
-use super::drive_watchers::drive_of;
+use super::drive_watchers::{drive_of, size_change_queued};
 use super::{
     file_preparation::{self, Owner},
     OxydeApp,
@@ -8,6 +8,7 @@ use crate::workspace::{FileUpdate, TabState};
 use futures::{stream::FuturesUnordered, FutureExt, StreamExt};
 use gpui::*;
 use oxyde_platform_api::models::{DriveInfo, FolderSizeResult};
+use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -158,6 +159,29 @@ impl OxydeApp {
         for other in affected.into_iter().filter(|other| other != id) {
             self.schedule_folder_sizes(&other, cx);
         }
+    }
+
+    /// The sizes of `paths` that the active tab shows and keeps up to date, which spare
+    /// Properties another walk. Without a healthy recursive native watcher, nothing says
+    /// that a size still holds.
+    pub(super) fn known_folder_sizes(
+        &mut self,
+        paths: &[String],
+    ) -> HashMap<String, FolderSizeResult> {
+        let Some(tab) = self.state.active_tab_mut() else {
+            return HashMap::new();
+        };
+        let watched = !self.pending_watchers.contains_key(&tab.path)
+            && self
+                ._path_watchers
+                .get(&tab.path)
+                .is_some_and(|watcher| watcher.reliable_size_events());
+        if !watched {
+            return HashMap::new();
+        }
+        let mut sizes = tab.settled_folder_sizes(paths);
+        sizes.retain(|path, _| !size_change_queued(&self.watcher_changes, &tab.path, path));
+        sizes
     }
 
     pub(super) fn resume_folder_sizes_after_watcher(

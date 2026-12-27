@@ -1,4 +1,6 @@
 use super::inspect_selection;
+use oxyde_platform_api::models::FolderSizeResult;
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 
 #[test]
@@ -53,6 +55,31 @@ fn folders_are_scanned_and_selected_descendants_are_not_counted_twice() {
         .unwrap();
     assert_eq!(summary.size + scan.size, 7);
     assert_eq!(summary.files + scan.files_count, 2);
+}
+
+#[test]
+fn folders_already_measured_are_added_without_a_walk() {
+    let root = tempfile::tempdir().unwrap();
+    let paths: Vec<_> = ["known", "unknown"]
+        .into_iter()
+        .map(|name| {
+            let folder = root.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            folder.to_string_lossy().into_owned()
+        })
+        .collect();
+    let (mut summary, directories, _) = inspect_selection(&paths, &AtomicBool::new(false)).unwrap();
+    // As the list names them.
+    assert_eq!(directories, paths);
+    let size = FolderSizeResult {
+        size: 100,
+        files_count: 7,
+        folders_count: 3,
+    };
+    let measured = HashMap::from([(paths[0].clone(), size)]);
+    let left = summary.add_measured(directories, &measured);
+    assert_eq!(left, [paths[1].clone()]);
+    assert_eq!((summary.size, summary.files, summary.folders), (100, 7, 5));
 }
 
 #[test]

@@ -1,7 +1,22 @@
 use super::PropertiesWindow;
 use gpui::*;
+use oxyde_platform_api::models::{FileProperties, FolderSizeResult};
+
+fn show_size(properties: &mut FileProperties, size: FolderSizeResult) {
+    properties.size = size.size;
+    properties.files_count = Some(size.files_count);
+    properties.folders_count = Some(size.folders_count);
+    properties.is_calculated = true;
+}
+
 impl PropertiesWindow {
-    pub(super) fn load(&mut self, path: String, cx: &mut Context<Self>) {
+    /// `measured` is the size of a folder that the main window keeps up to date.
+    pub(super) fn load(
+        &mut self,
+        path: String,
+        measured: Option<FolderSizeResult>,
+        cx: &mut Context<Self>,
+    ) {
         let revision = 0;
         let cancellation = self.cancellation.clone();
         let language = crate::i18n::I18nContext::i18n(&**cx).language();
@@ -29,12 +44,18 @@ impl PropertiesWindow {
                         .as_mut()
                         .filter(|dialog| dialog.revision == revision)?;
                     let scan = match result {
-                        Ok(Ok((properties, enclosed_defaults))) => {
+                        Ok(Ok((mut properties, enclosed_defaults))) => {
                             // A link is never measured, nor its target walked.
-                            let scan = (properties.is_dir
+                            let measurable = properties.is_dir
                                 && dialog.drive.is_none()
-                                && properties.link_target.is_none())
-                            .then(|| properties.path.clone());
+                                && properties.link_target.is_none();
+                            let scan = match measured {
+                                Some(size) if measurable => {
+                                    show_size(&mut properties, size);
+                                    None
+                                }
+                                _ => measurable.then(|| properties.path.clone()),
+                            };
                             dialog.calculating = scan.is_some();
                             dialog.permissions =
                                 properties.permissions.clone().and_then(|loaded| {
@@ -82,10 +103,7 @@ impl PropertiesWindow {
                     match result {
                         Ok(size) => {
                             if let Some(properties) = &mut dialog.properties {
-                                properties.size = size.size;
-                                properties.files_count = Some(size.files_count);
-                                properties.folders_count = Some(size.folders_count);
-                                properties.is_calculated = true;
+                                show_size(properties, size);
                             }
                         }
                         Err(error) => dialog.error = Some(error.to_string()),

@@ -57,6 +57,21 @@ pub(in crate::app) fn take_size_changes(changes: &WatcherChanges, root: &str) ->
     }
 }
 
+/// Whether a change still queued for `root` touches the size of its subfolder `child`. The
+/// queue is left as it is.
+pub(in crate::app) fn size_change_queued(
+    changes: &WatcherChanges,
+    root: &str,
+    child: &str,
+) -> bool {
+    let Ok(queue) = changes.lock() else {
+        return true;
+    };
+    queue.get(root).is_some_and(|change| {
+        change.all_sizes || change.children.iter().any(|path| paths_match(path, child))
+    })
+}
+
 /// Bounded per-root accumulation, even if millions of descendants change.
 #[derive(Default)]
 pub struct DirectoryChanges {
