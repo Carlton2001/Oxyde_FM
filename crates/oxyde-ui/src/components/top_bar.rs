@@ -104,6 +104,11 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
     "icons/hard-drive.svg"
 }
 
+/// The widths of a pane from which the Recycle Bin's buttons have their words, in the
+/// language that needs the most room.
+const TRASH_WORDED_FROM: f32 = 640.0;
+const TRASH_WORDED_SELECTED_FROM: f32 = 820.0;
+
 pub fn render_top_bar(
     view: &OxydeApp,
     pane_id: String,
@@ -293,6 +298,8 @@ pub fn render_top_bar(
             let mut actions = div().h_full().flex().items_center().flex_shrink_0();
             let permanent_delete = view.shift_delete || view.pane_delete_is_permanent(&pane_id);
             let mut has_previous = false;
+            // A selection adds its two buttons to the Recycle Bin's.
+            let trash_worded = view.pane_spans(&pane_id, if selected { TRASH_WORDED_SELECTED_FROM } else { TRASH_WORDED_FROM });
             for (visible, id, icon, label, tip, action) in [
                 (true, "up-btn", "icons/arrow-up.svg", Message::Up, Command::Up.label(_cx.i18n()), 0u8),
                 (folder, "new-folder-btn", "icons/folder-plus.svg", Message::NewFolder, Command::NewFolder.label(_cx.i18n()), 11),
@@ -323,13 +330,14 @@ pub fn render_top_bar(
                     && (action != 1 || can_undo)
                     && (!matches!(action, 1 | 2) || !view.history_operation_in_progress)
                     && (!(7..=10).contains(&action) || (!view.trash_busy && (action < 9 || !active_tab.files.is_empty())));
+                let labelled = trash_worded && matches!(action, 8 | 9 | 10);
                 let mut button = bar_button::cell(id, crate::style::NAV_BAR_HEIGHT)
                     .when(action == 1, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
                         _cx.i18n().text(label), Command::Undo.label(_cx.i18n()), tip.clone())))
                     .when(action == 2, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
                         _cx.i18n().text(label), Command::Redo.label(_cx.i18n()), tip.clone())))
                     .when(action == 6, |d| d.fixed_tooltip(Tooltip::for_delete(handle.clone(), pane_id.clone())))
-                    .when(!matches!(action, 1 | 2 | 6 | 9 | 10), |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(label),
+                    .when(!matches!(action, 1 | 2 | 6) && !labelled, |d| d.fixed_tooltip(Tooltip::with_shortcut(_cx.i18n().text(label),
                         (!tip.is_empty()).then(|| SharedString::from(tip)))));
                 if enabled {
                     let h = handle.clone();
@@ -361,11 +369,13 @@ pub fn render_top_bar(
                         });
                 }
                 let color = if !enabled { icon_disabled } else if matches!(action, 7 | 10) || (action == 6 && permanent_delete) { theme.error } else { icon_active };
-                // Whole-bin actions carry their label and sit after a separator.
+                // Restoring and the whole-bin actions carry their label where the pane has room;
+                // the latter sit after a separator.
                 if action == 9 && has_previous {
                     actions = actions.child(crate::elements::separator::vertical(theme.border));
                 }
-                let labelled = matches!(action, 9 | 10);
+                // The button names the action alone, its tooltip also what it applies to.
+                let label = if action == 8 { Message::TrashRestore } else { label };
                 has_previous = true;
                 actions = actions.child(button.child(bar_button::icon(icon, color))
                     .when(labelled, |button| bar_button::labelled(button, rems(0.375)).text_size(rems(0.8125)).text_color(color)
