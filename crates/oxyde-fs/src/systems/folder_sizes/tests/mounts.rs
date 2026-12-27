@@ -38,6 +38,7 @@ fn a_folder_bound_inside_is_counted_but_not_entered() {
     }
     let result = scan(
         &measured,
+        None,
         ScanCancellation {
             requested: Arc::new(AtomicBool::new(false)),
             abandoned: Arc::new(AtomicBool::new(false)),
@@ -47,7 +48,7 @@ fn a_folder_bound_inside_is_counted_but_not_entered() {
         || {},
     );
     unbind(&measured.join("mount"));
-    let result = result.unwrap();
+    let result = result.unwrap().unwrap();
     assert_eq!(
         (result.files_count, result.folders_count, result.size),
         (1, 1, 3)

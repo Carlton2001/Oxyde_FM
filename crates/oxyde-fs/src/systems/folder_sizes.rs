@@ -6,7 +6,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
     Arc, LazyLock,
 };
-use std::time::Duration;
+use std::time::{Duration, Instant};
 mod pools;
 
 static SCAN_SLOTS: LazyLock<Arc<tokio::sync::Semaphore>> =
@@ -54,11 +54,11 @@ impl Drop for CancelOnDrop {
     }
 }
 
-async fn run_scan(
+async fn run_scan<T: Send + 'static>(
     requested: Arc<AtomicBool>,
     slots: Arc<tokio::sync::Semaphore>,
-    job: impl FnOnce(ScanCancellation) -> Result<FolderSizeResult, CommandError> + Send + 'static,
-) -> Result<FolderSizeResult, CommandError> {
+    job: impl FnOnce(ScanCancellation) -> Result<T, CommandError> + Send + 'static,
+) -> Result<T, CommandError> {
     let abandoned = Arc::new(AtomicBool::new(false));
     let _cancel_on_drop = CancelOnDrop(abandoned.clone());
     let cancellation = ScanCancellation {
@@ -87,10 +87,12 @@ async fn run_scan(
     .map_err(|error| CommandError::SystemError(format!("Task join error: {error}")))?
 }
 
+/// Measures `path`, or gives up with `None` once the walk has lasted `limit`.
 pub(crate) async fn calculate(
     path: PathBuf,
+    limit: Option<Duration>,
     cancellation: Arc<AtomicBool>,
-) -> Result<FolderSizeResult, CommandError> {
+) -> Result<Option<FolderSizeResult>, CommandError> {
     run_scan(cancellation, SCAN_SLOTS.clone(), move |cancellation| {
         cancellation.check()?;
         if !path.is_dir() {
@@ -106,22 +108,25 @@ pub(crate) async fn calculate(
                 SCAN_TURBO.load(Ordering::Relaxed),
             )
             .map_err(CommandError::SystemError)?;
-        scan(&path, cancellation, pool, SCAN_TURBO.clone(), || {})
+        scan(&path, limit, cancellation, pool, SCAN_TURBO.clone(), || {})
     })
     .await
 }
 
 fn scan(
     path: &Path,
+    limit: Option<Duration>,
     cancellation: ScanCancellation,
     pool: Arc<rayon::ThreadPool>,
     turbo: Arc<AtomicBool>,
     checkpoint: impl Fn() + Sync,
-) -> Result<FolderSizeResult, CommandError> {
+) -> Result<Option<FolderSizeResult>, CommandError> {
     cancellation.check()?;
     let _restore_pool = RestorePoolPriority(pool.clone());
     let walk = Walk {
         cancellation,
+        deadline: limit.map(|limit| Instant::now() + limit),
+        late: AtomicBool::new(false),
         turbo,
         root_place: crate::platform::platform().mount_place(path),
         checkpoint,
@@ -134,16 +139,22 @@ fn scan(
         pool.scope(|scope| walk.visit(path, scope));
     }
     walk.cancellation.check()?;
-    Ok(FolderSizeResult {
+    if walk.late.into_inner() {
+        return Ok(None);
+    }
+    Ok(Some(FolderSizeResult {
         size: walk.size.into_inner(),
         folders_count: walk.folders.into_inner(),
         files_count: walk.files.into_inner(),
-    })
+    }))
 }
 
 /// What the folders of one walk share.
 struct Walk<C> {
     cancellation: ScanCancellation,
+    deadline: Option<Instant>,
+    /// The deadline passed before the end: the totals are partial.
+    late: AtomicBool,
     turbo: Arc<AtomicBool>,
     root_place: Option<MountPlace>,
     /// Called for each entry read, before looking at the cancellation: for the tests.
@@ -161,7 +172,7 @@ impl<C: Fn() + Sync> Walk<C> {
     /// takes its newest one first: only the siblings along its branch wait in memory.
     fn visit<'walk>(&'walk self, folder: &Path, scope: &rayon::Scope<'walk>) {
         self.follow_turbo();
-        if self.cancellation.cancelled() {
+        if self.stopped() {
             return;
         }
         let Ok(entries) = std::fs::read_dir(folder) else {
@@ -171,7 +182,7 @@ impl<C: Fn() + Sync> Walk<C> {
         for entry in entries.flatten() {
             (self.checkpoint)();
             self.follow_turbo();
-            if self.cancellation.cancelled() {
+            if self.stopped() {
                 return;
             }
             // A link or a junction is neither a file nor a folder here.
@@ -201,6 +212,17 @@ impl<C: Fn() + Sync> Walk<C> {
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
                 Some(value.saturating_add(size))
             });
+    }
+
+    fn stopped(&self) -> bool {
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            self.late.store(true, Ordering::Relaxed);
+            return true;
+        }
+        self.cancellation.cancelled()
     }
 
     fn follow_turbo(&self) {
@@ -279,9 +301,11 @@ mod tests {
             let slots = Arc::new(tokio::sync::Semaphore::new(1));
             let _occupied = slots.clone().acquire_owned().await.unwrap();
             let requested = Arc::new(AtomicBool::new(false));
-            let handle = tokio::spawn(run_scan(requested.clone(), slots, |_| {
-                panic!("cancelled queued scan started")
-            }));
+            let handle = tokio::spawn(run_scan(
+                requested.clone(),
+                slots,
+                |_| -> Result<FolderSizeResult, _> { panic!("cancelled queued scan started") },
+            ));
             tokio::time::sleep(Duration::from_millis(30)).await;
             requested.store(true, Ordering::Relaxed);
             assert!(tokio::time::timeout(Duration::from_secs(1), handle)
@@ -338,6 +362,7 @@ mod tests {
         };
         let result = scan(
             root.path(),
+            None,
             cancellation,
             make_pool(2).unwrap(),
             Arc::new(AtomicBool::new(false)),
@@ -374,11 +399,13 @@ mod tests {
                 std::thread::spawn(move || {
                     scan(
                         &path,
+                        None,
                         cancel(),
                         make_pool(16).unwrap(),
                         Arc::new(AtomicBool::new(true)),
                         || {},
                     )
+                    .unwrap()
                     .unwrap()
                 })
             })
@@ -401,6 +428,7 @@ mod tests {
                         let lane = pools.acquire().unwrap();
                         scan(
                             &path,
+                            None,
                             cancel,
                             lane.pool(true, true).unwrap(),
                             Arc::new(AtomicBool::new(true)),
@@ -411,7 +439,7 @@ mod tests {
             }))
             .await;
             for result in results {
-                assert_eq!(result.unwrap().files_count, 512);
+                assert_eq!(result.unwrap().unwrap().files_count, 512);
             }
         });
         eprintln!("4 folders x 512 files: per-folder pools (64 Rayon threads) {previous:?}; independent cached lanes (up to 16 threads, 2 active scans) {:?}", start.elapsed());

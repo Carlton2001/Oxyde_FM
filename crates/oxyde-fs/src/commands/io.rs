@@ -547,7 +547,18 @@ pub async fn calculate_folder_size_cancellable(
     path: String,
     cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<FolderSizeResult, CommandError> {
-    crate::systems::folder_sizes::calculate(validate_path(&path)?, cancellation).await
+    calculate_folder_size_within(path, None, cancellation)
+        .await?
+        .ok_or_else(|| CommandError::Other("Folder size calculation stopped early".into()))
+}
+
+/// The same, or `None` for a folder too large to be measured within `limit`.
+pub async fn calculate_folder_size_within(
+    path: String,
+    limit: Option<std::time::Duration>,
+    cancellation: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Option<FolderSizeResult>, CommandError> {
+    crate::systems::folder_sizes::calculate(validate_path(&path)?, limit, cancellation).await
 }
 
 pub async fn set_shortcut_info(

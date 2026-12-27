@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 
 pub(crate) const SIZE_FLASH_DURATION: Duration = Duration::from_millis(300);
 const RESCAN_INTERVAL: Duration = Duration::from_secs(5);
+/// What a first measurement may take before it lets the smaller folders go first.
+const SHORT_LIMIT: Duration = Duration::from_millis(25);
 
 pub(crate) fn measurable(file: &FileEntry) -> bool {
     file.is_dir && !file.is_symlink && !file.is_junction
@@ -35,6 +37,8 @@ pub(crate) struct FolderSizes {
     // Render/layout snapshots clone TabState on the UI thread. Keep their
     // copies cheap, just like the file list, even with many queued folders.
     queue: Arc<VecDeque<String>>,
+    /// Folders too large for a short first measurement, started again after the others.
+    postponed: Arc<VecDeque<String>>,
     pending: Arc<HashMap<String, Pending>>,
     running: Arc<HashMap<String, Running>>,
     ready: Arc<HashMap<String, (u64, FolderSizeResult)>>,
@@ -47,6 +51,8 @@ pub(crate) struct FolderSizes {
 struct Running {
     revision: u64,
     removed: bool,
+    /// Gives way after `SHORT_LIMIT`.
+    short: bool,
 }
 
 #[derive(Clone)]
@@ -54,6 +60,17 @@ struct Pending {
     revision: u64,
     not_before: Instant,
     forced: bool,
+}
+
+/// Who may take a free slot.
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    /// Folders without a size yet, not tried.
+    First,
+    /// Those that lasted.
+    Postponed,
+    /// Folders to measure again.
+    Repeat,
 }
 
 impl FolderSizes {
@@ -132,40 +149,94 @@ impl FolderSizes {
     fn take_available_at(&mut self, capacity: usize, now: Instant) -> Vec<(String, u64)> {
         let capacity = capacity.min(2usize.saturating_sub(self.running.len()));
         let mut batch = Vec::new();
-        // Never spend an available slot on a repeat scan while a first scan is
-        // eligible. FIFO order is preserved within each class.
-        for first_only in [true, false] {
-            let mut remaining = self.queue.len();
-            while batch.len() < capacity && remaining > 0 {
-                remaining -= 1;
-                let Some(path) = Arc::make_mut(&mut self.queue).pop_front() else {
-                    break;
-                };
-                if self.running.contains_key(&path)
-                    || self.ready.contains_key(&path)
-                    || (first_only && self.last_completed.contains_key(&path))
-                    || self
-                        .pending
-                        .get(&path)
-                        .is_some_and(|job| job.not_before > now)
-                {
-                    Arc::make_mut(&mut self.queue).push_back(path);
-                    continue;
-                }
-                let Some(job) = Arc::make_mut(&mut self.pending).remove(&path) else {
-                    continue;
-                };
-                Arc::make_mut(&mut self.running).insert(
-                    path.clone(),
-                    Running {
-                        revision: job.revision,
-                        removed: false,
-                    },
-                );
-                batch.push((path, job.revision));
-            }
+        while batch.len() < capacity {
+            // One large folder advances beside the short measurements: a list of large
+            // folders would otherwise stay empty until each had been tried.
+            let large_running = self.running.values().any(|job| !job.short);
+            let large = if large_running {
+                None
+            } else {
+                self.next_due(Line::Postponed, now)
+            };
+            // Never spend an available slot on a repeat scan while a first scan is
+            // eligible. FIFO order is preserved within each class.
+            let next = large
+                .map(|path| (path, false))
+                .or_else(|| Some((self.next_due(Line::First, now)?, true)))
+                .or_else(|| Some((self.next_due(Line::Postponed, now)?, false)))
+                .or_else(|| Some((self.next_due(Line::Repeat, now)?, false)));
+            let Some((path, short)) = next else {
+                break;
+            };
+            let Some(job) = Arc::make_mut(&mut self.pending).remove(&path) else {
+                continue;
+            };
+            Arc::make_mut(&mut self.running).insert(
+                path.clone(),
+                Running {
+                    revision: job.revision,
+                    removed: false,
+                    short,
+                },
+            );
+            batch.push((path, job.revision));
         }
         batch
+    }
+
+    /// Takes the next folder of `line` that may start; the others keep their order.
+    fn next_due(&mut self, line: Line, now: Instant) -> Option<String> {
+        let queue = Arc::make_mut(match line {
+            Line::Postponed => &mut self.postponed,
+            Line::First | Line::Repeat => &mut self.queue,
+        });
+        for _ in 0..queue.len() {
+            let path = queue.pop_front()?;
+            let waits = self.running.contains_key(&path)
+                || self.ready.contains_key(&path)
+                || (line == Line::First && self.last_completed.contains_key(&path))
+                || self
+                    .pending
+                    .get(&path)
+                    .is_some_and(|job| job.not_before > now);
+            if !waits {
+                return Some(path);
+            }
+            queue.push_back(path);
+        }
+        None
+    }
+
+    /// How long the measurement of `path` just taken may last.
+    pub(crate) fn limit(&self, path: &str) -> Option<Duration> {
+        self.running
+            .get(path)
+            .is_some_and(|job| job.short)
+            .then_some(SHORT_LIMIT)
+    }
+
+    /// The short measurement of `path` was not enough: it starts again, without a limit,
+    /// once the smaller folders have their size.
+    pub(crate) fn postpone(&mut self, path: &str, revision: u64) {
+        let wanted = self.current(self.generation, path, revision);
+        self.finish(path, revision);
+        if !wanted {
+            return;
+        }
+        // A change seen meanwhile asked for a second pass, which this one replaces.
+        Arc::make_mut(&mut self.queue).retain(|queued| queued != path);
+        Arc::make_mut(&mut self.provisional).remove(path);
+        let forced = self.pending.get(path).is_some_and(|job| job.forced);
+        self.revision = self.revision.wrapping_add(1);
+        Arc::make_mut(&mut self.pending).insert(
+            path.to_owned(),
+            Pending {
+                revision: self.revision,
+                not_before: Instant::now(),
+                forced,
+            },
+        );
+        Arc::make_mut(&mut self.postponed).push_back(path.to_owned());
     }
 
     pub(crate) fn current(&self, generation: u64, path: &str, revision: u64) -> bool {
@@ -341,6 +412,7 @@ impl TabState {
             .collect();
         Arc::make_mut(&mut self.folder_sizes.pending).retain(|path, _| eligible.contains(path));
         Arc::make_mut(&mut self.folder_sizes.queue).retain(|path| eligible.contains(path));
+        Arc::make_mut(&mut self.folder_sizes.postponed).retain(|path| eligible.contains(path));
         Arc::make_mut(&mut self.folder_sizes.ready).retain(|path, _| eligible.contains(path));
         Arc::make_mut(&mut self.folder_sizes.last_completed)
             .retain(|path, _| eligible.contains(path));
@@ -378,3 +450,7 @@ mod tests;
 #[cfg(test)]
 #[path = "folder_sizes/tests/live.rs"]
 mod live_tests;
+
+#[cfg(test)]
+#[path = "folder_sizes/tests/large.rs"]
+mod large_tests;

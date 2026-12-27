@@ -12,7 +12,7 @@ Symbolic links and junctions are excluded, as are `System Volume Information` an
 - Events group over 500 ms; overflow or lost events invalidate everything.
 - A refresh keeps valid sizes if a native recursive watcher runs without error; otherwise, and with polling, it recalculates all.
 - At most one pending request per folder. A change during a traversal keeps the shown value and adds one pass.
-- Folders never measured go first. An automatic recalculation waits 5 s after the last traversal and 5 s without events, so an active tree is not rescanned in a loop.
+- Folders never measured go first, the small ones before the large ones ([scheduling](#scheduling)). An automatic recalculation waits 5 s after the last traversal and 5 s without events, so an active tree is not rescanned in a loop.
 - Refresh or clicking the button again forces the needed requests at once.
 - Polled media list every 2 s, but walk recursive snapshots every 30 s.
 
@@ -25,6 +25,7 @@ The tooltip of a measured folder also tells how many files and folders it holds,
 ## Scheduling
 
 - Two physical traversals at most, even after a cancel.
+- A first traversal gives up after 25 ms (`SHORT_LIMIT`) and is put off without a limit, so that the smaller folders have their size at once. One folder put off runs beside the short traversals, never two while some remain: a list of large folders fills too.
 - On SSD, up to 2 workers per traversal without Turbo and 8 with it, capped by logical processors; HDD, network or unknown: 1. The budget applies to the next traversal.
 - Priority stays normal without Turbo ([Turbo](../files/operations.md#turbo)). The preference also applies to Properties.
 - Results publish in batches of at most 128, grouped over 50 ms, after checking tab, path, mode generation and folder revision. Stale ones are retried on the valid subset.

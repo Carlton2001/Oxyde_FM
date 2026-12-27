@@ -15,6 +15,7 @@ fn live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane() {
         let checkpoints = AtomicU64::new(0);
         let result = scan(
             root.path(),
+            None,
             ScanCancellation {
                 requested: Arc::new(AtomicBool::new(false)),
                 abandoned: Arc::new(AtomicBool::new(false)),
@@ -27,6 +28,7 @@ fn live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane() {
             },
         )
         .unwrap();
+        let result = result.unwrap();
         assert!(checkpoints.into_inner() > 2);
         assert_eq!(result.size, 2080);
         assert_eq!(result.files_count, 64);
@@ -48,6 +50,7 @@ fn each_mode_applies_its_priority_and_gives_the_pool_back_at_normal() {
         let caller = current_thread_priority();
         scan(
             root.path(),
+            None,
             ScanCancellation {
                 requested: Arc::new(AtomicBool::new(false)),
                 abandoned: Arc::new(AtomicBool::new(false)),
@@ -114,6 +117,7 @@ fn profile_normal_and_turbo_size_scans() {
                                 let lane = pools.acquire().unwrap();
                                 scan(
                                     &path,
+                                    None,
                                     cancel,
                                     lane.pool(true, turbo).unwrap(),
                                     Arc::new(AtomicBool::new(turbo)),
@@ -127,14 +131,14 @@ fn profile_normal_and_turbo_size_scans() {
                 assert_eq!(
                     results
                         .iter()
-                        .map(|r| r.as_ref().unwrap().size)
+                        .map(|r| r.as_ref().unwrap().as_ref().unwrap().size)
                         .sum::<u64>(),
                     8192 * 64
                 );
                 assert_eq!(
                     results
                         .iter()
-                        .map(|r| r.as_ref().unwrap().files_count)
+                        .map(|r| r.as_ref().unwrap().as_ref().unwrap().files_count)
                         .sum::<u64>(),
                     8192
                 );

@@ -35,6 +35,7 @@ fn a_small_folder_finishes_while_every_worker_of_another_scan_is_busy() {
             let lane = second_pools.acquire().unwrap();
             let result = scan(
                 &path,
+                None,
                 ScanCancellation {
                     requested: Arc::new(AtomicBool::new(false)),
                     abandoned: Arc::new(AtomicBool::new(false)),
@@ -54,8 +55,8 @@ fn a_small_folder_finishes_while_every_worker_of_another_scan_is_busy() {
         let size = result
             .expect("small folder waited for the saturated first scan")
             .unwrap();
-        assert_eq!(size.files_count, 1);
-        assert_eq!(size.size, 11);
+        assert_eq!(size.as_ref().unwrap().files_count, 1);
+        assert_eq!(size.unwrap().size, 11);
         assert!(pools.acquire().is_ok());
         drop(first);
     }

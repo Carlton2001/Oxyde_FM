@@ -5,6 +5,7 @@ use super::{
 use crate::workspace::FileUpdate;
 use futures::{stream::FuturesUnordered, FutureExt, StreamExt};
 use gpui::*;
+use oxyde_platform_api::models::FolderSizeResult;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -20,15 +21,19 @@ impl Drop for CancelSizeCalculation {
 async fn calculate(
     path: String,
     revision: u64,
+    limit: Option<std::time::Duration>,
     cancellation: Arc<AtomicBool>,
 ) -> (
     String,
     u64,
-    Result<oxyde_platform_api::models::FolderSizeResult, oxyde_core::models::CommandError>,
+    Result<Option<FolderSizeResult>, oxyde_core::models::CommandError>,
 ) {
-    let result =
-        oxyde_archive::commands::io::calculate_folder_size_cancellable(path.clone(), cancellation)
-            .await;
+    let result = oxyde_archive::commands::io::calculate_folder_size_within(
+        path.clone(),
+        limit,
+        cancellation,
+    )
+    .await;
     (path, revision, result)
 }
 
@@ -172,6 +177,13 @@ impl OxydeApp {
                     if tab.path != root || tab.folder_sizes.generation != generation { return None; }
                     let ready = matches!(tab.load_status, crate::workspace::TabLoadStatus::Ready);
                     let batch = if loading || !ready { Vec::new() } else { tab.folder_sizes.take_available(capacity) };
+                    let batch: Vec<_> = batch
+                        .into_iter()
+                        .map(|(path, revision)| {
+                            let limit = tab.folder_sizes.limit(&path);
+                            (path, revision, limit)
+                        })
+                        .collect();
                     if batch.is_empty() && calculations.is_empty() && !tab.folder_sizes.has_pending() {
                         tab.size_calculation = None;
                         cx.notify();
@@ -179,8 +191,8 @@ impl OxydeApp {
                     } else { Some(batch) }
                 }).ok().flatten();
                 let Some(batch) = batch else { return; };
-                for (path, revision) in batch {
-                    calculations.push(calculate(path, revision, cancellation.clone()));
+                for (path, revision, limit) in batch {
+                    calculations.push(calculate(path, revision, limit, cancellation.clone()));
                 }
                 if calculations.is_empty() {
                     // A hot folder's follow-up can be delayed while all physical
@@ -199,7 +211,8 @@ impl OxydeApp {
                     let tab = app.tab_mut(&id)?;
                     if tab.path != root || tab.folder_sizes.generation != generation { return None; }
                     match result {
-                        Ok(size) => tab.folder_sizes.complete(path, revision, size),
+                        Ok(Some(size)) => tab.folder_sizes.complete(path, revision, size),
+                        Ok(None) => tab.folder_sizes.postpone(&path, revision),
                         Err(error) => {
                             tab.folder_sizes.finish(&path, revision);
                             if !cancellation.load(Ordering::Relaxed) {

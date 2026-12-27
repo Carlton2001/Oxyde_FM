@@ -7,8 +7,19 @@ fn measure(
     requested: Arc<AtomicBool>,
     checkpoint: impl Fn() + Sync,
 ) -> Result<FolderSizeResult, CommandError> {
+    measure_within(path, None, pool, requested, checkpoint).map(|result| result.unwrap())
+}
+
+fn measure_within(
+    path: &Path,
+    limit: Option<Duration>,
+    pool: Arc<rayon::ThreadPool>,
+    requested: Arc<AtomicBool>,
+    checkpoint: impl Fn() + Sync,
+) -> Result<Option<FolderSizeResult>, CommandError> {
     scan(
         path,
+        limit,
         ScanCancellation {
             requested,
             abandoned: Arc::new(AtomicBool::new(false)),
@@ -131,6 +142,31 @@ fn a_flat_folder_stops_at_the_entry_where_it_is_cancelled() {
     );
     assert!(result.unwrap_err().to_string().contains("cancelled"));
     assert_eq!(read.into_inner(), 10);
+}
+
+#[test]
+fn a_walk_that_outlasts_its_limit_tells_no_partial_total() {
+    let root = tempfile::tempdir().unwrap();
+    for index in 0..40 {
+        write(root.path().join(format!("{index}/file")), index);
+    }
+    let within = |limit, checkpoint: &(dyn Fn() + Sync)| {
+        measure_within(
+            root.path(),
+            Some(limit),
+            make_pool(2).unwrap(),
+            Arc::new(AtomicBool::new(false)),
+            checkpoint,
+        )
+        .unwrap()
+        .map(|result| (result.files_count, result.folders_count, result.size))
+    };
+    assert_eq!(within(Duration::ZERO, &|| {}), None);
+    let slow = || std::thread::sleep(Duration::from_millis(5));
+    assert_eq!(within(Duration::from_millis(20), &slow), None);
+    let enough = within(Duration::from_secs(3600), &|| {});
+    assert_eq!(enough, Some((40, 40, 780)));
+    assert_eq!(enough, Some(totals(root.path())));
 }
 
 #[test]
