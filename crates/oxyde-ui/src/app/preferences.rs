@@ -641,6 +641,7 @@ impl OxydeApp {
             }
         });
         self.follow_main_window(id, activation);
+        self.follow_presence(window, cx);
         // Removed while still listed, the window went without Oxyde closing it, which
         // forgets a window first: Windows destroys a file chooser with its owner.
         let app = cx.entity().downgrade();

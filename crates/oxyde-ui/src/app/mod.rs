@@ -562,6 +562,7 @@ pub struct OxydeApp {
     pub(crate) update_status: UpdateStatus,
     /// The main windows; see `main_windows`.
     main_windows: Vec<main_windows::MainWindow>,
+    presence: main_windows::presence::Presence,
     /// The main window whose fields `OxydeApp` holds, None before the first opens.
     current_window: Option<WindowId>,
     last_active_window: Option<WindowId>,
@@ -939,6 +940,7 @@ impl OxydeApp {
             next_toast_id: 0,
             update_status: UpdateStatus::Idle,
             main_windows: Vec::new(),
+            presence: main_windows::presence::Presence::new(),
             current_window: None,
             last_active_window: None,
             reporting: None,

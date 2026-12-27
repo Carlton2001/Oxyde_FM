@@ -7,6 +7,7 @@
 
 mod fields;
 pub mod lifecycle;
+pub(crate) mod presence;
 pub(crate) mod session;
 mod tab_drag;
 mod tab_transfer;
@@ -28,6 +29,8 @@ pub(crate) struct MainWindow {
     subscriptions: Vec<Subscription>,
     /// When it was last activated, in activations since start: the most recent is in front.
     activated: u64,
+    /// Whether it can be seen (`presence`).
+    seen: bool,
     /// A file chooser's window, which browses for an application rather than the
     /// session: it saves nothing, takes no tab and receives no folder.
     chooser: bool,
@@ -259,6 +262,7 @@ impl OxydeApp {
             parked: fields,
             subscriptions: Vec::new(),
             activated: next_activation(),
+            seen: true,
             chooser,
             asked_by,
         });
@@ -365,6 +369,7 @@ impl OxydeApp {
             }
         }
         let removed = self.main_windows.remove(index);
+        self.refresh_presence();
         if self.current_window == Some(window) {
             // The last window, a browsing one: its fields stay on `OxydeApp`.
             self.current_window = None;

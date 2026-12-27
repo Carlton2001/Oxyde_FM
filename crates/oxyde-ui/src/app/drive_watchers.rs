@@ -1,3 +1,4 @@
+use super::main_windows::presence::FRESH;
 use super::{drive_watchers, OxydeApp, ToastKind};
 use crate::i18n::{I18nContext, Message};
 use crate::paths::paths_match;
@@ -140,8 +141,11 @@ fn drive_of<'a>(
 pub(super) struct DriveRefreshSchedule {
     revision: u64,
     next: std::time::Instant,
+    last: std::time::Instant,
     retries: usize,
     fallback: std::time::Duration,
+    /// Whether a main window could be seen at the last check.
+    seen: bool,
     pub(super) details_due: bool,
 }
 
@@ -150,14 +154,21 @@ impl DriveRefreshSchedule {
         Self {
             revision: 0,
             next: now,
+            last: now,
             retries: 0,
             fallback: std::time::Duration::from_secs(if native { 30 } else { 2 }),
+            seen: true,
             details_due: false,
         }
     }
 
-    /// Interface arrival can precede drive-letter assignment: retry briefly.
-    pub(super) fn due(&mut self, revision: u64, now: std::time::Instant) -> bool {
+    /// Interface arrival can precede drive-letter assignment: retry briefly. While no window
+    /// is `seen`, the periodic survey comes ten times less often, and as soon as one is again.
+    pub(super) fn due(&mut self, revision: u64, seen: bool, now: std::time::Instant) -> bool {
+        if seen && !self.seen {
+            self.next = self.next.min(self.last + FRESH);
+        }
+        self.seen = seen;
         let event = self.revision != revision;
         let periodic = self.retries == 0;
         if event {
@@ -174,9 +185,12 @@ impl DriveRefreshSchedule {
             let delay = std::time::Duration::from_millis(delays[5 - self.retries]);
             self.retries -= 1;
             delay
-        } else {
+        } else if seen {
             self.fallback
+        } else {
+            self.fallback * 10
         };
+        self.last = now;
         self.next = now + delay;
         true
     }
@@ -399,6 +413,7 @@ impl OxydeApp {
 
     pub(super) fn start_drive_refresh_task(&mut self, cx: &mut Context<Self>) {
         let h = self.handle.clone().expect("handle set");
+        let mut presence = self.presence.follow();
         self._drive_refresh_task = Some(cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
@@ -432,7 +447,8 @@ impl OxydeApp {
                 loop {
                     let paused = h.update(&mut cx, |this, _| this.ejecting_drive);
                     let observed = revision.value();
-                    if !paused && schedule.due(observed, std::time::Instant::now()) {
+                    let seen = presence.seen();
+                    if !paused && schedule.due(observed, seen, std::time::Instant::now()) {
                         let details_due = schedule.details_due;
                         let (epoch, policy_revision) = h.update(&mut cx, |this, _| {
                             (
@@ -531,7 +547,8 @@ impl OxydeApp {
                             });
                         }
                     }
-                    // Woken by a notification or when the schedule is due; a release in
+                    // Woken by a notification, by a window seen again or no longer, or when
+                    // the schedule is due; a release in
                     // progress, which defers every survey, is checked again shortly.
                     let wait = if paused {
                         std::time::Duration::from_millis(100)
@@ -543,7 +560,10 @@ impl OxydeApp {
                     let timer = cx.background_executor().timer(wait);
                     futures::future::select(
                         std::pin::pin!(timer),
-                        std::pin::pin!(revision.changed()),
+                        futures::future::select(
+                            std::pin::pin!(revision.changed()),
+                            std::pin::pin!(presence.changed()),
+                        ),
                     )
                     .await;
                 }
@@ -1043,24 +1063,45 @@ mod tests {
     fn native_notifications_refresh_without_waiting_for_periodic_check() {
         let now = std::time::Instant::now();
         let mut schedule = DriveRefreshSchedule::new(true, now);
-        assert!(schedule.due(0, now));
-        assert!(!schedule.due(0, now + std::time::Duration::from_secs(2)));
-        assert!(schedule.due(1, now + std::time::Duration::from_secs(2)));
+        assert!(schedule.due(0, true, now));
+        assert!(!schedule.due(0, true, now + std::time::Duration::from_secs(2)));
+        assert!(schedule.due(1, true, now + std::time::Duration::from_secs(2)));
         assert!(schedule.details_due);
-        assert!(!schedule.due(1, now + std::time::Duration::from_millis(2100)));
-        assert!(schedule.due(1, now + std::time::Duration::from_millis(2200)));
+        assert!(!schedule.due(1, true, now + std::time::Duration::from_millis(2100)));
+        assert!(schedule.due(1, true, now + std::time::Duration::from_millis(2200)));
         assert!(!schedule.details_due);
         // A second notification immediately restarts the retry burst.
-        assert!(schedule.due(2, now + std::time::Duration::from_millis(2250)));
+        assert!(schedule.due(2, true, now + std::time::Duration::from_millis(2250)));
     }
 
     #[::core::prelude::v1::test]
     fn periodic_checks_continue_when_native_notifications_are_unavailable() {
         let now = std::time::Instant::now();
         let mut schedule = DriveRefreshSchedule::new(false, now);
-        assert!(schedule.due(0, now));
-        assert!(!schedule.due(0, now + std::time::Duration::from_secs(1)));
-        assert!(schedule.due(0, now + std::time::Duration::from_secs(2)));
+        assert!(schedule.due(0, true, now));
+        assert!(!schedule.due(0, true, now + std::time::Duration::from_secs(1)));
+        assert!(schedule.due(0, true, now + std::time::Duration::from_secs(2)));
+    }
+
+    #[::core::prelude::v1::test]
+    fn unseen_windows_space_the_periodic_survey_until_they_are_seen_again() {
+        let start = std::time::Instant::now();
+        let at = |seconds| start + std::time::Duration::from_secs(seconds);
+        let mut schedule = DriveRefreshSchedule::new(true, start);
+        assert!(schedule.due(0, true, at(0)));
+        assert!(schedule.due(0, false, at(30)));
+        assert!(!schedule.due(0, false, at(60)));
+        // Seen again: a survey at once, with the drives' details, then the usual pace.
+        assert!(schedule.due(0, true, at(90)));
+        assert!(schedule.details_due);
+        assert!(!schedule.due(0, true, at(91)));
+        assert!(schedule.due(0, true, at(120)));
+        // Hidden and shown quickly: the last survey is recent enough for a while.
+        assert!(!schedule.due(0, false, at(121)));
+        assert!(!schedule.due(0, true, at(122)));
+        assert!(schedule.due(0, true, at(125)));
+        // Unseen, a notification is still answered at once.
+        assert!(schedule.due(1, false, at(126)));
     }
 
     #[::core::prelude::v1::test]

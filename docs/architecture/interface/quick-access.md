@@ -2,6 +2,8 @@
 
 The sidebar's places: home folder, favorites, pinned folders and cloud drives. Network and trash are separate.
 
+Pinned folders, favorites, cloud drives and WSL distributions are read again every 5 s, or every minute while no window can be seen, then as soon as one can (`main_windows/presence.rs`).
+
 ## Sidebar order
 
 Home, Favorites, Pinned, cloud drives. The home folder (`sidebar-home`, `house` icon) cannot be unpinned.

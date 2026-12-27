@@ -276,6 +276,7 @@ impl OxydeApp {
     }
 
     pub(super) fn start_shell_features_task(&mut self, cx: &mut Context<Self>) {
+        let mut presence = self.presence.follow();
         self.shell_features_task = Some(cx.spawn(async move |this, cx| {
             let revision = Arc::new(ChangeSignal::new());
             let callback_revision = revision.clone();
@@ -315,7 +316,8 @@ impl OxydeApp {
                 let due = pending.is_some_and(|changed: Instant| {
                     now.duration_since(changed) >= Duration::from_millis(350)
                 });
-                if due || now.duration_since(refresh) >= Duration::from_secs(5) {
+                let period = periodic_refresh(presence.seen());
+                if due || now.duration_since(refresh) >= period {
                     pending = None;
                     refresh = now;
                     if this
@@ -328,17 +330,23 @@ impl OxydeApp {
                         break;
                     }
                 }
-                // Woken by a change, or when the debounce or the periodic refresh is due.
+                // Woken by a change, by a window seen again or no longer, or when the debounce or the periodic refresh is due.
                 let now = Instant::now();
-                let mut wait = Duration::from_secs(5).saturating_sub(now.duration_since(refresh));
+                let mut wait = period.saturating_sub(now.duration_since(refresh));
                 if let Some(changed) = pending {
                     wait = wait.min(
                         Duration::from_millis(350).saturating_sub(now.duration_since(changed)),
                     );
                 }
                 let timer = cx.background_executor().timer(wait);
-                futures::future::select(std::pin::pin!(timer), std::pin::pin!(revision.changed()))
-                    .await;
+                futures::future::select(
+                    std::pin::pin!(timer),
+                    futures::future::select(
+                        std::pin::pin!(revision.changed()),
+                        std::pin::pin!(presence.changed()),
+                    ),
+                )
+                .await;
             }
         }));
     }
@@ -557,6 +565,16 @@ impl OxydeApp {
                 .state
                 .find_pane(&self.state.active_pane_id)
                 .is_some_and(|pane| !pane.active_tab().selected_paths.is_empty())
+    }
+}
+
+/// How often the quick access, the cloud folders and the WSL distributions are read again:
+/// at a slow pace while no window shows them.
+fn periodic_refresh(seen: bool) -> Duration {
+    if seen {
+        super::main_windows::presence::FRESH
+    } else {
+        Duration::from_secs(60)
     }
 }
 
