@@ -543,7 +543,12 @@ pub(crate) fn item_actions(
     path: String,
     view: &crate::app::OxydeApp,
 ) -> Vec<dropdown::DropdownItem> {
-    let mut actions = network::network_actions(i18n, h.clone(), &path, false);
+    // Only a folder can become a drive.
+    let mut actions = if is_dir {
+        network::network_actions(i18n, h.clone(), &path, false)
+    } else {
+        Vec::new()
+    };
     actions.extend(network::recent_server_action(i18n, h.clone(), &path, view));
     let mut items = network::insert_after_open(
         oxyde_context_menu_items_raw(i18n, h.clone(), is_dir, is_pinned, path.clone(), view),
