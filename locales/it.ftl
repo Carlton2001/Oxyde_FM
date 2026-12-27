@@ -603,9 +603,9 @@ title-tools = Ricerca
 
 tool-sizes = Calcola dimensioni
 tool-sizes-description =
-    Resta attivo quando si cambia cartella nella scheda.
-    Legge ogni cartella aperta con tutte le sottocartelle, e di nuovo se cambia.
-    Una copia o un’altra attività pesante può rallentare nel frattempo.
+    Consigliato solo su un SSD interno.
+    Legge tutte le sottocartelle della cartella aperta, il che può rallentare altre attività.
+    Resta attivo, tranne passando a un disco rigido, un’unità esterna o un server.
 
 tool-search = Ricerca avanzata
 

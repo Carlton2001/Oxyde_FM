@@ -433,9 +433,9 @@ title-new-panel = New pane on the right
 title-tools = Search
 tool-sizes = Calculate sizes
 tool-sizes-description =
-    Stays on as you change folders in the tab.
-    Reads each folder you open with all its subfolders, and again when it changes.
-    A copy or another heavy task may slow down meanwhile.
+    Recommended on an internal SSD only.
+    Reads every subfolder of the open folder, which may slow down other tasks.
+    Stays on, except when moving to a hard disk, an external drive or a server.
 tool-search = Advanced search
 quick-search = Quick search
 quick-search-title = “{ $query }” in { $folder }

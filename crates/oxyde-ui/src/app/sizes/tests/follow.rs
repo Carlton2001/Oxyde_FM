@@ -22,7 +22,8 @@ fn drive(path: &str, kind: &str, media: Option<&str>) -> DriveInfo {
 fn drives() -> Vec<DriveInfo> {
     vec![
         drive("C:\\", "fixed", Some("SSD")),
-        drive("D:\\", "fixed", Some("HDD")),
+        drive("D:\\", "fixed", Some("SSD")),
+        drive("E:\\", "fixed", Some("HDD")),
         drive("F:\\", "removable", Some("USB")),
         drive("G:\\", "fixed", Some("USB-SSD")),
         drive("Z:\\", "remote", Some("NAS")),
@@ -30,15 +31,16 @@ fn drives() -> Vec<DriveInfo> {
 }
 
 #[cfg(target_os = "windows")]
-const INTERNAL: [&str; 2] = ["C:\\Users\\me", "D:\\Projects"];
+const CHEAP: [&str; 2] = ["C:\\Users\\me", "D:\\Projects"];
 #[cfg(target_os = "windows")]
-const COSTLY: [&str; 3] = ["F:\\Photos", "G:\\Backup", "Z:\\Team"];
+const COSTLY: [&str; 4] = ["E:\\Films", "F:\\Photos", "G:\\Backup", "Z:\\Team"];
 
 #[cfg(target_os = "linux")]
 fn drives() -> Vec<DriveInfo> {
     vec![
         drive("/", "fixed", Some("SSD")),
-        drive("/run/media/me/Data", "fixed", Some("HDD")),
+        drive("/run/media/me/Data", "fixed", None),
+        drive("/run/media/me/Disk", "fixed", Some("HDD")),
         drive("/run/media/me/Key", "removable", Some("USB")),
         drive("/run/media/me/Case", "fixed", Some("USB-SSD")),
         drive("/mnt/team", "remote", None),
@@ -46,9 +48,10 @@ fn drives() -> Vec<DriveInfo> {
 }
 
 #[cfg(target_os = "linux")]
-const INTERNAL: [&str; 2] = ["/home/me", "/run/media/me/Data/Projects"];
+const CHEAP: [&str; 2] = ["/home/me", "/run/media/me/Data/Projects"];
 #[cfg(target_os = "linux")]
-const COSTLY: [&str; 3] = [
+const COSTLY: [&str; 4] = [
+    "/run/media/me/Disk/Films",
     "/run/media/me/Key/Photos",
     "/run/media/me/Case/Backup",
     "/mnt/team/Shared",
@@ -80,32 +83,32 @@ fn search(root: &str) -> String {
 }
 
 #[::core::prelude::v1::test]
-fn the_sizes_follow_everywhere_on_internal_drives() {
-    for path in INTERNAL {
-        for left in INTERNAL.iter().chain(&COSTLY) {
+fn the_sizes_follow_everywhere_on_internal_ssds() {
+    for path in CHEAP {
+        for left in CHEAP.iter().chain(&COSTLY) {
             assert!(follow(&[left, path]), "{left} to {path}");
             assert!(follow(&[left, "trash://", path]), "{left} to {path}");
             assert!(follow(&[left, &search(left), path]), "{left} to {path}");
         }
         let mut off = tab(path);
         off.reset_folder_sizes();
-        go(&mut off, INTERNAL[0]);
+        go(&mut off, CHEAP[0]);
         assert!(!off.show_size_histogram);
     }
 }
 
 #[::core::prelude::v1::test]
-fn a_server_or_a_removable_drive_is_never_measured_unasked() {
+fn a_server_a_removable_drive_or_a_hard_disk_is_never_measured_unasked() {
     for path in COSTLY {
         let inside = crate::paths::child_path(path, "deeper");
-        for left in INTERNAL.iter().chain(&COSTLY).filter(|left| **left != path) {
+        for left in CHEAP.iter().chain(&COSTLY).filter(|left| **left != path) {
             assert!(!follow(&[left, path]), "{left} to {path}");
             // Neither deeper, nor through a place that measures nothing.
             assert!(!follow(&[left, path, &inside]), "{left} to {path}");
             assert!(!follow(&[left, path, &search(path), path]), "{path}");
             assert!(!follow(&[left, "trash://", path]), "{left} to {path}");
             // The button only waits for the way back.
-            assert!(follow(&[left, path, &inside, INTERNAL[0]]), "{path}");
+            assert!(follow(&[left, path, &inside, CHEAP[0]]), "{path}");
         }
         // Pressed there, it stays on inside, back up and out of a search too.
         assert!(follow(&[path, &inside, path]), "{path}");
@@ -115,11 +118,11 @@ fn a_server_or_a_removable_drive_is_never_measured_unasked() {
 
 #[::core::prelude::v1::test]
 fn turned_off_while_it_waits_the_button_stays_off() {
-    let mut tab = tab(INTERNAL[0]);
+    let mut tab = tab(CHEAP[0]);
     go(&mut tab, COSTLY[0]);
     assert!(tab.sizes_paused);
     tab.reset_folder_sizes();
-    go(&mut tab, INTERNAL[0]);
+    go(&mut tab, CHEAP[0]);
     assert!(!tab.show_size_histogram && !tab.sizes_paused);
 }
 

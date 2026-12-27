@@ -603,9 +603,9 @@ title-tools = Suche
 
 tool-sizes = Größen berechnen
 tool-sizes-description =
-    Bleibt beim Ordnerwechsel im Tab aktiv.
-    Liest jeden geöffneten Ordner mit allen Unterordnern, bei Änderungen erneut.
-    Kopiervorgänge und andere aufwendige Aufgaben können dadurch langsamer werden.
+    Nur auf einer internen SSD empfohlen.
+    Liest alle Unterordner des geöffneten Ordners, was andere Aufgaben verlangsamen kann.
+    Bleibt aktiv, außer beim Wechsel auf eine Festplatte, ein externes Laufwerk oder einen Server.
 
 tool-search = Erweiterte Suche
 

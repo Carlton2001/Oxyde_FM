@@ -40,21 +40,24 @@ async fn calculate(
 }
 
 /// Moves the sizes button of `tab` from its folder to `path`, before the tab goes there.
-/// Servers and removable drives cost too much to be measured unasked: the button is off
-/// there, unless it was pressed on them, and comes back on an internal drive.
+/// Servers, removable drives and hard disks cost too much to be measured unasked: the
+/// button is off there, unless it was pressed on them, and comes back on an internal SSD.
 pub(super) fn follow_sizes(tab: &mut TabState, path: &str, drives: &[DriveInfo]) {
     // Nothing is measured there, and the tab may come back.
     if !crate::workspace::measurable_place(path) {
         return;
     }
     let drive = drive_of(path, drives);
-    let internal = drive.is_some_and(|drive| {
+    // An internal disk of unknown kind, such as an encrypted one on Linux, passes for an SSD.
+    let cheap = drive.is_some_and(|drive| {
+        let media = drive.media_type.as_deref().unwrap_or_default();
         drive.drive_type == "fixed"
             && !drive.is_usb()
+            && !media.contains("HDD")
             && !crate::platform::platform().volumes().polls(drive)
     });
     let wanted = tab.show_size_histogram || tab.sizes_paused;
-    if internal {
+    if cheap {
         tab.show_size_histogram = wanted;
         tab.sizes_paused = false;
         return;

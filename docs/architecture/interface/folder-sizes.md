@@ -1,10 +1,10 @@
 # Folder sizes
 
-An indicative size of accessible items, turned on by the status bar button, which stays on as the tab moves from folder to folder. A new tab starts without it. The button's tooltip says so, with what it reads and that a heavy task may slow down. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
+An indicative size of accessible items, turned on by the status bar button, which stays on as the tab moves from folder to folder. A new tab starts without it. The button's tooltip recommends it on an internal SSD only, says what it reads and where it turns off. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
 
 Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`). A tab only crosses them: the sizes come back in the next folder.
 
-Entering a server or a removable drive turns the button off (`follow_sizes` in `app/sizes.rs`), as measuring one costs too much to be done unasked. Back on an internal drive, it turns on again. Pressed on the server or the removable drive, it stays on inside it.
+Entering a server, a removable drive or a hard disk turns the button off (`follow_sizes` in `app/sizes.rs`), as measuring one costs too much to be done unasked. Back on an internal SSD, it turns on again. Pressed on one of them, it stays on inside it. On Linux, an internal disk whose kind UDisks2 does not tell, such as an encrypted one, counts as an SSD.
 
 Symbolic links and junctions are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
 
