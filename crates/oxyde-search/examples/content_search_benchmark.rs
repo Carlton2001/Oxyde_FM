@@ -1,16 +1,21 @@
-//! Times the production content search on a generated corpus.
+//! Times the production searches: contents on a generated corpus, names in any folder.
 //!
 //! `generate <folder>` writes the corpus in a new folder; `run <folder> [rounds]`
 //! searches each part of it. The fingerprint covers the results and their order: two builds
 //! that search alike print the same one. Office documents need `oxyde-image-worker` next to
 //! the running executable, otherwise they count as skipped.
-use oxyde_search::commands::search::{advanced_search, AdvancedSearchOptions, QuickSearchEvent};
+//!
+//! `names <folder> <query> [rounds]` only reads: it lists the names of an existing folder,
+//! best a large one, with the results taken at once and then as the interface takes them.
+use oxyde_search::commands::search::{
+    advanced_search, quick_search, AdvancedSearchOptions, QuickSearchEvent,
+};
 use std::{
     fs::{self, File},
     io::{self, BufWriter, Write},
     path::Path,
     sync::{atomic::AtomicBool, Arc},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 const WORDS: [&str; 12] = [
@@ -144,6 +149,47 @@ fn search(root: &Path, content: &str, limit: usize) -> (usize, usize, u64, f64, 
     (matches, skipped, fingerprint, first, elapsed)
 }
 
+/// Matches, fingerprint, and seconds until the first and the last of them.
+fn search_names(root: &str, query: &str, as_interface: bool) -> (usize, u64, f64, f64) {
+    let started = Instant::now();
+    let events = quick_search(
+        root.into(),
+        query.into(),
+        100_000,
+        true,
+        true,
+        Arc::new(AtomicBool::new(false)),
+    );
+    let (mut matches, mut first, mut done) = (0, f64::NAN, false);
+    let mut fingerprint = blake3::Hasher::new();
+    let mut pace = Duration::from_millis(20);
+    while !done {
+        let batch: Vec<_> = if as_interface {
+            std::thread::sleep(pace);
+            events.try_iter().take(256).collect()
+        } else {
+            events.recv().into_iter().collect()
+        };
+        for event in batch {
+            done |= event.is_terminal();
+            if let QuickSearchEvent::Batch(batch) = event {
+                if matches == 0 {
+                    first = started.elapsed().as_secs_f64();
+                    pace = Duration::from_millis(100);
+                }
+                matches += batch.len();
+                for file in batch {
+                    fingerprint.update(file.path.as_bytes());
+                }
+            }
+        }
+    }
+    let elapsed = started.elapsed().as_secs_f64();
+    let fingerprint = fingerprint.finalize();
+    let fingerprint = u64::from_le_bytes(fingerprint.as_bytes()[..8].try_into().unwrap());
+    (matches, fingerprint, first, elapsed)
+}
+
 fn main() -> io::Result<()> {
     #[cfg(windows)]
     oxyde_platform_windows::platform::install();
@@ -182,8 +228,24 @@ fn main() -> io::Result<()> {
             }
             Ok(())
         }
+        "names" => {
+            let query = arguments.get(2).map_or("", String::as_str);
+            let rounds = arguments
+                .get(3)
+                .and_then(|rounds| rounds.parse().ok())
+                .unwrap_or(3);
+            println!("results,matches,fingerprint,first_s,elapsed_s");
+            for _ in 0..rounds {
+                for (taken, as_interface) in [("at once", false), ("as shown", true)] {
+                    let (matches, fingerprint, first, elapsed) =
+                        search_names(&arguments[1], query, as_interface);
+                    println!("{taken},{matches},{fingerprint:016x},{first:.3},{elapsed:.3}");
+                }
+            }
+            Ok(())
+        }
         _ => Err(io::Error::other(
-            "Usage: generate <new folder> | run <folder> [rounds]",
+            "Usage: generate <new folder> | run <folder> [rounds] | names <folder> <query> [rounds]",
         )),
     }
 }

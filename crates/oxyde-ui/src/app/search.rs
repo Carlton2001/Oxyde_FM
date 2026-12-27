@@ -794,10 +794,11 @@ impl OxydeApp {
         let Some(presentation_handle) = self.handle.clone() else {
             return;
         };
+        // The first results show as soon as they come; the whole list is then prepared again
+        // for each addition, so these are grouped.
+        let mut pace = std::time::Duration::from_millis(20);
         cx.spawn(async move |this, cx| loop {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(100))
-                .await;
+            cx.background_executor().timer(pace).await;
             if cancellation.load(Ordering::Relaxed) {
                 break;
             }
@@ -822,6 +823,7 @@ impl OxydeApp {
             if events.is_empty() {
                 continue;
             }
+            pace = std::time::Duration::from_millis(100);
             let done = events
                 .iter()
                 .any(oxyde_search::commands::search::QuickSearchEvent::is_terminal);

@@ -28,6 +28,9 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 | Archive search | Names and metadata through a worker; unsupported criteria are flagged |
 | Duplicates | Criteria in its window, results in a tab of the main window; name and size by default |
 
+- Folders are read ahead by up to 8 threads on an internal SSD, by one elsewhere ([`walk.rs`](../../../crates/oxyde-search/src/commands/search/walk.rs)). Another disk mounted under the searched folder follows its own rule. Entries leave in the order of a single thread, so the result limit always keeps the same files.
+- What is read ahead is bounded: the threads pause 8,192 entries past the walk, and a folder is read 4,096 entries at a time.
+- Quick search is an advanced search with only a name.
 - Results come in bounded batches; Stop keeps them, and the navigation bar says so. The view offers no new folder or paste; Open location reveals the file.
 - Archives are indexed by [`index_archive_contents`](../../../crates/oxyde-archive/src/commands/archive.rs): the listing worker, or the I/O worker for split RAR. An unreadable archive emits `ArchiveSkipped`; cancel is not reported as one.
 

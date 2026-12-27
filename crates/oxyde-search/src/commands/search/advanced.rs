@@ -4,8 +4,9 @@ use super::{
     content_pool::{with_content_pool, ContentPool},
     criteria::SearchParams,
     disk_turns::{Disks, MAX_READERS},
-    entry_metadata, file_contains_content, found_entry, search_archive, AdvancedSearchOptions,
-    ContentFile, Indexer, QuickSearchEvent, Stop,
+    file_contains_content, found_entry, search_archive,
+    walk::{with_walk, Met, Seen, Step, Walk},
+    AdvancedSearchOptions, ContentFile, Indexer, QuickSearchEvent, Stop,
 };
 use crate::{
     models::{FileEntry, FileStamp},
@@ -14,7 +15,7 @@ use crate::{
 use std::{
     collections::VecDeque,
     fs::Metadata,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::SyncSender,
@@ -23,7 +24,7 @@ use std::{
     time::{Instant, SystemTime},
 };
 
-/// Entries walked past the oldest file still being read: enough to keep the threads busy
+/// Candidates taken past the oldest file still being read: enough to keep the threads busy
 /// during one large file, for about 2 MiB of names and metadata.
 const READ_AHEAD: usize = 4096;
 
@@ -44,7 +45,8 @@ struct Ended;
 
 /// An entry whose name and metadata match, or an archive to search.
 struct Candidate {
-    entry: walkdir::DirEntry,
+    path: PathBuf,
+    link: bool,
     name: String,
     metadata: Metadata,
     hidden: bool,
@@ -60,7 +62,7 @@ impl Search<'_> {
 
     fn run_on(&self, disks: &Disks) -> Result<(), String> {
         let Some(pattern) = &self.params.content else {
-            return self.walk(&|_| Ok(true), None);
+            return self.walk(disks, &|_| Ok(true), None);
         };
         // Set once this search needs no more content, unlike the caller's cancellation.
         let finished = AtomicBool::new(false);
@@ -77,16 +79,40 @@ impl Search<'_> {
             .min(pattern.max_threads());
         if threads > 1 && disks.reads_several() {
             with_content_pool(threads, &finished, &matches, |pool| {
-                self.walk(&matches, Some(pool))
+                self.walk(disks, &matches, Some(pool))
             })
         } else {
-            self.walk(&matches, None)
+            self.walk(disks, &matches, None)
         }
     }
 
     /// Reads contents in `pool`, or here, one after the other, without one.
     fn walk(
         &self,
+        disks: &Disks,
+        matches: &dyn Fn(&ContentFile) -> std::io::Result<bool>,
+        pool: Option<&ContentPool>,
+    ) -> Result<(), String> {
+        // Judged in the threads of the walk, which share neither the indexer nor the sender.
+        let judge = Judge {
+            options: self.options,
+            params: self.params,
+            show_hidden: self.show_hidden,
+            show_system: self.show_system,
+        };
+        with_walk(
+            self.root,
+            self.options.recursive,
+            disks,
+            self.cancellation,
+            &|met| judge.see(met),
+            |walk| self.publish_walk(walk, matches, pool),
+        )
+    }
+
+    fn publish_walk(
+        &self,
+        walk: &mut Walk<'_, Candidate>,
         matches: &dyn Fn(&ContentFile) -> std::io::Result<bool>,
         pool: Option<&ContentPool>,
     ) -> Result<(), String> {
@@ -97,17 +123,7 @@ impl Search<'_> {
             count: 0,
             flush: Instant::now(),
         };
-        let mut attributes = visibility::WalkAttributes::default();
-        let mut walker = Some(
-            walkdir::WalkDir::new(self.root)
-                .follow_links(false)
-                .max_depth(if self.options.recursive {
-                    usize::MAX
-                } else {
-                    1
-                })
-                .into_iter(),
-        );
+        let mut walking = true;
         let mut candidates: VecDeque<Candidate> = VecDeque::new();
         // Index of the oldest candidate, among all those of the walk.
         let mut oldest = 0;
@@ -115,37 +131,29 @@ impl Search<'_> {
             if self.cancellation.load(Ordering::Relaxed) {
                 return Ok(());
             }
-            if let Some(entries) = walker.as_mut().filter(|_| candidates.len() < READ_AHEAD) {
-                match entries.next() {
-                    None => walker = None,
-                    Some(Err(error)) if error.depth() == 0 => return Err(error.to_string()),
-                    Some(Err(_)) => {}
-                    Some(Ok(entry)) => {
-                        let folder = entry.file_type().is_dir() && entry.depth() > 0;
-                        match self.candidate(entry, &mut attributes) {
-                            Entry::Hidden if folder => entries.skip_current_dir(),
-                            Entry::Hidden | Entry::Other => {}
-                            Entry::Candidate(mut candidate) => {
-                                if candidate.matches.is_none() {
-                                    let file = ContentFile {
-                                        path: candidate.entry.path().to_path_buf(),
-                                        link: candidate.entry.file_type().is_symlink(),
-                                    };
-                                    match pool {
-                                        Some(pool) => pool.submit(oldest + candidates.len(), file),
-                                        None => candidate.matches = Some(matches(&file)),
-                                    }
-                                }
-                                candidates.push_back(candidate);
+            if walking && candidates.len() < READ_AHEAD {
+                match walk.next()? {
+                    Step::Done => walking = false,
+                    Step::Nothing => {}
+                    Step::Item(mut candidate) => {
+                        if candidate.matches.is_none() {
+                            let file = ContentFile {
+                                path: candidate.path.clone(),
+                                link: candidate.link,
+                            };
+                            match pool {
+                                Some(pool) => pool.submit(oldest + candidates.len(), file),
+                                None => candidate.matches = Some(matches(&file)),
                             }
                         }
+                        candidates.push_back(candidate);
                     }
                 }
             }
             if let Some(pool) = pool.filter(|_| !candidates.is_empty()) {
                 // Nothing left to walk for now: the next step is an answer.
-                let mut wait = (walker.is_none() || candidates.len() >= READ_AHEAD)
-                    && candidates[0].matches.is_none();
+                let mut wait =
+                    (!walking || candidates.len() >= READ_AHEAD) && candidates[0].matches.is_none();
                 while let Some((index, matched)) = pool.answer(wait) {
                     candidates[index - oldest].matches = Some(matched);
                     wait = false;
@@ -161,42 +169,48 @@ impl Search<'_> {
             if results.flush_when_due().is_err() {
                 return Ok(());
             }
-            if walker.is_none() && candidates.is_empty() {
+            if !walking && candidates.is_empty() {
                 let _ = results.finish();
                 return Ok(());
             }
         }
     }
+}
 
-    fn candidate(
-        &self,
-        entry: walkdir::DirEntry,
-        attributes: &mut visibility::WalkAttributes,
-    ) -> Entry {
-        if entry.depth() == 0 {
-            return Entry::Other;
-        }
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().into_owned();
+/// Tells which entries a search stops at, before their content is read.
+struct Judge<'a> {
+    options: &'a AdvancedSearchOptions,
+    params: &'a SearchParams,
+    show_hidden: bool,
+    show_system: bool,
+}
+
+impl Judge<'_> {
+    fn see(&self, met: &Met<'_>) -> Seen<Candidate> {
         // Where the name tells the visibility, a file whose name rules it out is not read.
-        if !entry.file_type().is_dir() {
-            if let Some((hidden, system, _)) = attributes.of_name(path, &name) {
+        let left_out = Seen {
+            item: None,
+            enter: false,
+        };
+        let name = met.name();
+        if !met.file_type().is_dir() {
+            if let Some((hidden, system, _)) = met.flags_of_name(&name) {
                 let shown =
                     visibility::is_visible(hidden, system, self.show_hidden, self.show_system);
-                let archive = self.options.archives && is_archive(path);
+                let archive = self.options.archives && is_archive(Path::new(&name));
                 if !shown || !(archive || self.params.pattern.matches(&name)) {
-                    return Entry::Other;
+                    return left_out;
                 }
             }
         }
         // One metadata read per entry decides its visibility and describes it:
         // outside Windows, each read is a system call. A hidden folder is not entered.
-        let Ok(metadata) = entry_metadata(&entry) else {
-            return Entry::Hidden;
+        let Ok(metadata) = met.metadata() else {
+            return left_out;
         };
-        let (hidden, system, _) = attributes.of(path, &metadata, &name);
+        let (hidden, system, _) = met.flags(&metadata, &name);
         if !visibility::is_visible(hidden, system, self.show_hidden, self.show_system) {
-            return Entry::Hidden;
+            return left_out;
         }
         let modified = metadata
             .modified()
@@ -206,32 +220,24 @@ impl Search<'_> {
         let matches =
             self.params
                 .matches_metadata(&name, metadata.is_dir(), metadata.len(), modified);
-        if !matches && !self.searches_archive(path, &metadata) {
-            return Entry::Other;
+        let stops = matches || searches_archive(self.options, Path::new(&name), &metadata);
+        Seen {
+            item: stops.then(|| Candidate {
+                path: met.path(),
+                link: met.file_type().is_symlink(),
+                matches: (!matches || self.params.content.is_none()).then_some(Ok(matches)),
+                name,
+                metadata,
+                hidden,
+                system,
+            }),
+            enter: true,
         }
-        Entry::Candidate(Candidate {
-            matches: (!matches || self.params.content.is_none()).then_some(Ok(matches)),
-            entry,
-            name,
-            metadata,
-            hidden,
-            system,
-        })
-    }
-
-    fn searches_archive(&self, path: &Path, metadata: &Metadata) -> bool {
-        self.options.archives && !metadata.is_dir() && is_archive(path)
     }
 }
 
-// Matched as soon as it is returned: a box would cost an allocation for each candidate.
-#[allow(clippy::large_enum_variant)]
-enum Entry {
-    /// Left out, and not entered when it is a folder.
-    Hidden,
-    /// Nothing to publish; a folder is entered.
-    Other,
-    Candidate(Candidate),
+fn searches_archive(options: &AdvancedSearchOptions, path: &Path, metadata: &Metadata) -> bool {
+    options.archives && !metadata.is_dir() && is_archive(path)
 }
 
 struct Results<'a> {
@@ -252,7 +258,7 @@ impl Results<'_> {
     }
 
     fn publish(&mut self, candidate: Candidate) -> Result<(), Ended> {
-        let path = candidate.entry.path();
+        let path = candidate.path.as_path();
         let matches = match candidate.matches {
             Some(Ok(matches)) => matches,
             _ if self.cancelled() => return Err(Ended),
@@ -276,7 +282,7 @@ impl Results<'_> {
             self.batch
                 .push(found_entry(path, candidate.name, m, flags, cloud_status));
         }
-        if self.search.searches_archive(path, m) {
+        if searches_archive(self.search.options, path, m) {
             match search_archive(
                 path,
                 self.search.index,

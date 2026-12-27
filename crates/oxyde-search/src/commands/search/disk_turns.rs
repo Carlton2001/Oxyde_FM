@@ -237,6 +237,17 @@ impl Disks {
         self.disk_of_target(&self.real_root).several
     }
 
+    /// The same for a folder of the walk, which may be on another disk than the searched one.
+    pub(super) fn folder_takes_several(&self, folder: &Path) -> bool {
+        self.disk_of_target(&self.real(folder)).several
+    }
+
+    /// Where a path of the walk really is.
+    fn real(&self, path: &Path) -> PathBuf {
+        path.strip_prefix(&self.root)
+            .map_or_else(|_| path.to_path_buf(), |below| self.real_root.join(below))
+    }
+
     /// The disk of a path without links, as `canonicalize` returns them.
     pub(super) fn disk_of_target(&self, target: &Path) -> Disk {
         let number = (self.number)(target);
@@ -255,10 +266,7 @@ impl Disks {
                 return *disk;
             }
         }
-        let real = path
-            .strip_prefix(&self.root)
-            .map(|below| self.real_root.join(below));
-        let disk = self.disk_of_target(real.as_deref().unwrap_or(path));
+        let disk = self.disk_of_target(&self.real(path));
         *last = path.parent().map(|folder| (folder.to_path_buf(), disk));
         disk
     }

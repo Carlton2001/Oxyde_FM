@@ -16,6 +16,12 @@ impl DirectoryAttributes {
         self.with_listed(super::get_file_attributes(metadata, name), name)
     }
 
+    /// The same flags without the entry's metadata, where the system needs only its name.
+    pub fn of_name(&self, name: &str) -> Option<(bool, bool, bool)> {
+        let attributes = crate::platform::platform().file_attributes_from_name(name)?;
+        Some(self.with_listed(attributes, name))
+    }
+
     fn with_listed(
         &self,
         (hidden, system, reparse): (bool, bool, bool),
@@ -64,16 +70,11 @@ impl WalkAttributes {
         metadata: &std::fs::Metadata,
         name: &str,
     ) -> (bool, bool, bool) {
-        self.directory(path).of(metadata, name)
+        self.around(path).of(metadata, name)
     }
 
-    /// The same flags without the entry's metadata, where the system needs only its name.
-    pub fn of_name(&mut self, path: &std::path::Path, name: &str) -> Option<(bool, bool, bool)> {
-        let attributes = crate::platform::platform().file_attributes_from_name(name)?;
-        Some(self.directory(path).with_listed(attributes, name))
-    }
-
-    fn directory(&mut self, path: &std::path::Path) -> &DirectoryAttributes {
+    /// Those of the directory holding `path`.
+    pub fn around(&mut self, path: &std::path::Path) -> &DirectoryAttributes {
         let parent = path.parent().unwrap_or(path);
         if !self.directories.contains_key(parent) {
             // A walk goes folder by folder: forgetting old ones only costs a reload.

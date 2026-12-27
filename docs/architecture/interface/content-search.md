@@ -18,7 +18,7 @@ How file contents are read by [search](search.md): disk pacing, bounded memory a
 ## Threads
 
 - A search whose root allows it uses up to 8 threads ([`content_pool.rs`](../../../crates/oxyde-search/src/commands/search/content_pool.rs)); others read in the walking thread.
-- One thread walks, at most 4,096 entries ahead, and publishes in walk order: the result limit keeps the same files as a sequential search.
+- Beside them, up to 8 threads [read folders ahead](search.md#search). One thread takes the entries in walk order, at most 4,096 past the oldest file still being read, and publishes in that order: the result limit keeps the same files as a sequential search.
 - Office documents go to one confined worker at a time for the whole application. A document takes its disk turn and this permit together or neither, so no two reads deadlock.
 - State sets growing with the pattern share 32 MiB; beyond about 32,000 states, fewer threads are used.
 

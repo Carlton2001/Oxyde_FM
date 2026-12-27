@@ -18,12 +18,17 @@ mod criteria;
 mod disk_turns;
 mod found;
 mod utf16_text;
+mod walk;
 use content::{text_reader_contains_content, ContentPattern};
 pub use criteria::ArchiveSearchLimitation;
 use criteria::{SearchParams, SearchPattern};
 #[cfg(feature = "test-support")]
 pub use disk_turns::search_as_on_an_internal_ssd_for_tests;
 pub use found::read_again;
+
+/// Batches a search may have ready for the interface, which takes them every 100 ms. Eight
+/// of them held back a search with many results, its walk waiting most of the time.
+const BATCHES: usize = 128;
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {
@@ -173,7 +178,7 @@ fn advanced_search_with_indexer(
         + Send
         + 'static,
 ) -> std::sync::mpsc::Receiver<QuickSearchEvent> {
-    let (sender, receiver) = std::sync::mpsc::sync_channel(8);
+    let (sender, receiver) = std::sync::mpsc::sync_channel(BATCHES);
     thread::spawn(move || {
         let run = || -> Result<(), String> {
             options.validate()?;
@@ -236,16 +241,6 @@ fn advanced_search_with_indexer(
     receiver
 }
 
-/// The metadata of an entry of a walk. Outside Windows, each call is a system call.
-fn entry_metadata(entry: &walkdir::DirEntry) -> walkdir::Result<std::fs::Metadata> {
-    #[cfg(test)]
-    METADATA_READS
-        .lock()
-        .unwrap()
-        .push(entry.path().to_path_buf());
-    entry.metadata()
-}
-
 /// The entries whose metadata the walks of the tests read.
 #[cfg(test)]
 static METADATA_READS: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
@@ -284,6 +279,7 @@ fn found_entry(
     .with_cloud_status(cloud_status.and_then(|probe| probe(path, metadata)))
 }
 
+/// Names under `root`, whatever their case.
 pub fn quick_search(
     root: String,
     query: String,
@@ -292,107 +288,12 @@ pub fn quick_search(
     show_system: bool,
     cancellation: Arc<AtomicBool>,
 ) -> std::sync::mpsc::Receiver<QuickSearchEvent> {
-    let (sender, receiver) = std::sync::mpsc::sync_channel(8);
-    thread::spawn(move || {
-        let pattern = if query.contains('*') || query.contains('?') {
-            match Pattern::new(&query.to_lowercase()) {
-                Ok(pattern) => SearchPattern::Glob(pattern, false, false),
-                Err(error) => {
-                    let _ = sender.send(QuickSearchEvent::Failed(error.to_string()));
-                    return;
-                }
-            }
-        } else {
-            SearchPattern::literal(query, false, false)
-        };
-        let attributes =
-            std::cell::RefCell::new(crate::utils::visibility::WalkAttributes::default());
-        let cloud_status = crate::platform::platform().cloud_status_probe(Path::new(&root));
-        let walker = walkdir::WalkDir::new(&root)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|entry| {
-                if cancellation.load(Ordering::Relaxed) {
-                    return false;
-                }
-                if entry.depth() == 0 {
-                    return true;
-                }
-                let name = entry.file_name().to_string_lossy();
-                let mut attributes = attributes.borrow_mut();
-                // Outside Windows, reading the metadata is a system call: a file whose name
-                // decides its visibility is only read below, once it matches.
-                let named = (!entry.file_type().is_dir())
-                    .then(|| attributes.of_name(entry.path(), &name))
-                    .flatten();
-                let (hidden, system, _) = match named {
-                    Some(named) => named,
-                    None => {
-                        let Ok(metadata) = entry_metadata(entry) else {
-                            return false;
-                        };
-                        attributes.of(entry.path(), &metadata, &name)
-                    }
-                };
-                crate::utils::visibility::is_visible(hidden, system, show_hidden, show_system)
-            });
-        let mut batch = Vec::new();
-        let mut count = 0;
-        let mut last_flush = std::time::Instant::now();
-        for entry in walker {
-            if cancellation.load(Ordering::Relaxed) {
-                return;
-            }
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(error) if error.depth() == 0 => {
-                    let _ = sender.send(QuickSearchEvent::Failed(error.to_string()));
-                    return;
-                }
-                Err(_) => continue,
-            };
-            if entry.depth() == 0 {
-                continue;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            if pattern.matches(&name) {
-                if let Ok(metadata) = entry_metadata(&entry) {
-                    let flags = attributes.borrow_mut().of(entry.path(), &metadata, &name);
-                    let cloud_status = cloud_status.as_ref();
-                    batch.push(found_entry(
-                        entry.path(),
-                        name,
-                        &metadata,
-                        flags,
-                        cloud_status,
-                    ));
-                    count += 1;
-                }
-            }
-            if !batch.is_empty()
-                && (batch.len() >= 100
-                    || last_flush.elapsed().as_millis() >= 100
-                    || count >= limit.max(1))
-            {
-                if sender
-                    .send(QuickSearchEvent::Batch(std::mem::take(&mut batch)))
-                    .is_err()
-                {
-                    return;
-                }
-                last_flush = std::time::Instant::now();
-            }
-            if count >= limit.max(1) {
-                let _ = sender.send(QuickSearchEvent::Finished { limited: true });
-                return;
-            }
-        }
-        if !batch.is_empty() && sender.send(QuickSearchEvent::Batch(batch)).is_err() {
-            return;
-        }
-        let _ = sender.send(QuickSearchEvent::Finished { limited: false });
-    });
-    receiver
+    let options = AdvancedSearchOptions {
+        query,
+        recursive: true,
+        ..Default::default()
+    };
+    advanced_search(root, options, limit, show_hidden, show_system, cancellation)
 }
 
 fn search_archive(

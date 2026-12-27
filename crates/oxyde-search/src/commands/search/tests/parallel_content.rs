@@ -78,10 +78,12 @@ fn find_on(
             })
         };
         if threads == 0 {
-            search.walk(&matches, None)
+            // One thread for everything: the order that the others must keep.
+            let alone = Disks::with(root, |_| 0, |_| false);
+            search.walk(&alone, &matches, None)
         } else {
             with_content_pool(threads, &finished, &matches, |pool| {
-                search.walk(&matches, Some(pool))
+                search.walk(disks, &matches, Some(pool))
             })
         }
     })
