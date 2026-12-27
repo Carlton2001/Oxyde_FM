@@ -63,7 +63,18 @@ pub(super) fn interactive(menu: HWND) -> bool {
 
 /// The menu under a wheel turned at `screen`, which Windows gives the form holding the
 /// focus when inactive windows do not scroll: the form would scroll what lies beneath.
+///
+/// Kept menus stay registered while hidden, so the hook sees every wheel message. Looking
+/// for a window hit tests the form itself, about 1 ms: only done while a menu shows.
 fn menu_under(screen: POINT) -> Option<HWND> {
+    let shown = MENUS.with(|menus| {
+        // Reads a state, sending no message that could come back here.
+        let visible = |menu: &isize| unsafe { IsWindowVisible(HWND(*menu as *mut _)) }.as_bool();
+        menus.borrow().iter().any(visible)
+    });
+    if !shown {
+        return None;
+    }
     let window = unsafe { WindowFromPoint(screen) };
     MENUS
         .with(|menus| menus.borrow().contains(&(window.0 as isize)))
@@ -112,3 +123,7 @@ unsafe extern "system" fn route(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
+
+#[cfg(test)]
+#[path = "tests/keyboard.rs"]
+mod tests;
