@@ -44,12 +44,25 @@ pub(crate) struct DrawCoordinator {
     /// nest GPUI draws. Nested draws are wasted work whose output is
     /// immediately redrawn, so we defer them instead.
     drawing: Cell<bool>,
+    /// Oxyde: a frame was requested during the draw in progress.
+    frame_requested: Cell<bool>,
 }
 
 impl DrawCoordinator {
     pub(crate) fn new() -> Self {
         Self {
             drawing: Cell::new(false),
+            frame_requested: Cell::new(false),
+        }
+    }
+
+    /// Oxyde: asks the vsync thread for a frame. Requested during a draw, it waits for its
+    /// end: the draw then validates its window, which would cancel an earlier invalidation.
+    pub(crate) fn request_frame(&self) {
+        if self.drawing.get() {
+            self.frame_requested.set(true);
+        } else {
+            VSYNC_WAKE.request_frame();
         }
     }
 
@@ -75,7 +88,23 @@ struct DrawWindowGuard<'a> {
 impl Drop for DrawWindowGuard<'_> {
     fn drop(&mut self) {
         self.coordinator.drawing.set(false);
+        if self.coordinator.frame_requested.take() {
+            VSYNC_WAKE.request_frame();
+        }
     }
+}
+
+/// Oxyde: whether `msg` brings input, or shows, moves or resizes a window: GPUI presents
+/// for a while after input, and a window just shown has its first frames to draw.
+fn restores_full_rate(msg: u32) -> bool {
+    matches!(
+        msg,
+        WM_MOUSEFIRST..=WM_MOUSELAST
+            | WM_NCMOUSEMOVE..=WM_NCXBUTTONDBLCLK
+            | WM_KEYFIRST..=WM_KEYLAST
+            | WM_WINDOWPOSCHANGED
+            | DM_POINTERHITTEST
+    )
 }
 
 impl WindowsWindowInner {
@@ -86,6 +115,10 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // Oxyde: the vsync thread rests without a frame to draw.
+        if restores_full_rate(msg) {
+            VSYNC_WAKE.wake();
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -1338,7 +1371,7 @@ impl WindowsWindowInner {
     // update completes, as activation does. The state is read at delivery so
     // a burst of messages collapses to the final value.
     fn report_visibility(self: &Rc<Self>) {
-        // Oxyde: the vsync thread rests while no window can be presented.
+        // Oxyde: a window that can be presented again has frames to catch up with.
         VSYNC_WAKE.wake();
         if self.state.last_visibility.get().is_none() {
             return;
@@ -1416,13 +1449,18 @@ impl WindowsWindowInner {
             // loop until the in-progress draw unwinds. The vsync thread
             // re-invalidates every window on each vsync (see
             // `begin_vsync_thread`), so the deferred frame still gets drawn,
-            // at most one vsync late.
+            // at most one vsync late. Oxyde: it may rest, so ask it to.
+            self.state.draw_coordinator.request_frame();
             unsafe { ValidateRect(Some(handle), None).ok().log_err() };
             return Some(0);
         };
         let mut request_frame = self.state.callbacks.request_frame.take()?;
 
         self.state.direct_manipulation.update();
+        // Oxyde: a touchpad gesture and its inertia only advance with these updates.
+        if self.state.direct_manipulation.needs_updates() {
+            self.state.draw_coordinator.request_frame();
+        }
 
         let events = self.state.direct_manipulation.drain_events();
         if !events.is_empty() {

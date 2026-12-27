@@ -74,18 +74,27 @@ Renderer resize on restore (`src/events.rs`, marked `Oxyde:`):
   window, a display scale change); older versions were not checked. The callback
   is now set aside only when present.
 
-Vsync rest (`src/vsync_rest.rs`, one module declaration, call sites in
-`src/platform.rs` and `src/events.rs`, marked `Oxyde:`):
+Vsync rest, frames on demand (`src/vsync_rest.rs`, one module declaration, call sites
+in `src/platform.rs`, `src/events.rs`, `src/window.rs` and `src/direct_manipulation.rs`,
+marked `Oxyde:`):
 
-- Upstream's vsync thread invalidates every window at the display's rate, even
-  when none can be presented. An idle, minimized Oxyde used about 4 % of a core
-  and 4,000 context switches a second at 240 Hz.
-- Without a presentable window (minimized, hidden, cloaked by another virtual
-  desktop, or none open), the thread now turns every 100 ms, after 500 ms more at
-  full rate. `WM_SIZE`, `WM_SHOWWINDOW`, an activation, a new window and the end of
-  the thread wake it at once. Uncloaking sends no message: the 100 ms bound it.
-- A window merely covered by others still counts as presentable: Windows does not
-  report it.
+- Upstream's vsync thread invalidates every window at the display's rate, even with
+  nothing to draw. At 240 Hz an idle Oxyde used about 4 % of a core and 4,000 context
+  switches a second, minimized or not. It now takes 0.3 % minimized, 0.6 % covered.
+- The thread turns every 100 ms at rest. `PlatformWindow::frame_waker` and
+  `schedule_frame`, which upstream leaves unset on Windows, bring it back to the
+  display's rate for 100 ms at each frame GPUI asks for. Input, a window shown, moved,
+  resized or activated and a new window do so for a second (`restores_full_rate`).
+- A frame asked for while no window can be presented (minimized, hidden, cloaked by
+  another virtual desktop) waits: a wake follows when one can. Uncloaking sends no
+  message: the 100 ms bound it.
+- A frame asked for during a draw is passed on at its end (`DrawCoordinator`): the draw
+  validates its window, which would cancel the invalidation.
+- A touchpad gesture and its inertia only advance when the window paints: they keep the
+  full rate, as do the 5 s after fingers touch the touchpad
+  (`DirectManipulationHandler::needs_updates`).
+- A missed wake shows as a frame up to 100 ms late, never as a lost one. From rest, a
+  frame comes about 1 ms later than at the full rate.
 
 The tests live in `src/tests/vsync_rest.rs` and run like the atlas ones, with
 `rustc --test src/vsync_rest.rs --edition 2024 -o <test.exe>`.

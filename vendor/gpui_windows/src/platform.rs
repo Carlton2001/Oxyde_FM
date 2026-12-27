@@ -499,8 +499,8 @@ impl WindowsPlatform {
                         }
                     }
                     drop(all_windows);
-                    // Oxyde: without a window to present, invalidating them all at the
-                    // display's rate kept a minimized application busy for nothing.
+                    // Oxyde: without a frame to draw, invalidating all windows at the
+                    // display's rate kept an idle application busy for nothing.
                     rest.end_turn(any_presentable);
                 }
             })

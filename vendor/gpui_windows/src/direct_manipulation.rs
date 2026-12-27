@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use gpui::*;
@@ -18,6 +19,9 @@ use crate::*;
 /// visual output.
 const DEFAULT_VIEWPORT_SIZE: i32 = 1000;
 
+/// Oxyde: how long fingers just put on the touchpad may rest before they move.
+const CONTACT_LINGER: Duration = Duration::from_secs(5);
+
 pub(crate) struct DirectManipulationHandler {
     manager: IDirectManipulationManager,
     update_manager: IDirectManipulationUpdateManager,
@@ -26,6 +30,10 @@ pub(crate) struct DirectManipulationHandler {
     window: HWND,
     scale_factor: Rc<Cell<f32>>,
     pending_events: Rc<RefCell<Vec<PlatformInput>>>,
+    /// Oxyde: a gesture or its inertia moves the viewport.
+    moving: Rc<Cell<bool>>,
+    /// Oxyde: a gesture may start until then.
+    contact_until: Cell<Option<Instant>>,
 }
 
 impl DirectManipulationHandler {
@@ -65,12 +73,14 @@ impl DirectManipulationHandler {
 
             let scale_factor = Rc::new(Cell::new(scale_factor));
             let pending_events = Rc::new(RefCell::new(Vec::new()));
+            let moving = Rc::new(Cell::new(false));
 
             let event_handler: IDirectManipulationViewportEventHandler =
                 DirectManipulationEventHandler::new(
                     window,
                     Rc::clone(&scale_factor),
                     Rc::clone(&pending_events),
+                    Rc::clone(&moving),
                 )
                 .into();
 
@@ -86,6 +96,8 @@ impl DirectManipulationHandler {
                 window,
                 scale_factor,
                 pending_events,
+                moving,
+                contact_until: Cell::new(None),
             })
         }
     }
@@ -101,6 +113,8 @@ impl DirectManipulationHandler {
             if GetPointerType(pointer_id, &mut pointer_type).is_ok() && pointer_type == PT_TOUCHPAD
             {
                 self.viewport.SetContact(pointer_id).log_err();
+                self.contact_until
+                    .set(Some(Instant::now() + CONTACT_LINGER));
             }
         }
     }
@@ -109,6 +123,15 @@ impl DirectManipulationHandler {
         unsafe {
             self.update_manager.Update(None).log_err();
         }
+    }
+
+    /// Oxyde: whether [`Self::update`] has to be called at the display's rate.
+    pub fn needs_updates(&self) -> bool {
+        self.moving.get()
+            || self
+                .contact_until
+                .get()
+                .is_some_and(|until| Instant::now() < until)
     }
 
     pub fn drain_events(&self) -> Vec<PlatformInput> {
@@ -143,6 +166,7 @@ struct DirectManipulationEventHandler {
     last_y_offset: Cell<f32>,
     scroll_phase: Cell<TouchPhase>,
     pending_events: Rc<RefCell<Vec<PlatformInput>>>,
+    moving: Rc<Cell<bool>>,
 }
 
 impl DirectManipulationEventHandler {
@@ -150,6 +174,7 @@ impl DirectManipulationEventHandler {
         window: HWND,
         scale_factor: Rc<Cell<f32>>,
         pending_events: Rc<RefCell<Vec<PlatformInput>>>,
+        moving: Rc<Cell<bool>>,
     ) -> Self {
         Self {
             window,
@@ -160,6 +185,7 @@ impl DirectManipulationEventHandler {
             last_y_offset: Cell::new(0.0),
             scroll_phase: Cell::new(TouchPhase::Started),
             pending_events,
+            moving,
         }
     }
 
@@ -214,6 +240,8 @@ impl IDirectManipulationViewportEventHandler_Impl for DirectManipulationEventHan
         if current == previous {
             return Ok(());
         }
+        self.moving
+            .set(current == DIRECTMANIPULATION_RUNNING || current == DIRECTMANIPULATION_INERTIA);
 
         // A new gesture interrupted inertia, so end the old sequence.
         if current == DIRECTMANIPULATION_RUNNING && previous == DIRECTMANIPULATION_INERTIA {

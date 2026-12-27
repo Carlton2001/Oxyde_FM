@@ -971,6 +971,18 @@ impl PlatformWindow for WindowsWindow {
         self.state.is_fullscreen()
     }
 
+    // Oxyde: frames on demand, see `vsync_rest.rs`. A hidden or minimized window paints
+    // nothing: it would ask again and again, and draws as soon as it shows.
+    fn schedule_frame(&self) {
+        request_frame(self.0.hwnd, &self.state.draw_coordinator);
+    }
+
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let hwnd = self.0.hwnd;
+        let draw_coordinator = self.state.draw_coordinator.clone();
+        Some(Rc::new(move || request_frame(hwnd, &draw_coordinator)))
+    }
+
     fn on_request_frame(&self, callback: Box<dyn FnMut(RequestFrameOptions)>) {
         self.state.callbacks.request_frame.set(Some(callback));
     }
@@ -1683,6 +1695,12 @@ fn set_non_rude_hwnd(hwnd: HWND, non_rude: bool) {
         unsafe { SetPropW(hwnd, w!("NonRudeHWND"), Some(HANDLE(1 as _))) }.log_err();
     } else {
         unsafe { RemovePropW(hwnd, w!("NonRudeHWND")) }.log_err();
+    }
+}
+
+fn request_frame(hwnd: HWND, draw_coordinator: &DrawCoordinator) {
+    if unsafe { IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() } {
+        draw_coordinator.request_frame();
     }
 }
 
