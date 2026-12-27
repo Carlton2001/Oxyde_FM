@@ -38,6 +38,7 @@ pub(super) fn tab(entries: Vec<FileEntry>, options: DuplicateSearchOptions) -> T
     results.stage = Stage::Found {
         files: Arc::new(entries.iter().filter_map(FoundFile::of).collect()),
         unreadable: 0,
+        online_only: 0,
     };
     results.view.listing = Arc::new(Listing::new(entries, &["root".into()]));
     tab.duplicates = Some(results);

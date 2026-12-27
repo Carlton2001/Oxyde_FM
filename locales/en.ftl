@@ -991,6 +991,10 @@ duplicate-unreadable = { $count ->
     [one] { $number } file could not be read and was not compared.
    *[other] { $number } files could not be read and were not compared.
     }
+duplicate-online-only = { $count ->
+    [one] { $number } file available online only was not compared.
+   *[other] { $number } files available online only were not compared.
+    }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disk #{ $disk }
 duplicate-tab-title = Duplicates

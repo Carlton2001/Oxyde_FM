@@ -220,6 +220,22 @@ fn a_cancelled_comparison_says_nothing() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn a_group_with_a_file_online_only_is_not_compared_unless_its_size_tells() {
+    use super::super::content_tests::leave_online;
+    let mut files = files(&[("a", b"same"), ("b", b"same"), ("c", b"longer")]);
+    let path = |file: &FoundFile| path_text::decode(&file.path);
+    leave_online(&path(&files.found[2]));
+    files.compare();
+    assert_eq!(files.found.len(), 3);
+    leave_online(&path(&files.found[0]));
+    assert_eq!(
+        compare_contents(&files.found, &AtomicBool::new(false)),
+        Comparison::OnlineOnly(1)
+    );
+}
+
 #[test]
 fn a_deletion_that_leaves_a_copy_is_allowed() {
     let files = files(&[("a", b"same"), ("b", b"same"), ("c", b"same")]);

@@ -1,5 +1,5 @@
 //! What the navigation bar of a duplicates tab says of its search: where it ran, and how many
-//! files could not be read there.
+//! files were not compared there.
 use super::{parse_duplicates_path, Stage};
 use crate::app::results::{location_name, SearchSummary};
 use crate::format::format_number;
@@ -7,11 +7,25 @@ use crate::i18n::{FluentArgs, I18n, Message};
 use crate::workspace::TabState;
 use gpui::SharedString;
 
-fn unreadable_text(unreadable: usize, i18n: &I18n) -> SharedString {
+/// How many files a comparison left out, for the reason `message` gives.
+pub(super) fn left_out(message: Message, files: usize, i18n: &I18n) -> SharedString {
     let mut args = FluentArgs::new();
-    args.set("count", unreadable);
-    args.set("number", format_number(unreadable as u64, i18n.language()));
-    i18n.text_with_args(Message::DuplicateUnreadable, &args)
+    args.set("count", files);
+    args.set("number", format_number(files as u64, i18n.language()));
+    i18n.text_with_args(message, &args)
+}
+
+/// One sentence for each reason, on a line of its own in the tooltip.
+fn warning(unreadable: usize, online_only: usize, i18n: &I18n) -> Option<(SharedString, String)> {
+    let told: Vec<SharedString> = [
+        (Message::DuplicateUnreadable, unreadable),
+        (Message::DuplicateOnlineOnly, online_only),
+    ]
+    .into_iter()
+    .filter(|(_, files)| *files > 0)
+    .map(|(message, files)| left_out(message, files, i18n))
+    .collect();
+    (!told.is_empty()).then(|| (told.join(" ").into(), told.join("\n")))
 }
 
 /// « Duplicates in Photos, Music », or the names alone, then the tooltip: the whole title,
@@ -39,10 +53,11 @@ impl TabState {
             .unwrap_or_default();
         let (title, tooltip) = searched(&roots, worded, i18n);
         let warning = match self.shown_duplicates().map(|results| &results.stage) {
-            Some(Stage::Found { unreadable, .. }) if *unreadable > 0 => {
-                let text = unreadable_text(*unreadable, i18n);
-                Some((text.clone(), text.to_string()))
-            }
+            Some(Stage::Found {
+                unreadable,
+                online_only,
+                ..
+            }) => warning(*unreadable, *online_only, i18n),
             _ => None,
         };
         SearchSummary {

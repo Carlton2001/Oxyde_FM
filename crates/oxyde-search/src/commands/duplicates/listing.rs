@@ -80,6 +80,12 @@ impl ListedFile {
     pub(super) fn size(&self) -> u64 {
         self.details.size
     }
+
+    /// Whether reading it would download it. Windows tells some of these files only in the
+    /// listing of their folder.
+    pub(super) fn is_online_only(&self) -> bool {
+        self.details.cloud_placeholder
+    }
 }
 
 impl Member for &ListedFile {

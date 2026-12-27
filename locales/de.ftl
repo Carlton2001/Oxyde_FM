@@ -1280,6 +1280,11 @@ duplicate-unreadable = { $count ->
    *[other] { $number } Dateien konnten nicht gelesen werden und wurden nicht verglichen.
     }
 
+duplicate-online-only = { $count ->
+    [one] { $number } nur online verfügbare Datei wurde nicht verglichen.
+   *[other] { $number } nur online verfügbare Dateien wurden nicht verglichen.
+    }
+
 duplicate-size-range = { $min } – { $max }
 
 duplicate-disk = Datenträger Nr. { $disk }

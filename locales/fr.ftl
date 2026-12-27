@@ -997,6 +997,10 @@ duplicate-unreadable = { $count ->
     [one] { $number } fichier n’a pas pu être lu et n’a pas été comparé.
    *[other] { $number } fichiers n’ont pas pu être lus et n’ont pas été comparés.
     }
+duplicate-online-only = { $count ->
+    [one] { $number } fichier disponible en ligne uniquement n’a pas été comparé.
+   *[other] { $number } fichiers disponibles en ligne uniquement n’ont pas été comparés.
+    }
 duplicate-size-range = { $min } – { $max }
 duplicate-disk = Disque #{ $disk }
 duplicate-tab-title = Doublons

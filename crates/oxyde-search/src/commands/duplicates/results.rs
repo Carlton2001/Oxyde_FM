@@ -6,7 +6,7 @@ use super::{
     DuplicatesProgress, ScannedFile,
 };
 use crate::models::file_entry::{
-    file_entry_from_metadata, DuplicateContent, DuplicateMember, FileEntry,
+    file_entry_from_metadata, is_cloud_placeholder, DuplicateContent, DuplicateMember, FileEntry,
 };
 use crate::utils::{open_regular::open_to_identify, path_text};
 use rayon::prelude::*;
@@ -137,6 +137,8 @@ pub enum Comparison {
     Cancelled,
     /// Some files could not be read: nothing is said of the group.
     Unreadable(usize),
+    /// Reading some files would download them: nothing is read, nor said of the group.
+    OnlineOnly(usize),
     /// The group's files in their parts, as compared. One gone or changed meanwhile is absent.
     Done(Vec<FoundFile>),
 }
@@ -145,6 +147,7 @@ pub enum Comparison {
 pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison {
     let mut by_size: HashMap<u64, Vec<ScannedFile>> = HashMap::new();
     let mut names: HashMap<PathBuf, &FoundFile> = HashMap::new();
+    let mut online_only: HashMap<u64, usize> = HashMap::new();
     let turns = Turns::new();
     // The disk of each folder: files come from anywhere.
     let mut folders: HashMap<Option<PathBuf>, Turn> = HashMap::new();
@@ -154,6 +157,9 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
             continue;
         };
         if metadata.is_file() {
+            if is_cloud_placeholder(&metadata) {
+                *online_only.entry(metadata.len()).or_default() += 1;
+            }
             by_size
                 .entry(metadata.len())
                 .or_default()
@@ -168,6 +174,15 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
                 });
             names.insert(path, file);
         }
+    }
+    // One that no other file has the size of differs from them all without being read.
+    let online_only = online_only
+        .into_iter()
+        .filter(|(size, _)| by_size[size].len() > 1)
+        .map(|(_, files)| files)
+        .sum();
+    if online_only > 0 {
+        return Comparison::OnlineOnly(online_only);
     }
     let scanned: Vec<ScannedFile> = by_size.values().flatten().cloned().collect();
     let candidates = by_size.into_iter().filter(|(_, files)| files.len() > 1);

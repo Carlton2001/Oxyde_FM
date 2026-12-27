@@ -1,4 +1,6 @@
-use crate::models::file_entry::{file_entry_from_metadata, DuplicateContent, DuplicateMember};
+use crate::models::file_entry::{
+    file_entry_from_metadata, is_cloud_placeholder, DuplicateContent, DuplicateMember,
+};
 use crate::models::{CommandError, FileEntry};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap};
@@ -41,6 +43,8 @@ pub struct DuplicatesProgress {
     pub total: usize,
     /// Files left out of the comparison because they could not be read.
     pub unreadable: usize,
+    /// Files left out of the comparison because reading them would download them.
+    pub online_only: usize,
 }
 
 pub struct DuplicateSearchState(pub Arc<AtomicBool>, pub Arc<Mutex<DuplicatesProgress>>);
@@ -328,10 +332,17 @@ fn skip_unreadable(progress: &Mutex<DuplicatesProgress>, cancel: &AtomicBool) {
     }
 }
 
+/// Nothing downloads a file to compare it, but the window says the result is incomplete.
+fn skip_online_only(progress: &Mutex<DuplicatesProgress>) {
+    if let Ok(mut value) = progress.lock() {
+        value.online_only += 1;
+    }
+}
+
 /// The candidates as they are before any content is read, asked of each file: what follows is
 /// compared to it, and a folder may list a late size or date, which would hide a change. A
 /// file listed with another size than its own joins those of that size, even one that was
-/// `listed` alone.
+/// `listed` alone. Those whose content is not on this disk are left out.
 fn ask_files(
     listed: HashMap<GroupKey, Vec<&ListedFile>>,
     options: &DuplicateSearchOptions,
@@ -360,6 +371,10 @@ fn ask_files(
                     return None;
                 };
                 advance(progress, &asked, total);
+                if file.is_online_only() || is_cloud_placeholder(&metadata) {
+                    skip_online_only(progress);
+                    return None;
+                }
                 metadata.is_file().then(|| {
                     let resized = metadata.len() != file.size();
                     let file = ScannedFile {

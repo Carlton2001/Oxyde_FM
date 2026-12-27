@@ -394,6 +394,64 @@ fn a_file_gone_since_it_was_listed_counts_once_as_unreadable() {
     assert_eq!(unreadable, 1);
 }
 
+/// Marks a file as one whose content is in the cloud only.
+#[cfg(windows)]
+pub(super) fn leave_online(path: &Path) {
+    const OFFLINE: u32 = 0x1000;
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(path, OFFLINE)
+        .unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn files_online_only_are_counted_and_never_read() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["a", "b", "online 1", "online 2"] {
+        std::fs::write(root.path().join(name), b"same").unwrap();
+    }
+    // Alone in its size, it is no candidate.
+    std::fs::write(root.path().join("online 3"), b"another size").unwrap();
+    for name in ["online 1", "online 2", "online 3"] {
+        leave_online(&root.path().join(name));
+    }
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let find = |by_content: bool| {
+        let state = DuplicateSearchState::new();
+        let options = DuplicateSearchOptions {
+            by_size: true,
+            by_content,
+            ..Default::default()
+        };
+        let paths = vec![root.path().to_string_lossy().into_owned()];
+        let groups = runtime
+            .block_on(find_duplicates(&state, paths, options, EVERYTHING))
+            .unwrap();
+        let names: Vec<Vec<String>> = groups
+            .into_iter()
+            .map(|group| group.files.into_iter().map(|file| file.name).collect())
+            .collect();
+        let progress = state.1.lock().unwrap().clone();
+        (names, progress.online_only, progress.unreadable)
+    };
+    assert_eq!(find(true), (vec![vec!["a".into(), "b".into()]], 2, 0));
+    // Nothing is read without contents to compare: they are listed.
+    let all = ["a", "b", "online 1", "online 2"].map(String::from);
+    assert_eq!(find(false), (vec![all.to_vec()], 0, 0));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_put_online_since_it_was_listed_is_left_out() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["a", "b", "c"] {
+        std::fs::write(root.path().join(name), b"same").unwrap();
+    }
+    let (groups, unreadable) = asked(root.path(), false, || leave_online(&root.path().join("b")));
+    assert_eq!(groups, [["a", "c"]]);
+    assert_eq!(unreadable, 0);
+}
+
 /// NTFS lists the size a file had under the names it was not written through.
 #[test]
 fn a_file_written_through_another_hard_link_is_compared_as_it_is() {

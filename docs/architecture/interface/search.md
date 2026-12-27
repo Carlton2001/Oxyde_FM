@@ -79,6 +79,7 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - When contents are compared, a file whose size or date changed since it was asked leaves its group, checked after reading and again when building the list: users delete on the strength of it.
 - Without contents, the list shows the files as the walk saw them. Those of a group are read when it opens, and before a [deletion](#last-copy).
 - A group needs two files. An unreadable file counts once.
+- A file available online only (`is_cloud_placeholder`, Windows) is never read, as that would download it: comparing contents leaves it out, and the navigation bar tells how many had a possible copy. Without contents to compare, it is listed as any other.
 
 ### Results tab
 
@@ -98,7 +99,7 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - `TabState::duplicates` keeps the files found while the tab is elsewhere. A finished operation, F5 or a return reads those files again (`still_duplicated`) and never searches.
 - Only the group consulted is live (`consulted.rs`); the others are not, on purpose. The folders of its copies are watched (32 at most), and its files are read when it opens and when those folders change. Once one is gone or changed, everything found is read again.
 - A copy taken by another program is named under the strip. A group left without copies leaves the table, and the reason takes the place of its copies until another group is selected. What Oxyde deleted, moved or renamed itself is not told: the next group follows.
-- Files found without comparing contents can be compared group by group, from the strip over the copies (`comparison.rs`); different ones stay listed, in parts.
+- Files found without comparing contents can be compared group by group, from the strip over the copies (`comparison.rs`); different ones stay listed, in parts. A group whose comparison would download a file is not compared, and a message says so.
 - The session leaves the tab out, so that no search starts by itself at launch. A pane holding nothing else reopens on home.
 
 ### Last copy

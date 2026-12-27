@@ -2,8 +2,9 @@
 //! suggest that files are the same.
 use super::super::search::SearchCancellation;
 use super::super::toasts::ToastKind;
+use super::navigation_bar::left_out;
 use super::{DuplicateResults, OxydeApp, Stage, TabState};
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{I18nContext, Message};
 use gpui::Context;
 use oxyde_platform_api::models::DuplicateContent;
 use oxyde_search::commands::duplicates::{compare_contents, Comparison, FoundFile};
@@ -113,18 +114,11 @@ impl OxydeApp {
                         this.check_duplicates(&id, cx);
                         None
                     }
-                    Ok(Comparison::Unreadable(count)) => {
-                        let mut args = FluentArgs::new();
-                        args.set("count", count);
-                        args.set(
-                            "number",
-                            crate::format::format_number(count as u64, cx.i18n().language()),
-                        );
-                        Some(
-                            cx.i18n()
-                                .text_with_args(Message::DuplicateUnreadable, &args)
-                                .to_string(),
-                        )
+                    Ok(Comparison::Unreadable(files)) => {
+                        Some(left_out(Message::DuplicateUnreadable, files, cx.i18n()).to_string())
+                    }
+                    Ok(Comparison::OnlineOnly(files)) => {
+                        Some(left_out(Message::DuplicateOnlineOnly, files, cx.i18n()).to_string())
                     }
                     Ok(Comparison::Cancelled) => None,
                     Err(error) => {

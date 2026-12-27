@@ -81,6 +81,7 @@ enum Stage {
         /// back.
         files: Arc<Vec<FoundFile>>,
         unreadable: usize,
+        online_only: usize,
     },
 }
 
@@ -347,10 +348,14 @@ impl OxydeApp {
                 cx.notify();
                 match result {
                     Ok((listing, found)) => {
-                        let unreadable = search.1.lock().map_or(0, |progress| progress.unreadable);
+                        let (unreadable, online_only) =
+                            search.1.lock().map_or((0, 0), |progress| {
+                                (progress.unreadable, progress.online_only)
+                            });
                         results.stage = Stage::Found {
                             files: Arc::new(found),
                             unreadable,
+                            online_only,
                         };
                         this.take_duplicates(&id, listing, &HashMap::new(), cx);
                         this.regions.groups_wanted = true;
