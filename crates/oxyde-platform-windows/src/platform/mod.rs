@@ -17,6 +17,7 @@ mod windows_archive_security;
 mod windows_archive_source;
 mod windows_archive_worker;
 mod windows_broker_cancellation;
+mod windows_browsable_file;
 mod windows_cache;
 mod windows_cache_proof;
 mod windows_clipboard_write;

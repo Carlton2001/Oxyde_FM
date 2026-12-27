@@ -1331,6 +1331,8 @@ impl Platform for WindowsPlatform {
                 }
             };
             result?;
+        } else if let Some(opened) = super::windows_browsable_file::open(path) {
+            opened?;
         } else {
             let mut command = std::process::Command::new(
                 self.system_executable(super::SystemExecutable::Explorer)

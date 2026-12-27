@@ -46,6 +46,8 @@ For local files, archives included but not their members (`app/open_with.rs`): r
 
 On Windows the handler opens the whole selection, which must share one extension.
 
+Opening in the default application (`Platform::open_item`) goes through `explorer.exe` on Windows, except files it would browse as folders, such as a ZIP, when another application opens them by default (`windows_browsable_file.rs`).
+
 ## More options (Windows)
 
 The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`).

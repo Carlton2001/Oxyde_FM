@@ -76,7 +76,7 @@ fn take_text(text: windows::core::Result<PWSTR>) -> Option<String> {
 }
 
 /// What Windows answers about the default application of `extension`.
-fn association(extension: &str, kind: ASSOCSTR) -> Option<String> {
+pub(super) fn association(extension: &str, kind: ASSOCSTR) -> Option<String> {
     let extension = HSTRING::from(extension);
     let mut value = vec![0u16; 1024];
     let mut length = value.len() as u32;
