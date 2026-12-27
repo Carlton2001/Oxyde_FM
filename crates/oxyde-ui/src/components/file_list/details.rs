@@ -34,7 +34,7 @@ pub(super) fn render_details_file_list(
         || active_tab.folder_sizes.has_ready();
     let presentation = active_tab.presentation(None, 1);
     let files = presentation.files.clone();
-    let histogram_total = if active_tab.show_size_histogram {
+    let histogram_total = if active_tab.shows_folder_sizes() {
         presentation.histogram_total
     } else {
         0

@@ -143,3 +143,25 @@ fn a_postponed_folder_that_vanishes_is_forgotten() {
     tab.folder_sizes.postpone(&batch[1].0, batch[1].1);
     assert!(!tab.folder_sizes.has_pending());
 }
+
+#[test]
+fn leaving_a_folder_keeps_the_button_but_none_of_its_measurements() {
+    let mut tab = tab(&["big", "small", "other"]);
+    let old = tab.folder_sizes.take_available(2);
+    tab.folder_sizes.postpone(&old[0].0, old[0].1);
+    let generation = tab.folder_sizes.generation;
+    tab.leave_folder_sizes();
+    assert!(tab.shows_folder_sizes());
+    assert!(!tab.folder_sizes.has_pending() && tab.folder_sizes.postponed.is_empty());
+    assert!(!tab.folder_sizes.current(generation, &old[1].0, old[1].1));
+    // Hidden in the trash, it is back in the next folder.
+    tab.path = "trash://".into();
+    assert!(!tab.shows_folder_sizes());
+    tab.queue_missing_folder_sizes();
+    assert!(!tab.folder_sizes.has_pending());
+    tab.path = "C:/root".into();
+    tab.queue_missing_folder_sizes();
+    assert!(tab.folder_sizes.has_pending());
+    tab.reset_folder_sizes();
+    assert!(!tab.show_size_histogram);
+}

@@ -1,8 +1,10 @@
 # Folder sizes
 
-An indicative size of accessible items, turned on by the status bar button until the tab's next navigation. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
+An indicative size of accessible items, turned on by the status bar button, which stays on as the tab moves from folder to folder. A new tab starts without it. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
 
-Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`).
+Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`). A tab only crosses them: the sizes come back in the next folder.
+
+Entering a server or a removable drive turns the button off (`follow_sizes` in `app/sizes.rs`), as measuring one costs too much to be done unasked. Back on an internal drive, it turns on again. Pressed on the server or the removable drive, it stays on inside it.
 
 Symbolic links and junctions are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
 
@@ -26,6 +28,7 @@ The tooltip of a measured folder also tells how many files and folders it holds,
 
 - Two physical traversals at most, even after a cancel.
 - A first traversal gives up after 25 ms (`SHORT_LIMIT`) and is put off without a limit, so that the smaller folders have their size at once. One folder put off runs beside the short traversals, never two while some remain: a list of large folders fills too.
+- A folder just entered starts at once; the 500 ms wait is for bursts of changes.
 - On SSD, up to 2 workers per traversal without Turbo and 8 with it, capped by logical processors; HDD, network or unknown: 1. The budget applies to the next traversal.
 - Priority stays normal without Turbo ([Turbo](../files/operations.md#turbo)). The preference also applies to Properties.
 - Results publish in batches of at most 128, grouped over 50 ms, after checking tab, path, mode generation and folder revision. Stale ones are retried on the valid subset.

@@ -19,7 +19,9 @@ mod tool_panes;
 pub(crate) use filters::ColumnFilterFlags;
 pub(crate) use filters::{deleted_ms, FacetKey, NameMatcher};
 pub use filters::{DateRange, FilterColumn, FilterValue, SizeRange};
-pub(crate) use folder_sizes::{measurable as measurable_folder, SIZE_FLASH_DURATION};
+pub(crate) use folder_sizes::{
+    measurable as measurable_folder, measurable_place, SIZE_FLASH_DURATION,
+};
 pub(crate) use history::{distinct_places, remember_place};
 pub(crate) use operations::{new_tab_id, TabSide};
 pub use places::Places;
@@ -225,7 +227,10 @@ pub struct TabState {
     pub undeletable_entries: std::sync::Arc<std::collections::HashSet<String>>,
     pub(crate) subfolder_checks: crate::app::subfolder_checks::SubfolderChecks,
     pub files: std::sync::Arc<Vec<FileEntry>>,
+    /// The sizes button is on; `shows_folder_sizes` tells whether they show here.
     pub show_size_histogram: bool,
+    /// It turned off on entering a drive costly to measure, until the tab leaves it.
+    pub(crate) sizes_paused: bool,
     pub size_calculation: Option<std::sync::Arc<gpui::Task<()>>>,
     pub(crate) folder_sizes: folder_sizes::FolderSizes,
     pub back_stack: Vec<String>,

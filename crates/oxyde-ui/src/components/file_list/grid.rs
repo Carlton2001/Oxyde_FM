@@ -78,7 +78,7 @@ pub(super) fn render_grid_file_list(
         .filter(|(pane, _)| *pane == pane_id && !selecting)
         .map(|(_, path)| path.clone());
     let rows = presentation.rows.clone();
-    let histogram_total = if tab.show_size_histogram {
+    let histogram_total = if tab.shows_folder_sizes() {
         presentation.histogram_total
     } else {
         0

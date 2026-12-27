@@ -121,9 +121,11 @@ impl OxydeApp {
                 return;
             }
         };
+        let drives = self.places.drives.clone();
         let Some(tab) = self.tab_mut(tab_id) else {
             return;
         };
+        super::sizes::follow_sizes(tab, &path, &drives);
         tab.path = path.clone();
         self.request_tab_files(&pane_id, index, path, true, cx);
         self.reconcile_watchers(cx);

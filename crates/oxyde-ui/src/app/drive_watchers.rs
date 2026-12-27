@@ -128,7 +128,7 @@ impl OxydeApp {
 }
 
 /// The innermost drive holding `path`: under Linux, `/` holds every other mount.
-fn drive_of<'a>(
+pub(super) fn drive_of<'a>(
     path: &str,
     drives: &'a [oxyde_platform_api::models::DriveInfo],
 ) -> Option<&'a oxyde_platform_api::models::DriveInfo> {
@@ -820,7 +820,7 @@ impl OxydeApp {
             recursive_paths.extend(
                 pane.tabs
                     .iter()
-                    .filter(|tab| tab.show_size_histogram && tab.archive_root.is_none())
+                    .filter(|tab| tab.shows_folder_sizes())
                     .map(|tab| tab.path.clone()),
             );
             needed.extend(
@@ -946,7 +946,7 @@ impl OxydeApp {
                                         pane.tabs
                                             .iter()
                                             .filter(|tab| {
-                                                tab.path == path && tab.show_size_histogram
+                                                tab.path == path && tab.shows_folder_sizes()
                                             })
                                             .map(|tab| tab.id.clone()),
                                     );

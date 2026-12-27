@@ -1,11 +1,13 @@
+use super::drive_watchers::drive_of;
 use super::{
     file_preparation::{self, Owner},
     OxydeApp,
 };
-use crate::workspace::FileUpdate;
+use crate::paths::path_within;
+use crate::workspace::{FileUpdate, TabState};
 use futures::{stream::FuturesUnordered, FutureExt, StreamExt};
 use gpui::*;
-use oxyde_platform_api::models::FolderSizeResult;
+use oxyde_platform_api::models::{DriveInfo, FolderSizeResult};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc,
@@ -37,6 +39,41 @@ async fn calculate(
     (path, revision, result)
 }
 
+/// Moves the sizes button of `tab` from its folder to `path`, before the tab goes there.
+/// Servers and removable drives cost too much to be measured unasked: the button is off
+/// there, unless it was pressed on them, and comes back on an internal drive.
+pub(super) fn follow_sizes(tab: &mut TabState, path: &str, drives: &[DriveInfo]) {
+    // Nothing is measured there, and the tab may come back.
+    if !crate::workspace::measurable_place(path) {
+        return;
+    }
+    let drive = drive_of(path, drives);
+    let internal = drive.is_some_and(|drive| {
+        drive.drive_type == "fixed"
+            && !drive.is_usb()
+            && !crate::platform::platform().volumes().polls(drive)
+    });
+    let wanted = tab.show_size_histogram || tab.sizes_paused;
+    if internal {
+        tab.show_size_histogram = wanted;
+        tab.sizes_paused = false;
+        return;
+    }
+    let searched = super::search::parse_search_path(&tab.path).map(|(root, _)| root);
+    let left = searched.as_deref().unwrap_or(&tab.path);
+    let stays = match drive {
+        Some(drive) => drive_of(left, drives).is_some_and(|other| other.path == drive.path),
+        None => {
+            let (left, path) = (std::path::Path::new(left), std::path::Path::new(path));
+            path_within(path, left) || path_within(left, path)
+        }
+    };
+    if !stays {
+        tab.show_size_histogram = false;
+        tab.sizes_paused = wanted;
+    }
+}
+
 impl OxydeApp {
     pub(crate) fn calculate_sizes(&mut self, cx: &mut Context<Self>) {
         self.context_menus.clear();
@@ -64,6 +101,7 @@ impl OxydeApp {
             return;
         }
         tab.show_size_histogram = true;
+        tab.sizes_paused = false;
         tab.queue_missing_folder_sizes();
         let id = tab.id.clone();
         // Install the recursive watcher before letting the first two scans run.
@@ -79,7 +117,7 @@ impl OxydeApp {
 
     pub(super) fn refresh_folder_size_requests(&mut self, id: &str, cx: &mut Context<Self>) {
         use super::drive_watchers::{take_size_changes, SizeChanges};
-        let Some(tab) = self.tab_mut(id).filter(|tab| tab.show_size_histogram) else {
+        let Some(tab) = self.tab_mut(id).filter(|tab| tab.shows_folder_sizes()) else {
             return;
         };
         let root = tab.path.clone();
@@ -94,7 +132,7 @@ impl OxydeApp {
         self.for_each_main_window(cx, |this, _| {
             this.state.layout.visit_panes_mut(&mut |pane| {
                 for tab in &mut pane.tabs {
-                    if tab.path != root || !tab.show_size_histogram {
+                    if tab.path != root || !tab.shows_folder_sizes() {
                         continue;
                     }
                     match &changes {
@@ -148,14 +186,15 @@ impl OxydeApp {
         if self.pending_watchers.contains_key(&tab.path) {
             return;
         }
-        if !tab.show_size_histogram
+        if !tab.shows_folder_sizes()
             || tab.size_calculation.is_some()
-            || tab.archive_root.is_some()
             || !tab.folder_sizes.has_pending()
             || !matches!(tab.load_status, crate::workspace::TabLoadStatus::Ready)
         {
             return;
         }
+        // Entering a folder is no burst of changes.
+        let debounce = debounce && tab.folder_sizes.has_measured();
         let id = id.to_owned();
         let root = tab.path.clone();
         let generation = tab.folder_sizes.generation;
@@ -312,3 +351,7 @@ impl OxydeApp {
         tab.folder_sizes.publication = Some(Arc::new(task));
     }
 }
+
+#[cfg(test)]
+#[path = "sizes/tests/follow.rs"]
+mod follow_tests;

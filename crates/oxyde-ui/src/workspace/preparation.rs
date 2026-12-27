@@ -178,7 +178,7 @@ impl TabState {
             direction: self.sort_direction,
             filters: FileFilters::of_list(self),
             calendar: CalendarReference::current(),
-            keep_folder_sizes: self.show_size_histogram,
+            keep_folder_sizes: self.shows_folder_sizes(),
             count_folders: self.results().is_some_and(|results| results.tree.is_open()),
             sorted: self
                 .files_sorted

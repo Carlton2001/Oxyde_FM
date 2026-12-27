@@ -15,6 +15,12 @@ pub(crate) fn measurable(file: &FileEntry) -> bool {
     file.is_dir && !file.is_symlink && !file.is_junction
 }
 
+/// Whether `path` can be a folder whose subfolders are measured on demand: not what a
+/// search found, the trash nor the network.
+pub(crate) fn measurable_place(path: &str) -> bool {
+    !path.contains("://") && !path.starts_with("::{") && path != "__network_vincinity__"
+}
+
 fn path_key(path: &str) -> String {
     #[cfg(target_os = "windows")]
     {
@@ -239,6 +245,11 @@ impl FolderSizes {
         Arc::make_mut(&mut self.postponed).push_back(path.to_owned());
     }
 
+    /// Whether a folder shown has been measured since the sizes were asked for.
+    pub(crate) fn has_measured(&self) -> bool {
+        !self.last_completed.is_empty()
+    }
+
     pub(crate) fn current(&self, generation: u64, path: &str, revision: u64) -> bool {
         self.generation == generation
             && self
@@ -316,17 +327,20 @@ impl FolderSizes {
 }
 
 impl TabState {
-    /// Whether the tab lists a folder whose subfolders are measured on demand: not what a
-    /// search found, the trash, the network nor an archive.
+    /// Whether the tab lists a folder whose subfolders are measured on demand, which an
+    /// archive's are not either.
     pub(crate) fn measures_folders(&self) -> bool {
-        !self.path.contains("://")
-            && !self.path.starts_with("::{")
-            && self.path != "__network_vincinity__"
-            && self.archive_root.is_none()
+        measurable_place(&self.path) && self.archive_root.is_none()
+    }
+
+    /// Whether the sizes are asked for and shown here. The button stays on, hidden, in the
+    /// places crossed that measure nothing.
+    pub(crate) fn shows_folder_sizes(&self) -> bool {
+        self.show_size_histogram && self.measures_folders()
     }
 
     pub(crate) fn refresh_folder_sizes(&mut self) {
-        if !self.show_size_histogram {
+        if !self.shows_folder_sizes() {
             return;
         }
         let now = Instant::now();
@@ -350,7 +364,7 @@ impl TabState {
     /// Untouched initial requests will be read after installation and need no
     /// synthetic invalidation or second pass.
     pub(crate) fn reconcile_folder_size_watcher(&mut self) {
-        if !self.show_size_histogram {
+        if !self.shows_folder_sizes() {
             return;
         }
         for file in self.files.iter().filter(|file| measurable(file)) {
@@ -364,12 +378,20 @@ impl TabState {
         }
     }
 
+    /// Turns the sizes off.
     pub(crate) fn reset_folder_sizes(&mut self) {
+        self.leave_folder_sizes();
+        self.show_size_histogram = false;
+        self.sizes_paused = false;
+    }
+
+    /// Stops the measurements of the folder left and forgets them, the button staying as
+    /// it is for the next folder.
+    pub(crate) fn leave_folder_sizes(&mut self) {
         if let Some(cancellation) = &self.folder_sizes.cancellation {
             cancellation.store(true, std::sync::atomic::Ordering::Relaxed);
         }
         self.size_calculation = None;
-        self.show_size_histogram = false;
         self.folder_sizes = FolderSizes {
             generation: self.folder_sizes.generation.wrapping_add(1),
             ..Default::default()
@@ -381,7 +403,7 @@ impl TabState {
         &mut self,
         paths: Option<&std::collections::HashSet<String>>,
     ) {
-        if !self.show_size_histogram {
+        if !self.shows_folder_sizes() {
             return;
         }
         let paths = paths.map(|paths| {
@@ -401,7 +423,7 @@ impl TabState {
     }
 
     pub(crate) fn queue_missing_folder_sizes(&mut self) {
-        if !self.show_size_histogram {
+        if !self.shows_folder_sizes() {
             return;
         }
         let eligible: std::collections::HashSet<_> = self

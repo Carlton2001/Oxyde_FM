@@ -664,7 +664,7 @@ impl OxydeApp {
             remember_place(&mut tab.back_stack, tab.path.clone());
         }
         tab.forward_stack.clear();
-        tab.reset_folder_sizes();
+        tab.leave_folder_sizes();
         tab.path = path.clone();
         // Searched on purpose: nothing of the same search done before is taken up.
         tab.results = None;
@@ -712,7 +712,7 @@ impl OxydeApp {
                 if let Some(tab) = self.tab_mut(tab_id) {
                     remember_place(&mut tab.back_stack, tab.path.clone());
                     tab.forward_stack.clear();
-                    tab.reset_folder_sizes();
+                    tab.leave_folder_sizes();
                     tab.leave_results();
                     tab.path = root.clone();
                     tab.clear_files();

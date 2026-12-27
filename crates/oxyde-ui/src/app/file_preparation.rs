@@ -61,7 +61,7 @@ impl Owner {
                 path, generation, ..
             } => {
                 &tab.path == path
-                    && tab.show_size_histogram
+                    && tab.shows_folder_sizes()
                     && tab.folder_sizes.generation == *generation
             }
             Self::Listing { path, .. } | Self::Current { path, .. } => &tab.path == path,

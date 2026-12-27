@@ -744,7 +744,8 @@ impl OxydeApp {
         if let Some(pane) = self.state.find_pane_mut(pane_id) {
             let tab_idx = pane.active_tab_index;
             let active_tab = pane.active_tab_mut();
-            active_tab.reset_folder_sizes();
+            active_tab.leave_folder_sizes();
+            super::sizes::follow_sizes(active_tab, &path, &self.places.drives);
             active_tab.leave_results();
             let previous = std::mem::replace(&mut active_tab.path, path.clone());
             // Within the same archive the root is known before the listing: until it
@@ -1006,7 +1007,7 @@ impl OxydeApp {
                                 tab.archive_root = archive_root;
                                 tab.denied_folder = denied.then(|| path.clone());
                                 if tab.archive_root.is_some() {
-                                    tab.reset_folder_sizes();
+                                    tab.leave_folder_sizes();
                                 }
                                 tab.queue_missing_folder_sizes();
                                 tab.load_status = crate::workspace::TabLoadStatus::Ready;
