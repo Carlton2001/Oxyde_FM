@@ -5,6 +5,7 @@ use crate::app::OxydeApp;
 use crate::components::dialog;
 use crate::components::modal::Modal;
 use crate::elements::button::ButtonVariant;
+use crate::elements::pointer_click::PointerClickExt;
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::theme::ThemeContext;
 use gpui::prelude::*;
@@ -234,7 +235,7 @@ pub(crate) fn render_open_with_dialog(
             theme,
         ))
         .when(!is_default, |row| {
-            row.on_click(move |_, _, cx| {
+            row.on_pointer_click(move |_, _, cx| {
                 toggle.update(cx, |view, cx| view.toggle_open_with_remember(cx))
             })
         });

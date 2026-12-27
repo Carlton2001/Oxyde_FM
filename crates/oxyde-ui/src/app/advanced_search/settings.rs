@@ -1,6 +1,7 @@
 use super::super::{ContextMenuContent, ContextMenuInstance};
 use super::{AdvancedSearchDialog, AdvancedSearchWindow, List};
 use crate::components::tooltip::NativeTooltipExt;
+use crate::elements::pointer_click::PointerClickExt;
 use crate::{
     components::{
         dropdown::{DropdownItem, IconName},
@@ -396,7 +397,7 @@ impl AdvancedSearchWindow {
                     cx,
                 )
                 .track_focus(&d.controls[flag])
-                .on_click(move |_, _, cx| {
+                .on_pointer_click(move |_, _, cx| {
                     toggle.update(cx, |this, cx| {
                         if let Some(d) = &mut this.advanced_search {
                             d.flags[flag] = !d.flags[flag];
@@ -492,7 +493,7 @@ impl AdvancedSearchWindow {
             .fixed_tooltip(crate::components::tooltip::Tooltip::text(
                 cx.i18n().text(message),
             ))
-            .on_click(move |_, _, cx| {
+            .on_pointer_click(move |_, _, cx| {
                 handle.update(cx, |this, cx| {
                     if let Some(d) = &mut this.advanced_search {
                         d.flags[index] = !d.flags[index];

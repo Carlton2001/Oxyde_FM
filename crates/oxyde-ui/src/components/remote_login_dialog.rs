@@ -4,6 +4,7 @@ use crate::app::OxydeApp;
 use crate::components::dialog;
 use crate::components::modal::{form_row, Modal};
 use crate::elements::button::ButtonVariant;
+use crate::elements::pointer_click::PointerClickExt;
 use crate::i18n::{I18nContext, Message};
 use crate::platform::PasswordSave;
 use crate::theme::ThemeContext;
@@ -65,7 +66,7 @@ pub(crate) fn render_remote_login_dialog(
                 .items_center()
                 .gap(rems(0.5))
                 .py_1()
-                .on_click(move |_, window, cx| {
+                .on_pointer_click(move |_, window, cx| {
                     toggle.update(cx, |view, cx| {
                         if let Some(login) = &view.remote_login {
                             window.focus(&login.controls[ANONYMOUS], cx);

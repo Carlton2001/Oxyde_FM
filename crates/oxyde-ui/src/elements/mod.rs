@@ -5,6 +5,7 @@ pub(crate) mod color_picker;
 pub(crate) mod focus_ring;
 pub(crate) mod motion;
 pub(crate) mod overlay;
+pub(crate) mod pointer_click;
 pub(crate) mod progress_bar;
 pub(crate) mod radio;
 pub(crate) mod resize_separator;

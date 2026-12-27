@@ -12,6 +12,7 @@ use crate::components::{
     dialog,
     modal::{form_row_with_label_width, Modal},
 };
+use crate::elements::pointer_click::PointerClickExt;
 use crate::elements::{checkbox::checkbox, focus_ring};
 use crate::format::format_size;
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
@@ -231,7 +232,7 @@ fn check_row(
         .gap(rems(0.5))
         .ml(LABEL_WIDTH + rems(0.75))
         .py_1()
-        .on_click(move |_, window, cx| {
+        .on_pointer_click(move |_, window, cx| {
             click.update(cx, |view, cx| {
                 if let Some(prompt) = &mut view.format_prompt {
                     toggle(prompt, control);

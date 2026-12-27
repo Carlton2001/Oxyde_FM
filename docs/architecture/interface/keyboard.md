@@ -38,7 +38,7 @@ A window walks its stops one way only:
 | Own list, `dialog::cycle` | Prompts, Properties, Advanced Search, theme window, file chooser | Join the list |
 | GPUI order, `focus_next` | Duplicates, Operations, conflicts, batch rename | Use a handle with `tab_stop(true)`; `tab_index` does not reach `track_focus` handles or `TextInput` |
 
-GPUI already clicks a focused element on Space and Enter.
+GPUI already clicks a focused element when Space or Enter is released. A window that handles these keys itself uses `on_pointer_click` (`elements/pointer_click.rs`) on the control: with `on_click`, Space would check a box and uncheck it at once.
 
 | Window | Specific keys |
 | --- | --- |

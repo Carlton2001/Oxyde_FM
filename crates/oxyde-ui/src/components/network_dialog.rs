@@ -10,6 +10,7 @@ use crate::components::{
     modal::{form_row, Modal},
 };
 use crate::elements::button::ButtonVariant;
+use crate::elements::pointer_click::PointerClickExt;
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::rem_pixels;
 use crate::theme::ThemeContext;
@@ -244,7 +245,7 @@ pub(crate) fn render_network_dialog(
                         .when(!busy, |row| {
                             row.hover(|style| style.bg(theme.control_hover))
                         })
-                        .on_click(move |_, window, cx| {
+                        .on_pointer_click(move |_, window, cx| {
                             h.update(cx, |view, cx| {
                                 if let Some(dialog) = &mut view.network_dialog {
                                     if !dialog.busy {
@@ -337,7 +338,7 @@ pub(crate) fn render_network_dialog(
             )
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .track_focus(&dialog.controls[0])
-            .on_click(move |_, window, cx| {
+            .on_pointer_click(move |_, window, cx| {
                 h.update(cx, |view, cx| {
                     if let Some(dialog) = &mut view.network_dialog {
                         if !dialog.busy && !dialog.loading {
@@ -455,7 +456,7 @@ pub(crate) fn render_network_dialog(
                 .gap(rems(0.5))
                 .mt(rems(0.5))
                 .py_1()
-                .on_click(move |_, window, cx| {
+                .on_pointer_click(move |_, window, cx| {
                     h.update(cx, |view, cx| {
                         if let Some(dialog) = &mut view.network_dialog {
                             if !dialog.busy {
