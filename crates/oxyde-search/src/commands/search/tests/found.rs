@@ -66,6 +66,39 @@ fn what_is_gone_leaves_and_the_rest_is_as_it_is_now() {
 }
 
 #[test]
+fn a_folder_with_many_results_is_read_as_each_of_them_would_be() {
+    let temp = tempfile::tempdir().unwrap();
+    let results = LISTED_FROM * 8;
+    // Alone in one folder, and lost among more files than are listed for them in the other.
+    for (folder, others) in [("few", 0), ("many", results * LISTED_PER_RESULT)] {
+        let folder = temp.path().join(folder);
+        std::fs::create_dir(&folder).unwrap();
+        for index in 0..others {
+            std::fs::write(folder.join(format!("other-{index}")), b"").unwrap();
+        }
+        let at = |index: usize| folder.join(format!("result-{index:02}.txt"));
+        for index in 0..results {
+            std::fs::write(at(index), b"old").unwrap();
+        }
+        // The folder itself, an entry of another one, comes between its files.
+        let mut found: Vec<_> = (0..results).rev().map(|index| entry(&at(index))).collect();
+        found.insert(3, entry(&folder));
+        std::fs::remove_file(at(5)).unwrap();
+        std::fs::write(at(6), b"longer than before").unwrap();
+        let left = read(temp.path(), &found, &HashMap::new(), unused());
+        let gone = path_text::encode(&at(5));
+        let expected: Vec<_> = paths(&found)
+            .into_iter()
+            .filter(|path| *path != gone)
+            .collect();
+        assert_eq!(paths(&left), expected);
+        for now in &left {
+            assert_eq!(now.size, entry(Path::new(&now.path)).size, "{}", now.path);
+        }
+    }
+}
+
+#[test]
 fn a_file_in_place_of_its_folder_leaves_nothing_found_in_it() {
     let temp = tempfile::tempdir().unwrap();
     let folder = temp.path().join("folder");

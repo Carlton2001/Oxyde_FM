@@ -134,6 +134,7 @@ pub(super) async fn prepare(
         let Ok(result) = result else {
             return false;
         };
+        let mut replaced = None;
         let decision = handle.update(cx, |app, cx| {
             if !owner.matches(app) {
                 return None;
@@ -149,12 +150,18 @@ pub(super) async fn prepare(
                     return Some(false);
                 }
             }
-            let applied = app.tab_mut(owner.id()).unwrap().apply_preparation(result);
+            let tab = app.tab_mut(owner.id()).unwrap();
+            replaced = Some(tab.files.clone());
+            let applied = tab.apply_preparation(result);
             if applied {
                 cx.notify();
             }
             Some(applied)
         });
+        // Freeing hundreds of thousands of files would hold the interface for several frames.
+        if replaced.as_ref().is_some_and(|files| files.len() > 10_000) {
+            tokio::task::spawn_blocking(move || drop(replaced));
+        }
         match decision {
             Some(true) => return true,
             Some(false) => continue,

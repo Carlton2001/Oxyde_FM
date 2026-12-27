@@ -16,7 +16,6 @@ use std::sync::Arc;
 /// The settings a search ran under: under others, its files are searched again.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::app) struct Asked {
-    limit: u32,
     hidden: bool,
     system: bool,
 }
@@ -209,7 +208,6 @@ impl TabState {
 impl OxydeApp {
     pub(in crate::app) fn asked(&self) -> Asked {
         Asked {
-            limit: self.search_limit(),
             hidden: self.show_hidden,
             system: self.show_system,
         }

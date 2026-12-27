@@ -14,6 +14,10 @@ use std::sync::{
     Arc,
 };
 
+/// Results of an ordinary search, about 240 MB of them. Only the user goes past it, from the
+/// results it cut.
+const RESULT_LIMIT: usize = 500_000;
+
 #[derive(Default)]
 pub struct SearchCancellation(pub Arc<AtomicBool>);
 
@@ -764,6 +768,11 @@ impl OxydeApp {
             ..Default::default()
         });
         tab.start_results(&root, asked);
+        let limit = if tab.results().is_some_and(|results| results.unlimited) {
+            usize::MAX
+        } else {
+            RESULT_LIMIT
+        };
         tab.search_text = query.clone();
         tab.files = Default::default();
         tab.update_cache();
@@ -776,7 +785,7 @@ impl OxydeApp {
             oxyde_search::commands::search::advanced_search(
                 root,
                 options,
-                self.search_limit() as usize,
+                limit,
                 self.show_hidden,
                 self.show_system,
                 cancellation.clone(),
@@ -785,7 +794,7 @@ impl OxydeApp {
             oxyde_search::commands::search::quick_search(
                 root,
                 query,
-                self.search_limit() as usize,
+                limit,
                 self.show_hidden,
                 self.show_system,
                 cancellation.clone(),
@@ -794,124 +803,136 @@ impl OxydeApp {
         let Some(presentation_handle) = self.handle.clone() else {
             return;
         };
-        // The first results show as soon as they come; the whole list is then prepared again
-        // for each addition, so these are grouped.
-        let mut pace = std::time::Duration::from_millis(20);
-        cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(pace).await;
-            if cancellation.load(Ordering::Relaxed) {
-                break;
-            }
+        cx.spawn(async move |this, cx| {
+            use oxyde_search::commands::search::QuickSearchEvent;
+            use std::time::{Duration, Instant};
             let mut events = Vec::new();
-            for _ in 0..256 {
-                match receiver.try_recv() {
-                    Ok(event) => events.push(event),
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        if !events
-                            .iter()
-                            .any(oxyde_search::commands::search::QuickSearchEvent::is_terminal)
-                        {
-                            events.push(oxyde_search::commands::search::QuickSearchEvent::Failed(
-                                "Search worker disconnected".into(),
-                            ));
+            let mut done = false;
+            // Showing results prepares the whole list again: the first ones show at once, then
+            // the longer that takes, the more are shown together.
+            let mut due = Instant::now();
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(20))
+                    .await;
+                if cancellation.load(Ordering::Relaxed) {
+                    break;
+                }
+                for _ in 0..256 {
+                    match receiver.try_recv() {
+                        Ok(event) => {
+                            done |= event.is_terminal();
+                            events.push(event);
                         }
-                        break;
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            if !done {
+                                done = true;
+                                events.push(QuickSearchEvent::Failed(
+                                    "Search worker disconnected".into(),
+                                ));
+                            }
+                            break;
+                        }
                     }
                 }
-            }
-            if events.is_empty() {
-                continue;
-            }
-            pace = std::time::Duration::from_millis(100);
-            let done = events
-                .iter()
-                .any(oxyde_search::commands::search::QuickSearchEvent::is_terminal);
-            let mut additions = Vec::new();
-            for event in &mut events {
-                if let oxyde_search::commands::search::QuickSearchEvent::Batch(files) = event {
-                    additions.append(files);
+                if events.is_empty() || !(done || Instant::now() >= due) {
+                    continue;
                 }
-            }
-            if !additions.is_empty() {
-                let owner = super::file_preparation::Owner::Search {
-                    id: id.clone(),
-                    path: path.clone(),
-                    cancellation: cancellation.clone(),
-                };
-                if !super::file_preparation::prepare(
-                    &presentation_handle,
-                    cx,
-                    &owner,
-                    crate::workspace::FileUpdate::Append(additions.into()),
-                )
-                .await
+                let batches: Vec<_> = events
+                    .iter_mut()
+                    .filter_map(|event| match event {
+                        QuickSearchEvent::Batch(files) => Some(std::mem::take(files)),
+                        _ => None,
+                    })
+                    .collect();
+                if !batches.is_empty() {
+                    let started = Instant::now();
+                    let additions = cx
+                        .background_executor()
+                        .spawn(async move { batches.into_iter().flatten().collect::<Vec<_>>() })
+                        .await;
+                    let owner = super::file_preparation::Owner::Search {
+                        id: id.clone(),
+                        path: path.clone(),
+                        cancellation: cancellation.clone(),
+                    };
+                    if !super::file_preparation::prepare(
+                        &presentation_handle,
+                        cx,
+                        &owner,
+                        crate::workspace::FileUpdate::Append(additions.into()),
+                    )
+                    .await
+                    {
+                        break;
+                    }
+                    let pause = started.elapsed() * 2;
+                    due = Instant::now()
+                        + pause.clamp(Duration::from_millis(100), Duration::from_secs(1));
+                }
+                if this
+                    .update(cx, |this, cx| {
+                        let Some(tab) = this.tab_mut(&id) else {
+                            return;
+                        };
+                        if tab.path != path
+                            || tab.quick_search.as_ref().is_none_or(|search| {
+                                !Arc::ptr_eq(&search.cancellation.0, &cancellation)
+                            })
+                        {
+                            return;
+                        }
+                        let mut outdated = false;
+                        for event in events.drain(..) {
+                            match event {
+                                QuickSearchEvent::Batch(_) => {}
+                                QuickSearchEvent::ArchiveSearched { path, stamp } => {
+                                    if let Some(search) = &mut tab.quick_search {
+                                        search.archives.insert(path, stamp);
+                                    }
+                                }
+                                QuickSearchEvent::ArchiveSkipped { path, detail } => {
+                                    if let Some(search) = &mut tab.quick_search {
+                                        search.archive_warnings.record(path, detail);
+                                    }
+                                }
+                                QuickSearchEvent::ContentSkipped { path, detail: _ } => {
+                                    if let Some(search) = &mut tab.quick_search {
+                                        search.content_warnings.record(path);
+                                    }
+                                }
+                                QuickSearchEvent::Finished { limited } => {
+                                    if let Some(search) = &mut tab.quick_search {
+                                        search.running = false;
+                                        search.limited = limited;
+                                    }
+                                    tab.load_status = crate::workspace::TabLoadStatus::Ready;
+                                    outdated = tab.keep_found();
+                                }
+                                QuickSearchEvent::Failed(error) => {
+                                    log::warn!("Quick search failed: {error}");
+                                    if let Some(search) = &mut tab.quick_search {
+                                        search.running = false;
+                                    }
+                                    tab.load_status = crate::workspace::TabLoadStatus::Error(
+                                        Message::QuickSearchFailed,
+                                    );
+                                }
+                            }
+                        }
+                        if outdated {
+                            this.read_results_again(&id, cx);
+                        }
+                        cx.notify();
+                    })
+                    .is_err()
                 {
                     break;
                 }
-            }
-            if this
-                .update(cx, |this, cx| {
-                    let Some(tab) = this.tab_mut(&id) else {
-                        return;
-                    };
-                    if tab.path != path
-                        || tab.quick_search.as_ref().is_none_or(|search| {
-                            !Arc::ptr_eq(&search.cancellation.0, &cancellation)
-                        })
-                    {
-                        return;
-                    }
-                    let mut outdated = false;
-                    for event in events {
-                        use oxyde_search::commands::search::QuickSearchEvent;
-                        match event {
-                            QuickSearchEvent::Batch(_) => {}
-                            QuickSearchEvent::ArchiveSearched { path, stamp } => {
-                                if let Some(search) = &mut tab.quick_search {
-                                    search.archives.insert(path, stamp);
-                                }
-                            }
-                            QuickSearchEvent::ArchiveSkipped { path, detail } => {
-                                if let Some(search) = &mut tab.quick_search {
-                                    search.archive_warnings.record(path, detail);
-                                }
-                            }
-                            QuickSearchEvent::ContentSkipped { path, detail: _ } => {
-                                if let Some(search) = &mut tab.quick_search {
-                                    search.content_warnings.record(path);
-                                }
-                            }
-                            QuickSearchEvent::Finished { limited } => {
-                                if let Some(search) = &mut tab.quick_search {
-                                    search.running = false;
-                                    search.limited = limited;
-                                }
-                                tab.load_status = crate::workspace::TabLoadStatus::Ready;
-                                outdated = tab.keep_found();
-                            }
-                            QuickSearchEvent::Failed(error) => {
-                                log::warn!("Quick search failed: {error}");
-                                if let Some(search) = &mut tab.quick_search {
-                                    search.running = false;
-                                }
-                                tab.load_status = crate::workspace::TabLoadStatus::Error(
-                                    Message::QuickSearchFailed,
-                                );
-                            }
-                        }
-                    }
-                    if outdated {
-                        this.read_results_again(&id, cx);
-                    }
-                    cx.notify();
-                })
-                .is_err()
-            {
-                break;
-            }
-            if done {
-                break;
+                if done {
+                    break;
+                }
             }
         })
         .detach();

@@ -4,10 +4,19 @@ use super::{found_entry, Indexer};
 use crate::models::{FileEntry, FileStamp};
 use crate::utils::{path_text, visibility::WalkAttributes};
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
+use std::fs::Metadata;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Entries found in one folder from which the folder is listed rather than each asked for:
+/// Windows opens a file to answer, and lists hundreds of them in that time.
+const LISTED_FROM: usize = 2;
+
+/// Entries listed for each one found, at most.
+const LISTED_PER_RESULT: usize = 32;
 
 /// An archive holding entries found.
 enum Archive {
@@ -51,39 +60,105 @@ fn read_again_with_indexer(
         }
         holding.insert(path, archive);
     }
-    let entries = found
-        .par_iter()
+    let mut left: Vec<Option<FileEntry>> = Vec::new();
+    left.resize_with(found.len(), || None);
+    // The ranks in `found` of what each folder holds.
+    let mut folders: HashMap<Option<&Path>, Vec<usize>> = HashMap::new();
+    for (rank, entry) in found.iter().enumerate() {
+        match &entry.archive_path {
+            Some(archive) => {
+                left[rank] = match &holding[archive.as_path()] {
+                    Archive::AsFound => Some(entry.clone()),
+                    Archive::Gone => None,
+                    Archive::Changed(members) => members.get(&entry.path).cloned(),
+                }
+            }
+            None => folders
+                .entry(Path::new(&entry.path).parent())
+                .or_default()
+                .push(rank),
+        }
+    }
+    let read: Vec<Vec<(usize, FileEntry)>> = folders
+        .into_par_iter()
         .map_init(
             || {
                 let cloud_status = crate::platform::platform().cloud_status_probe(root);
                 (cloud_status, WalkAttributes::default())
             },
-            |(cloud_status, attributes), entry| {
-                if cancel.load(Ordering::Relaxed) {
-                    return None;
-                }
-                if let Some(archive) = &entry.archive_path {
-                    return match &holding[archive.as_path()] {
-                        Archive::AsFound => Some(entry.clone()),
-                        Archive::Gone => None,
-                        Archive::Changed(members) => members.get(&entry.path).cloned(),
-                    };
-                }
-                let path = path_text::decode(&entry.path);
-                let metadata = match std::fs::symlink_metadata(&path) {
-                    Ok(metadata) => metadata,
-                    Err(error) if is_gone(&error) => return None,
-                    // Not answering, or refused for now, is not gone.
-                    Err(_) => return Some(entry.clone()),
-                };
-                let name = path.file_name()?.to_string_lossy().into_owned();
-                let flags = attributes.of(&path, &metadata, &name);
+            |(cloud_status, attributes), (_, ranks)| {
                 let cloud_status = cloud_status.as_ref();
-                Some(found_entry(&path, name, &metadata, flags, cloud_status))
+                read_folder(found, &ranks, cloud_status, attributes, cancel)
             },
         )
-        .collect::<Vec<_>>();
-    (!cancel.load(Ordering::Relaxed)).then(|| entries.into_iter().flatten().collect())
+        .collect();
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
+    for (rank, entry) in read.into_iter().flatten() {
+        left[rank] = Some(entry);
+    }
+    Some(left.into_iter().flatten().collect())
+}
+
+/// The entries of `found` at `ranks`, all of one folder, as they are now, without what is gone.
+fn read_folder(
+    found: &[FileEntry],
+    ranks: &[usize],
+    cloud_status: Option<&crate::platform::CloudStatusProbe>,
+    attributes: &mut WalkAttributes,
+    cancel: &AtomicBool,
+) -> Vec<(usize, FileEntry)> {
+    let paths: Vec<PathBuf> = ranks
+        .iter()
+        .map(|&rank| path_text::decode(&found[rank].path))
+        .collect();
+    let mut listed = if ranks.len() >= LISTED_FROM {
+        list(&paths, cancel)
+    } else {
+        HashMap::new()
+    };
+    let entries = ranks.iter().zip(&paths).filter_map(|(&rank, path)| {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        let name = path.file_name()?;
+        let metadata = match listed.remove(name) {
+            Some(metadata) => metadata,
+            // Asked by itself, whatever the reason the list left it out.
+            None => match std::fs::symlink_metadata(path) {
+                Ok(metadata) => metadata,
+                Err(error) if is_gone(&error) => return None,
+                // Not answering, or refused for now, is not gone.
+                Err(_) => return Some((rank, found[rank].clone())),
+            },
+        };
+        let name = name.to_string_lossy().into_owned();
+        let flags = attributes.of(path, &metadata, &name);
+        let entry = found_entry(path, name, &metadata, flags, cloud_status);
+        Some((rank, entry))
+    });
+    entries.collect()
+}
+
+/// What the folder holding `paths` tells of them, as the search read it. The list stops
+/// when it turns out much longer than what is looked for in it.
+fn list(paths: &[PathBuf], cancel: &AtomicBool) -> HashMap<OsString, Metadata> {
+    let wanted: HashSet<&OsStr> = paths.iter().filter_map(|path| path.file_name()).collect();
+    let folder = paths.first().and_then(|path| path.parent());
+    let Some(entries) = folder.and_then(|folder| std::fs::read_dir(folder).ok()) else {
+        return HashMap::new();
+    };
+    entries
+        .map_while(Result::ok)
+        .take(paths.len() * LISTED_PER_RESULT)
+        .take_while(|_| !cancel.load(Ordering::Relaxed))
+        .filter_map(|entry| {
+            let name = entry.file_name();
+            let metadata = wanted.contains(name.as_os_str()).then(|| entry.metadata());
+            Some((name, metadata?.ok()?))
+        })
+        .collect()
 }
 
 fn is_gone(error: &std::io::Error) -> bool {

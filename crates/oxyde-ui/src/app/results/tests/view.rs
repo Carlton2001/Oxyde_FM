@@ -156,3 +156,16 @@ fn the_same_search_keeps_its_filters_and_another_starts_without() {
     tab.start_results("/home/me", Asked::default());
     assert_eq!(tab.results().unwrap().text(), "");
 }
+
+#[test]
+fn everything_asked_for_once_holds_for_the_same_search_only() {
+    let mut tab = tab();
+    assert!(!tab.results().unwrap().unlimited);
+    tab.results_mut().unwrap().unlimited = true;
+    // Searched again, as when hidden files are shown.
+    tab.start_results("/home/me", Asked::default());
+    assert!(tab.results().unwrap().unlimited);
+    tab.path = search_path("/home/me", "invoices");
+    tab.start_results("/home/me", Asked::default());
+    assert!(!tab.results().unwrap().unlimited);
+}

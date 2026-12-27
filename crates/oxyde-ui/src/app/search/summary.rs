@@ -1,9 +1,9 @@
 //! What a search looked for, as its tab, the history and its navigation bar tell it.
-use super::parse_search_path;
+use super::{parse_search_path, RESULT_LIMIT};
 use crate::app::advanced_search::parse_advanced_path;
 use crate::app::results::SearchSummary;
 use crate::components::file_list::bounds;
-use crate::format::{date_pattern, format_size, DateFormat};
+use crate::format::{date_pattern, format_number, format_size, DateFormat};
 use crate::i18n::{FluentArgs, I18n, Message};
 use crate::workspace::TabState;
 use gpui::SharedString;
@@ -137,8 +137,11 @@ impl TabState {
             warnings.push((stopped.trim_end_matches('.').to_owned(), String::new()));
         }
         if search.limited {
-            let limited = i18n.text(Message::QuickSearchLimited).to_string();
-            warnings.push((limited, String::new()));
+            let mut args = FluentArgs::new();
+            let number = format_number(RESULT_LIMIT as u64, i18n.language());
+            args.set("number", number);
+            let limited = i18n.text_with_args(Message::QuickSearchLimited, &args);
+            warnings.push((limited.to_string(), String::new()));
         }
         let archives = &search.archive_warnings;
         if archives.count > 0 {

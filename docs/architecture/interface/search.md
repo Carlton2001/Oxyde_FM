@@ -31,6 +31,8 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 - Folders are read ahead by up to 8 threads on an internal SSD, by one elsewhere ([`walk.rs`](../../../crates/oxyde-search/src/commands/search/walk.rs)). Another disk mounted under the searched folder follows its own rule. Entries leave in the order of a single thread, so the result limit always keeps the same files.
 - What is read ahead is bounded: the threads pause 8,192 entries past the walk, and a folder is read 4,096 entries at a time.
 - Quick search is an advanced search with only a name.
+- A search stops at 500,000 results (`RESULT_LIMIT`), about 240 MB. The navigation bar then says so and offers "Show all", which searches again without a limit. That holds for the same search in its tab, until another one starts there or it is submitted again.
+- Each addition prepares the whole list again, so the pause between two grows with the time that takes, from 100 ms to 1 s.
 - Results come in bounded batches; Stop keeps them, and the navigation bar says so. The view offers no new folder or paste; Open location reveals the file.
 - Archives are indexed by [`index_archive_contents`](../../../crates/oxyde-archive/src/commands/archive.rs): the listing worker, or the I/O worker for split RAR. An unreadable archive emits `ArchiveSkipped`; cancel is not reported as one.
 
@@ -39,7 +41,7 @@ Each tab owns its criteria, results and cancellation. Workers prepare data; publ
 Quick, advanced and duplicate searches show their results the same way. [`app/results`](../../../crates/oxyde-ui/src/app/results.rs) holds what they share, and [`results_bar`](../../../crates/oxyde-ui/src/components/results_bar.rs) draws the strip above the list.
 
 - The navigation bar tells what was searched and where in place of a path, then the criteria the title leaves out, and what the results lack (`navigation_bar.rs`, `search/summary.rs`). Progress takes the place of the criteria while the search runs. They give way first when room is short; the tooltip holds everything.
-- It ends with Stop while the search runs, "Modify" and "Close", which goes back to the folder searched. Under 720 px of pane, both are icons alone. Under 560 px, what the results lack is an icon too, and the title drops the "Search for" that the tab and the history never have.
+- It ends with Stop while the search runs, "Show all" once the limit cut it, "Modify" and "Close", which goes back to the folder searched. Under 720 px of pane, both are icons alone. Under 560 px, what the results lack is an icon too, and the title drops the "Search for" that the tab and the history never have.
 - These controls stay under the pointer: a press on one does not fold the quick search field beside them (`render_quick_search_control`).
 - "Modify" opens the Advanced Search window on the search shown, a quick one included. File choosers do not offer it.
 - The bar holds a title, not a path: a press only makes the pane active, Tab and F6 pass over it, and Ctrl+L, `/` and `~` type no path there (`has_path`).
@@ -51,9 +53,10 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - Filtering runs off the UI thread with the other filters (`FileFilters`). Searching something else drops the filters.
 - A finished quick or advanced search keeps the files it found with its tab ([`results/found.rs`](../../../crates/oxyde-ui/src/app/results/found.rs)). Back and Forward show them again at once, with their filters, selection and scroll position.
 - A finished operation, F5 or a return reads those files again (`read_again`) and never searches. What is gone leaves the list, and an undo brings it back; an edited file stays without its criteria being checked again. New files show only in a new search.
+- A folder with several results is listed once instead of asking for each of them, which on Windows opens every file (`LISTED_FROM`).
 - An archive is listed again only when it was written since the search read it (`ArchiveSearched`).
 - What Oxyde renames or moves stays among the results, under its new name or folder. One renamed or moved by another program leaves the list.
-- These search again: Enter in the quick search, "Modify" then Search, a change of the hidden files, system files or result limit settings, and F5 on a search stopped or failed.
+- These search again: Enter in the quick search, "Modify" then Search, a change of the hidden or system files settings, "Show all", and F5 on a search stopped or failed.
 - A refresh asked while the search runs waits for its end, then reads its files again.
 - A press among the files takes the keyboard from the filter field (`press_leaves_results_field`), so that Delete reaches the file selected.
 

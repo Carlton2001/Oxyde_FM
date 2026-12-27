@@ -35,24 +35,6 @@ impl OxydeApp {
         self.save_preferences(cx);
     }
 
-    pub(crate) fn search_limit(&self) -> u32 {
-        oxyde_config::models::preferences::normalized_search_limit(self.config.search_limit)
-    }
-
-    pub(crate) fn reset_search_limit(&mut self, cx: &mut Context<Self>) {
-        self.config.search_limit = oxyde_config::models::AppConfig::default().search_limit;
-        self.save_preferences(cx);
-        cx.notify();
-    }
-
-    pub(crate) fn step_search_limit(&mut self, increase: bool, cx: &mut Context<Self>) {
-        self.config.search_limit = oxyde_config::models::preferences::stepped_search_limit(
-            self.config.search_limit,
-            increase,
-        );
-        self.save_preferences(cx);
-    }
-
     /// Whether this window shows its settings' pane.
     pub(crate) fn settings_open(&self) -> bool {
         self.state.settings_tab_id().is_some()

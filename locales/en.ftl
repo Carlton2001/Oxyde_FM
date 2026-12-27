@@ -424,7 +424,6 @@ file-chooser-replace-warning = { $count ->
 settings-region-language = Region & language
 settings-performance = Performance
 settings-turbo = Turbo mode
-settings-search-limit = Search limit
 settings-data = Application data
 settings-clear-cache = Clear cache
 settings-reset-preferences = Reset preferences
@@ -441,7 +440,7 @@ search-criterion-content = Content: { $value }
 search-criterion-this-folder = Without subfolders
 search-criterion-archives = Archives included
 quick-search-running = Searching…
-quick-search-limited = Result limit reached
+quick-search-limited = Limit of { $number } results reached
 quick-search-empty = No results
 quick-search-failed = Unable to search
 quick-search-close = Close search
@@ -1000,6 +999,8 @@ duplicate-skip-managed = Skip system and application folders
 duplicate-skip-hard-links = Skip hard links
 results-edit = Edit…
 results-stop = Stop
+results-show-all = Show all
+results-show-all-description = Searches again without a limit. Each million results takes at least 500 MB of memory.
 results-stopped = Search stopped.
 results-folders = Folders
 results-filter = Filter results…
@@ -1070,7 +1071,6 @@ settings-cache-error = Could not clear the entire cache. Try again.
 settings-preferences-reset = Preferences reset.
 
 settings-turbo-description = Default Turbo mode for new copies, moves, deletions, moves to the { -trash }, compressions and extractions. Also applies to folder size calculations, including those already running. Running file operations keep their individual setting.
-settings-search-limit-description = Maximum results for new quick and advanced searches. Steps of 500, minimum 500.
 
 navigation-up = Up
 
@@ -1087,8 +1087,6 @@ update-downloading = Downloading the update…
 update-toast-install = Download and install
 update-toast-download = Download
 
-settings-search-limit-reset = Reset to the default limit of 3,000 results
-settings-search-limit-hint = Maximum results per search
 settings-turbo-hint = Default for new operations
 settings-sidebar = Sidebar
 settings-system-section = System

@@ -222,50 +222,6 @@ pub(super) fn scale_value(reference: u32, cx: &App) -> SharedString {
     cx.i18n().text_with_args(Message::SettingsScaleValue, &args)
 }
 
-pub(super) fn search_limit_row(
-    view: &OxydeApp,
-    handle: Entity<OxydeApp>,
-    cx: &App,
-) -> impl IntoElement {
-    use oxyde_config::models::preferences::{MAX_SEARCH_LIMIT, SEARCH_LIMIT_STEP};
-    let theme = *cx.theme();
-    let limit = view.search_limit();
-    let reset_handle = handle.clone();
-    let on_reset: Rc<dyn Fn(&mut Window, &mut App)> =
-        Rc::new(move |_, cx| reset_handle.update(cx, |view, cx| view.reset_search_limit(cx)));
-    let on_step: crate::elements::stepper::Step = Rc::new(move |increase, _, cx| {
-        handle.update(cx, |view, cx| view.step_search_limit(increase, cx))
-    });
-    let reset = on_reset.clone();
-    let stepper = crate::elements::stepper::stepper(
-        "search-limit",
-        limit.to_string(),
-        limit > SEARCH_LIMIT_STEP,
-        limit < MAX_SEARCH_LIMIT,
-        theme,
-        on_step.clone(),
-    )
-    .reset(
-        cx.i18n().text(Message::SettingsSearchLimitReset),
-        move |window, cx| reset(window, cx),
-    );
-    div()
-        .id("settings-search-limit-tooltip")
-        .fixed_tooltip(Tooltip::text(
-            cx.i18n().text(Message::SettingsSearchLimitDescription),
-        ))
-        .child(stepper_row(
-            "settings-search-limit-row",
-            "icons/search.svg",
-            cx.i18n().text(Message::SettingsSearchLimit),
-            Some(cx.i18n().text(Message::SettingsSearchLimitHint)),
-            stepper,
-            on_step,
-            on_reset,
-            theme,
-        ))
-}
-
 /// A choice of a list drawn in a submenu, its check in the icon column.
 pub(super) fn choice(
     id: &'static str,

@@ -85,6 +85,21 @@ impl OxydeApp {
         }
     }
 
+    /// Searches again without a limit, which cut what the search of `tab_id` found.
+    pub(super) fn show_all_results(&mut self, tab_id: &str, cx: &mut Context<Self>) {
+        let Some((pane_id, index)) = self.search_tab_location(tab_id) else {
+            return;
+        };
+        let Some(tab) = self.tab_mut(tab_id) else {
+            return;
+        };
+        let path = tab.path.clone();
+        if let Some(results) = tab.results_mut() {
+            results.unlimited = true;
+            self.request_quick_search(&pane_id, index, path, cx);
+        }
+    }
+
     /// Opens the window of the criteria `tab_id` was searched by.
     pub(super) fn edit_search(
         &mut self,

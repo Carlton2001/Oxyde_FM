@@ -130,8 +130,9 @@ impl OxydeApp {
             .into_any_element()
     }
 
-    /// The end of the bar: Stop while the search runs, Modify, then the way back to the
-    /// folder searched, which the duplicates have not: they are in a tab of their own.
+    /// The end of the bar: Stop while the search runs, "Show all" where the limit cut it, Modify,
+    /// then the way back to the folder searched, which the duplicates have not: they are in a tab
+    /// of their own.
     pub(crate) fn render_search_controls(
         &self,
         pane_id: &str,
@@ -143,6 +144,11 @@ impl OxydeApp {
         let id = tab.id.clone();
         let duplicates = tab.is_duplicates();
         let searching = tab.is_searching();
+        let limited = !duplicates
+            && tab
+                .quick_search
+                .as_ref()
+                .is_some_and(|search| search.limited);
         let worded = self.pane_spans(pane_id, CONTROLS_WORDED_FROM);
         let control = |part: &str| {
             let cell = bar_button::cell(
@@ -153,6 +159,7 @@ impl OxydeApp {
         };
         let handle = cx.entity();
         let (stop, stop_id) = (handle.clone(), id.clone());
+        let (all, all_id) = (handle.clone(), id.clone());
         let (edit, edit_pane, edit_id) = (handle.clone(), pane_id.to_owned(), id.clone());
         let (close, close_id) = (handle, id.clone());
         let edit_label = i18n.text(Message::ResultsEdit);
@@ -166,11 +173,28 @@ impl OxydeApp {
                 bar.child(
                     bar_button::labelled(control("stop"), rems(0.375))
                         .child(i18n.text(Message::ResultsStop))
-                        .on_click(move |_, window, cx| {
+                        .on_click(move |event, window, cx| {
+                            // The end of a double click on "Show all", whose place this takes.
+                            if event.click_count() > 1 {
+                                return;
+                            }
                             stop.update(cx, |this, cx| {
                                 this.stop_search(&stop_id, cx);
                                 this.leave_quick_search(&stop_id, window, cx);
                                 window.focus(&this.focus_handle, cx);
+                            });
+                        }),
+                )
+            })
+            .when(limited, |bar| {
+                bar.child(
+                    bar_button::labelled(control("all"), rems(0.375))
+                        .fixed_tooltip(Tooltip::text(i18n.text(Message::ResultsShowAllDescription)))
+                        .child(i18n.text(Message::ResultsShowAll))
+                        .on_click(move |_, window, cx| {
+                            all.update(cx, |this, cx| {
+                                this.leave_quick_search(&all_id, window, cx);
+                                this.show_all_results(&all_id, cx);
                             });
                         }),
                 )

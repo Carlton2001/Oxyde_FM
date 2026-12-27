@@ -18,6 +18,8 @@ pub(crate) struct ResultsView {
     path: String,
     roots: Arc<Roots>,
     pub(super) asked: Asked,
+    /// The user asked for everything, past the limit of an ordinary search.
+    pub(in crate::app) unlimited: bool,
     /// What the search found, once it is over.
     pub(super) found: Option<Found>,
     /// An operation ended while the search ran: what it found is read again at its end.
@@ -35,6 +37,7 @@ impl ResultsView {
             path: path.to_owned(),
             roots: Arc::new(Roots::new(&[root.to_owned()])),
             asked,
+            unlimited: false,
             found: None,
             outdated: false,
             text: String::new(),
@@ -157,6 +160,7 @@ impl TabState {
         let fresh = ResultsView::new(&self.path, root, asked);
         self.results = Some(match self.results.take() {
             Some(before) if before.path == self.path => ResultsView {
+                unlimited: before.unlimited,
                 text: before.text,
                 input: before.input,
                 tree: before.tree,

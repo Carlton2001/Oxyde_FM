@@ -589,7 +589,6 @@ settings-performance = Leistung
 
 settings-turbo = Turbo-Modus
 
-settings-search-limit = Suchlimit
 
 settings-data = Anwendungsdaten
 
@@ -621,7 +620,7 @@ search-criterion-archives = Einschließlich Archive
 
 quick-search-running = Suche läuft…
 
-quick-search-limited = Ergebnislimit erreicht
+quick-search-limited = Limit von { $number } Ergebnissen erreicht
 
 quick-search-empty = Keine Ergebnisse
 
@@ -1295,6 +1294,8 @@ duplicate-skip-hard-links = Harte Verknüpfungen überspringen
 results-edit = Bearbeiten…
 
 results-stop = Beenden
+results-show-all = Alle anzeigen
+results-show-all-description = Sucht erneut, ohne Limit. Jede Million Ergebnisse belegt mindestens 500 MB Arbeitsspeicher.
 
 results-stopped = Suche beendet.
 
@@ -1407,7 +1408,6 @@ settings-preferences-reset = Einstellungen zurückgesetzt.
 
 settings-turbo-description = Standard-Turbomodus für neue Kopier-, Verschiebe-, Lösch-, Papierkorb-, Komprimierungs- und Entpackvorgänge. Gilt auch für die Berechnung von Ordnergrößen, einschließlich laufender Berechnungen. Laufende Dateivorgänge behalten ihre individuelle Einstellung.
 
-settings-search-limit-description = Maximale Ergebnisse für neue Schnell- und erweiterte Suchen. Schritte von 500, mindestens 500.
 
 navigation-up = Nach oben
 
@@ -1424,8 +1424,6 @@ update-downloading = Update wird heruntergeladen…
 update-toast-install = Herunterladen und installieren
 update-toast-download = Herunterladen
 
-settings-search-limit-reset = Auf das Standardlimit von 3.000 Ergebnissen zurücksetzen
-settings-search-limit-hint = Maximale Ergebnisse pro Suche
 settings-turbo-hint = Standard für neue Vorgänge
 settings-sidebar = Seitenleiste
 settings-system-section = System

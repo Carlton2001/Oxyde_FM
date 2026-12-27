@@ -117,6 +117,12 @@ fn a_search_stopped_or_cut_short_says_so() {
     search.stopped = true;
     search.limited = true;
     let (label, detail) = tab.search_warning(&i18n).unwrap();
-    assert_eq!(label, "Recherche arrêtée • Limite de résultats atteinte");
-    assert_eq!(detail, "Recherche arrêtée\nLimite de résultats atteinte");
+    assert_eq!(
+        label,
+        "Recherche arrêtée • Limite de \u{2068}500\u{202f}000\u{2069} résultats atteinte"
+    );
+    assert_eq!(
+        detail,
+        "Recherche arrêtée\nLimite de \u{2068}500\u{202f}000\u{2069} résultats atteinte"
+    );
 }

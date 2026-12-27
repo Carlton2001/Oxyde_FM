@@ -1,7 +1,5 @@
 //! The pane's column: what Oxyde shows, then how it works.
-use super::controls::{
-    picker, scale_row, search_limit_row, section, separator, toggle_row, window_row, Toggle,
-};
+use super::controls::{picker, scale_row, section, separator, toggle_row, window_row, Toggle};
 use super::data_actions::data_action_row;
 use super::measure::Trailing;
 use super::unfolded::{take, Unfolded};
@@ -36,16 +34,11 @@ pub(super) fn rows(cx: &App) -> Vec<(Message, Trailing)> {
         ]
         .map(|label| (label, Trailing::Toggle)),
     );
-    let limit = oxyde_config::models::preferences::MAX_SEARCH_LIMIT.to_string();
     rows.extend([
         (Message::SettingsLanguage, Trailing::Icon),
         (Message::SettingsDateFormat, Trailing::Icon),
         (Message::Compression, Trailing::Icon),
         (Message::SettingsTurbo, Trailing::Toggle),
-        (
-            Message::SettingsSearchLimit,
-            Trailing::Stepper(limit.into()),
-        ),
         (Message::SettingsSystemIntegration, Trailing::Icon),
         (Message::SettingsClearCache, Trailing::Nothing),
         (Message::SettingsCacheClearing, Trailing::Nothing),
@@ -304,7 +297,6 @@ pub(super) fn working_groups(
             cx,
             |view, cx| view.toggle_default_turbo(cx),
         ))
-        .child(search_limit_row(view, handle.clone(), cx))
         .when(super::integration::available(view), |column| {
             column
                 .child(separator(theme))

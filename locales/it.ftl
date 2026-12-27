@@ -589,7 +589,6 @@ settings-performance = Prestazioni
 
 settings-turbo = Modalità Turbo
 
-settings-search-limit = Limite ricerca
 
 settings-data = Dati dell’applicazione
 
@@ -621,7 +620,7 @@ search-criterion-archives = Archivi inclusi
 
 quick-search-running = Ricerca in corso…
 
-quick-search-limited = Limite dei risultati raggiunto
+quick-search-limited = Limite di { $number } risultati raggiunto
 
 quick-search-empty = Nessun risultato
 
@@ -1295,6 +1294,8 @@ duplicate-skip-hard-links = Ignora i collegamenti fisici
 results-edit = Modifica…
 
 results-stop = Interrompi
+results-show-all = Mostra tutto
+results-show-all-description = Cerca di nuovo, senza limite. Ogni milione di risultati occupa almeno 500 MB di memoria.
 
 results-stopped = Ricerca interrotta.
 
@@ -1407,7 +1408,6 @@ settings-preferences-reset = Preferenze ripristinate.
 
 settings-turbo-description = Modalità Turbo predefinita per nuove copie, spostamenti, eliminazioni, spostamenti nel { -trash }, compressioni ed estrazioni. Si applica anche ai calcoli delle dimensioni delle cartelle, inclusi quelli in corso. Le operazioni sui file in corso mantengono la propria impostazione individuale.
 
-settings-search-limit-description = Numero massimo di risultati per nuove ricerche rapide e avanzate. Incrementi di 500, minimo 500.
 
 navigation-up = Su
 
@@ -1424,8 +1424,6 @@ update-downloading = Download dell’aggiornamento…
 update-toast-install = Scarica e installa
 update-toast-download = Scarica
 
-settings-search-limit-reset = Ripristina il limite predefinito di 3.000 risultati
-settings-search-limit-hint = Risultati massimi per ricerca
 settings-turbo-hint = Predefinito per le nuove operazioni
 settings-sidebar = Barra laterale
 settings-system-section = Sistema

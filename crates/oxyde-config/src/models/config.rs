@@ -93,8 +93,6 @@ pub struct AppConfig {
     #[serde(default = "default_ui_rem_size")]
     pub ui_rem_size: u32,
     #[serde(default)]
-    pub search_limit: u32,
-    #[serde(default)]
     pub default_turbo_mode: bool,
     #[serde(default)]
     pub show_grid_thumbnails: bool,
@@ -214,7 +212,6 @@ impl Default for AppConfig {
             xz_quality: "fast".to_string(),
             bzip2_quality: "fast".to_string(),
             ui_rem_size: default_ui_rem_size(),
-            search_limit: 3000,
             default_turbo_mode: true,
             show_grid_thumbnails: false,
             grid_size: String::new(),
@@ -316,7 +313,6 @@ mod reset_tests {
             ui_rem_size: 24,
             show_hidden: true,
             zip_quality: "best".into(),
-            search_limit: 4500,
             default_turbo_mode: false,
             workspace_state: Some(serde_json::json!({"tabs": ["C:/"]})),
             session: Some(serde_json::json!({"windows": []})),
@@ -340,7 +336,6 @@ mod reset_tests {
         assert_eq!(config.ui_rem_size, 16);
         assert!(!config.show_hidden);
         assert_eq!(config.zip_quality, "fast");
-        assert_eq!(config.search_limit, 3000);
         assert!(config.default_turbo_mode);
         assert_eq!(config.workspace_state, previous.workspace_state);
         assert_eq!(config.session, previous.session);
@@ -651,7 +646,7 @@ mod tests {
     fn preferences_survive_reload_without_discarding_other_options() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.json");
-        fs::write(&path, r#"{"theme":"oxyde-dark","language":"fr","search_limit":123,"duplicate_search_options":[false,true,true]}"#).unwrap();
+        fs::write(&path, r#"{"theme":"oxyde-dark","language":"fr","ui_rem_size":18,"duplicate_search_options":[false,true,true]}"#).unwrap();
         let mut config = ConfigManager::read_from_path(&path).unwrap();
         config.operations_list_width = Some(19.25);
         config.ui_rem_size = 20;
@@ -676,7 +671,6 @@ mod tests {
             config = ConfigManager::read_from_path(&path).unwrap();
             assert_eq!(ThemeId::from_id(&config.theme), theme);
             assert_eq!(Language::from_id(&config.language), language);
-            assert_eq!(config.search_limit, 123);
             assert_eq!(config.default_turbo_mode, theme == ThemeId::Light);
             assert_eq!(config.use_system_icons, theme == ThemeId::Light);
             assert_eq!(config.show_checkboxes, theme == ThemeId::Light);

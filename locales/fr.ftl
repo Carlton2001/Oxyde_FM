@@ -430,7 +430,6 @@ file-chooser-replace-warning = { $count ->
 settings-region-language = Région & langue
 settings-performance = Performances
 settings-turbo = Mode Turbo
-settings-search-limit = Limite de recherche
 settings-data = Données de l’application
 settings-clear-cache = Effacer le cache
 settings-reset-preferences = Réinitialiser les préférences
@@ -447,7 +446,7 @@ search-criterion-content = Contenu : { $value }
 search-criterion-this-folder = Sans les sous-dossiers
 search-criterion-archives = Archives comprises
 quick-search-running = Recherche en cours…
-quick-search-limited = Limite de résultats atteinte
+quick-search-limited = Limite de { $number } résultats atteinte
 quick-search-empty = Aucun résultat
 quick-search-failed = Impossible d’effectuer la recherche
 quick-search-close = Fermer la recherche
@@ -1006,6 +1005,8 @@ duplicate-skip-managed = Ignorer les dossiers système et d’applications
 duplicate-skip-hard-links = Ignorer les liens physiques
 results-edit = Modifier…
 results-stop = Arrêter
+results-show-all = Tout afficher
+results-show-all-description = Cherche à nouveau, sans limite. Chaque million de résultats occupe au moins 500 Mo de mémoire.
 results-stopped = Recherche arrêtée.
 results-folders = Dossiers
 results-filter = Filtrer les résultats…
@@ -1076,7 +1077,6 @@ settings-cache-error = Impossible d’effacer entièrement le cache. Réessayez.
 settings-preferences-reset = Préférences réinitialisées.
 
 settings-turbo-description = Mode Turbo par défaut des nouvelles copies, déplacements, suppressions, mises à la { -trash }, compressions et extractions. S’applique aussi aux calculs de tailles de dossiers, y compris en cours. Les opérations de fichiers en cours conservent leur réglage individuel.
-settings-search-limit-description = Nombre maximal de résultats des nouvelles recherches rapides et avancées. Pas de 500, minimum 500.
 
 navigation-up = Haut
 
@@ -1093,8 +1093,6 @@ update-downloading = Téléchargement de la mise à jour…
 update-toast-install = Télécharger et installer
 update-toast-download = Télécharger
 
-settings-search-limit-reset = Rétablir la limite par défaut de 3 000 résultats
-settings-search-limit-hint = Nombre maximal de résultats par recherche
 settings-turbo-hint = Par défaut pour les nouvelles opérations
 settings-sidebar = Barre latérale
 settings-system-section = Système
