@@ -602,6 +602,10 @@ title-new-panel = Neuer Bereich rechts
 title-tools = Suche
 
 tool-sizes = Größen berechnen
+tool-sizes-description =
+    Bleibt beim Ordnerwechsel im Tab aktiv.
+    Liest jeden geöffneten Ordner mit allen Unterordnern, bei Änderungen erneut.
+    Kopiervorgänge und andere aufwendige Aufgaben können dadurch langsamer werden.
 
 tool-search = Erweiterte Suche
 

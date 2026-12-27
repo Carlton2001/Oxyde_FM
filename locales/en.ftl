@@ -432,6 +432,10 @@ settings-reset-preferences = Reset preferences
 title-new-panel = New pane on the right
 title-tools = Search
 tool-sizes = Calculate sizes
+tool-sizes-description =
+    Stays on as you change folders in the tab.
+    Reads each folder you open with all its subfolders, and again when it changes.
+    A copy or another heavy task may slow down meanwhile.
 tool-search = Advanced search
 quick-search = Quick search
 quick-search-title = “{ $query }” in { $folder }

@@ -124,13 +124,10 @@ fn sizes_button(
         active,
         theme,
     )
-    .fixed_tooltip(Tooltip::with_shortcut(
+    .fixed_tooltip(Tooltip::with_shortcut_and_meta(
         cx.i18n().text(Message::ToolSizes),
-        Some(
-            crate::shortcuts::Command::CalculateSizes
-                .label(cx.i18n())
-                .into(),
-        ),
+        crate::shortcuts::Command::CalculateSizes.label(cx.i18n()),
+        cx.i18n().text(Message::ToolSizesDescription),
     ))
     .on_mouse_down(MouseButton::Left, move |_, _, cx| {
         cx.stop_propagation();

@@ -602,6 +602,10 @@ title-new-panel = Nuevo panel a la derecha
 title-tools = Búsqueda
 
 tool-sizes = Calcular tamaños
+tool-sizes-description =
+    Sigue activo al cambiar de carpeta en la pestaña.
+    Lee cada carpeta abierta con todas sus subcarpetas, y de nuevo si cambia.
+    Una copia u otra tarea pesada puede ralentizarse mientras tanto.
 
 tool-search = búsqueda avanzada
 

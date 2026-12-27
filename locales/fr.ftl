@@ -438,6 +438,10 @@ settings-reset-preferences = Réinitialiser les préférences
 title-new-panel = Nouveau panneau à droite
 title-tools = Recherche
 tool-sizes = Calculer les tailles
+tool-sizes-description =
+    Reste actif quand vous changez de dossier dans l’onglet.
+    Lit chaque dossier ouvert avec tous ses sous-dossiers, puis le relit s’il change.
+    Une copie ou une autre tâche lourde peut en être ralentie.
 tool-search = Recherche avancée
 quick-search = Recherche rapide
 quick-search-title = « { $query } » dans { $folder }

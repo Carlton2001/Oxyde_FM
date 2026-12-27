@@ -1,6 +1,6 @@
 # Folder sizes
 
-An indicative size of accessible items, turned on by the status bar button, which stays on as the tab moves from folder to folder. A new tab starts without it. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
+An indicative size of accessible items, turned on by the status bar button, which stays on as the tab moves from folder to folder. A new tab starts without it. The button's tooltip says so, with what it reads and that a heavy task may slow down. Unreadable items may be omitted without any notice: exhaustiveness is deliberately not a goal, and there is no snapshot guarantee.
 
 Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`). A tab only crosses them: the sizes come back in the next folder.
 
@@ -15,7 +15,7 @@ Symbolic links and junctions are excluded, as are `System Volume Information` an
 - A refresh keeps valid sizes if a native recursive watcher runs without error; otherwise, and with polling, it recalculates all.
 - At most one pending request per folder. A change during a traversal keeps the shown value and adds one pass.
 - Folders never measured go first, the small ones before the large ones ([scheduling](#scheduling)). An automatic recalculation waits 5 s after the last traversal and 5 s without events, so an active tree is not rescanned in a loop.
-- Refresh or clicking the button again forces the needed requests at once.
+- Refresh forces the needed requests at once. Pressing the button again turns the sizes off.
 - Polled media list every 2 s, but walk recursive snapshots every 30 s.
 
 ## Display
