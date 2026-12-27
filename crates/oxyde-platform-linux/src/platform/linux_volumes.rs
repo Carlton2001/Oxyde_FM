@@ -18,6 +18,7 @@ mod holders;
 mod images;
 mod inventory;
 mod kiod;
+mod layers;
 mod mounts;
 mod protection;
 mod signals;
@@ -45,6 +46,7 @@ fn gvfs_shares() -> Vec<DriveInfo> {
             volume_id: None,
             device: None,
             disk_model: None,
+            locked: false,
         })
         .collect()
 }
@@ -173,6 +175,10 @@ impl Volumes for LinuxVolumes {
         actions::mount(id)
     }
 
+    fn unlock(&self, id: &str, password: &str) -> Result<String, VolumeError> {
+        actions::unlock(id, password)
+    }
+
     fn unmount(&self, path: &str) -> Result<(), VolumeError> {
         if gvfs_mount(path) {
             return super::linux_gio::unmount(std::path::Path::new(path));
@@ -222,3 +228,7 @@ impl Volumes for LinuxVolumes {
         images::unmount(std::path::Path::new(path)).map_err(|error| error.to_string())
     }
 }
+
+#[cfg(test)]
+#[path = "linux_volumes/tests/encrypted.rs"]
+mod encrypted_tests;

@@ -1,5 +1,5 @@
 //! UDisks2 client: block devices with a filesystem, the drive that holds them, and the
-//! calls that unmount and eject them.
+//! calls that unlock, mount, unmount and eject them.
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -11,6 +11,7 @@ const FILESYSTEM: &str = "org.freedesktop.UDisks2.Filesystem";
 const DRIVE: &str = "org.freedesktop.UDisks2.Drive";
 const PARTITION_TABLE: &str = "org.freedesktop.UDisks2.PartitionTable";
 const PARTITION: &str = "org.freedesktop.UDisks2.Partition";
+pub(super) const ENCRYPTED: &str = "org.freedesktop.UDisks2.Encrypted";
 pub(super) const LOOP: &str = "org.freedesktop.UDisks2.Loop";
 pub(super) const SERVICE: &str = "org.freedesktop.UDisks2";
 
@@ -19,6 +20,8 @@ static AVAILABLE: AtomicBool = AtomicBool::new(false);
 pub(super) struct Block {
     pub object: String,
     pub device: String,
+    /// The device's kernel number, major and minor together.
+    pub number: u64,
     pub label: String,
     /// UDisks2 `IdUUID`, empty when the filesystem has none.
     pub uuid: String,
@@ -35,7 +38,14 @@ pub(super) struct Block {
     pub fstab: Option<(String, String)>,
     /// `None` without a filesystem; empty when the filesystem is not mounted.
     pub mount_points: Option<Vec<String>>,
+    /// The drive to eject with it, which for an unlocked volume is its encrypted block's.
     pub drive: Option<Drive>,
+    /// LUKS, BitLocker or VeraCrypt, unlocked or not.
+    pub encrypted: bool,
+    /// The encrypted block an unlocked volume comes from.
+    pub unlocked_from: Option<String>,
+    /// The whole disks under an LVM or RAID volume, which has no drive of its own.
+    pub disks_below: Vec<String>,
     /// The file a loop device reads, as the kernel resolved it.
     pub loop_backing: Option<String>,
     /// The partitioned block this partition belongs to.
@@ -122,15 +132,13 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
             Some(Block {
                 object: object.clone(),
                 device: bytes_string(block.get("PreferredDevice")).unwrap_or_default(),
+                number: number(block, "DeviceNumber"),
                 label: string(block, "IdLabel"),
                 uuid: string(block, "IdUUID"),
                 id_type: string(block, "IdType"),
                 id_version: string(block, "IdVersion"),
                 id_usage: string(block, "IdUsage"),
-                size: block
-                    .get("Size")
-                    .and_then(|value| value.downcast_ref::<u64>().ok())
-                    .unwrap_or(0),
+                size: number(block, "Size"),
                 hint_ignore: boolean(block, "HintIgnore"),
                 partitioned: interfaces.contains_key(PARTITION_TABLE),
                 fstab: fstab(block),
@@ -138,24 +146,21 @@ pub(super) fn blocks() -> zbus::Result<Vec<Block>> {
                     .get(FILESYSTEM)
                     .map(|filesystem| mount_points(filesystem)),
                 drive: drive_path.and_then(|path| drives.get(path.as_str()).cloned()),
+                encrypted: interfaces.contains_key(ENCRYPTED),
+                unlocked_from: object_path(block, "CryptoBackingDevice"),
+                disks_below: Vec::new(),
                 loop_backing: interfaces
                     .get(LOOP)
                     .and_then(|properties| bytes_string(properties.get("BackingFile")))
                     .filter(|path| !path.is_empty()),
                 partition_of: interfaces
                     .get(PARTITION)
-                    .and_then(|properties| {
-                        properties
-                            .get("Table")?
-                            .downcast_ref::<ObjectPath>()
-                            .ok()
-                            .map(|path| path.to_string())
-                    })
-                    .filter(|path| path != "/"),
+                    .and_then(|properties| object_path(properties, "Table")),
             })
         })
         .collect();
     blocks.sort_by(|a, b| a.device.cmp(&b.device));
+    super::layers::resolve(&mut blocks, super::disks::below);
     Ok(blocks)
 }
 
@@ -202,6 +207,17 @@ pub(super) fn mount(object: &str) -> zbus::Result<String> {
     })
 }
 
+/// `Encrypted.Unlock`, which returns the block of the unlocked volume.
+pub(super) fn unlock(object: &str, password: &str) -> zbus::Result<String> {
+    with_connection(|connection| {
+        let options: HashMap<&str, Value> = HashMap::new();
+        let unlocked: zbus::zvariant::OwnedObjectPath =
+            Proxy::new(connection, SERVICE, object, ENCRYPTED)?
+                .call("Unlock", &(password, options))?;
+        Ok(unlocked.to_string())
+    })
+}
+
 fn drive(object: &str, properties: &Properties) -> Drive {
     Drive {
         object: object.to_string(),
@@ -228,6 +244,23 @@ fn boolean(properties: &Properties, name: &str) -> bool {
         .get(name)
         .and_then(|value| value.downcast_ref::<bool>().ok())
         .unwrap_or(false)
+}
+
+fn number(properties: &Properties, name: &str) -> u64 {
+    properties
+        .get(name)
+        .and_then(|value| value.downcast_ref::<u64>().ok())
+        .unwrap_or(0)
+}
+
+/// UDisks2 writes `/` for no object.
+fn object_path(properties: &Properties, name: &str) -> Option<String> {
+    properties
+        .get(name)?
+        .downcast_ref::<ObjectPath>()
+        .ok()
+        .map(|path| path.to_string())
+        .filter(|path| path != "/")
 }
 
 fn string(properties: &Properties, name: &str) -> String {

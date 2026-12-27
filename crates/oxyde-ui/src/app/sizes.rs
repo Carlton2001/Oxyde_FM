@@ -48,7 +48,7 @@ pub(super) fn follow_sizes(tab: &mut TabState, path: &str, drives: &[DriveInfo])
         return;
     }
     let drive = drive_of(path, drives);
-    // An internal disk of unknown kind, such as an encrypted one on Linux, passes for an SSD.
+    // An internal disk of unknown kind, as on Linux at times, passes for an SSD.
     let cheap = drive.is_some_and(|drive| {
         let media = drive.media_type.as_deref().unwrap_or_default();
         drive.drive_type == "fixed"

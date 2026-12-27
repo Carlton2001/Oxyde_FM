@@ -633,6 +633,7 @@ mod tests {
             volume_id: None,
             device: None,
             disk_model: None,
+            locked: false,
         }
     }
     #[test]

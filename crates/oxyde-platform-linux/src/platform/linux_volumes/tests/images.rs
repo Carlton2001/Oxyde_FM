@@ -22,6 +22,10 @@ fn block(
         mount_points: mounts.map(|points| points.iter().map(|point| point.to_string()).collect()),
         drive: None,
         loop_backing: backing.map(str::to_string),
+        number: 0,
+        encrypted: false,
+        unlocked_from: None,
+        disks_below: Vec::new(),
         partition_of: table.map(str::to_string),
     }
 }

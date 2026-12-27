@@ -17,6 +17,7 @@ fn device(path: &str, drive_type: &str) -> DriveInfo {
         volume_id: None,
         device: None,
         disk_model: None,
+        locked: false,
     }
 }
 
@@ -78,6 +79,7 @@ fn a_phone_that_shares_nothing_is_one_dimmed_row() {
         size: 0,
         removable: true,
         portable: true,
+        locked: false,
         file_system: None,
         volume_id: None,
         device: None,

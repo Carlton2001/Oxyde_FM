@@ -248,3 +248,13 @@ fn a_filesystem_that_may_span_unnamed_devices_is_not_internal() {
     };
     assert!(!devices.internal_mount(real_time, nvme));
 }
+
+#[test]
+fn a_volume_knows_the_numbers_of_the_disks_under_it() {
+    let sys = sysfs();
+    let number = rustix::fs::makedev;
+    let below = |device| disks_below(sys.path(), device);
+    assert_eq!(below(number(253, 0)), Some(vec![number(8, 0)]));
+    assert_eq!(below(number(259, 7)), Some(vec![number(259, 0)]));
+    assert_eq!(below(number(1, 1)), None);
+}

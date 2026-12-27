@@ -1142,6 +1142,10 @@ drive-mount-failed = Impossibile montare il volume. { $detail }
 drive-mount-hibernated = Windows non è stato arrestato completamente (ibernazione o avvio rapido), quindi questo volume resta bloccato. Arresta completamente Windows, quindi riprova.
 drive-shares-nothing = Questo dispositivo non condivide alcun file. Sbloccalo, poi consenti il trasferimento di file sul suo schermo: nelle impostazioni USB su Android, con «Autorizza» o «Consenti» su un iPhone. Se non cambia nulla, ricollegalo.
 drive-held = Questo dispositivo è già aperto in { $detail } e accetta un solo programma alla volta. Chiudi quel programma, quindi riprova.
+volume-password-title = Volume cifrato
+volume-password-prompt = «{ $name }» è cifrato. Inserisci la password per aprirlo.
+volume-locked = Bloccato
+drive-no-file-system = La password è corretta, ma questo volume non contiene alcun file system che si possa aprire direttamente.
 
 
 compression-fast = Rapida

@@ -18,8 +18,9 @@ pub struct DriveActions {
     pub own_format: bool,
 }
 
-/// A filesystem that the system knows but has not mounted, or a phone or camera not mounted
-/// (Linux) or sharing nothing yet; `id` is what `mount` takes.
+/// A filesystem that the system knows but has not mounted, an encrypted volume still locked
+/// (Linux), or a phone or camera not mounted (Linux) or sharing nothing yet; `id` is what
+/// `mount` takes, or `unlock` when `locked`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnmountedVolume {
     pub id: String,
@@ -29,6 +30,8 @@ pub struct UnmountedVolume {
     pub removable: bool,
     /// A phone or a camera, listed as `PORTABLE_DRIVE` once it shares its files.
     pub portable: bool,
+    /// Encrypted: `unlock` opens it with its password.
+    pub locked: bool,
     pub file_system: Option<String>,
     /// Filesystem UUID, as `DriveInfo::volume_id`.
     pub volume_id: Option<String>,
@@ -66,6 +69,7 @@ impl UnmountedVolume {
             volume_id: self.volume_id.clone(),
             device: self.device.clone(),
             disk_model: self.disk_model.clone(),
+            locked: self.locked,
         }
     }
 }
@@ -113,6 +117,10 @@ pub enum VolumeError {
     WindowsHibernated,
     /// A phone that only charges, or is locked: it is there, and holds nothing.
     SharesNothing,
+    /// `unlock` was given another password than the volume's.
+    WrongPassword,
+    /// The volume is unlocked, and holds no filesystem to mount: LVM volumes, or nothing.
+    NoFileSystem,
     Other(String),
 }
 
@@ -125,6 +133,8 @@ impl std::fmt::Display for VolumeError {
             Self::NotAuthorized => formatter.write_str("Not authorized"),
             Self::WindowsHibernated => formatter.write_str("Windows is hibernated"),
             Self::SharesNothing => formatter.write_str("The device shares no files"),
+            Self::WrongPassword => formatter.write_str("Wrong password"),
+            Self::NoFileSystem => formatter.write_str("The volume holds no known filesystem"),
             Self::Other(detail) => formatter.write_str(detail),
         }
     }
@@ -180,6 +190,11 @@ pub trait Volumes: Send + Sync {
     /// Mounts an `UnmountedVolume` and returns its mount point, or the root of a phone.
     fn mount(&self, _id: &str) -> Result<String, VolumeError> {
         Err(VolumeError::Other("Mounting is not supported".into()))
+    }
+    /// Unlocks a `locked` volume, mounts it and returns its mount point. Unmounting it locks
+    /// it again.
+    fn unlock(&self, _id: &str, _password: &str) -> Result<String, VolumeError> {
+        Err(VolumeError::Other("Unlocking is not supported".into()))
     }
     fn unmount(&self, _path: &str) -> Result<(), VolumeError> {
         Err(VolumeError::Other("Unmounting is not supported".into()))

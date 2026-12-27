@@ -922,6 +922,10 @@ drive-mount-failed = Impossible de monter le volume. { $detail }
 drive-mount-hibernated = Windows n’a pas été complètement arrêté (veille prolongée ou démarrage rapide) : ce volume reste verrouillé. Arrêtez complètement Windows, puis réessayez.
 drive-shares-nothing = Cet appareil ne partage aucun fichier. Déverrouillez-le, puis autorisez le transfert de fichiers sur son écran : dans les réglages USB sur Android, avec « Se fier » ou « Autoriser » sur un iPhone. Si rien ne change, rebranchez-le.
 drive-held = Cet appareil est déjà ouvert dans { $detail }, et ne sert qu’un programme à la fois. Quittez ce programme, puis réessayez.
+volume-password-title = Volume chiffré
+volume-password-prompt = « { $name } » est chiffré. Saisissez son mot de passe pour l’ouvrir.
+volume-locked = Verrouillé
+drive-no-file-system = Le mot de passe est correct, mais ce volume ne contient aucun système de fichiers à ouvrir directement.
 
 compression-fast = Rapide
 compression-normal = Équilibrée

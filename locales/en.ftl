@@ -916,6 +916,10 @@ drive-mount-failed = Unable to mount the volume. { $detail }
 drive-mount-hibernated = Windows was not fully shut down (hibernation or Fast Startup), so this volume stays locked. Shut Windows down completely, then try again.
 drive-shares-nothing = This device shares no files. Unlock it, then allow file transfer on its screen: in the USB settings on Android, with “Trust” or “Allow” on an iPhone. If nothing changes, plug it in again.
 drive-held = This device is already open in { $detail }, and serves one program at a time. Quit that program, then try again.
+volume-password-title = Encrypted volume
+volume-password-prompt = “{ $name }” is encrypted. Enter its password to open it.
+volume-locked = Locked
+drive-no-file-system = The password is right, but this volume holds no file system that opens directly.
 
 compression-fast = Fast
 compression-normal = Balanced

@@ -1142,6 +1142,10 @@ drive-mount-failed = Datenträger konnte nicht eingehängt werden. { $detail }
 drive-mount-hibernated = Windows wurde nicht vollständig heruntergefahren (Ruhezustand oder Schnellstart), daher bleibt dieser Datenträger gesperrt. Fahren Sie Windows vollständig herunter und versuchen Sie es erneut.
 drive-shares-nothing = Dieses Gerät gibt keine Dateien frei. Entsperren Sie es und erlauben Sie dann auf seinem Bildschirm die Dateiübertragung: in den USB-Einstellungen bei Android, mit „Vertrauen“ oder „Erlauben“ beim iPhone. Wenn sich nichts ändert, schließen Sie es erneut an.
 drive-held = Dieses Gerät ist bereits in { $detail } geöffnet und lässt nur ein Programm gleichzeitig zu. Beenden Sie dieses Programm und versuchen Sie es erneut.
+volume-password-title = Verschlüsselter Datenträger
+volume-password-prompt = „{ $name }“ ist verschlüsselt. Geben Sie das Passwort ein, um den Datenträger zu öffnen.
+volume-locked = Gesperrt
+drive-no-file-system = Das Passwort ist richtig, aber dieser Datenträger enthält kein Dateisystem, das sich direkt öffnen lässt.
 
 
 compression-fast = Schnell

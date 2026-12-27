@@ -21,6 +21,9 @@ pub(crate) fn menu_icon(
 
 /// Shared by every surface displaying a mounted drive.
 pub fn drive_icon_path(drive: &oxyde_platform_api::models::DriveInfo) -> &'static str {
+    if drive.locked {
+        return "icons/lock.svg";
+    }
     if drive.is_usb() {
         return "icons/usb.svg";
     }

@@ -617,7 +617,13 @@ pub(super) fn volume_context_menu(
         ),
     ];
     // Windows mounts no phone: it is there, and waits to be unlocked.
-    if !crate::platform::platform().is_portable_path(&volume.id) {
+    if volume.locked {
+        items.push(mount(
+            Message::ArchivePasswordUnlock,
+            IconName::Key,
+            AfterMount::Stay,
+        ));
+    } else if !crate::platform::platform().is_portable_path(&volume.id) {
         items.push(mount(Message::MountDrive, IconName::Plug, AfterMount::Stay));
     }
     let actions = crate::platform::platform()

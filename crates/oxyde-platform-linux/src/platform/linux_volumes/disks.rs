@@ -117,6 +117,27 @@ fn has_unnamed_devices(entry: &MountEntry) -> bool {
     matches!(entry.fs_type.as_str(), "f2fs" | "bcachefs") || entry.real_time_device
 }
 
+/// The numbers of the whole disks a block device sits on, itself for a disk; none when one of
+/// them is unknown.
+pub(super) fn below(number: u64) -> Vec<u64> {
+    disks_below(Path::new("/sys"), number).unwrap_or_default()
+}
+
+fn disks_below(sys: &Path, number: u64) -> Option<Vec<u64>> {
+    let (major, minor) = (rustix::fs::major(number), rustix::fs::minor(number));
+    every_disk(sys, major, minor, false)?
+        .iter()
+        .map(|disk| {
+            let device = std::fs::read_to_string(disk.join("dev")).ok()?;
+            let (major, minor) = device.trim().split_once(':')?;
+            Some(rustix::fs::makedev(
+                major.parse().ok()?,
+                minor.parse().ok()?,
+            ))
+        })
+        .collect()
+}
+
 /// All the disks behind a block device: those under a LUKS, LVM or RAID volume, and the
 /// other devices of a Btrfs filesystem, which the mount table does not name.
 fn every_disk(sys: &Path, major: u32, minor: u32, btrfs: bool) -> Option<Vec<PathBuf>> {

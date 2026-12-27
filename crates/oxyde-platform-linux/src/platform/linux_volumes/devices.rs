@@ -110,6 +110,7 @@ fn as_drive(mount: RemoteMount, plugged: &[Plugged]) -> DriveInfo {
         volume_id: None,
         device: None,
         disk_model: None,
+        locked: false,
     }
 }
 
@@ -132,6 +133,7 @@ pub(super) fn unmounted() -> Vec<UnmountedVolume> {
             id: device.uri,
             label: device.name,
             portable: true,
+            locked: false,
             size: 0,
             removable: true,
             file_system: None,

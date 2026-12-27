@@ -182,6 +182,7 @@ pub fn list_drive_roots() -> Vec<DriveInfo> {
                 volume_id: None,
                 device: None,
                 disk_model: None,
+                locked: false,
             })
         })
         .collect()
@@ -793,6 +794,7 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     volume_id: None,
                     device: None,
                     disk_model,
+                    locked: false,
                 });
             }
         }

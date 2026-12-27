@@ -1,8 +1,8 @@
 //! Passwords of encrypted archives, asked when a listing, an opening or an extraction is
 //! refused. The answer is remembered for the archive until Oxyde exits, then the refused
 //! action runs again; a wrong password is forgotten and asked again.
+use super::password_prompt::{PasswordAsker, PasswordPrompt};
 use super::*;
-use crate::components::input::{InputAppearance, TextInput, TextInputOptions};
 use oxyde_archive::utils::archive_password::{self, ArchiveSecret};
 use oxyde_core::models::error::ArchivePasswordFailure;
 use std::path::{Path, PathBuf};
@@ -18,29 +18,20 @@ pub(crate) struct QueuedAsk {
 
 pub(crate) struct ArchivePasswordPrompt {
     pub archive: PathBuf,
-    /// The previous password was refused.
-    pub wrong: bool,
-    /// The typed password is longer than an archive password may be.
-    pub too_long: bool,
-    pub input: Entity<TextInput>,
-    /// Kept as typed: an input calling back cannot be read while it updates.
-    /// Each replaced copy is wiped.
-    pub value: zeroize::Zeroizing<String>,
-    /// The typed password is being checked.
-    pub checking: bool,
-    /// The eye shows the typed characters.
-    pub revealed: bool,
-    /// Restarts the field's shake for each refusal.
-    pub shake_id: u64,
+    pub field: PasswordPrompt,
     /// Identifies the running check: a cancelled one's result must not end a newer one.
     check: u64,
-    /// The field takes the focus back at the next frame, after a refusal.
-    pub refocus: std::cell::Cell<bool>,
-    pub focus: FocusHandle,
-    /// Cancel and unlock.
-    pub controls: Vec<FocusHandle>,
     retry: Option<Retry>,
 }
+
+pub(crate) const ASKER: PasswordAsker = PasswordAsker {
+    prompt: |app| {
+        app.archive_password
+            .as_mut()
+            .map(|prompt| &mut prompt.field)
+    },
+    answer: OxydeApp::answer_archive_password,
+};
 
 /// The archive holding `path`: the path itself, or the archive of a virtual path.
 pub(crate) fn archive_of(path: &str) -> PathBuf {
@@ -160,7 +151,7 @@ impl OxydeApp {
         let checking = self
             .archive_password
             .as_ref()
-            .is_some_and(|prompt| prompt.checking && prompt.archive == archive);
+            .is_some_and(|prompt| prompt.field.checking && prompt.archive == archive);
         if wrong && !checking {
             archive_password::forget(archive);
         }
@@ -205,65 +196,17 @@ impl OxydeApp {
             });
             return;
         }
-        let handle = cx.entity();
-        let (change, submit, cancel, menu) =
-            (handle.clone(), handle.clone(), handle.clone(), handle);
-        let input = cx.new(|cx| {
-            TextInput::new(
-                cx,
-                "",
-                String::new(),
-                move |text, _, cx| {
-                    change.update(cx, |this, _| {
-                        if let Some(prompt) = &mut this.archive_password {
-                            prompt.value = zeroize::Zeroizing::new(text.to_string());
-                            prompt.too_long = false;
-                        }
-                    })
-                },
-                move |window, cx| {
-                    submit.update(cx, |this, cx| {
-                        this.answer_archive_password(false, window, cx)
-                    })
-                },
-                move |window, cx| {
-                    cancel.update(cx, |this, cx| {
-                        this.answer_archive_password(true, window, cx)
-                    })
-                },
-                move |input, selected, point, window, cx| {
-                    menu.update(cx, |this, cx| {
-                        this.open_text_context_menu(input, selected, point, window, cx)
-                    })
-                },
-                TextInputOptions {
-                    appearance: InputAppearance::Embedded,
-                    ..Default::default()
-                },
-                window,
-            )
-            .password()
-        });
         self.archive_password = Some(ArchivePasswordPrompt {
             archive,
-            wrong,
-            too_long: false,
-            input,
-            value: Default::default(),
-            checking: false,
-            revealed: false,
-            shake_id: 0,
+            field: PasswordPrompt::new(wrong, ASKER, window, cx),
             check: 0,
-            refocus: Default::default(),
-            focus: cx.focus_handle(),
-            controls: (0..2).map(|_| cx.focus_handle()).collect(),
             retry: Some(retry),
         });
         cx.notify();
     }
 
     /// Cancels, or checks the typed password off the UI thread. A wrong one keeps the
-    /// dialog open: the field shakes, empties and says so, as the path bar does.
+    /// dialog open.
     pub(crate) fn answer_archive_password(
         &mut self,
         cancel: bool,
@@ -285,21 +228,19 @@ impl OxydeApp {
         let Some(prompt) = self
             .archive_password
             .as_mut()
-            .filter(|prompt| !prompt.checking)
+            .filter(|prompt| !prompt.field.checking)
         else {
             return;
         };
-        // Refused before any check, as a wrong one is: the field shakes and says why.
-        if prompt.value.len() > archive_password::MAX_BYTES {
-            prompt.too_long = true;
-            prompt.shake_id = prompt.shake_id.wrapping_add(1);
+        if prompt.field.value.len() > archive_password::MAX_BYTES {
+            prompt.field.refuse_length();
             cx.notify();
             return;
         }
-        let Some(secret) = ArchiveSecret::new(std::mem::take(&mut *prompt.value)) else {
+        let Some(secret) = ArchiveSecret::new(std::mem::take(&mut *prompt.field.value)) else {
             return;
         };
-        prompt.checking = true;
+        prompt.field.checking = true;
         static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let check = CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         prompt.check = check;
@@ -332,14 +273,14 @@ impl OxydeApp {
         if self
             .archive_password
             .as_ref()
-            .is_none_or(|prompt| prompt.check != check || !prompt.checking)
+            .is_none_or(|prompt| prompt.check != check || !prompt.field.checking)
         {
             // Cancelled while checking: the password was remembered unconfirmed. A newer
             // check of the same archive owns what is remembered now.
             let newer = self
                 .archive_password
                 .as_ref()
-                .is_some_and(|prompt| prompt.checking && prompt.archive == archive);
+                .is_some_and(|prompt| prompt.field.checking && prompt.archive == archive);
             if !newer {
                 archive_password::forget(archive);
             }
@@ -348,15 +289,7 @@ impl OxydeApp {
         if wrong {
             archive_password::forget(archive);
             if let Some(prompt) = &mut self.archive_password {
-                prompt.checking = false;
-                prompt.wrong = true;
-                prompt.shake_id = prompt.shake_id.wrapping_add(1);
-                // The Unlock button had the focus: typing again starts in the field.
-                prompt.refocus.set(true);
-                // A task of its own: the field is not updating itself here.
-                prompt
-                    .input
-                    .update(cx, |input, cx| input.set_content(String::new(), cx));
+                prompt.field.refuse(cx);
             }
             cx.notify();
             return;
@@ -406,18 +339,6 @@ impl OxydeApp {
             .detach();
             return;
         }
-    }
-
-    pub(crate) fn toggle_archive_password_prompt_reveal(&mut self, cx: &mut Context<Self>) {
-        let Some(prompt) = &mut self.archive_password else {
-            return;
-        };
-        prompt.revealed = !prompt.revealed;
-        let masked = !prompt.revealed;
-        prompt
-            .input
-            .update(cx, |input, cx| input.set_masked(masked, cx));
-        cx.notify();
     }
 
     /// The dialog could not open: the action stays refused. The requests waiting behind it

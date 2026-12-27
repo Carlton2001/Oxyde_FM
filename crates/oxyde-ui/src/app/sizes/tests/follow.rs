@@ -15,6 +15,7 @@ fn drive(path: &str, kind: &str, media: Option<&str>) -> DriveInfo {
         volume_id: None,
         device: None,
         disk_model: None,
+        locked: false,
     }
 }
 

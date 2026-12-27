@@ -84,6 +84,7 @@ pub(crate) mod network;
 mod open_many;
 pub(crate) mod open_with;
 mod own_shell_commands;
+pub(crate) mod password_prompt;
 mod quit;
 pub(crate) mod remote;
 pub(crate) mod results;
@@ -91,6 +92,7 @@ pub(crate) mod search;
 pub(crate) mod selection;
 mod system_menus;
 pub(crate) mod theme_window;
+pub(crate) mod volume_password;
 
 use crate::components::input::TextInput;
 use crate::i18n::{FluentArgs, I18nContext, Message};
@@ -429,6 +431,7 @@ pub struct OxydeApp {
     pub(crate) network_dialog: Option<network::NetworkDialog>,
     pub(crate) remote_login: Option<remote::RemoteLogin>,
     pub(crate) archive_password: Option<archive_password::ArchivePasswordPrompt>,
+    pub(crate) volume_password: Option<volume_password::VolumePasswordPrompt>,
     /// Clipboard writes and reads run one after the other, in the order they were asked.
     pub(crate) clipboard_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// Password requests that came while a prompt was open: asked once it is closed.
@@ -857,6 +860,7 @@ impl OxydeApp {
             network_dialog: None,
             remote_login: None,
             archive_password: None,
+            volume_password: None,
             clipboard_gate: Default::default(),
             archive_password_queue: Vec::new(),
             open_with: None,

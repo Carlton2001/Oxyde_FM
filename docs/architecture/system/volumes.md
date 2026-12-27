@@ -9,14 +9,15 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 | Group | Methods |
 | --- | --- |
 | Listing | `list`, `roots`, `mount_points`, `unmounted`, `portable`, `watch`, `polls`, `write_protection` |
-| Actions | `actions`, `mount`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
+| Actions | `actions`, `mount`, `unlock`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
 | Hardware | `is_ssd`, `is_internal_ssd`, `physical_disk_id` |
 | Images | `mounted_disk_images`, `mount_disk_image`, `unmount_disk_image` |
 
 - A `DriveInfo` is identified by path; `file_system`, `device` and the disk model show in Properties.
 - `volume_id` is the filesystem UUID (`None` on Windows, network mounts, without UDisks2).
 - `UnmountedVolume` is a separate list (empty on Windows); `as_drive()` gives it actions and Properties.
-- `VolumeError`: `Cancelled` (no message), `NotAuthorized`, `Busy`, `WindowsHibernated`, `Other`.
+- `VolumeError`: `Cancelled` (no message), `NotAuthorized`, `Busy`, `WindowsHibernated`, `WrongPassword`, `NoFileSystem`, `Other`.
+- `locked` tells an encrypted volume the system cannot read yet: a padlock in the sidebar.
 
 `actions` is pure:
 
@@ -35,7 +36,8 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 | --- | --- |
 | `udisks.rs` | `zbus` client of UDisks2 |
 | `inventory.rs` | Pure mapping to `DriveInfo`, tested on fixtures |
-| `actions.rs` | Unmount and eject, polkit dialogs |
+| `actions.rs` | Unlock, mount, unmount and eject, polkit dialogs |
+| `layers.rs` | What an unlocked or LVM volume lies on |
 | `format.rs` | Opens GNOME Disks |
 | `holders.rs` | Names processes holding a busy volume |
 | `watch.rs`, `signals.rs` | Mount table and UDisks2 signals |
@@ -47,8 +49,8 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 
 - Shown as GVfs does: under `/run/media/$USER/`, `/media/` or home without hidden component; `/etc/fstab` `x-gvfs-show` and `x-gvfs-hide` apply; `HintIgnore` hides EFI, recovery and swap.
 - Order: `/` ("Root"), internal, removable, optical, each naturally sorted. `HintSystem` is not used, as UDisks2 sets it on every internal disk.
-- Media types: CD/DVD, image, SSD, HDD, USB-SSD or USB. LUKS and LVM volumes have none.
-- Unmounted: filesystems without mount point; a partitioned disk gives way to its partitions.
+- Media types: CD/DVD, image, SSD, HDD, USB-SSD or USB. An unlocked or LVM volume has that of its disk, found under it (`/sys/dev/block/*/slaves`); over disks of different kinds, none.
+- Unmounted: filesystems without mount point; a partitioned disk gives way to its partitions, and an encrypted volume to the unlocked one.
 
 ### Actions and refresh
 
@@ -56,6 +58,18 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 - Format calls GNOME Disks as Nautilus does; Disks confirms and formats.
 - `watch.rs` polls `POLLPRI` on `/proc/self/mountinfo`, so polling drops from 2 s to a 30 s fallback. `signals.rs` covers unmounted volumes plugged in.
 - `disks.rs` answers are cached 10 s; network shares are marked by the top bit; unknown is 0. USB sticks declare themselves rotational and stay cautious.
+
+### Encrypted volumes
+
+LUKS, BitLocker and VeraCrypt volumes that UDisks2 recognizes, as in Nautilus.
+
+- A locked one is dimmed under Drives. A click, or Unlock in its menu, asks its password (`app/volume_password.rs`, whose window `app/password_prompt.rs` shares with archives), then mounts it. A wrong one keeps the window open; nothing is remembered.
+- libblockdev only tells a wrong password by its text (`actions::refused_password`), and as an invalid argument for BitLocker.
+- Unmounting locks it again, and ejecting locks every volume of the drive.
+- Over LVM, as Ubuntu and older Fedora encrypt their disk, the largest logical volume is mounted and the others are listed, once the system has started them (5 s at most). Unmounting leaves the disk unlocked: stopping LVM is not Oxyde's to do.
+- A Fedora whose `/etc/lvm/devices/system.devices` does not name the disk does not start them: the volume is locked again, with a message (`NoFileSystem`).
+- Not offered: key files, a VeraCrypt volume that UDisks2 cannot tell from noise, and the passwords kept by GNOME Keyring.
+- With a real encrypted disk: `tests/encrypted.rs`, ignored by default, whose header names its variables.
 
 ### Disk images
 
@@ -159,7 +173,7 @@ The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the
 
 - Linux names a drive by its label ("Root", "Data"); unlabeled ones "487 GB Volume". Windows keeps "Name (C:)".
 - **Rename** keeps a name in Oxyde only, by UUID (`volumes.json`, `app/volume_names.rs`), kept by a reset. Nothing is written to the disk; a reformat loses it. Mounted volumes only.
-- Unmounted volumes are dimmed under Drives. A click mounts and opens; the menu offers Open, Open in new tab, Mount, Format…, Properties.
+- Unmounted volumes are dimmed under Drives. A click mounts and opens; the menu offers Open, Open in new tab, Mount (Unlock when encrypted), Format…, Properties.
 - Menu: Unmount, Eject, Format… (`app/drive_format.rs`). `release_drive` drops watchers first, or Linux answers Busy.
 - "System properties" exists only on Windows.
 

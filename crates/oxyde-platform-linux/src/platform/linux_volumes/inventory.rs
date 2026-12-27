@@ -1,4 +1,5 @@
 //! Which UDisks2 volumes the drive list shows, following GVfs and Nautilus.
+use super::layers;
 use super::udisks::{Block, Drive};
 use crate::models::DriveInfo;
 use crate::platform::UnmountedVolume;
@@ -95,8 +96,9 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
                 volume_bytes: block.size,
                 volume_id: volume_id(block),
                 device: (!block.device.is_empty()).then(|| block.device.clone()),
-                disk_model: disk_model(block),
-                media_type: media_type(block).map(str::to_string),
+                disk_model: disk_model(block, blocks),
+                locked: false,
+                media_type: media_type(block, blocks).map(str::to_string),
                 physical_id: physical_id(block, blocks),
             })
         })
@@ -115,24 +117,22 @@ pub(super) fn mounted(blocks: &[Block], session: &Session) -> Vec<DriveInfo> {
     drives
 }
 
-/// Filesystems UDisks2 could mount, as the GVfs volume monitor lists them: `HintIgnore`
-/// hides EFI and recovery partitions, and a filesystem that `/etc/fstab` mounts outside the
-/// user's places stays hidden unless its options carry `x-gvfs-show`.
+/// Filesystems UDisks2 could mount and encrypted volumes it could unlock, as the GVfs volume
+/// monitor lists them: `HintIgnore` hides EFI and recovery partitions, and a filesystem that
+/// `/etc/fstab` mounts outside the user's places stays hidden unless its options carry
+/// `x-gvfs-show`. An unlocked volume takes the place of its encrypted block.
 pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVolume> {
     let mut volumes = blocks
         .iter()
-        .filter(|block| block.mount_points.as_ref().is_some_and(Vec::is_empty))
-        .filter(|block| block.id_usage == "filesystem" && !block.hint_ignore && !block.partitioned)
-        .filter(|block| match &block.fstab {
-            Some((point, _)) => session.displays(point, block.fstab.as_ref()),
-            None => true,
-        })
+        .filter(|block| !block.hint_ignore && !block.partitioned)
+        .filter(|block| layers::is_locked(block, blocks) || awaits_mount(block, session))
         .map(|block| UnmountedVolume {
             id: block.object.clone(),
             // Empty: the interface names it by its size, as Nautilus.
             label: block.label.clone(),
             size: block.size,
             portable: false,
+            locked: block.encrypted,
             removable: block
                 .drive
                 .as_ref()
@@ -140,8 +140,8 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
             file_system: file_system(&block.id_type, &block.id_version),
             volume_id: volume_id(block),
             device: (!block.device.is_empty()).then(|| block.device.clone()),
-            disk_model: disk_model(block),
-            media_type: media_type(block).map(str::to_string),
+            disk_model: disk_model(block, blocks),
+            media_type: media_type(block, blocks).map(str::to_string),
             physical_id: physical_id(block, blocks),
         })
         .collect::<Vec<_>>();
@@ -152,6 +152,15 @@ pub(super) fn unmounted(blocks: &[Block], session: &Session) -> Vec<UnmountedVol
             .then_with(|| by_name(&a.label, &b.label))
     });
     volumes
+}
+
+fn awaits_mount(block: &Block, session: &Session) -> bool {
+    block.mount_points.as_ref().is_some_and(Vec::is_empty)
+        && block.id_usage == "filesystem"
+        && match &block.fstab {
+            Some((point, _)) => session.displays(point, block.fstab.as_ref()),
+            None => true,
+        }
 }
 
 /// Named volumes first; unnamed ones keep their device order.
@@ -181,25 +190,43 @@ fn label(block: &Block, point: &str) -> String {
 
 /// The disk as Windows describes its own: a disc drive, a disk image, then solid state or
 /// rotating, behind USB or not. A USB key tells the kernel it rotates: only « USB » then.
-fn media_type(block: &Block) -> Option<&'static str> {
+/// Several disks under a volume are told when they are all of one kind.
+fn media_type(block: &Block, blocks: &[Block]) -> Option<&'static str> {
     if block.loop_backing.is_some() {
         return Some("IMAGE");
     }
-    let drive = block.drive.as_ref()?;
+    if let Some(drive) = &block.drive {
+        return Some(media(drive));
+    }
+    let mut kinds = disks_below(block, blocks).map(|disk| disk.drive.as_ref().map(media));
+    let first = kinds.next()?;
+    kinds.all(|kind| kind == first).then_some(first)?
+}
+
+fn disks_below<'a>(block: &'a Block, blocks: &'a [Block]) -> impl Iterator<Item = &'a Block> {
+    block
+        .disks_below
+        .iter()
+        .filter_map(|object| blocks.iter().find(|disk| &disk.object == object))
+}
+
+fn media(drive: &Drive) -> &'static str {
     let solid = drive.rotation_rate == 0;
-    Some(match (drive.optical, drive.usb, solid) {
+    match (drive.optical, drive.usb, solid) {
         (true, _, _) => "CD/DVD",
         (false, true, true) => "USB-SSD",
         (false, true, false) => "USB",
         (false, false, true) => "SSD",
         (false, false, false) => "HDD",
-    })
+    }
 }
 
-fn disk_model(block: &Block) -> Option<String> {
-    block
-        .drive
-        .as_ref()
+fn disk_model(block: &Block, blocks: &[Block]) -> Option<String> {
+    let drive = match &block.drive {
+        Some(drive) => Some(drive),
+        None => disk_of(block, blocks).and_then(|disk| disk.drive.as_ref()),
+    };
+    drive
         .map(|drive| drive.model.clone())
         .filter(|model| !model.is_empty())
 }
@@ -211,8 +238,13 @@ fn physical_id(block: &Block, blocks: &[Block]) -> Option<String> {
 }
 
 /// The whole disk holding `block`: its partition table's block, else the block itself when
-/// the filesystem fills a disk or a loop device.
+/// the filesystem fills a disk or a loop device. An unlocked volume is on the disk of its
+/// encrypted block, and one over several disks has none.
 fn disk_of<'a>(block: &'a Block, blocks: &'a [Block]) -> Option<&'a Block> {
+    if let [_] = block.disks_below.as_slice() {
+        return disks_below(block, blocks).next();
+    }
+    let block = layers::encrypted_block(block, blocks).unwrap_or(block);
     match &block.partition_of {
         Some(table) => blocks.iter().find(|other| &other.object == table),
         None => (block.drive.is_some() || block.loop_backing.is_some()).then_some(block),
@@ -243,6 +275,10 @@ pub(super) fn file_system(kind: &str, version: &str) -> Option<String> {
         "apfs" => "APFS",
         "nfs" | "nfs4" => "NFS",
         "cifs" | "smb3" | "smbfs" => "SMB",
+        "crypto_LUKS" => "LUKS",
+        "crypto_TCRYPT" => "VeraCrypt",
+        // Told apart from random data by its password only.
+        "crypto_unknown" => return None,
         // ext2/3/4, zfs… keep their usual lowercase names.
         kind => kind,
     };

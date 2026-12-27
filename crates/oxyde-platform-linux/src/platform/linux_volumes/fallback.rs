@@ -44,6 +44,7 @@ pub(super) fn root() -> DriveInfo {
         volume_id: None,
         device: None,
         disk_model: None,
+        locked: false,
     }
 }
 
@@ -185,6 +186,7 @@ fn drive(entry: &MountEntry) -> Option<DriveInfo> {
         volume_id: None,
         device: None,
         disk_model: None,
+        locked: false,
     })
 }
 

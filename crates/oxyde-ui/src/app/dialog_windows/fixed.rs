@@ -21,6 +21,7 @@ impl DialogKind {
             | Self::Network
             | Self::RemoteLogin
             | Self::ArchivePassword
+            | Self::VolumePassword
             | Self::OpenWith => 30.0,
             Self::Format => 32.0,
             _ => 27.5,
@@ -37,6 +38,7 @@ impl DialogKind {
             Self::NetworkForce => app.network_force_confirmation.is_some(),
             Self::RemoteLogin => app.remote_login.is_some(),
             Self::ArchivePassword => app.archive_password.is_some(),
+            Self::VolumePassword => app.volume_password.is_some(),
             Self::OpenWith => app.open_with.is_some(),
             Self::TrashDelete => app.pending_trash_delete.is_some(),
             Self::SettingsConfirmation => app.settings_confirmation.is_some(),
@@ -75,7 +77,11 @@ impl DialogKind {
             Self::ArchivePassword => app
                 .archive_password
                 .as_ref()
-                .map(|prompt| prompt.input.read(cx).focus_handle.clone()),
+                .map(|prompt| prompt.field.input.read(cx).focus_handle.clone()),
+            Self::VolumePassword => app
+                .volume_password
+                .as_ref()
+                .map(|prompt| prompt.field.input.read(cx).focus_handle.clone()),
             Self::OpenWith => app
                 .open_with
                 .as_ref()
@@ -126,6 +132,7 @@ impl DialogKind {
             Self::NetworkForce => app.resolve_network_force(false, window, cx),
             Self::RemoteLogin => app.answer_remote_login(true, window, cx),
             Self::ArchivePassword => app.answer_archive_password(true, window, cx),
+            Self::VolumePassword => app.answer_volume_password(true, window, cx),
             Self::OpenWith => app.answer_open_with(false, cx),
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.resolve_settings_confirmation(false, window, cx),
@@ -157,6 +164,7 @@ impl DialogKind {
             Self::NetworkForce => app.network_force_confirmation = None,
             Self::RemoteLogin => app.dismiss_remote_login(),
             Self::ArchivePassword => app.dismiss_archive_password(cx),
+            Self::VolumePassword => app.dismiss_volume_password(),
             Self::OpenWith => app.open_with = None,
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.settings_confirmation = None,
@@ -177,8 +185,8 @@ impl DialogKind {
         cx: &mut Context<OxydeApp>,
     ) -> AnyElement {
         use crate::components::{
-            archive_password_dialog, network_dialog, open_with_dialog, remote_login_dialog,
-            rename_dialog, settings,
+            network_dialog, open_with_dialog, password_dialog, remote_login_dialog, rename_dialog,
+            settings,
         };
         match self {
             Self::Rename => {
@@ -195,9 +203,9 @@ impl DialogKind {
                     .into_any_element()
             }
             Self::ArchivePassword => {
-                archive_password_dialog::render_archive_password_dialog(app, owner, window, cx)
-                    .into_any_element()
+                password_dialog::render_archive_password(app, owner, window, cx)
             }
+            Self::VolumePassword => password_dialog::render_volume_password(app, owner, window, cx),
             Self::OpenWith => {
                 open_with_dialog::render_open_with_dialog(app, owner, window, cx).into_any_element()
             }

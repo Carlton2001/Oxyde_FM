@@ -29,6 +29,10 @@ fn block(object: &str, mounts: Option<&[&str]>, drive: Option<Drive>) -> Block {
         hint_ignore: false,
         mount_points: mounts.map(|points| points.iter().map(|point| point.to_string()).collect()),
         loop_backing: None,
+        number: 0,
+        encrypted: false,
+        unlocked_from: None,
+        disks_below: Vec::new(),
         partition_of: None,
         drive,
     }
@@ -60,9 +64,123 @@ fn ejecting_a_key_unmounts_all_its_partitions_then_powers_it_off() {
         release(&blocks, "/run/media/user/DATA").unwrap(),
         Release {
             unmount: vec!["/block/sdb1".into(), "/block/sdb2".into()],
+            lock: Vec::new(),
             drive: Some(("/drives/key".into(), "PowerOff")),
         }
     );
+}
+
+#[test]
+fn ejecting_a_key_locks_its_unlocked_volumes_even_unmounted_ones() {
+    let key = drive("/drives/key", false, true, true);
+    let encrypted = |object: &str| Block {
+        encrypted: true,
+        ..block(object, None, Some(key.clone()))
+    };
+    let unlocked = |object: &str, from: &str, mounts: &[&str]| Block {
+        unlocked_from: Some(from.into()),
+        ..block(object, Some(mounts), Some(key.clone()))
+    };
+    let mut blocks = vec![
+        encrypted("/block/sdb1"),
+        unlocked("/block/dm_2d0", "/block/sdb1", &["/run/media/user/Vault"]),
+        encrypted("/block/sdb2"),
+        unlocked("/block/dm_2d1", "/block/sdb2", &[]),
+        // Still locked: nothing to do.
+        encrypted("/block/sdb3"),
+    ];
+    assert_eq!(
+        release(&blocks, "/run/media/user/Vault").unwrap(),
+        Release {
+            unmount: vec!["/block/dm_2d0".into()],
+            lock: vec!["/block/sdb1".into(), "/block/sdb2".into()],
+            drive: Some(("/drives/key".into(), "PowerOff")),
+        }
+    );
+    // In an image attached as a disk, only the volume itself is released.
+    blocks.iter_mut().for_each(|block| block.drive = None);
+    assert_eq!(
+        release(&blocks, "/run/media/user/Vault").unwrap(),
+        Release {
+            unmount: vec!["/block/dm_2d0".into()],
+            lock: vec!["/block/sdb1".into()],
+            drive: None,
+        }
+    );
+}
+
+#[test]
+fn an_unlocked_volume_opens_its_filesystem_or_its_largest_lvm_volume() {
+    let unlocked = |id_type: &str, id_usage: &str, mounts: Option<&[&str]>| Block {
+        id_type: id_type.into(),
+        id_usage: id_usage.into(),
+        unlocked_from: Some("/block/sdb1".into()),
+        ..block("/block/dm_2d0", mounts, None)
+    };
+    let logical = |object: &str, size: u64, mounts: Option<&[&str]>| Block {
+        size,
+        ..block(object, mounts, None)
+    };
+    let opened = |before: &[Block], blocks: &[Block]| match content("/block/dm_2d0", before, blocks)
+    {
+        Content::Filesystem(block) => block.object.clone(),
+        Content::Awaited => "Awaited".into(),
+        Content::Nothing => "Nothing".into(),
+    };
+    assert_eq!(opened(&[], &[]), "Awaited");
+    assert_eq!(opened(&[], &[unlocked("", "", None)]), "Awaited");
+    assert_eq!(
+        opened(&[], &[unlocked("ext4", "filesystem", Some(&[]))]),
+        "/block/dm_2d0"
+    );
+    assert_eq!(opened(&[], &[unlocked("swap", "other", None)]), "Nothing");
+    let lvm = || unlocked("LVM2_member", "raid", None);
+    assert_eq!(opened(&[], &[lvm()]), "Awaited");
+    // Another LVM volume, there before, is none of its own; nor is a swap one of use.
+    let running = || logical("/block/dm_2d9", 900, Some(&["/"]));
+    let swap = || logical("/block/dm_2d1", 500, None);
+    assert_eq!(opened(&[running()], &[lvm(), running(), swap()]), "Awaited");
+    assert_eq!(
+        opened(
+            &[running()],
+            &[
+                lvm(),
+                running(),
+                swap(),
+                logical("/block/dm_2d2", 100, Some(&[])),
+                logical("/block/dm_2d3", 300, Some(&[])),
+            ]
+        ),
+        "/block/dm_2d3"
+    );
+}
+
+#[test]
+fn a_refused_password_is_told_from_another_failure() {
+    let refused = |detail: &str, bitlocker| {
+        refused_password(&format!("Error unlocking /dev/sdb1: {detail}"), bitlocker)
+    };
+    for detail in [
+        "Failed to activate device: Incorrect passphrase.",
+        "Failed to activate device: Operation not permitted",
+    ] {
+        assert!(refused(detail, false));
+    }
+    assert!(refused("Failed to activate device: Invalid argument", true));
+    assert!(!refused(
+        "Failed to activate device: Invalid argument",
+        false
+    ));
+    for bitlocker in [true, false] {
+        assert!(!refused(
+            "Failed to load device's parameters: Invalid argument",
+            bitlocker
+        ));
+    }
+    assert!(matches!(
+        unlock("/org/freedesktop/UDisks2/drives/key", "password"),
+        Err(VolumeError::Other(_))
+    ));
 }
 
 #[test]

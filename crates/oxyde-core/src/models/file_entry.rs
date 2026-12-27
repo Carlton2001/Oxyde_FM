@@ -261,6 +261,8 @@ pub struct DriveInfo {
     pub device: Option<String>,
     /// Make and model of the physical disk holding the volume.
     pub disk_model: Option<String>,
+    /// Encrypted and still locked: the system knows the volume, and reads nothing of it.
+    pub locked: bool,
 }
 
 impl DriveInfo {

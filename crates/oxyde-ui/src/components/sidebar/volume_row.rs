@@ -1,10 +1,10 @@
 //! Unmounted volume row: dimmed after the mounted drives; a left click mounts and opens
-//! it, a right click opens its menu.
+//! it, asking the password of an encrypted one, a right click opens its menu.
 use super::sidebar_item_height;
 use crate::app::{AfterMount, OxydeApp};
 use crate::components::tooltip::hover::{HoverRegion, SharedTooltipExt};
 use crate::components::tooltip::Tooltip;
-use crate::i18n::I18nContext;
+use crate::i18n::{I18nContext, Message};
 use crate::platform::UnmountedVolume;
 use crate::theme::OxydeTheme;
 use crate::workspace::SidebarItem;
@@ -23,7 +23,9 @@ pub(crate) fn name(volume: &UnmountedVolume, cx: &App) -> String {
 }
 
 pub(super) fn icon(volume: &UnmountedVolume) -> &'static str {
-    if volume.portable {
+    if volume.locked {
+        "icons/lock.svg"
+    } else if volume.portable {
         "icons/smartphone.svg"
     } else if volume.removable {
         "icons/usb.svg"
@@ -44,11 +46,16 @@ pub(super) fn render(
     let label = name(volume, cx);
     let size = (volume.size > 0)
         .then(|| crate::format::format_size(volume.size, false, false, cx.i18n().language()));
-    let details = [volume.file_system.as_deref(), size.as_deref()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" · ");
+    let locked = volume.locked.then(|| cx.i18n().text(Message::VolumeLocked));
+    let details = [
+        volume.file_system.as_deref(),
+        size.as_deref(),
+        locked.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
     let tooltip = if details.is_empty() {
         label.clone()
     } else {

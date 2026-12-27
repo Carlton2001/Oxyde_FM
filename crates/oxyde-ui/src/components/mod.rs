@@ -1,5 +1,4 @@
 pub(crate) mod action_bar;
-pub(crate) mod archive_password_dialog;
 pub(crate) mod backdrop;
 pub(crate) mod calendar;
 pub(crate) mod client_decorations;
@@ -20,6 +19,7 @@ pub(crate) mod network_dialog;
 pub(crate) mod open_many_confirmation;
 pub(crate) mod open_with_dialog;
 pub mod operations;
+pub(crate) mod password_dialog;
 pub(crate) mod popup;
 pub(crate) mod quit_confirmation;
 pub(crate) mod regex_field;

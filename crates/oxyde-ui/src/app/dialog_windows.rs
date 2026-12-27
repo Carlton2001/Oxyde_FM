@@ -35,6 +35,7 @@ pub(super) enum DialogKind {
     NetworkForce,
     RemoteLogin,
     ArchivePassword,
+    VolumePassword,
     OpenWith,
     TrashDelete,
     SettingsConfirmation,
@@ -44,15 +45,16 @@ pub(super) enum DialogKind {
     Format,
 }
 
-pub(super) const DIALOG_KINDS: usize = 14;
+pub(super) const DIALOG_KINDS: usize = 15;
 
 impl DialogKind {
-    pub(super) const FIXED: [Self; 12] = [
+    pub(super) const FIXED: [Self; 13] = [
         Self::Rename,
         Self::Network,
         Self::NetworkForce,
         Self::RemoteLogin,
         Self::ArchivePassword,
+        Self::VolumePassword,
         Self::OpenWith,
         Self::TrashDelete,
         Self::SettingsConfirmation,
@@ -78,7 +80,7 @@ impl DialogKind {
             Self::Conflict => "icons/copy-x.svg",
             Self::Rename => "icons/pencil.svg",
             Self::Network | Self::NetworkForce | Self::RemoteLogin => "icons/server.svg",
-            Self::ArchivePassword => "icons/key.svg",
+            Self::ArchivePassword | Self::VolumePassword => "icons/key.svg",
             Self::OpenWith => "icons/app-window-plus.svg",
             Self::SettingsConfirmation => "icons/settings.svg",
             Self::Notice => "icons/circle-x.svg",

@@ -4,7 +4,7 @@ An indicative size of accessible items, turned on by the status bar button, whic
 
 Search and duplicate results, the Trash, the network and archives measure nothing: the status bar leaves the button out there (`measures_folders`). A tab only crosses them: the sizes come back in the next folder.
 
-Entering a server, a removable drive or a hard disk turns the button off (`follow_sizes` in `app/sizes.rs`), as measuring one costs too much to be done unasked. Back on an internal SSD, it turns on again. Pressed on one of them, it stays on inside it. On Linux, an internal disk whose kind UDisks2 does not tell, such as an encrypted one, counts as an SSD.
+Entering a server, a removable drive or a hard disk turns the button off (`follow_sizes` in `app/sizes.rs`), as measuring one costs too much to be done unasked. Back on an internal SSD, it turns on again. Pressed on one of them, it stays on inside it. On Linux, an internal disk whose kind stays unknown counts as an SSD.
 
 Symbolic links and junctions are excluded, as are `System Volume Information` and `Microsoft\Windows\Containers`.
 

@@ -191,6 +191,7 @@ pub(super) fn drives() -> Vec<DriveInfo> {
             volume_id: None,
             device: None,
             disk_model: None,
+            locked: false,
         })
         .collect()
 }
@@ -235,6 +236,7 @@ pub(super) fn unshared() -> Vec<UnmountedVolume> {
             size: 0,
             removable: true,
             portable: true,
+            locked: false,
             file_system: None,
             volume_id: None,
             device: None,

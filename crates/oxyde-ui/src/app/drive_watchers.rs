@@ -206,6 +206,23 @@ pub(crate) enum AfterMount {
     Stay,
 }
 
+/// A volume just mounted, with the drives and volumes the system lists then.
+pub(super) struct Mounted {
+    path: String,
+    drives: Vec<oxyde_platform_api::models::DriveInfo>,
+    unmounted: Vec<crate::platform::UnmountedVolume>,
+}
+
+impl Mounted {
+    pub(super) fn survey(path: String) -> Self {
+        Self {
+            path,
+            drives: oxyde_fs::commands::system::get_drives(Some(false)),
+            unmounted: crate::platform::platform().volumes().unmounted(),
+        }
+    }
+}
+
 fn merge_drive_roots(
     roots: Vec<oxyde_platform_api::models::DriveInfo>,
     current: &[oxyde_platform_api::models::DriveInfo],
@@ -344,72 +361,94 @@ impl OxydeApp {
     }
 
     /// Mounts a sidebar volume in the background, then opens it as `then` asks, in the pane
-    /// active at the request.
+    /// active at the request. An encrypted one asks its password first.
     pub(crate) fn mount_volume(&mut self, id: String, then: AfterMount, cx: &mut Context<Self>) {
         self.context_menus.clear();
         if self.mounting_volume.is_some() || self.ejecting_drive {
+            return;
+        }
+        let locked = self
+            .places
+            .unmounted_volumes
+            .iter()
+            .find(|volume| volume.id == id && volume.locked);
+        if let Some(volume) = locked.cloned() {
+            self.ask_volume_password(volume, then, cx);
+            cx.notify();
             return;
         }
         self.mounting_volume = Some(id.clone());
         let origin_pane = self.state.active_pane_id.clone();
         cx.notify();
         cx.spawn(async move |this, cx| {
-            use crate::platform::VolumeError;
             let result = tokio::task::spawn_blocking(move || {
-                let volumes = crate::platform::platform().volumes();
-                let path = volumes.mount(&id)?;
-                Ok::<_, VolumeError>((
-                    path,
-                    oxyde_fs::commands::system::get_drives(Some(false)),
-                    volumes.unmounted(),
-                ))
+                let path = crate::platform::platform().volumes().mount(&id)?;
+                Ok(Mounted::survey(path))
             })
             .await;
             let _ = this.update(cx, |this, cx| {
-                this.mounting_volume = None;
-                let failure = match result {
-                    Ok(Ok((path, drives, unmounted))) => {
-                        this.drive_refresh_epoch = this.drive_refresh_epoch.wrapping_add(1);
-                        this.places.unmounted_volumes = unmounted;
-                        this.apply_drive_snapshot(drives, cx);
-                        this.reconcile_watchers(cx);
-                        if then != AfterMount::Stay {
-                            this.sidebar_selected_path = Some(path.clone());
-                            // The pane that asked, unless it was closed meanwhile.
-                            let pane = if this.enter_window_of_pane(&origin_pane) {
-                                origin_pane
-                            } else {
-                                this.state.active_pane_id.clone()
-                            };
-                            if then == AfterMount::NewTab {
-                                this.add_tab(&pane, path, false, cx);
-                            } else {
-                                this.navigate_to(&pane, path, cx);
-                            }
-                        }
-                        None
-                    }
-                    // The user dismissed the authentication dialog.
-                    Ok(Err(VolumeError::Cancelled)) => None,
-                    Ok(Err(VolumeError::WindowsHibernated)) => {
-                        Some((Message::DriveMountHibernated, String::new()))
-                    }
-                    Ok(Err(VolumeError::SharesNothing)) => {
-                        Some((Message::DriveSharesNothing, String::new()))
-                    }
-                    Ok(Err(VolumeError::Busy(holders))) if !holders.is_empty() => {
-                        Some((Message::DriveHeld, holders.join(", ")))
-                    }
-                    Ok(Err(error)) => Some((Message::DriveMountFailed, error.to_string())),
-                    Err(error) => Some((Message::DriveMountFailed, error.to_string())),
-                };
-                if let Some((message, detail)) = failure {
-                    this.toast(ToastKind::Error, message, detail, 0, cx);
-                }
-                cx.notify();
+                this.finish_mount(result, then, origin_pane, cx)
             });
         })
         .detach();
+    }
+
+    /// Shows a volume just mounted, and opens it as `then` asks in `pane`, or says why it is
+    /// not mounted.
+    pub(super) fn finish_mount(
+        &mut self,
+        result: Result<Result<Mounted, crate::platform::VolumeError>, tokio::task::JoinError>,
+        then: AfterMount,
+        pane: String,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::platform::VolumeError;
+        self.mounting_volume = None;
+        let failure = match result {
+            Ok(Ok(Mounted {
+                path,
+                drives,
+                unmounted,
+            })) => {
+                self.drive_refresh_epoch = self.drive_refresh_epoch.wrapping_add(1);
+                self.places.unmounted_volumes = unmounted;
+                self.apply_drive_snapshot(drives, cx);
+                self.reconcile_watchers(cx);
+                if then != AfterMount::Stay {
+                    self.sidebar_selected_path = Some(path.clone());
+                    // The pane that asked, unless it was closed meanwhile.
+                    let pane = if self.enter_window_of_pane(&pane) {
+                        pane
+                    } else {
+                        self.state.active_pane_id.clone()
+                    };
+                    if then == AfterMount::NewTab {
+                        self.add_tab(&pane, path, false, cx);
+                    } else {
+                        self.navigate_to(&pane, path, cx);
+                    }
+                }
+                None
+            }
+            // The user dismissed the authentication dialog.
+            Ok(Err(VolumeError::Cancelled)) => None,
+            Ok(Err(VolumeError::WindowsHibernated)) => {
+                Some((Message::DriveMountHibernated, String::new()))
+            }
+            Ok(Err(VolumeError::SharesNothing)) => {
+                Some((Message::DriveSharesNothing, String::new()))
+            }
+            Ok(Err(VolumeError::NoFileSystem)) => Some((Message::DriveNoFileSystem, String::new())),
+            Ok(Err(VolumeError::Busy(holders))) if !holders.is_empty() => {
+                Some((Message::DriveHeld, holders.join(", ")))
+            }
+            Ok(Err(error)) => Some((Message::DriveMountFailed, error.to_string())),
+            Err(error) => Some((Message::DriveMountFailed, error.to_string())),
+        };
+        if let Some((message, detail)) = failure {
+            self.toast(ToastKind::Error, message, detail, 0, cx);
+        }
+        cx.notify();
     }
 
     pub(super) fn start_drive_refresh_task(&mut self, cx: &mut Context<Self>) {
@@ -1122,6 +1161,7 @@ mod tests {
             volume_id: None,
             device: None,
             disk_model: None,
+            locked: false,
         };
         let mut root = known.clone();
         root.total_bytes = 0;

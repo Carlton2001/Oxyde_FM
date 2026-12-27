@@ -45,6 +45,10 @@ fn block(
         hint_ignore,
         mount_points: mounts.map(|points| points.iter().map(|point| point.to_string()).collect()),
         loop_backing: None,
+        number: 0,
+        encrypted: false,
+        unlocked_from: None,
+        disks_below: Vec::new(),
         partition_of: None,
         drive: Some(drive),
     }
@@ -490,5 +494,128 @@ fn unmounted_volumes_describe_their_device_and_disk_for_their_properties() {
     assert_eq!(
         (key.drive_type.as_str(), key.media_type.as_deref()),
         ("removable", Some("USB"))
+    );
+}
+
+/// A USB disk with an encrypted partition, and an internal hard disk with an LVM volume in
+/// another; `unlocked` once their passwords are given.
+fn encrypted_machine(unlocked: bool, mounts: &[&str]) -> Vec<Block> {
+    let mut hard_disk = internal();
+    hard_disk.rotation_rate = 7200;
+    hard_disk.model = "WDC WD40EFRX".into();
+    let mut key = usb_key();
+    key.model = "Kingston DataTraveler".into();
+    let mut blocks = vec![
+        block("/dev/sda", "", false, None, hard_disk),
+        block("/dev/sdb", "", false, None, key),
+    ];
+    for (index, disk) in [(0, "sda"), (1, "sdb")] {
+        blocks[index].partitioned = true;
+        let mut partition = block(
+            &format!("/dev/{disk}1"),
+            "",
+            false,
+            None,
+            blocks[index].drive.clone().unwrap(),
+        );
+        partition.encrypted = true;
+        partition.id_usage = "crypto".into();
+        partition.id_type = "crypto_LUKS".into();
+        partition.uuid = format!("{disk}-header");
+        partition.partition_of = Some(blocks[index].object.clone());
+        blocks.push(partition);
+    }
+    if unlocked {
+        let mut physical = block("/dev/mapper/luks-sda1", "", false, None, internal());
+        physical.id_usage = "raid".into();
+        physical.unlocked_from = Some(blocks[2].object.clone());
+        let mut films = block(
+            "/dev/mapper/films",
+            "Films",
+            false,
+            Some(mounts),
+            internal(),
+        );
+        films.drive = None;
+        films.disks_below = vec![blocks[0].object.clone()];
+        let mut vault = block(
+            "/dev/mapper/luks-sdb1",
+            "Vault",
+            false,
+            Some(&[]),
+            usb_key(),
+        );
+        vault.drive = blocks[1].drive.clone();
+        vault.unlocked_from = Some(blocks[3].object.clone());
+        vault.id_type = "ext4".into();
+        blocks.extend([physical, films, vault]);
+    }
+    blocks
+}
+
+#[test]
+fn an_unlocked_volume_takes_the_place_of_its_encrypted_block() {
+    let listed = |blocks: &[Block]| -> Vec<_> {
+        unmounted(blocks, &session())
+            .into_iter()
+            .map(|volume| (volume.label, volume.locked, volume.file_system))
+            .collect()
+    };
+    let luks = || (String::new(), true, Some("LUKS".to_string()));
+    let locked = encrypted_machine(false, &[]);
+    assert_eq!(listed(&locked), [luks(), luks()]);
+    let drive = unmounted(&locked, &session())[1].as_drive();
+    assert!(drive.locked && drive.is_usb());
+    // The unlocked partition of the hard disk only holds the LVM volume.
+    assert_eq!(
+        listed(&encrypted_machine(true, &[])),
+        [
+            ("Films".into(), false, None),
+            ("Vault".into(), false, Some("ext4".into())),
+        ]
+    );
+    let mut hidden = encrypted_machine(false, &[]);
+    hidden[2].hint_ignore = true;
+    assert_eq!(listed(&hidden), [luks()]);
+}
+
+#[test]
+fn encrypted_and_lvm_volumes_tell_the_disk_under_them() {
+    let blocks = encrypted_machine(true, &["/run/media/user/Films"]);
+    let films = &mounted(&blocks, &session())[1];
+    assert_eq!(
+        (
+            films.media_type.as_deref(),
+            films.physical_id.as_deref(),
+            films.disk_model.as_deref(),
+            films.drive_type.as_str(),
+        ),
+        (Some("HDD"), Some("/dev/sda"), Some("WDC WD40EFRX"), "fixed")
+    );
+    let vault = &unmounted(&blocks, &session())[0];
+    assert_eq!(
+        (
+            vault.media_type.as_deref(),
+            vault.physical_id.as_deref(),
+            vault.disk_model.as_deref(),
+            vault.removable,
+        ),
+        (
+            Some("USB"),
+            Some("/dev/sdb"),
+            Some("Kingston DataTraveler"),
+            true
+        )
+    );
+    // Over two disks, the kind they share is told, and no disk is named.
+    let mut raid = encrypted_machine(true, &["/run/media/user/Films"]);
+    let (first, second) = (raid[0].object.clone(), raid[1].object.clone());
+    raid[5].disks_below = vec![first.clone(), second];
+    assert_eq!(mounted(&raid, &session())[1].media_type, None);
+    raid[5].disks_below = vec![first.clone(), first];
+    let films = &mounted(&raid, &session())[1];
+    assert_eq!(
+        (films.media_type.as_deref(), films.physical_id.as_deref()),
+        (Some("HDD"), None)
     );
 }
