@@ -6,6 +6,23 @@ use std::time::SystemTime;
 /// A bare server is enumerated through the network provider, not filesystem metadata:
 pub use oxyde_platform_api::commands::io::is_network_server;
 
+/// BitLocker's `FVE_E_LOCKED_VOLUME`, for every access to the files of a locked drive.
+#[cfg(windows)]
+const LOCKED_VOLUME: i32 = 0x8031_0000_u32 as i32;
+
+/// Why a directory cannot be listed.
+fn listing_error(path: &str, error: std::io::Error) -> CommandError {
+    #[cfg(windows)]
+    if error.raw_os_error() == Some(LOCKED_VOLUME) {
+        return CommandError::VolumeLocked(path.to_owned());
+    }
+    match error.kind() {
+        std::io::ErrorKind::NotFound => CommandError::PathNotFound(path.to_owned()),
+        std::io::ErrorKind::PermissionDenied => CommandError::AccessDenied(path.to_owned()),
+        _ => CommandError::IoError(error.to_string()),
+    }
+}
+
 /// Visible entries of a local directory, stopping after `limit` of them when given.
 /// The flag tells whether the directory was read to its end.
 pub fn read_local_entries(
@@ -16,11 +33,7 @@ pub fn read_local_entries(
     limit: Option<usize>,
 ) -> Result<(Vec<FileEntry>, bool), CommandError> {
     let mut entries = Vec::new();
-    let dir = std::fs::read_dir(path_buf).map_err(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => CommandError::PathNotFound(path.to_owned()),
-        std::io::ErrorKind::PermissionDenied => CommandError::AccessDenied(path.to_owned()),
-        _ => CommandError::IoError(error.to_string()),
-    })?;
+    let dir = std::fs::read_dir(path_buf).map_err(|error| listing_error(path, error))?;
     let attributes = crate::utils::visibility::DirectoryAttributes::load(path_buf);
     let cloud_status = crate::platform::platform().cloud_status_probe(path_buf);
     let mut unreadable = 0;

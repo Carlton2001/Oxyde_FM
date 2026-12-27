@@ -40,10 +40,29 @@ fn status_bar_height() -> f32 {
     rem_pixels(STATUS_BAR_HEIGHT).as_f32()
 }
 
-pub(crate) fn protected_folder_message(
+/// The folder says only why it shows nothing, in the middle of the list.
+fn is_barred(tab: &crate::workspace::TabState) -> bool {
+    use crate::i18n::Message;
+    use crate::workspace::TabLoadStatus;
+    matches!(
+        tab.load_status,
+        TabLoadStatus::Error(Message::PathAccessDenied | Message::PathLocked)
+    )
+}
+
+/// The message of a folder that `is_barred`, with the button that unlocks a locked drive.
+fn barred_message(
     message: SharedString,
-    theme: &crate::theme::OxydeTheme,
+    tab: &crate::workspace::TabState,
+    pane_id: &str,
+    handle: Entity<OxydeApp>,
+    cx: &App,
 ) -> Div {
+    use crate::i18n::{I18nContext, Message};
+    use crate::workspace::TabLoadStatus;
+    let theme = *crate::theme::OxydeTheme::global(cx);
+    let locked = matches!(tab.load_status, TabLoadStatus::Error(Message::PathLocked));
+    let path = tab.path.clone();
     div()
         .flex()
         .flex_col()
@@ -53,7 +72,11 @@ pub(crate) fn protected_folder_message(
         .text_color(theme.text_muted)
         .child(
             svg()
-                .path("icons/ban.svg")
+                .path(if locked {
+                    "icons/lock.svg"
+                } else {
+                    "icons/ban.svg"
+                })
                 .size(rems(3.5))
                 .text_color(theme.text_muted),
         )
@@ -63,6 +86,16 @@ pub(crate) fn protected_folder_message(
                 .text_align(TextAlign::Center)
                 .child(message),
         )
+        .when(locked, |empty| {
+            empty.child(
+                crate::components::dialog::button(
+                    SharedString::from(format!("drive-unlock-{pane_id}")),
+                    cx.i18n().text(Message::ArchivePasswordUnlock),
+                    crate::elements::button::ButtonVariant::Secondary,
+                )
+                .on_press(move |_, cx| handle.update(cx, |this, cx| this.unlock_drive(&path, cx))),
+            )
+        })
 }
 
 /// Vertical rail placement (top, height) matching the measured list viewport,

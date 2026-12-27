@@ -1,4 +1,5 @@
-//! Unlocking encrypted volumes: Oxyde asks the password of one opened from the sidebar.
+//! Unlocking encrypted volumes: Oxyde asks the password of one opened from the sidebar
+//! (Linux), and Windows asks BitLocker's in a window of its own.
 use super::password_prompt::{PasswordAsker, PasswordPrompt};
 use super::*;
 use crate::platform::{UnmountedVolume, VolumeError};
@@ -133,6 +134,72 @@ impl OxydeApp {
             });
         })
         .detach();
+    }
+
+    /// Opens Windows' window for a drive locked by BitLocker, then lists the drive again.
+    pub(crate) fn unlock_drive(&mut self, path: &str, cx: &mut Context<Self>) {
+        self.context_menus.clear();
+        cx.notify();
+        let Some(root) = super::drive_watchers::drive_of(path, &self.places.drives)
+            .map(|drive| drive.path.clone())
+        else {
+            return;
+        };
+        if !self.unlocking_drives.insert(root.clone()) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            let opened = root.clone();
+            let result = tokio::task::spawn_blocking(move || {
+                crate::platform::platform()
+                    .volumes()
+                    .open_unlock_window(&opened)?;
+                Ok::<_, VolumeError>(oxyde_fs::commands::system::get_drives(Some(false)))
+            })
+            .await;
+            let _ = this.update(cx, |this, cx| {
+                this.unlocking_drives.remove(&root);
+                let error = match result {
+                    Ok(Ok(drives)) => {
+                        // An ejection under way lists the drives itself once done.
+                        if !this.ejecting_drive {
+                            this.drive_refresh_epoch = this.drive_refresh_epoch.wrapping_add(1);
+                            this.apply_drive_snapshot(drives, cx);
+                            // Locked since the last survey, it did not look different.
+                            this.renew_returned_drives(&[root], cx);
+                            this.reconcile_watchers(cx);
+                        }
+                        None
+                    }
+                    Ok(Err(error)) => Some(error.to_string()),
+                    Err(error) => Some(error.to_string()),
+                };
+                if let Some(error) = error {
+                    let message = Message::DriveUnlockWindowFailed;
+                    this.toast(ToastKind::Error, message, error, 0, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Windows does not tell that a drive was unlocked elsewhere, as in Explorer: they are
+    /// looked at again when the user comes back to Oxyde.
+    pub(super) fn recheck_locked_drives(&mut self, cx: &mut Context<Self>) {
+        if !self.ejecting_drive && self.places.drives.iter().any(|drive| drive.locked) {
+            self.request_drive_details(cx);
+        }
+    }
+
+    /// Looks at the drives again when a listing of `path`, refused by a lock or not, tells
+    /// otherwise than their last survey.
+    pub(super) fn check_drive_lock(&mut self, path: &str, locked: bool, cx: &mut Context<Self>) {
+        let outdated = super::drive_watchers::drive_of(path, &self.places.drives)
+            .is_some_and(|drive| drive.locked != locked);
+        if outdated && !self.ejecting_drive {
+            self.request_drive_details(cx);
+        }
     }
 
     /// Closes the prompt; an attempt still running then changes nothing.

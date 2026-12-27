@@ -604,8 +604,8 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                 // and wait for the network timeout.
                 let mut volume_name = [0u16; 261];
                 let mut file_system_name = [0u16; 261];
-                let volume = !offline
-                    && GetVolumeInformationW(
+                let information = (!offline).then(|| {
+                    GetVolumeInformationW(
                         PCWSTR(root_path.as_ptr()),
                         Some(&mut volume_name),
                         None,
@@ -613,7 +613,12 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                         None,
                         Some(&mut file_system_name),
                     )
-                    .is_ok();
+                });
+                let volume = matches!(information, Some(Ok(())));
+                let locked = matches!(
+                    &information,
+                    Some(Err(error)) if super::windows_bitlocker::is_locked(error)
+                );
                 let text = |buffer: &[u16]| {
                     String::from_utf16_lossy(buffer)
                         .trim_matches(char::from(0))
@@ -794,7 +799,7 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                     volume_id: None,
                     device: None,
                     disk_model,
-                    locked: false,
+                    locked,
                 });
             }
         }

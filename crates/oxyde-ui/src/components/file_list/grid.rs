@@ -7,11 +7,10 @@ use crate::app::{FileDragData, FileDropTargetExt};
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::{pane_context_menu_items, with_grid_sort};
 use crate::date_groups::DisplayRow;
-use crate::i18n::{I18nContext, Message};
+use crate::i18n::I18nContext;
 use crate::scale::logical;
 use crate::style::TabularFigures;
 use crate::theme::{OxydeTheme, ThemeContext};
-use crate::workspace::TabLoadStatus;
 use gpui::prelude::*;
 use gpui::*;
 
@@ -83,10 +82,7 @@ pub(super) fn render_grid_file_list(
     } else {
         0
     };
-    let protected_folder = matches!(
-        &tab.load_status,
-        TabLoadStatus::Error(Message::PathAccessDenied)
-    );
+    let barred = super::is_barred(tab);
     let empty_message = super::filter_status::list_message(tab, cx.i18n());
     let folders = presentation.folders;
     let file_count = files.len().saturating_sub(folders);
@@ -96,16 +92,16 @@ pub(super) fn render_grid_file_list(
             .flex_1()
             .flex()
             .justify_center()
-            .when(!protected_folder, |empty| {
+            .when(!barred, |empty| {
                 empty.pt(px(crate::style::column_header_height() + logical(18.0)))
             })
-            .when(protected_folder, |empty| empty.items_center())
+            .when(barred, |empty| empty.items_center())
             .text_color(theme.text_muted)
             .text_size(rems(0.8125))
             // A search's progress stays still while it counts.
             .when(tab.is_duplicates(), |empty| empty.tabular_figures())
-            .child(if protected_folder {
-                super::protected_folder_message(message, &theme).into_any_element()
+            .child(if barred {
+                super::barred_message(message, tab, &pane_id, handle.clone(), cx).into_any_element()
             } else {
                 super::filter_status::empty_message(message, tab, &pane_id, handle.clone(), cx)
             })

@@ -30,6 +30,10 @@ impl Volumes for WindowsVolumes {
         super::windows_portable::shared(id)
     }
 
+    fn open_unlock_window(&self, path: &str) -> Result<(), VolumeError> {
+        super::windows_bitlocker::open_unlock_window(path)
+    }
+
     fn write_protection(&self, roots: &[DriveInfo]) -> WriteProtection {
         let mut protection = WriteProtection::of_volumes(roots);
         super::windows_portable::protect(&mut protection);

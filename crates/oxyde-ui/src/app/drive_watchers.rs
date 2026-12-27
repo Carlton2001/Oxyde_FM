@@ -250,20 +250,23 @@ fn missing_roots(
         .collect()
 }
 
-/// The drives of `old` whose disc is not the one `new` has, if any.
-fn changed_discs(
+/// The drives of `old` that show something else in `new`: another disc, if any, or files that
+/// BitLocker locked or unlocked meanwhile.
+fn changed_volumes(
     old: &[oxyde_platform_api::models::DriveInfo],
     new: &[oxyde_platform_api::models::DriveInfo],
 ) -> Vec<String> {
     old.iter()
-        // An empty drive, or one not read yet, has no file system.
-        .filter(|old| old.drive_type == "cdrom" && old.file_system.is_some())
         .filter(|old| {
+            // An empty drive, or one not read yet, has no file system.
+            let disc = old.drive_type == "cdrom" && old.file_system.is_some();
             new.iter()
                 .find(|new| paths_match(&new.path, &old.path))
                 .is_some_and(|new| {
-                    (&new.label, &new.file_system, new.total_bytes)
-                        != (&old.label, &old.file_system, old.total_bytes)
+                    new.locked != old.locked
+                        || disc
+                            && (&new.label, &new.file_system, new.total_bytes)
+                                != (&old.label, &old.file_system, old.total_bytes)
                 })
         })
         .map(|drive| drive.path.clone())
@@ -777,12 +780,12 @@ impl OxydeApp {
         }
         let removed = missing_roots(&self.places.drives, &drives);
         self.forget_roots(&removed);
-        let discs = changed_discs(&self.places.drives, &drives);
-        self.forget_roots(&discs);
+        let changed = changed_volumes(&self.places.drives, &drives);
+        self.forget_roots(&changed);
         self.places.drives = drives;
+        self.renew_returned_drives(&changed, cx);
         // Inserted media or a new drive: try the failed watchers again at once.
         self.failed_watchers.clear();
-        self.renew_returned_drives(&discs, cx);
         self.redirect_removed_drive_tabs(&removed, cx);
         self.refresh_sidebars();
         cx.notify();

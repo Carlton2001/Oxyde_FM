@@ -432,6 +432,8 @@ pub struct OxydeApp {
     pub(crate) remote_login: Option<remote::RemoteLogin>,
     pub(crate) archive_password: Option<archive_password::ArchivePasswordPrompt>,
     pub(crate) volume_password: Option<volume_password::VolumePasswordPrompt>,
+    /// Drives whose unlock window, Windows' own, is open.
+    unlocking_drives: std::collections::HashSet<String>,
     /// Clipboard writes and reads run one after the other, in the order they were asked.
     pub(crate) clipboard_gate: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// Password requests that came while a prompt was open: asked once it is closed.
@@ -861,6 +863,7 @@ impl OxydeApp {
             remote_login: None,
             archive_password: None,
             volume_password: None,
+            unlocking_drives: Default::default(),
             clipboard_gate: Default::default(),
             archive_password_queue: Vec::new(),
             open_with: None,

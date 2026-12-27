@@ -306,6 +306,7 @@ date-last-week = Last week
 date-older = Older
 path-error-not-found = This folder was not found or is no longer available.
 path-error-access-denied = Protected folder (Administrator rights required)
+path-error-locked = This drive is locked by BitLocker.
 path-error-failed = Could not open this folder. Check the path and try again.
 path-error-server-no-answer = The server did not answer in time. Try again once it is reachable.
 
@@ -920,6 +921,7 @@ volume-password-title = Encrypted volume
 volume-password-prompt = “{ $name }” is encrypted. Enter its password to open it.
 volume-locked = Locked
 drive-no-file-system = The password is right, but this volume holds no file system that opens directly.
+drive-unlock-window-failed = Unable to open the unlock window of Windows. { $detail }
 
 compression-fast = Fast
 compression-normal = Balanced

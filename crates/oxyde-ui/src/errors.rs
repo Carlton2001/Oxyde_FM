@@ -125,6 +125,7 @@ pub fn path_load_message(error: &CommandError) -> Message {
     match error {
         CommandError::PathNotFound(_) => Message::PathNotFound,
         CommandError::AccessDenied(_) => Message::PathAccessDenied,
+        CommandError::VolumeLocked(_) => Message::PathLocked,
         _ => Message::PathLoadFailed,
     }
 }
@@ -464,6 +465,10 @@ mod tests {
         assert_eq!(
             path_load_message(&CommandError::AccessDenied("C:\\private".into())),
             Message::PathAccessDenied
+        );
+        assert_eq!(
+            path_load_message(&CommandError::VolumeLocked("E:\\".into())),
+            Message::PathLocked
         );
         assert_eq!(
             path_load_message(&CommandError::IoError("os error 3".into())),

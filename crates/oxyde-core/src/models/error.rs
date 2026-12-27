@@ -849,6 +849,8 @@ pub enum CommandError {
     IoError(String),
     PathNotFound(String),
     AccessDenied(String),
+    /// The path is on an encrypted volume still locked (BitLocker).
+    VolumeLocked(String),
     PathError(String),
     SystemError(String),
     ArchiveError(String),
@@ -873,6 +875,7 @@ impl fmt::Display for CommandError {
             CommandError::IoError(msg) => write!(f, "IO Error: {}", msg),
             CommandError::PathNotFound(path) => write!(f, "Path not found: {}", path),
             CommandError::AccessDenied(path) => write!(f, "Access denied: {}", path),
+            CommandError::VolumeLocked(path) => write!(f, "Volume locked: {}", path),
             CommandError::PathError(msg) => write!(f, "Path Error: {}", msg),
             CommandError::SystemError(msg) => write!(f, "System Error: {}", msg),
             CommandError::ArchiveError(msg) => write!(f, "Archive Error: {}", msg),

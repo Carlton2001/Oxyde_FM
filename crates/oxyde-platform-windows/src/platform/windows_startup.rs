@@ -44,13 +44,20 @@ fn named(argument: &str, current: &Path) -> Option<PathBuf> {
 fn location(argument: &str, current: &Path) -> Option<String> {
     let path = named(argument, current)?;
     // Before the first window: nothing is on screen yet that a slow share could freeze.
-    let metadata = std::fs::metadata(&path).ok()?;
-    let folder = if metadata.is_dir() {
-        path.as_path()
-    } else {
-        path.parent()?
+    let folder = match std::fs::metadata(&path) {
+        Ok(metadata) if metadata.is_dir() => path.as_path(),
+        Ok(_) => path.parent()?,
+        Err(error) => locked_drive(&path, &error)?,
     };
     folder.to_str().map(str::to_owned)
+}
+
+/// The drive of a path that could not be read for being locked by BitLocker: the tab opened
+/// on it offers to unlock it.
+fn locked_drive<'a>(path: &'a Path, error: &std::io::Error) -> Option<&'a Path> {
+    (error.raw_os_error() == Some(super::windows_bitlocker::LOCKED_VOLUME))
+        .then(|| path.ancestors().last())
+        .flatten()
 }
 
 /// Existing folders among the locations a later launch sent.

@@ -9,7 +9,7 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 | Group | Methods |
 | --- | --- |
 | Listing | `list`, `roots`, `mount_points`, `unmounted`, `portable`, `watch`, `polls`, `write_protection` |
-| Actions | `actions`, `mount`, `unlock`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
+| Actions | `actions`, `mount`, `unlock`, `open_unlock_window`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
 | Hardware | `is_ssd`, `is_internal_ssd`, `physical_disk_id` |
 | Images | `mounted_disk_images`, `mount_disk_image`, `unmount_disk_image` |
 
@@ -17,7 +17,7 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 - `volume_id` is the filesystem UUID (`None` on Windows, network mounts, without UDisks2).
 - `UnmountedVolume` is a separate list (empty on Windows); `as_drive()` gives it actions and Properties.
 - `VolumeError`: `Cancelled` (no message), `NotAuthorized`, `Busy`, `WindowsHibernated`, `WrongPassword`, `NoFileSystem`, `Other`.
-- `locked` tells an encrypted volume the system cannot read yet: a padlock in the sidebar.
+- `locked`, on both, tells an encrypted volume the system cannot read yet: a padlock in the sidebar. A `DriveInfo` is only locked on Windows, an `UnmountedVolume` only on Linux.
 
 `actions` is pure:
 
@@ -119,6 +119,14 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 `WindowsVolumes` follows Explorer. A removable drive opens Oxyde's [Format window](format.md); a fixed one opens Disk Management. On an ejection veto, `windows_eject_holders.rs` reads Kernel-PnP event 225, the only place Windows names the processes.
 
 Drives are read again when a device interface comes or goes, and when a disc does, which Windows only tells windows about (`windows_drives/discs.rs`); every 30 s otherwise, or 5 min while no window can be seen (`main_windows/presence.rs`). An empty CD drive shows as "CD/DVD Drive".
+
+### BitLocker
+
+- A locked drive keeps its letter, and every access to its files fails with `FVE_E_LOCKED_VOLUME` (0x80310000). `list_drives` reads it from `GetVolumeInformationW`, and a listing gives `CommandError::VolumeLocked`: the tab says so and offers Unlock, as does the menu of the drive. A path on it given at launch opens its root.
+- Unlock opens Explorer's own window, `bdeunlock.exe` (`windows_bitlocker.rs`). Unlocking through the API needs an administrator, and that window also takes the recovery key.
+- Windows closes that window when another one is clicked. Oxyde waits for it to close or for the drive to open, then lists the drive again.
+- Windows announces no unlocking made elsewhere. Locked drives are looked at again when the user comes back to Oxyde, and when a listing contradicts the last survey (`check_drive_lock`).
+- Not offered: locking a drive, which needs an administrator too.
 
 ### Phones and cameras
 

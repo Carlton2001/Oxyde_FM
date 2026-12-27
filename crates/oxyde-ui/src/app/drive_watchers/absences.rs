@@ -52,7 +52,11 @@ impl DriveAbsences {
 impl OxydeApp {
     /// Drops the watches on the drives `back` after an absence, for `reconcile_watchers`
     /// to install them on the current mount, and lists their watched folders again.
-    pub(super) fn renew_returned_drives(&mut self, back: &[String], cx: &mut Context<Self>) {
+    pub(in crate::app) fn renew_returned_drives(
+        &mut self,
+        back: &[String],
+        cx: &mut Context<Self>,
+    ) {
         if back.is_empty() {
             return;
         }
@@ -82,6 +86,13 @@ impl OxydeApp {
                 .cloned(),
         );
         self.pending_watchers.retain(|path, _| !on_back(path));
+        // Nor could the folders of a locked drive be watched.
+        renewed.extend(
+            self.failed_watchers
+                .keys()
+                .filter(|path| on_back(path))
+                .cloned(),
+        );
         self.failed_watchers.retain(|path, _| !on_back(path));
         if let Ok(mut queue) = self.watcher_changes.lock() {
             for path in renewed {

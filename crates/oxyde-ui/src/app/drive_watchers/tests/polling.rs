@@ -62,10 +62,22 @@ fn a_disc_taken_out_or_replaced_is_told_from_one_just_read() {
     let empty = [disc("Local Disk", None)];
     let first = [disc("FIRST", Some("UDF"))];
     let second = [disc("SECOND", Some("UDF"))];
-    assert_eq!(changed_discs(&first, &empty), ["/disc"]);
-    assert_eq!(changed_discs(&first, &second), ["/disc"]);
-    assert!(changed_discs(&empty, &first).is_empty());
-    assert!(changed_discs(&first, &first).is_empty());
+    assert_eq!(changed_volumes(&first, &empty), ["/disc"]);
+    assert_eq!(changed_volumes(&first, &second), ["/disc"]);
+    assert!(changed_volumes(&empty, &first).is_empty());
+    assert!(changed_volumes(&first, &first).is_empty());
     // Gone with its drive, as an image unmounted: `missing_roots` tells it.
-    assert!(changed_discs(&first, &[]).is_empty());
+    assert!(changed_volumes(&first, &[]).is_empty());
+}
+
+#[::core::prelude::v1::test]
+fn a_drive_locked_or_unlocked_is_read_again() {
+    let open = [drive("E:\\", "fixed")];
+    let locked = [DriveInfo {
+        locked: true,
+        ..drive("E:\\", "fixed")
+    }];
+    assert_eq!(changed_volumes(&locked, &open), ["E:\\"]);
+    assert_eq!(changed_volumes(&open, &locked), ["E:\\"]);
+    assert!(changed_volumes(&locked, &locked).is_empty());
 }

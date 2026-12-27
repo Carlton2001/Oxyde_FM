@@ -29,16 +29,15 @@ fn directory(get: impl Fn(&mut [u16]) -> u32) -> io::Result<PathBuf> {
     }
 }
 
+/// A program of System32.
+pub(super) fn system_tool(name: &str) -> io::Result<PathBuf> {
+    // SAFETY: the buffer's length bounds the copy.
+    Ok(directory(|buffer| unsafe { GetSystemDirectoryW(Some(buffer)) })?.join(name))
+}
+
 pub(super) fn resolve(executable: SystemExecutable) -> io::Result<PathBuf> {
     match executable {
-        SystemExecutable::PowerShell => {
-            Ok(
-                directory(|buffer| unsafe { GetSystemDirectoryW(Some(buffer)) })?
-                    .join("WindowsPowerShell")
-                    .join("v1.0")
-                    .join("powershell.exe"),
-            )
-        }
+        SystemExecutable::PowerShell => system_tool(r"WindowsPowerShell\v1.0\powershell.exe"),
         SystemExecutable::Explorer => {
             Ok(
                 directory(|buffer| unsafe { GetSystemWindowsDirectoryW(Some(buffer)) })?

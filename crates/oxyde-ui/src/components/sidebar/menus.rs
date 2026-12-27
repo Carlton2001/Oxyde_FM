@@ -576,6 +576,19 @@ pub(super) fn drive_menu_with_image(
     if !whole {
         items = without_unfolding(items, cx.i18n());
     }
+    let locked = (h.read(cx).places.drives.iter()).any(|drive| drive.path == path && drive.locked);
+    if locked {
+        let h = h.clone();
+        let unlock = DropdownItem::new(
+            cx.i18n().text(Message::ArchivePasswordUnlock).to_string(),
+            move |_, cx| h.update(cx, |this, cx| this.unlock_drive(&path, cx)),
+        )
+        .icon(IconName::Key);
+        items = super::super::context_menu_sections(
+            super::super::network::insert_after_open(items, vec![unlock], cx.i18n()),
+            cx.i18n(),
+        );
+    }
     let Some(image) = image else { return items };
     let action = DropdownItem::new(
         cx.i18n().text(Message::UnmountDiskImage).to_string(),

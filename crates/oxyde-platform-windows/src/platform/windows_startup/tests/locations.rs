@@ -1,4 +1,4 @@
-use super::{location, locations, named};
+use super::{location, locations, locked_drive, named};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -99,4 +99,17 @@ fn items_to_select_are_existing_paths_with_a_folder() {
         ]),
         [file]
     );
+}
+
+#[test]
+fn a_drive_locked_by_bitlocker_opens_at_its_root() {
+    let locked = std::io::Error::from_raw_os_error(0x8031_0000_u32 as i32);
+    let root = Some(Path::new(r"V:\"));
+    assert_eq!(locked_drive(Path::new(r"V:\"), &locked), root);
+    assert_eq!(
+        locked_drive(Path::new(r"V:\Work\report.txt"), &locked),
+        root
+    );
+    let missing = std::io::Error::from_raw_os_error(2);
+    assert_eq!(locked_drive(Path::new(r"V:\Work"), &missing), None);
 }

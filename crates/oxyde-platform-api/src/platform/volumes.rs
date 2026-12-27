@@ -196,6 +196,11 @@ pub trait Volumes: Send + Sync {
     fn unlock(&self, _id: &str, _password: &str) -> Result<String, VolumeError> {
         Err(VolumeError::Other("Unlocking is not supported".into()))
     }
+    /// Opens the system's own window that unlocks a `locked` drive; blocks until it closes or
+    /// the drive opens.
+    fn open_unlock_window(&self, _path: &str) -> Result<(), VolumeError> {
+        Err(VolumeError::Other("Unlocking is not supported".into()))
+    }
     fn unmount(&self, _path: &str) -> Result<(), VolumeError> {
         Err(VolumeError::Other("Unmounting is not supported".into()))
     }

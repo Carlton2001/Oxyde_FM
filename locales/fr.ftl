@@ -312,6 +312,7 @@ date-last-week = La semaine dernière
 date-older = Plus ancien
 path-error-not-found = Ce dossier est introuvable ou n’est plus disponible.
 path-error-access-denied = Dossier protégé (Droits administrateur requis)
+path-error-locked = Ce lecteur est verrouillé par BitLocker.
 path-error-failed = Impossible d’ouvrir ce dossier. Vérifiez le chemin et réessayez.
 path-error-server-no-answer = Le serveur n’a pas répondu à temps. Réessayez quand il sera joignable.
 
@@ -926,6 +927,7 @@ volume-password-title = Volume chiffré
 volume-password-prompt = « { $name } » est chiffré. Saisissez son mot de passe pour l’ouvrir.
 volume-locked = Verrouillé
 drive-no-file-system = Le mot de passe est correct, mais ce volume ne contient aucun système de fichiers à ouvrir directement.
+drive-unlock-window-failed = Impossible d’ouvrir la fenêtre de déverrouillage de Windows. { $detail }
 
 compression-fast = Rapide
 compression-normal = Équilibrée

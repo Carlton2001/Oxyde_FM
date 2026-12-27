@@ -996,6 +996,10 @@ impl OxydeApp {
                     let mut listed = false;
                     let mut vanished = false;
                     let mut locked = None;
+                    let drive_locked = matches!(
+                        result,
+                        Err(oxyde_core::models::CommandError::VolumeLocked(_))
+                    );
                     if let Some(tab) = this.tab_mut(&tab_id) {
                         if tab.path != path {
                             return;
@@ -1058,6 +1062,7 @@ impl OxydeApp {
                         this.leave_vanished_location(&tab_id, cx);
                         return;
                     }
+                    this.check_drive_lock(&path, drive_locked, cx);
                     if let Some(detail) = locked {
                         this.ask_listing_password(&tab_id, &path, &detail, cx);
                     }

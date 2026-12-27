@@ -441,6 +441,7 @@ date-older = Älter
 path-error-not-found = Dieser Ordner wurde nicht gefunden oder ist nicht mehr verfügbar.
 
 path-error-access-denied = Geschützter Ordner (Administratorrechte erforderlich)
+path-error-locked = Dieses Laufwerk ist durch BitLocker gesperrt.
 
 path-error-failed = Ordner konnte nicht geöffnet werden. Prüfen Sie den Pfad und versuchen Sie es erneut.
 path-error-server-no-answer = Der Server hat nicht rechtzeitig geantwortet. Versuchen Sie es erneut, sobald er erreichbar ist.
@@ -1146,6 +1147,7 @@ volume-password-title = Verschlüsselter Datenträger
 volume-password-prompt = „{ $name }“ ist verschlüsselt. Geben Sie das Passwort ein, um den Datenträger zu öffnen.
 volume-locked = Gesperrt
 drive-no-file-system = Das Passwort ist richtig, aber dieser Datenträger enthält kein Dateisystem, das sich direkt öffnen lässt.
+drive-unlock-window-failed = Das Entsperrfenster von Windows konnte nicht geöffnet werden. { $detail }
 
 
 compression-fast = Schnell

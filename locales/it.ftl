@@ -441,6 +441,7 @@ date-older = Più vecchio
 path-error-not-found = Questa cartella non è stata trovata o non è più disponibile.
 
 path-error-access-denied = Cartella protetta (Sono richiesti diritti di amministratore)
+path-error-locked = Questa unità è bloccata da BitLocker.
 
 path-error-failed = Impossibile aprire la cartella. Controlla il percorso e riprova.
 path-error-server-no-answer = Il server non ha risposto in tempo. Riprova quando sarà raggiungibile.
@@ -1146,6 +1147,7 @@ volume-password-title = Volume cifrato
 volume-password-prompt = «{ $name }» è cifrato. Inserisci la password per aprirlo.
 volume-locked = Bloccato
 drive-no-file-system = La password è corretta, ma questo volume non contiene alcun file system che si possa aprire direttamente.
+drive-unlock-window-failed = Impossibile aprire la finestra di sblocco di Windows. { $detail }
 
 
 compression-fast = Rapida

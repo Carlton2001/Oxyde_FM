@@ -8,12 +8,12 @@ use crate::app::{ContextMenuContent, ContextMenuInstance, DragTarget, FileDragDa
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::{pane_context_menu_items, with_grid_sort};
 use crate::date_groups::DisplayRow;
-use crate::i18n::{I18nContext, Language, Message};
+use crate::i18n::{I18nContext, Language};
 use crate::scale::{logical, rem_pixels};
 use crate::style::DetailsColumnWidths;
 use crate::style::TabularFigures;
 use crate::theme::OxydeTheme;
-use crate::workspace::{PaneState, TabLoadStatus};
+use crate::workspace::PaneState;
 use gpui::prelude::*;
 use gpui::*;
 
@@ -41,10 +41,7 @@ pub(super) fn render_details_file_list(
     };
     let rows = presentation.rows.clone();
     let count = (rows.len() + 1) as f32;
-    let protected_folder = matches!(
-        &active_tab.load_status,
-        TabLoadStatus::Error(Message::PathAccessDenied)
-    );
+    let barred = super::is_barred(active_tab);
     let empty_message = super::filter_status::list_message(active_tab, cx.i18n());
 
     let pane_size = view.pane_sizes.get(&pane_id).cloned().unwrap_or(Size {
@@ -658,10 +655,10 @@ pub(super) fn render_details_file_list(
         container = container.child(
             div()
                 .absolute()
-                .when(!protected_folder, |empty| {
+                .when(!barred, |empty| {
                     empty.top(px(crate::style::column_header_height() + logical(18.0)))
                 })
-                .when(protected_folder, |empty| {
+                .when(barred, |empty| {
                     empty
                         .top(px(crate::style::column_header_height()))
                         .bottom(px(status_bar_height()))
@@ -675,8 +672,9 @@ pub(super) fn render_details_file_list(
                 .text_size(rems(0.8125))
                 // A search's progress stays still while it counts.
                 .when(active_tab.is_duplicates(), |empty| empty.tabular_figures())
-                .child(if protected_folder {
-                    super::protected_folder_message(message, &theme).into_any_element()
+                .child(if barred {
+                    super::barred_message(message, active_tab, &pane_id, handle.clone(), cx)
+                        .into_any_element()
                 } else {
                     super::filter_status::empty_message(
                         message,

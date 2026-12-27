@@ -30,7 +30,8 @@ pub(super) fn letter(drive: &DriveInfo) -> Option<char> {
     root_letter(&drive.path)
 }
 
-fn root_letter(path: &str) -> Option<char> {
+/// The letter of a drive given by its root, `X:` or `X:\`.
+pub(super) fn root_letter(path: &str) -> Option<char> {
     let bytes = path.as_bytes();
     (bytes.len() <= 3
         && bytes.get(1) == Some(&b':')

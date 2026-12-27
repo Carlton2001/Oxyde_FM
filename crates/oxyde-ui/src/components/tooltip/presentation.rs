@@ -313,6 +313,14 @@ impl Render for DriveTooltip {
                     .child(self.drive.path.clone()),
             );
         }
+        if self.drive.locked {
+            body = body.child(
+                div()
+                    .text_size(DETAIL_SIZE)
+                    .text_color(theme.text_muted)
+                    .child(cx.i18n().text(Message::VolumeLocked)),
+            );
+        }
         if let Some((used, ratio)) = usage {
             let usage_color =
                 theme.drive_usage_color(self.drive.total_bytes, self.drive.free_bytes);
