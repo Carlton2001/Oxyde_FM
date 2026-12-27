@@ -1,5 +1,6 @@
 use crate::models::{CommandError, FolderSizeResult};
-use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
+use crate::platform::{follow_turbo_priority, MountPlace, RestoreNormalPriority, ThreadPriority};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
@@ -95,9 +96,9 @@ pub(crate) async fn calculate(
         if !path.is_dir() {
             return Err(CommandError::PathError("Path is not a directory".into()));
         }
-        // jwalk's par_bridge retains every worker in its pool until that walk
-        // ends. A second walk on the same pool would wait for the entire first
-        // directory, even though it already holds its own semaphore permit.
+        // Rayon workers take what comes from outside their pool last. A second
+        // walk on the same pool would wait for nearly the entire first directory,
+        // even though it already holds its own semaphore permit.
         let lane = SCAN_POOLS.acquire().map_err(CommandError::SystemError)?;
         let pool = lane
             .pool(
@@ -115,121 +116,105 @@ fn scan(
     cancellation: ScanCancellation,
     pool: Arc<rayon::ThreadPool>,
     turbo: Arc<AtomicBool>,
-    mut checkpoint: impl FnMut(),
+    checkpoint: impl Fn() + Sync,
 ) -> Result<FolderSizeResult, CommandError> {
     cancellation.check()?;
-    // Set every lane before jwalk starts its directory reads. Its workers also
-    // follow live transitions at checkpoints; no unrelated Rayon pool is touched.
-    pool.broadcast(|_| {
-        follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::Normal)
-    });
     let _restore_pool = RestorePoolPriority(pool.clone());
-    let _restore_caller = RestoreNormalPriority;
-    follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
-    let size = Arc::new(AtomicU64::new(0));
-    let folders = Arc::new(AtomicU64::new(0));
-    let files = Arc::new(AtomicU64::new(0));
-    let size_acc = size.clone();
-    let folders_acc = folders.clone();
-    let files_acc = files.clone();
-    let worker_cancel = cancellation.clone();
-    let worker_turbo = turbo.clone();
-    // Like Nautilus, a folder mounted inside (another file system, a bind mount) is
-    // counted but not entered.
-    let root_place = crate::platform::platform().mount_place(path);
-    let walker = jwalk::WalkDir::new(path)
-        .skip_hidden(false)
-        .follow_links(false)
-        .parallelism(jwalk::Parallelism::RayonExistingPool {
-            pool,
-            busy_timeout: None,
-        })
-        .process_read_dir(move |depth, path, _, children| {
-            follow_turbo_priority(worker_turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
-            if worker_cancel.cancelled() || excluded(path) {
-                children.clear();
-                return;
-            }
-            children.retain(|child| match child {
-                Ok(entry) => {
-                    !entry.file_type().is_symlink()
-                        && (!entry.file_type().is_dir() || !excluded(&entry.path()))
-                }
-                Err(_) => true,
-            });
-            if depth.is_none() {
-                return;
-            }
-            let (mut directory_size, mut directory_files, mut directory_folders) =
-                (0u64, 0u64, 0u64);
-            let listed = listed_file_sizes(path);
-            for entry in children.iter_mut().flatten() {
-                if worker_cancel.cancelled() {
-                    children.clear();
-                    return;
-                }
-                follow_turbo_priority(worker_turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
-                if entry.file_type().is_file() {
-                    if listed.is_none() {
-                        directory_files += 1;
-                        if let Ok(metadata) = entry.metadata() {
-                            directory_size = directory_size.saturating_add(metadata.len());
-                        }
-                    }
-                } else if entry.file_type().is_dir() {
-                    directory_folders += 1;
-                    if root_place.is_some_and(|root| {
-                        crate::platform::platform()
-                            .mount_place(&entry.path())
-                            .is_some_and(|place| !root.holds(place))
-                    }) {
-                        entry.read_children = None;
-                    }
-                }
-            }
-            if let Some((size, files)) = listed {
-                directory_size = size;
-                directory_files = files;
-            }
-            files_acc.fetch_add(directory_files, Ordering::Relaxed);
-            folders_acc.fetch_add(directory_folders, Ordering::Relaxed);
-            let _ = size_acc.try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
-                Some(value.saturating_add(directory_size))
-            });
-        });
-    for _ in walker {
-        checkpoint();
-        follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
-        cancellation.check()?;
+    let walk = Walk {
+        cancellation,
+        turbo,
+        root_place: crate::platform::platform().mount_place(path),
+        checkpoint,
+        size: AtomicU64::new(0),
+        folders: AtomicU64::new(0),
+        files: AtomicU64::new(0),
+    };
+    // A root that is itself a link is not entered either.
+    if !excluded(path) && std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
+        pool.scope(|scope| walk.visit(path, scope));
     }
-    cancellation.check()?;
+    walk.cancellation.check()?;
     Ok(FolderSizeResult {
-        size: size.load(Ordering::Relaxed),
-        folders_count: folders.load(Ordering::Relaxed),
-        files_count: files.load(Ordering::Relaxed),
+        size: walk.size.into_inner(),
+        folders_count: walk.folders.into_inner(),
+        files_count: walk.files.into_inner(),
     })
 }
 
-/// Size and count of the regular files directly in `path`, from one listing:
-/// on Windows it carries each size, where asking each entry opens the file.
-/// `None` elsewhere, or when the listing fails, to ask each entry instead.
-fn listed_file_sizes(path: &Path) -> Option<(u64, u64)> {
-    #[cfg(target_os = "windows")]
-    {
-        let (mut size, mut files) = (0u64, 0u64);
-        for entry in std::fs::read_dir(path).ok()? {
-            let entry = entry.ok()?;
-            if entry.file_type().ok()?.is_file() {
+/// What the folders of one walk share.
+struct Walk<C> {
+    cancellation: ScanCancellation,
+    turbo: Arc<AtomicBool>,
+    root_place: Option<MountPlace>,
+    /// Called for each entry read, before looking at the cancellation: for the tests.
+    checkpoint: C,
+    size: AtomicU64,
+    folders: AtomicU64,
+    files: AtomicU64,
+}
+
+impl<C: Fn() + Sync> Walk<C> {
+    /// Adds up one folder from a single listing: on Windows it carries each size, where
+    /// asking for them by path opens each file.
+    ///
+    /// Each subfolder is a task of its own, so that a deep tree costs no stack. A worker
+    /// takes its newest one first: only the siblings along its branch wait in memory.
+    fn visit<'walk>(&'walk self, folder: &Path, scope: &rayon::Scope<'walk>) {
+        self.follow_turbo();
+        if self.cancellation.cancelled() {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            return;
+        };
+        let (mut size, mut folders, mut files) = (0u64, 0u64, 0u64);
+        for entry in entries.flatten() {
+            (self.checkpoint)();
+            self.follow_turbo();
+            if self.cancellation.cancelled() {
+                return;
+            }
+            // A link or a junction is neither a file nor a folder here.
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_file() {
                 files += 1;
-                size = size.saturating_add(entry.metadata().ok()?.len());
+                if let Ok(metadata) = entry.metadata() {
+                    size = size.saturating_add(metadata.len());
+                }
+            } else if kind.is_dir() {
+                let path = entry.path();
+                if path.file_name().is_some_and(may_exclude) && excluded(&path) {
+                    continue;
+                }
+                folders += 1;
+                if !self.mounted_inside(&path) {
+                    scope.spawn(move |scope| self.visit(&path, scope));
+                }
             }
         }
-        Some((size, files))
+        self.files.fetch_add(files, Ordering::Relaxed);
+        self.folders.fetch_add(folders, Ordering::Relaxed);
+        let _ = self
+            .size
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |value| {
+                Some(value.saturating_add(size))
+            });
     }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = path;
-        None
+
+    fn follow_turbo(&self) {
+        follow_turbo_priority(self.turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
+    }
+
+    /// Like Nautilus, a folder mounted inside (another file system, a bind mount) is
+    /// counted but not entered.
+    fn mounted_inside(&self, folder: &Path) -> bool {
+        self.root_place.is_some_and(|root| {
+            crate::platform::platform()
+                .mount_place(folder)
+                .is_some_and(|place| !root.holds(place))
+        })
     }
 }
 
@@ -240,6 +225,9 @@ impl Drop for RestorePoolPriority {
     }
 }
 
+const EXCLUDED_NAME: &str = "system volume information";
+const EXCLUDED_BRANCH: [&str; 3] = ["microsoft", "windows", "containers"];
+
 /// Match whole components so similarly named user folders remain measurable.
 pub(crate) fn excluded(path: &Path) -> bool {
     let normalized = path
@@ -247,15 +235,26 @@ pub(crate) fn excluded(path: &Path) -> bool {
         .replace('\\', "/")
         .to_ascii_lowercase();
     let parts: Vec<_> = normalized.split('/').collect();
-    parts.contains(&"system volume information")
-        || parts
-            .windows(3)
-            .any(|parts| parts == ["microsoft", "windows", "containers"])
+    parts.contains(&EXCLUDED_NAME) || parts.windows(3).any(|parts| parts == EXCLUDED_BRANCH)
+}
+
+/// Whether a folder called `name` can be `excluded` while its parent is not, told without
+/// copying its path: it must end an excluded place. A Linux name may hold backslashes,
+/// which `excluded` takes for separators.
+fn may_exclude(name: &OsStr) -> bool {
+    let name = name.as_encoded_bytes();
+    name.eq_ignore_ascii_case(EXCLUDED_NAME.as_bytes())
+        || name.eq_ignore_ascii_case(EXCLUDED_BRANCH[2].as_bytes())
+        || name.contains(&b'\\')
 }
 
 #[cfg(test)]
 #[path = "folder_sizes/tests/turbo.rs"]
 mod turbo_tests;
+
+#[cfg(test)]
+#[path = "folder_sizes/tests/walk.rs"]
+mod walk_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "folder_sizes/tests/mounts.rs"]

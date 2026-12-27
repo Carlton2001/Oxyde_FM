@@ -12,7 +12,7 @@ fn live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane() {
     let pool = make_pool(4).unwrap();
     for initial in [false, true] {
         turbo.store(initial, Ordering::Relaxed);
-        let mut checkpoints = 0;
+        let checkpoints = AtomicU64::new(0);
         let result = scan(
             root.path(),
             ScanCancellation {
@@ -22,12 +22,12 @@ fn live_turbo_transitions_preserve_totals_and_allow_reusing_the_same_lane() {
             pool.clone(),
             turbo.clone(),
             || {
-                checkpoints += 1;
+                checkpoints.fetch_add(1, Ordering::Relaxed);
                 turbo.fetch_xor(true, Ordering::Relaxed);
             },
         )
         .unwrap();
-        assert!(checkpoints > 2);
+        assert!(checkpoints.into_inner() > 2);
         assert_eq!(result.size, 2080);
         assert_eq!(result.files_count, 64);
         assert_eq!(result.folders_count, 64);
@@ -44,7 +44,8 @@ fn each_mode_applies_its_priority_and_gives_the_pool_back_at_normal() {
         (false, ThreadPriority::LowIo),
         (true, ThreadPriority::Normal),
     ] {
-        let mut seen = Vec::new();
+        let seen = std::sync::Mutex::new(Vec::new());
+        let caller = current_thread_priority();
         scan(
             root.path(),
             ScanCancellation {
@@ -53,13 +54,16 @@ fn each_mode_applies_its_priority_and_gives_the_pool_back_at_normal() {
             },
             pool.clone(),
             Arc::new(AtomicBool::new(turbo)),
-            || seen.push(current_thread_priority()),
+            || seen.lock().unwrap().push(current_thread_priority()),
         )
         .unwrap();
+        let seen = seen.into_inner().unwrap();
         assert!(!seen.is_empty() && seen.iter().all(|priority| *priority == Some(expected)));
         let after = pool.broadcast(|_| current_thread_priority());
-        assert_eq!(after, [Some(ThreadPriority::Normal); 2]);
-        assert_eq!(current_thread_priority(), Some(ThreadPriority::Normal));
+        // A worker that read nothing may never have been touched.
+        assert!(after.contains(&Some(ThreadPriority::Normal)));
+        assert!(!after.contains(&Some(ThreadPriority::LowIo)));
+        assert_eq!(current_thread_priority(), caller);
     }
 }
 
