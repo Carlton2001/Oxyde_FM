@@ -425,6 +425,7 @@ impl WindowsPlatform {
             // Not joined: the thread can be sending this thread a message. It exits after its
             // next vsync, and drops its reference to the devices then.
             stop.store(true, Ordering::Release);
+            VSYNC_WAKE.wake();
         }
         self.inner.state.directx_devices.borrow_mut().take();
     }
@@ -445,6 +446,7 @@ impl WindowsPlatform {
             .name("VSyncProvider".to_owned())
             .spawn(move || {
                 let vsync_provider = VSyncProvider::new();
+                let mut rest = VSyncRest::new(&VSYNC_WAKE);
                 loop {
                     let signal_source = vsync_provider.wait_for_vsync();
                     let signal_at = PlatformFrameSignal::capture(scheduler::Instant::now);
@@ -466,8 +468,10 @@ impl WindowsPlatform {
                     let Some(all_windows) = all_windows.upgrade() else {
                         break;
                     };
+                    let mut any_presentable = false;
                     for hwnd in all_windows.read().iter() {
                         let presentable = is_window_presentable(hwnd.as_raw());
+                        any_presentable |= presentable;
                         if hwnd.presentable.swap(presentable, Ordering::Relaxed) != presentable {
                             unsafe {
                                 PostMessageW(
@@ -494,6 +498,10 @@ impl WindowsPlatform {
                                 .log_err();
                         }
                     }
+                    drop(all_windows);
+                    // Oxyde: without a window to present, invalidating them all at the
+                    // display's rate kept a minimized application busy for nothing.
+                    rest.end_turn(any_presentable);
                 }
             })
             .unwrap();
@@ -768,6 +776,8 @@ impl Platform for WindowsPlatform {
             frame_signal: window.state.frame_signal.clone(),
             presentable: AtomicBool::new(false),
         });
+        // Oxyde: its first `WM_SHOWWINDOW` came before the vsync thread could see it.
+        VSYNC_WAKE.wake();
 
         Ok(Box::new(window))
     }
@@ -1471,6 +1481,7 @@ impl Drop for WindowsPlatform {
     fn drop(&mut self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
             stop.store(true, Ordering::Release);
+            VSYNC_WAKE.wake();
         }
         unsafe {
             if let Some(notification) = self.suspend_resume_notification.borrow_mut().take() {

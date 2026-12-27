@@ -15,7 +15,7 @@ added to Oxyde. `Cargo.toml` selects this copy through a source patch.
 
 Local source changes are the atlas upload below (`src/directx_atlas.rs`, its pure
 `atlas_upload.rs` validation helper, and one module declaration), the pointer
-tracking and the minimize/restore fixes described after it.
+tracking, the minimize/restore fixes and the vsync rest described after it.
 
 Atlas upload:
 
@@ -73,3 +73,19 @@ Renderer resize on restore (`src/events.rs`, marked `Oxyde:`):
   again. Windows 11 did not send it (a sized `SetWindowPos` on the minimized
   window, a display scale change); older versions were not checked. The callback
   is now set aside only when present.
+
+Vsync rest (`src/vsync_rest.rs`, one module declaration, call sites in
+`src/platform.rs` and `src/events.rs`, marked `Oxyde:`):
+
+- Upstream's vsync thread invalidates every window at the display's rate, even
+  when none can be presented. An idle, minimized Oxyde used about 4 % of a core
+  and 4,000 context switches a second at 240 Hz.
+- Without a presentable window (minimized, hidden, cloaked by another virtual
+  desktop, or none open), the thread now turns every 100 ms, after 500 ms more at
+  full rate. `WM_SIZE`, `WM_SHOWWINDOW`, an activation, a new window and the end of
+  the thread wake it at once. Uncloaking sends no message: the 100 ms bound it.
+- A window merely covered by others still counts as presentable: Windows does not
+  report it.
+
+The tests live in `src/tests/vsync_rest.rs` and run like the atlas ones, with
+`rustc --test src/vsync_rest.rs --edition 2024 -o <test.exe>`.

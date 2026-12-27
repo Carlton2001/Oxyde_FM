@@ -850,6 +850,8 @@ impl WindowsWindowInner {
         // (especially the Alt key) because Windows doesn't always send key-up events to
         // windows that have lost focus.
         if activated {
+            // Oxyde: activating a window can switch to its virtual desktop.
+            VSYNC_WAKE.wake();
             this.state.last_reported_modifiers.set(None);
             this.state.last_reported_capslock.set(None);
 
@@ -1336,6 +1338,8 @@ impl WindowsWindowInner {
     // update completes, as activation does. The state is read at delivery so
     // a burst of messages collapses to the final value.
     fn report_visibility(self: &Rc<Self>) {
+        // Oxyde: the vsync thread rests while no window can be presented.
+        VSYNC_WAKE.wake();
         if self.state.last_visibility.get().is_none() {
             return;
         }
