@@ -3,7 +3,7 @@ use super::*;
 /// Names differing only by case reach one file on vfat, exFAT or a casefold folder:
 /// `OXYDE_TEST_CASELESS=<mount>[:<mount>…]`.
 #[test]
-fn names_differing_by_case_collide_where_the_destination_ignores_case() {
+fn names_differing_by_case_are_told_apart_where_the_destination_ignores_case() {
     let Some(mounts) = std::env::var_os("OXYDE_TEST_CASELESS") else {
         return;
     };
@@ -16,19 +16,17 @@ fn names_differing_by_case_collide_where_the_destination_ignores_case() {
         std::fs::write(&upper, b"upper").unwrap();
         std::fs::write(&lower, b"lower").unwrap();
         let op = operation();
-        let error = FileOperationManager::perform_copy(
+        FileOperationManager::perform_copy(
             &op,
             vec![upper.clone(), lower.clone()],
             Some(target.path().to_path_buf()),
             false,
             None,
         )
-        .unwrap_err();
-        assert!(
-            error.contains("Transfer destination collision"),
-            "{}: {error}",
-            mount.display()
-        );
-        assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 0);
+        .unwrap();
+        for (name, content) in [("Report.txt", "upper"), ("report (2).txt", "lower")] {
+            let arrived = std::fs::read_to_string(target.path().join(name)).unwrap();
+            assert_eq!(arrived, content, "{}", mount.display());
+        }
     }
 }

@@ -1,24 +1,5 @@
 use std::fmt;
 
-/// Stable cause retained through the string-based operation status.
-#[derive(Debug)]
-pub struct TransferDestinationCollision {
-    pub path: String,
-}
-impl fmt::Display for TransferDestinationCollision {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "Transfer destination collision: {}", self.path)
-    }
-}
-impl std::error::Error for TransferDestinationCollision {}
-impl TransferDestinationCollision {
-    pub fn from_message(message: &str) -> Option<&str> {
-        message
-            .split_once("Transfer destination collision: ")
-            .map(|(_, path)| path)
-    }
-}
-
 /// A permanent deletion that would enter another file system or a mount (bind mount,
 /// subvolume) inside the selection: refused, the other side kept.
 #[derive(Debug)]
@@ -217,6 +198,10 @@ pub const MOVED_COPY_GONE: &str = "The copy is no longer at its destination";
 pub const MOVED_SOURCE_CHANGED: &str = "Copied move source changed";
 /// A transfer into one of its own sources, refused before any write.
 pub const DESTINATION_INSIDE_SOURCE: &str = "is inside source";
+/// A name was taken since the user answered about the others: they have to be asked again,
+/// before any write.
+pub const DESTINATION_CHANGED: &str =
+    "Destination changed while the operation was waiting; retry the transfer to resolve new conflicts";
 /// Two selected sources where one contains the other, refused before any write.
 pub const OVERLAPPING_SOURCES: &str = "Overlapping source paths are not supported";
 /// A volume that gives its files no identity, outside the network volumes identified by

@@ -50,6 +50,17 @@ fn retry_takes_only_untouched_sources_with_their_decisions_and_settings() {
 }
 
 #[test]
+fn a_retry_keeps_the_decisions_below_a_name_that_is_no_text() {
+    let mut op = failed_copy(&["first"]);
+    let source = crate::utils::path_text::decode("second\0D800\0FF");
+    assert!(source.to_str().is_none());
+    let inner = crate::utils::path_text::encode(&source.join("inner"));
+    op.resolutions = Some(HashMap::from([(inner.clone(), ConflictAction::Skip)]));
+    let retry = op.again(vec![source]);
+    assert_eq!(retry.resolutions.unwrap()[&inner], ConflictAction::Skip);
+}
+
+#[test]
 fn retry_is_refused_while_a_source_may_hold_part_of_the_work() {
     let mut op = failed_copy(&["first", "second"]);
     op.item_plan(Path::new("first"), "target/first".into(), 2, false, false);

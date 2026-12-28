@@ -6,6 +6,7 @@ use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
 use super::planned::Planned;
 use crate::platform::DirectoryAttributes;
 use crate::systems::destination_tree::DestinationTree;
+use crate::systems::given_names::{follow, GivenNames};
 use crate::systems::source_directories::SourceDirectories;
 use std::{
     collections::{HashMap, HashSet},
@@ -15,56 +16,77 @@ use std::{
 };
 
 impl FileOperationManager {
-    /// `fresh` are copies beside their sources, which take a name of their own.
+    /// Those of `names` are to be new: any other merges into the one that has its name.
+    /// `attributes` holds what each takes from its source.
     pub(super) fn create_directories(
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         planned: &mut Planned,
-        fresh: &[PathBuf],
-        source_directories: &mut SourceDirectories,
+        names: &GivenNames,
+        (source_directories, attributes): (
+            &mut SourceDirectories,
+            &mut HashMap<PathBuf, DirectoryAttributes>,
+        ),
         failures: &Failures,
         is_move: bool,
     ) -> Result<(), String> {
         let cancel = op.lock().unwrap().cancel_flag.clone();
-        let mut left: Vec<&Path> = Vec::new();
-        let directories = std::mem::take(&mut planned.directories);
-        for (source, directory) in &directories {
+        let mut left: Vec<PathBuf> = Vec::new();
+        for index in 0..planned.directories.len() {
             if cancel.load(Ordering::Relaxed) {
                 break;
             }
+            let (source, mut directory) = planned.directories[index].clone();
+            let source = source.as_path();
             if left.iter().any(|folder| source.starts_with(folder)) {
                 continue;
             }
-            op.lock().unwrap().item_directory(directory, false);
+            op.lock().unwrap().item_directory(source, false);
             loop {
                 let record = &mut |created: &Path| {
                     Self::record_created_copy_directory(op, tree, created, is_move)
                 };
-                let refused = if fresh.contains(directory) {
-                    let reserved = tree.reserve_copy_directory(directory, record);
+                let checkpoint = &mut || Self::archive_checkpoint(op).map_err(io::Error::other);
+                let refused = if names.gave(&directory) {
+                    let reserved = tree.reserve_copy_directory(&directory, checkpoint, record);
                     reserved.map_err(|error| (error, "Cannot create new copy directory"))
                 } else {
-                    let checkpoint = &mut || Self::archive_checkpoint(op).map_err(io::Error::other);
-                    let ensured = tree.ensure_directory(directory, checkpoint, record);
+                    let ensured = tree.ensure_directory(&directory, checkpoint, record);
                     ensured
                         .map(|_| ())
                         .map_err(|error| (error, "Cannot create directory"))
                 };
                 let Err((error, failed)) = refused else {
-                    op.lock().unwrap().item_directory(directory, true);
+                    op.lock().unwrap().item_directory(source, true);
                     break;
                 };
+                if let Some(next) = Self::another_name(op, names, (source, &directory), &error) {
+                    planned.renamed(&directory, &next);
+                    let below = |place: &Path| place.strip_prefix(tree.path()).map(PathBuf::from);
+                    if let (Ok(from), Ok(to)) = (below(&directory), below(&next)) {
+                        let mut operation = op.lock().unwrap();
+                        operation.left_out_follows(source, &from, &to);
+                    }
+                    source_directories.renamed(&directory, &next);
+                    let moved = std::mem::take(attributes).into_iter();
+                    let moved = moved.map(|(mut place, kept)| {
+                        follow(&mut place, &directory, &next);
+                        (place, kept)
+                    });
+                    *attributes = moved.collect();
+                    directory = next;
+                    continue;
+                }
                 let message = format!("{failed} {directory:?}: {error}");
                 let next = planned.directory_refused(
                     op,
                     failures,
-                    &directories,
-                    (source, directory),
+                    (source, &directory),
                     Refusal::new(error, message),
                     source_directories,
                 )?;
                 if next == Next::LeftOut {
-                    left.push(source);
+                    left.push(source.to_path_buf());
                     break;
                 }
             }

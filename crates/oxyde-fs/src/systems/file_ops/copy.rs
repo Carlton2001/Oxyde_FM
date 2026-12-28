@@ -2,21 +2,24 @@ mod concurrency;
 mod destinations;
 mod directories;
 mod links;
+mod places;
 mod planned;
 mod renames;
 mod whole_moves;
 mod worker;
 
 pub use concurrency::with_copy_workers_for_benchmark;
-pub(super) use destinations::validate as validate_destinations;
+pub(super) use destinations::Destinations;
 
+use self::places::{Batch, Folder, Places};
 use super::archives::archive_operations;
+use super::decisions::Decisions;
 use super::failures::{Failure, Failures, Next, Refusal};
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::error::FilesNotGiven;
-use crate::models::transaction::HistoryFileIdentity;
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
+use crate::systems::given_names::{on_disk, GivenNames, Reason};
 use crate::systems::kept_handles::HandleRoom;
 use crate::systems::transfer_naming::target_in;
 use std::collections::HashMap;
@@ -235,12 +238,12 @@ impl FileOperationManager {
             resolutions,
             trash_entries,
             deferred_moves,
-            &HashMap::new(),
+            None,
         )
     }
 
-    /// `opened` holds the folders a whole rename could not move, with their identity:
-    /// they go item by item.
+    /// `opened` holds the folders a whole rename could not move, which go item by item,
+    /// and the names already given.
     #[allow(clippy::too_many_arguments)]
     fn transfer_items(
         op: &Arc<Mutex<FileOperation>>,
@@ -252,7 +255,7 @@ impl FileOperationManager {
         deferred_moves: Option<
             Arc<Mutex<crate::systems::archive_move_sources::ArchiveMoveSources>>,
         >,
-        opened: &HashMap<PathBuf, HistoryFileIdentity>,
+        opened: Option<(&whole_moves::Opened, GivenNames)>,
     ) -> Result<(), String> {
         // The first entry wins when a path is listed twice, as a linear search did.
         let originals: std::collections::HashMap<&Path, &Path> = trash_entries
@@ -368,7 +371,8 @@ impl FileOperationManager {
                 left_out += 1;
                 continue;
             };
-            if let Some(expected) = opened.get(source) {
+            let planned = opened.as_ref().and_then(|(folders, _)| folders.get(source));
+            if let Some((expected, _)) = planned {
                 if selected.directory_identity().ok() != Some(*expected) {
                     return Err(
                         crate::models::error::SourceSelectionFailure::changed(source).to_string(),
@@ -399,15 +403,6 @@ impl FileOperationManager {
             "copy_source_selection op={} selected_roots={} wall_s={:.6}",
             op.lock().unwrap().id, sources.len(), selection_started.elapsed().as_secs_f64());
 
-        if !trash_entries.is_empty() {
-            let mut names = std::collections::HashSet::new();
-            for source in &sources {
-                let name = source_name(source)?.to_string_lossy().to_lowercase();
-                if !names.insert(name) {
-                    return Err("Selected trash items have the same original name; transfer them separately".into());
-                }
-            }
-        }
         let mut total_bytes = 0;
         let mut total_files = left_out;
 
@@ -421,10 +416,14 @@ impl FileOperationManager {
         let mut planned = planned::Planned::default();
         let mut directory_sources = HashMap::new();
         let mut whole_folders = Vec::new();
+        let rules = crate::platform::platform()
+            .file_name_rules(destination_tree.directory())
+            .map_err(|error| error.to_string())?;
         // Folders of one name selected in several places merge into one destination.
         let mut shared_names = HashMap::new();
-        for source in &sources {
-            *shared_names.entry(source_name(source)?).or_insert(0) += 1;
+        for folder in selected_sources.iter().filter(|source| source.is_dir()) {
+            let name = rules.key(&source_name(folder.path())?);
+            *shared_names.entry(name).or_insert(0) += 1;
         }
         let archive_destination = op
             .lock()
@@ -434,12 +433,21 @@ impl FileOperationManager {
             .any(|(root, _)| target_dir.starts_with(root));
         let mut source_directories =
             crate::systems::source_directories::SourceDirectories::counted_in(room.clone());
-        let mut reserved_copy_names = std::collections::HashSet::new();
-        let mut fresh_copy_directories = Vec::new();
-        let (copy_name_suffix, folders) = {
+        let (names, folders, decisions) = {
             let locked = op.lock().unwrap();
-            (locked.copy_name_suffix.clone(), locked.folders.clone())
+            let names = opened.as_ref().map(|(_, names)| names.clone());
+            let names = names.unwrap_or_else(|| GivenNames::new(&locked.copy_name_suffix, rules));
+            let decisions = Decisions::new(resolutions.as_ref(), !locked.folders.is_empty());
+            (names, locked.folders.clone(), decisions)
         };
+        let settles = |path: &Path| failures.asks() || names.gave(path);
+        let places = Destinations::new(&target_dir, &settles).map_err(|error| error.to_string())?;
+        let mut roots = Vec::with_capacity(sources.len());
+        for source in &sources {
+            let destination = Self::planned_root(op, &target_dir, source, &source_name(source)?);
+            roots.push((source.clone(), destination));
+        }
+        let batch = Batch::new(op, &names, &decisions, places, roots);
 
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
@@ -458,22 +466,22 @@ impl FileOperationManager {
                 || (dest_root.exists()
                     && std::fs::canonicalize(&dest_root)
                         .is_ok_and(|destination| destination == *canonical_src));
-            if self_transfer {
-                if is_move {
-                    op.lock().unwrap().item_skipped(src);
-                    continue;
-                }
-                dest_root = crate::systems::transfer_naming::copy_name(
-                    src,
-                    &dest_folder,
-                    selected.is_dir(),
-                    &copy_name_suffix,
-                    &mut reserved_copy_names,
-                )
-                .map_err(|error| error.to_string())?;
-                if selected.is_dir() {
-                    fresh_copy_directories.push(dest_root.clone());
-                }
+            if self_transfer && is_move {
+                op.lock().unwrap().item_skipped(src);
+                continue;
+            }
+            let planned_before = opened.as_ref().and_then(|(folders, _)| folders.get(src));
+            if let Some((_, destination)) = planned_before {
+                dest_root = destination.clone();
+            } else if self_transfer {
+                dest_root = names
+                    .give(
+                        &dest_root,
+                        selected.is_dir(),
+                        Reason::BesideSource,
+                        &mut on_disk,
+                    )
+                    .map_err(|error| error.to_string())?;
             }
             if let Some(folder) = folder.filter(|_| is_move) {
                 for (path, moved) in super::retry::moved_folders(src, &dest_root, folder) {
@@ -487,37 +495,43 @@ impl FileOperationManager {
                     })?;
                 }
             }
+            let named = names.gave(&dest_root);
+            let mut places = Places::new(&batch, src, dest_root, named);
             // As Explorer and Nautilus, a folder is renamed whole when its name is free on
             // the same volume; a merge, another volume, the trash or an archive keep the
             // item-by-item path.
-            if is_move
+            let renames = is_move
                 && selected.is_dir()
-                && !opened.contains_key(src)
-                && !self_transfer
-                && shared_names.get(&source_name(src)?) == Some(&1)
+                && planned_before.is_none()
                 && trash_entries.is_empty()
                 && deferred_moves.is_none()
                 && !archive_destination
                 && op.lock().unwrap().archive_path_mappings.is_empty()
                 && (folder.is_none() || dest_folder.is_dir())
-                && dest_root
+                && matches!(places.folder(src)?, Folder::Goes(_));
+            let shared = shared_names.get(&rules.key(&source_name(src)?)) > Some(&1);
+            if renames
+                && places.whole(shared)
+                && places
+                    .destination()
                     .symlink_metadata()
                     .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
                 && selected
                     .renames_into(destination_tree.directory())
                     .unwrap_or(false)
             {
+                let destination = places.destination().to_path_buf();
                 total_files += 1;
                 op.lock()
                     .unwrap()
-                    .item_plan(src, dest_root.clone(), 1, false, false);
+                    .item_plan(src, destination.clone(), 1, false, false);
                 let identity = selected
                     .directory_identity()
                     .map_err(|error| format!("Cannot hold source {:?}: {error}", src))?;
                 whole_folders.push(whole_moves::WholeFolder {
                     source: src.to_path_buf(),
                     identity,
-                    destination: dest_root,
+                    destination,
                 });
                 continue;
             }
@@ -529,12 +543,6 @@ impl FileOperationManager {
                 .iter()
                 .map(|(root, _)| root.clone())
                 .collect();
-            let place = |path: &Path| -> Result<PathBuf, String> {
-                let relative = path.strip_prefix(src).map_err(|error| error.to_string())?;
-                Ok(relative
-                    .iter()
-                    .fold(dest_root.clone(), |folder, name| target_in(&folder, name)))
-            };
             let mut walker =
                 crate::systems::source_selection::SourceWalk::new(selected.clone()).naming_unread();
             loop {
@@ -560,7 +568,7 @@ impl FileOperationManager {
                             return Err(format!("Cannot enumerate source {:?}: {error}", src));
                         };
                         let message = format!("Cannot enumerate source {path:?}: {error}");
-                        let dest_path = place(path)?;
+                        let dest_path = places.of(path)?;
                         let failure = Failure {
                             step: planned::step(op),
                             source: path,
@@ -594,10 +602,10 @@ impl FileOperationManager {
                     Self::verify_archive_item(op, &entry.resolved_path(), &file)
                         .map_err(|e| e.to_string())?;
                 }
-                let dest_path = place(entry.path())?;
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &mut archive_budget {
-                    let name = dest_path
+                    let name = places
+                        .of(entry.path())?
                         .strip_prefix(&target_dir)
                         .map_err(|e| e.to_string())?
                         .to_string_lossy()
@@ -605,17 +613,21 @@ impl FileOperationManager {
                     budget.entry(&name, entry.size())?;
                 }
                 if entry.is_dir() {
-                    if dest_path.exists() && !dest_path.is_dir() {
-                        let replace = resolutions
-                            .as_ref()
-                            .and_then(|map| Self::get_resolution(entry.path(), map))
-                            == Some(ConflictAction::Replace);
-                        if !replace {
+                    let dest_path = match places.folder(entry.path())? {
+                        Folder::Goes(place) => place,
+                        Folder::Opened(place) => {
+                            skipped = true;
+                            planned
+                                .directories
+                                .push((entry.path().to_path_buf(), place));
+                            continue;
+                        }
+                        Folder::Left => {
                             skipped = true;
                             walker.skip_current_dir();
                             continue;
                         }
-                    }
+                    };
                     let mut held = !is_move && deferred_moves.is_none();
                     while !held {
                         let captured = entry.capture_directory(&dest_path, &mut source_directories);
@@ -663,8 +675,9 @@ impl FileOperationManager {
                 if let Some(link) = entry.link() {
                     let archived = deferred_moves.is_some() || archive_destination;
                     if link.goes_quietly(&sources) {
-                        if is_move && !archived {
+                        if is_move && !archived && !decisions.skips(entry.path()) {
                             total_files += 1;
+                            let dest_path = places.of(entry.path())?;
                             planned.quiet.push((link.clone(), dest_path, false));
                         } else {
                             skipped |= entry.path() == src;
@@ -677,34 +690,20 @@ impl FileOperationManager {
                                 .to_string(),
                         );
                     }
-                    // A broken link at the destination still occupies its name.
-                    let replace_existing = !self_transfer && dest_path.symlink_metadata().is_ok();
-                    if replace_existing
-                        && resolutions
-                            .as_ref()
-                            .and_then(|map| Self::get_resolution(entry.path(), map))
-                            != Some(ConflictAction::Replace)
-                    {
+                    let Some((dest_path, replace_existing)) = places.item(entry.path())? else {
                         skipped = true;
                         continue;
-                    }
+                    };
                     total_files += 1;
                     planned
                         .links
                         .push((link.clone(), dest_path, replace_existing));
                     continue;
                 }
-                // A broken link occupies the name too: never publish blindly onto it.
-                let replace_existing = !self_transfer && dest_path.symlink_metadata().is_ok();
-                if replace_existing
-                    && resolutions
-                        .as_ref()
-                        .and_then(|map| Self::get_resolution(entry.path(), map))
-                        != Some(ConflictAction::Replace)
-                {
+                let Some((dest_path, replace_existing)) = places.item(entry.path())? else {
                     skipped = true;
                     continue;
-                }
+                };
                 let file = entry.into_file().map_err(|error| error.to_string())?;
                 total_bytes += file.size;
                 total_files += 1;
@@ -713,26 +712,16 @@ impl FileOperationManager {
             total_files += left_below;
             op.lock().unwrap().item_plan(
                 src,
-                dest_root,
+                places.destination().to_path_buf(),
                 planned.len() - first_planned + left_below,
                 skipped,
                 is_move && selected.is_dir(),
             );
         }
 
-        destinations::validate(
-            &target_dir,
-            planned.directories.iter().map(|(_, folder)| folder),
-            planned
-                .files
-                .iter()
-                .map(|(_, destination, _)| destination)
-                .chain(planned.links.iter().map(|(_, destination, _)| destination))
-                .chain(whole_folders.iter().map(|folder| &folder.destination)),
-            failures.asks(),
-            &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-        )
-        .map_err(|error| error.to_string())?;
+        Self::archive_checkpoint(op)?;
+        // No folder of the destination stays open while it changes.
+        drop(batch);
 
         // All that the transfer will keep open, set aside before it creates anything.
         let kept_files = if deferred_moves.is_some() {
@@ -810,6 +799,7 @@ impl FileOperationManager {
         let opened = Self::move_whole_directories(
             op,
             &mut whole_folders,
+            &names,
             &failures,
             &processed_files_atomic,
         )?;
@@ -836,7 +826,7 @@ impl FileOperationManager {
                 resolutions,
                 trash_entries,
                 None,
-                &opened,
+                Some((&opened, names.clone())),
             )?;
             // It planned and counted those folders alone.
             let mut locked = op.lock().unwrap();
@@ -851,8 +841,8 @@ impl FileOperationManager {
             op,
             &destination_tree,
             &mut planned,
-            &fresh_copy_directories,
-            &mut source_directories,
+            &names,
+            (&mut source_directories, &mut directory_sources),
             &failures,
             is_move,
         )?;
@@ -860,6 +850,7 @@ impl FileOperationManager {
             op,
             &destination_tree,
             planned.links,
+            &names,
             &failures,
             &processed_files_atomic,
             is_move,
@@ -870,6 +861,7 @@ impl FileOperationManager {
                 op,
                 &destination_tree,
                 planned.files,
+                &names,
                 &failures,
                 (&processed_bytes_atomic, &processed_files_atomic),
                 &copy_stages,
@@ -921,6 +913,7 @@ impl FileOperationManager {
             let working = working.clone();
             let durability = durability.clone();
             let files = files_to_process_arc.clone();
+            let names = names.clone();
             let processed_bytes = processed_bytes_atomic.clone();
             let processed_files = processed_files_atomic.clone();
             let cancel = cancel_flag.clone();
@@ -946,6 +939,7 @@ impl FileOperationManager {
                         num_tasks,
                         is_move,
                         files,
+                        names,
                         processed_bytes,
                         processed_files,
                         cancel,
@@ -1037,6 +1031,7 @@ impl FileOperationManager {
             op,
             &destination_tree,
             planned.quiet,
+            &names,
             &failures,
             &processed_files_atomic,
             is_move,

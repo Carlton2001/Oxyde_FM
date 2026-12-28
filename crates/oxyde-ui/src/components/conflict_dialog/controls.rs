@@ -1,4 +1,4 @@
-use super::rules::{decision, filtered_indices};
+use super::rules::{decision, filtered_indices, kept_with};
 use crate::app::{OxydeApp, PendingFileOperation};
 use crate::elements::button::action;
 use crate::elements::button::{button_style, ButtonVariant};
@@ -8,6 +8,17 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_platform_api::models::ConflictAction;
 use std::collections::HashSet;
+
+pub(super) const KEEP_BOTH_ICON: &str = "icons/copy-plus.svg";
+
+/// The name of a decision, as its button gives it.
+pub(super) fn action_label(action: ConflictAction) -> Message {
+    match action {
+        ConflictAction::Replace => Message::ConflictReplace,
+        ConflictAction::KeepBoth => Message::ConflictKeepBoth,
+        ConflictAction::Skip => Message::ConflictSkip,
+    }
+}
 
 pub(super) fn visible(p: &PendingFileOperation) -> Vec<usize> {
     filtered_indices(&p.conflicts, &p.dialog)
@@ -34,23 +45,20 @@ pub(super) fn choose(handle: &Entity<OxydeApp>, action: ConflictAction, all: boo
         let Some(p) = app.pending_file_operations.front_mut() else {
             return;
         };
-        let indices = if all {
-            if p.dialog.advanced {
-                visible(p)
-            } else {
-                (0..p.conflicts.len()).collect()
-            }
-        } else {
-            vec![p.dialog.selected]
+        let indices = match all {
+            true => p.dialog.unsettled(&p.conflicts).map(|(i, _)| i).collect(),
+            false => vec![p.dialog.selected],
         };
         p.dialog.record_choices(&p.conflicts, &indices, action);
         let visible_indices: HashSet<_> = visible(p).into_iter().collect();
         let next = (p.dialog.selected + 1..p.conflicts.len())
             .chain(0..p.dialog.selected)
             .find(|&i| {
-                (decision(&p.dialog, &p.conflicts[i].source.path).is_none()
+                let path = &p.conflicts[i].source.path;
+                (decision(&p.dialog, path).is_none()
                     || (p.dialog.advanced
-                        && p.dialog.automatic.contains(&p.conflicts[i].source.path)))
+                        && p.dialog.automatic.contains(path)
+                        && kept_with(&p.dialog, path).is_none()))
                     && (!p.dialog.advanced || visible_indices.contains(&i))
             });
         if let Some(i) = next {
@@ -86,6 +94,7 @@ pub(super) fn button_with_label(
     let t = *cx.theme();
     let icon = match message {
         Message::ConflictSkip => Some("icons/ban.svg"),
+        Message::ConflictKeepBoth => Some(KEEP_BOTH_ICON),
         Message::ConflictReplace => Some("icons/check.svg"),
         Message::ConflictAdvanced => Some("icons/settings-2.svg"),
         _ => None,

@@ -84,12 +84,16 @@ fn directory_copy_refuses_a_nested_destination_junction_before_creation() {
     std::fs::write(outside.join("witness"), b"outside witness").unwrap();
     crate::platform::windows_reparse_tests::junction(&target.join("source"), &outside);
     let op = operation();
+    let decided = (
+        source.to_string_lossy().into_owned(),
+        ConflictAction::Replace,
+    );
     let result = FileOperationManager::perform_copy(
         &op,
         vec![source.clone()],
         Some(target.clone()),
         false,
-        None,
+        Some(HashMap::from([decided])),
     );
     let created_outside = outside.join("nested").exists();
     std::fs::remove_dir(target.join("source")).unwrap();

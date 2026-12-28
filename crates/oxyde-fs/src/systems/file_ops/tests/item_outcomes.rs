@@ -34,7 +34,7 @@ fn cancellation_keeps_proven_success_separate_from_partial_and_unstarted() {
 fn directory_with_unfinished_or_skipped_descendants_is_not_completed() {
     let mut op = operation();
     op.item_plan(Path::new("first"), "target/first".into(), 3, false, false);
-    op.item_directory(Path::new("target/first"), true);
+    op.item_directory(Path::new("first"), true);
     op.item_done(Path::new("first/a"));
     op.status = OpStatus::Cancelled;
     assert_eq!(
@@ -59,7 +59,7 @@ fn moved_directory_requires_source_removal_and_conflict_skips_stay_distinct() {
     op.op_type = FileOpType::Move;
     op.item_plan(Path::new("first"), "target/first".into(), 1, false, true);
     op.item_directory_created(Path::new("target/first"));
-    op.item_directory(Path::new("target/first"), true);
+    op.item_directory(Path::new("first"), true);
     op.item_skipped(Path::new("second"));
     op.status = OpStatus::Cancelled;
     assert_eq!(

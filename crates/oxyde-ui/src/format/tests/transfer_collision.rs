@@ -1,22 +1,14 @@
 use super::*;
 
 #[test]
-fn destination_collision_is_translated_and_preserves_the_literal_path() {
-    use crate::i18n::{FluentArgs, I18n, Message};
-    let path = "C:\\école\\日本語 { $path }.txt";
-    let failure = oxyde_core::models::error::TransferDestinationCollision { path: path.into() };
+fn a_name_taken_since_the_answers_is_explained_in_every_language() {
+    use crate::i18n::{I18n, Message};
+    use oxyde_core::models::error::DESTINATION_CHANGED;
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
-        let translated = error_detail(&failure.to_string(), &i18n);
-        let mut args = FluentArgs::new();
-        args.set("path", path);
-        assert_eq!(
-            translated,
-            i18n.text_with_args(Message::TransferDestinationCollision, &args)
-        );
-        assert!(translated.contains(path));
-        assert!(!translated.contains("Transfer destination collision:"));
-        assert!(!translated.starts_with('['));
+        let translated = error_detail(DESTINATION_CHANGED, &i18n);
+        assert_eq!(translated, i18n.text(Message::TransferDestinationChanged));
+        assert!(!translated.contains(DESTINATION_CHANGED) && !translated.starts_with('['));
     }
 }
 

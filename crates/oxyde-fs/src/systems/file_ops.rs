@@ -12,6 +12,7 @@ use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriori
 
 pub mod archives;
 mod copy;
+mod decisions;
 mod delete;
 mod device_conversion;
 mod execution;
@@ -476,27 +477,6 @@ impl FileOperationManager {
     pub fn next_change(&self) -> impl std::future::Future<Output = ()> + Send + 'static {
         let scheduler = self.scheduler.clone();
         async move { scheduler.changed.notified().await }
-    }
-
-    fn get_resolution(
-        path: &std::path::Path,
-        resolutions: &HashMap<String, ConflictAction>,
-    ) -> Option<ConflictAction> {
-        let path_str = path.to_string_lossy().to_string();
-        if let Some(&action) = resolutions.get(&path_str) {
-            return Some(action);
-        }
-
-        // Check ancestors
-        let mut current = path.parent();
-        while let Some(parent) = current {
-            let parent_str = parent.to_string_lossy().to_string();
-            if let Some(&action) = resolutions.get(&parent_str) {
-                return Some(action);
-            }
-            current = parent.parent();
-        }
-        None
     }
 
     /// Honour pause, cancellation, priority and any pending view cleanup failure.

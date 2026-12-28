@@ -1,10 +1,10 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-/// Two sources that would replace the same file are refused before anything is copied, even
-/// where the folder that holds it cannot be opened.
+/// Of two sources of one name, only one takes it, even where the folder that holds it cannot
+/// be opened.
 #[test]
-fn a_name_taken_twice_is_refused_in_a_folder_that_cannot_be_opened() {
+fn a_name_is_taken_once_in_a_folder_that_cannot_be_opened() {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("album");
     std::fs::create_dir(&folder).unwrap();
@@ -15,21 +15,14 @@ fn a_name_taken_twice_is_refused_in_a_folder_that_cannot_be_opened() {
     let mode = |mode| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(mode));
     mode(0).unwrap();
     let photo = folder.join("photo.jpg");
-    let check = |files: &[&PathBuf], asks| {
-        let files = files.iter().copied();
-        validate(root.path(), [&folder].into_iter(), files, asks, &mut || {
-            Ok(())
-        })
+    let take = |asks: bool| {
+        let asks = |_: &Path| asks;
+        let mut places = Destinations::new(root.path(), &asks).unwrap();
+        [0; 2].map(|_| places.take(&photo, false, &mut || Ok(())))
     };
-    let once = check(&[&photo], true);
-    let twice = check(&[&photo, &photo], true);
-    let unasked = check(&[&photo], false);
+    let (asked, unasked) = (take(true), take(false));
     mode(0o755).unwrap();
-    once.unwrap();
-    let twice = twice.unwrap_err().to_string();
-    assert!(
-        TransferDestinationCollision::from_message(&twice).is_some(),
-        "{twice}"
-    );
-    assert_eq!(unasked.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    assert_eq!(asked.map(Result::unwrap), [true, false]);
+    let refused = unasked.map(|taken| taken.unwrap_err().kind());
+    assert_eq!(refused, [io::ErrorKind::PermissionDenied; 2]);
 }

@@ -1,7 +1,13 @@
-//! Names from one side to the other: a phone takes characters Windows refuses.
-use crate::models::ConflictAction;
+//! Names from one side to the other, as a phone takes characters Windows refuses, and those
+//! the items of a transfer take on a device.
+use super::{Devices, Run};
+use crate::platform::FileNameRules;
 use crate::systems::copy_output::temporary_name;
+use crate::systems::given_names::{GivenNames, Reason};
+use std::collections::hash_map::{Entry, HashMap};
 use std::ffi::OsStr;
+use std::io;
+use std::path::Path;
 
 /// The name `name` takes in a folder of the computer.
 #[cfg(target_os = "windows")]
@@ -53,30 +59,56 @@ pub(super) fn beside(name: &str) -> String {
         .into_owned()
 }
 
-/// What becomes of an item whose name is taken by `existing`.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) enum Taken {
-    Free,
-    Merge,
-    Replace,
-    Skip,
-    /// Asked to replace a folder by a file, or the reverse.
-    Clash,
+/// The places the items of a transfer take on a device, which tells no case apart. Folders
+/// share theirs and merge; any other item is alone in its own.
+pub(super) struct Places {
+    pub(super) given: GivenNames,
+    /// By lower case path: whether a folder has it.
+    taken: HashMap<String, bool>,
 }
 
-impl Taken {
-    /// `folder` tells the item and what bears its name; None when nothing does.
-    pub(super) fn by(
-        folder: bool,
-        existing: Option<bool>,
-        decision: Option<ConflictAction>,
-    ) -> Self {
-        match existing {
-            None => Self::Free,
-            Some(true) if folder => Self::Merge,
-            Some(_) if decision != Some(ConflictAction::Replace) => Self::Skip,
-            Some(existing) if existing != folder => Self::Clash,
-            Some(_) => Self::Replace,
+impl Places {
+    pub(super) fn new(run: &Run) -> Self {
+        let rules = FileNameRules::new(|name| name.to_string_lossy().to_lowercase().into());
+        let suffix = run.op.lock().unwrap().copy_name_suffix.clone();
+        Self {
+            given: GivenNames::new(&suffix, rules),
+            taken: HashMap::new(),
+        }
+    }
+
+    fn take(&mut self, place: &str, is_directory: bool) -> bool {
+        match self.taken.entry(place.to_lowercase()) {
+            Entry::Vacant(free) => *free.insert(is_directory) == is_directory,
+            Entry::Occupied(taken) => is_directory && *taken.get(),
+        }
+    }
+
+    /// Nothing goes to `place` after all.
+    pub(super) fn leave(&mut self, place: &str) {
+        self.taken.remove(&place.to_lowercase());
+    }
+
+    /// Takes `place` for `source`, a folder or not, or a free name beside it: when `both` are
+    /// kept, or when another item of the transfer has it.
+    pub(super) fn choose(
+        &mut self,
+        (run, devices): (&Run, &mut Devices),
+        (source, is_directory): (&Path, bool),
+        place: String,
+        both: bool,
+    ) -> io::Result<String> {
+        if !both {
+            if self.take(&place, is_directory) {
+                return Ok(place);
+            }
+            run.op.lock().unwrap().numbered(source);
+        }
+        loop {
+            let given = devices.give(&self.given, &place, is_directory, Reason::KeptBoth)?;
+            if self.take(&given, is_directory) {
+                return Ok(given);
+            }
         }
     }
 }

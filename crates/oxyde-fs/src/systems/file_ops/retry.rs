@@ -196,7 +196,7 @@ impl FileOperation {
             resolutions
                 .iter()
                 .filter(|(path, _)| {
-                    let path = Path::new(path);
+                    let path = &crate::utils::path_text::decode(path);
                     remaining
                         .iter()
                         .any(|source| path.starts_with(source) || source.starts_with(path))

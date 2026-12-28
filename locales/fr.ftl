@@ -15,6 +15,7 @@ rename-error-task-failed = Le renommage a échoué. Réessayez.
 
 ## Copy/move conflicts.
 conflict-skip-all = Tout ignorer
+conflict-keep-all = Tout garder
 conflict-replace-all = Tout remplacer
 
 common-close = Fermer
@@ -1231,8 +1232,12 @@ conflict-target = Fichier existant
 conflict-newer = Plus récent
 conflict-older = Plus ancien
 conflict-larger = Plus volumineux
-conflict-items = éléments
+conflict-items = { $count ->
+    [one] ({ $formatted } élément)
+   *[other] ({ $formatted } éléments)
+    }
 conflict-skip = Ignorer
+conflict-keep-both = Garder les deux
 conflict-replace = Remplacer
 conflict-all = Tous
 conflict-identical = Identiques
@@ -1244,6 +1249,7 @@ conflict-advanced = Avancé
 conflict-apply = Appliquer les décisions
 conflict-step-title = { $current } / { $total } Conflit de fichier
 conflict-inherited = Hérité de { $parent } : { $action }
+label-before-value = { $label } :
 conflict-back = Retour
 conflict-recent-tab = Récents
 conflict-older-tab = Anciens
@@ -1251,6 +1257,10 @@ conflict-automatic = Auto
 conflict-apply-summary = Appliquer : { $replace_count ->
         [one] { $replace_number } remplacement
        *[other] { $replace_number } remplacements
+    }{ $keep_count ->
+        [0] { "" }
+        [one] , { $keep_number } gardé
+       *[other] , { $keep_number } gardés
     }, { $skip_count ->
         [one] { $skip_number } ignoré
        *[other] { $skip_number } ignorés
@@ -1518,7 +1528,7 @@ settings-cloud-roots = Espaces cloud
 settings-cloud-roots-description = Afficher les espaces cloud enregistrés dans la barre latérale.
 
 trash-restore-summary = Restauration terminée : { $restored } élément(s) restauré(s), { $failed } en échec. Les autres éléments ont été traités. Consultez le journal pour le détail des erreurs.
-transfer-destination-collision = Plusieurs éléments sélectionnés aboutiraient à la même destination : { $path }. Renommez-les ou transférez-les séparément. Aucun fichier n’a été transféré.
+transfer-destination-changed = Des éléments de même nom sont arrivés dans la destination depuis vos réponses. Rien n’a été transféré. Relancez le transfert pour choisir ce qu’ils deviennent.
 delete-mount-not-entered = Un autre volume ou un dossier monté se trouve à { $path } : Oxyde n’y entre pas pour supprimer. Démontez-le d’abord.
 archive-link-refused = Une archive ne peut pas contenir de lien : { $path }. Oxyde refuse les liens à l’ouverture et à l’extraction des archives, pour qu’aucune extraction ne puisse écrire hors de sa destination. Rien n’a été modifié.
 

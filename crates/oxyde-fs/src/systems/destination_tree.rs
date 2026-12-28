@@ -223,26 +223,29 @@ impl DestinationTree {
             .with_bound_directory(directory, ancestors, resolved)
     }
 
-    /// A same-folder copy root must be new; never merge into a racing creation.
+    /// A folder given a name of its own must be new; never merge into a racing creation.
     pub(super) fn reserve_copy_directory(
         &self,
         path: &Path,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
         created: &mut dyn FnMut(&Path),
     ) -> io::Result<()> {
-        if path.parent() != Some(self.path()) {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Copy root is outside destination",
-            ));
-        }
-        ordinary(self.root.directory())?;
-        let handle = self.room.keep()?;
-        let (file, is_new) = platform().ensure_operation_directory(self.root.directory(), path)?;
-        if !is_new {
-            return Err(io::Error::new(
+        let taken = || {
+            io::Error::new(
                 io::ErrorKind::AlreadyExists,
                 "New copy directory already exists",
-            ));
+            )
+        };
+        let parents = self.file_parents(path, checkpoint, created)?;
+        let handle = self.room.keep()?;
+        let reserved = platform().ensure_operation_directory(parents.directory(), path);
+        let (file, is_new) = reserved.map_err(|error| match path.symlink_metadata() {
+            // A file has the name: the system only says that it opens no folder.
+            Ok(found) if !found.is_dir() => taken(),
+            _ => error,
+        })?;
+        if !is_new {
+            return Err(taken());
         }
         self.directories
             .lock()
@@ -289,9 +292,11 @@ mod tests {
         fs::create_dir(&copy).unwrap();
         fs::write(copy.join("witness.txt"), "keep").unwrap();
         assert_eq!(
-            tree.reserve_copy_directory(&copy, &mut |_| panic!("existing root journaled as new"))
-                .unwrap_err()
-                .kind(),
+            tree.reserve_copy_directory(&copy, &mut || Ok(()), &mut |_| {
+                panic!("existing root journaled as new")
+            })
+            .unwrap_err()
+            .kind(),
             io::ErrorKind::AlreadyExists
         );
         assert_eq!(fs::read(copy.join("witness.txt")).unwrap(), b"keep");

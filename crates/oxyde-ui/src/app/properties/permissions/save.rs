@@ -20,7 +20,7 @@ fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
         .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()));
     match (error, name) {
         (PermissionError::Incomplete { .. }, _) | (_, None) => text,
-        (_, Some(name)) => format!("{name}: {text}"),
+        (_, Some(name)) => format!("{} {text}", cx.i18n().before_value(&name)),
     }
 }
 

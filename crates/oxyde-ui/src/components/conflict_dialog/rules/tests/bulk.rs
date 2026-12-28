@@ -12,6 +12,7 @@ fn conflict(path: &str, is_dir: bool) -> ConflictEntry {
             ..Default::default()
         },
         target: FileEntry {
+            is_dir,
             modified: 2,
             ..Default::default()
         },
@@ -30,7 +31,11 @@ fn choices_in_one_pass_match_choices_one_by_one() {
         conflict("d", false),
     ];
     for indices in [vec![0, 4], vec![2, 0, 6], vec![4, 1], vec![6, 2]] {
-        for action in [ConflictAction::Skip, ConflictAction::Replace] {
+        for action in [
+            ConflictAction::Skip,
+            ConflictAction::KeepBoth,
+            ConflictAction::Replace,
+        ] {
             let start = || {
                 let mut state = ConflictDialogState {
                     advanced: true,
@@ -55,6 +60,7 @@ fn choices_in_one_pass_match_choices_one_by_one() {
                 );
             }
             assert_eq!(bulk.automatic, one_by_one.automatic);
+            assert_eq!(bulk.kept, one_by_one.kept);
         }
     }
 }

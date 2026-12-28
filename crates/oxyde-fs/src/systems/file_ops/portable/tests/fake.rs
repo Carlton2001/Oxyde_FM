@@ -25,6 +25,8 @@ struct State {
     hides: bool,
     /// Whether it moves without transferring.
     relocates: bool,
+    /// Says it moves, and moves nothing.
+    pretends: bool,
     /// Files it does not manage to give, once begun, nor to delete.
     refused: Vec<String>,
     /// Set for a while once the next file it gives is begun.
@@ -56,6 +58,7 @@ impl Phone {
             unlisted: Vec::new(),
             hides: false,
             relocates: true,
+            pretends: false,
             refused: Vec::new(),
             pauses: None,
             corrupts: false,
@@ -106,6 +109,9 @@ impl Phone {
 
     pub(crate) fn without_moves(&self) {
         self.0.lock().unwrap().relocates = false;
+    }
+    pub(crate) fn pretending_to_move(&self) {
+        self.0.lock().unwrap().pretends = true;
     }
     pub(crate) fn hiding(&self, hides: bool) {
         self.0.lock().unwrap().hides = hides;
@@ -349,6 +355,9 @@ impl PortableSession for Phone {
             }
             let path = state.items[state.find(path)?].path.clone();
             let destination = state.free_name(folder, &split(&path).unwrap().1)?;
+            if state.pretends {
+                return Ok(());
+            }
             state.move_to(&path, &destination);
             Ok(())
         })

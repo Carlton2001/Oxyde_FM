@@ -10,13 +10,13 @@ Items come from `Platform::list_trash_items` (`linux_trash.rs` in `oxyde-fs`, `w
 - The search field filters the list in place. Undo and Redo are hidden from the top bar.
 - Windows: the `$I…` sidecar of a `$R…` file gives the original path, hidden extensions included (`windows_trash.rs`).
 - Linux: an item is `$trash/files/<name>` with `$trash/info/<name>.trashinfo`, which is its identity in the list (`linux_trash.rs` in `oxyde-platform-linux`).
-- Copy and cut keep the physical path as identity and resolve names through `Platform`.
+- Copy and cut keep the physical path as identity and resolve names through `Platform`. Items of the same original name go together, [numbered](operations.md#conflicts-and-integrity) like any others.
 
 ## Restoring
 
 Each selected item goes back to its original path independently; the notice names the cause of each failure (`TrashRestoreFailure`).
 
-- Nothing is overwritten, and a missing original folder is not recreated.
+- Nothing is overwritten, and a missing original folder is not recreated. Restoring asks no question: to replace or [keep both](operations.md#keep-both), cut the item and paste it in its folder.
 - Linux: a no-replace rename, then the `.trashinfo` and the KDE `directorysizes` entry are removed. Restoring across file systems is refused.
 - Windows: the payload is moved back after its parents are held and checked (`windows_trash_restore.rs`); a guessed name is never retried.
 

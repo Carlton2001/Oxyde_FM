@@ -85,6 +85,7 @@ fn add_conflict_recursive(
     if source_entry.is_dir && !source_entry.is_symlink {
         summaries.get(source_path).apply(&mut source_entry);
         summaries.get(target_path).apply(&mut target_entry);
+        let merges = !target_entry.is_symlink;
 
         // Add the folder conflict itself
         conflicts.push(ConflictEntry {
@@ -99,7 +100,8 @@ fn add_conflict_recursive(
         // Now recursively check children for conflicts. A folder looping back on itself, or
         // nested absurdly deep, stops at the limit; an unreadable subfolder is left unchecked
         // (its conflicts surface when it is copied) rather than blocking the whole transfer.
-        if depth >= MAX_CONFLICT_DEPTH {
+        // Nothing merges into the folder a link leads to.
+        if depth >= MAX_CONFLICT_DEPTH || !merges {
             return Ok(());
         }
         let children = match std::fs::read_dir(source_path) {

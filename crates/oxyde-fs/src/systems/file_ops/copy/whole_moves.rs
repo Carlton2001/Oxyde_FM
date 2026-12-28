@@ -6,6 +6,7 @@ use super::super::{FileOperation, FileOperationManager};
 use crate::models::transaction::{
     HistoryDirectoryIdentity, HistoryFileIdentity, HistoryRenamedDirectory,
 };
+use crate::systems::given_names::GivenNames;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +18,10 @@ pub(super) struct WholeFolder {
     pub identity: HistoryFileIdentity,
     pub destination: PathBuf,
 }
+
+/// Folders left in place, that have to move item by item, with their identity and where
+/// each goes.
+pub(super) type Opened = HashMap<PathBuf, (HistoryFileIdentity, PathBuf)>;
 
 impl WholeFolder {
     /// The folder its name leads to now, for the user who tries again.
@@ -43,15 +48,15 @@ fn moves_by_items(error: &std::io::Error) -> bool {
 }
 
 impl FileOperationManager {
-    /// Renames the folders planned whole. The identity of those, left in place, that have to
-    /// move item by item.
+    /// Renames the folders planned whole. Returns those left in place.
     pub(super) fn move_whole_directories(
         op: &Arc<Mutex<FileOperation>>,
         folders: &mut [WholeFolder],
+        names: &GivenNames,
         failures: &Failures,
         processed_files: &AtomicUsize,
-    ) -> Result<HashMap<PathBuf, HistoryFileIdentity>, String> {
-        let mut opened = HashMap::new();
+    ) -> Result<Opened, String> {
+        let mut opened = Opened::default();
         for folder in folders {
             Self::archive_checkpoint(op)?;
             loop {
@@ -60,9 +65,15 @@ impl FileOperationManager {
                         processed_files.fetch_add(1, Ordering::Relaxed);
                     }
                     Ok(false) => {
-                        opened.insert(folder.source.clone(), folder.identity);
+                        let place = (folder.identity, folder.destination.clone());
+                        opened.insert(folder.source.clone(), place);
                     }
                     Err(refusal) => {
+                        let place = (folder.source.as_path(), folder.destination.as_path());
+                        if let Some(next) = Self::another_name(op, names, place, &refusal.error) {
+                            folder.destination = next;
+                            continue;
+                        }
                         let failure = Failure {
                             step: FailedStep::Move,
                             source: &folder.source,

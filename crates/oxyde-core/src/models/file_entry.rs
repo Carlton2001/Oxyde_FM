@@ -387,6 +387,8 @@ pub struct ConflictEntry {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ConflictAction {
     Replace,
+    /// The incoming item takes a free name, and a folder all it holds with it.
+    KeepBoth,
     Skip,
 }
 

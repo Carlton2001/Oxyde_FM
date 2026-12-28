@@ -1,5 +1,5 @@
-use super::controls::{automatic_badge, button, choose, tag};
-use super::rules::{ancestors, decision, parent};
+use super::controls::{action_label, automatic_badge, button, choose, tag};
+use super::rules::{ancestors, decision, kept_with, outcome, parent, replaceable};
 use crate::app::{OxydeApp, PendingFileOperation};
 use crate::components::icons::{entry_icon, render_file_icon};
 use crate::format::{date_format, format_date, format_number, format_size};
@@ -43,7 +43,7 @@ fn metadata(label: SharedString, value: String, highlight: bool, cx: &App) -> im
             div()
                 .whitespace_nowrap()
                 .text_color(cx.theme().text_muted)
-                .child(format!("{label} :")),
+                .child(cx.i18n().before_value(&label)),
         )
         .child(
             div()
@@ -76,14 +76,12 @@ fn card(
     }
     let mut size = format_size(entry.size, entry.is_dir, true, cx.i18n().language());
     if entry.is_dir && (entry.folders_count.is_some() || entry.files_count.is_some()) {
-        size.push_str(&format!(
-            " ({} {})",
-            format_number(
-                entry.folders_count.unwrap_or(0) + entry.files_count.unwrap_or(0),
-                cx.i18n().language()
-            ),
-            cx.i18n().text(Message::ConflictItems)
-        ));
+        let count = entry.folders_count.unwrap_or(0) + entry.files_count.unwrap_or(0);
+        let mut args = FluentArgs::new();
+        args.set("count", count);
+        args.set("formatted", format_number(count, cx.i18n().language()));
+        let count = cx.i18n().text_with_args(Message::ConflictItems, &args);
+        size.push_str(&format!(" {count}"));
     }
     div()
         .flex()
@@ -206,43 +204,34 @@ pub(super) fn render_comparison(
                 .child("VS"),
         )
         .child(card(&current.target, &current.source, false, system, cx));
-    if !pending
-        .dialog
-        .resolutions
-        .contains_key(&current.source.path)
+    let path = current.source.path.as_str();
+    // What a folder kept with another one holds has no decision of its own.
+    let kept = kept_with(&pending.dialog, path);
+    let inherited = kept.or_else(|| {
+        let decided = |path: &&str| pending.dialog.resolutions.contains_key(*path);
+        ancestors(path).find(decided).filter(|_| !decided(&path))
+    });
+    if let Some((parent, action)) =
+        inherited.and_then(|parent| Some((parent, decision(&pending.dialog, parent)?)))
     {
-        if let Some(inherited) =
-            ancestors(&current.source.path).find(|p| pending.dialog.resolutions.contains_key(*p))
-        {
-            let action = pending.dialog.resolutions[inherited];
-            let mut args = FluentArgs::new();
-            args.set("parent", inherited);
-            args.set(
-                "action",
-                cx.i18n()
-                    .text(if action == ConflictAction::Replace {
-                        Message::ConflictReplace
-                    } else {
-                        Message::ConflictSkip
-                    })
-                    .to_string(),
-            );
-            comparison = comparison.child(
-                div()
-                    .text_size(rems(0.75))
-                    .text_color(t.text_muted)
-                    .child(cx.i18n().text_with_args(Message::ConflictInherited, &args)),
-            );
-        }
+        let mut args = FluentArgs::new();
+        args.set("parent", parent);
+        args.set("action", cx.i18n().text(action_label(action)).to_string());
+        comparison = comparison.child(
+            div()
+                .text_size(rems(0.75))
+                .text_color(t.text_muted)
+                .child(cx.i18n().text_with_args(Message::ConflictInherited, &args)),
+        );
     }
-    if let Some(action) = decision(&pending.dialog, &current.source.path) {
+    if let Some(action) = outcome(&pending.dialog, current) {
         comparison = comparison.child(
             div()
                 .flex()
                 .items_center()
                 .gap(rems(0.5))
                 .when(
-                    pending.dialog.automatic.contains(&current.source.path),
+                    kept.is_none() && pending.dialog.automatic.contains(path),
                     |d| d.child(automatic_badge(cx)),
                 )
                 .px(rems(0.75))
@@ -253,17 +242,41 @@ pub(super) fn render_comparison(
                 .bg(t.selected)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(t.accent)
-                .child(cx.i18n().text(if action == ConflictAction::Replace {
-                    Message::ConflictReplace
-                } else {
-                    Message::ConflictSkip
-                })),
+                .child(cx.i18n().text(action_label(action))),
         );
     }
+    // A choice that does not apply keeps its place, and the keyboard's.
+    let (open, replaces) = (kept.is_none(), replaceable(current));
+    let choice = |id, action, focus: &FocusHandle| {
+        let applies = open && (replaces || action != ConflictAction::Replace);
+        let primary = if replaces {
+            ConflictAction::Replace
+        } else {
+            ConflictAction::KeepBoth
+        };
+        let button = button(
+            id,
+            action_label(action),
+            open && action == primary,
+            focus,
+            handle.clone(),
+            move |h, cx| {
+                if applies {
+                    choose(h, action, false, cx);
+                }
+            },
+            cx,
+        );
+        on_surface(button.when(!applies, |d| d.opacity(0.5)), t)
+    };
     comparison = comparison.child(
         crate::components::dialog::button_row(
             div(),
-            vec![buttons.skip.clone(), buttons.replace.clone()],
+            vec![
+                buttons.skip.clone(),
+                buttons.keep.clone(),
+                buttons.replace.clone(),
+            ],
         )
         .flex()
         .justify_center()
@@ -274,29 +287,16 @@ pub(super) fn render_comparison(
         .border(rems(0.0625))
         .border_color(t.border)
         .bg(t.surface)
-        .child(on_surface(
-            button(
-                "conflict-skip",
-                Message::ConflictSkip,
-                false,
-                &buttons.skip,
-                handle.clone(),
-                |h, cx| choose(h, ConflictAction::Skip, false, cx),
-                cx,
-            ),
-            t,
+        .child(choice("conflict-skip", ConflictAction::Skip, &buttons.skip))
+        .child(choice(
+            "conflict-keep-both",
+            ConflictAction::KeepBoth,
+            &buttons.keep,
         ))
-        .child(on_surface(
-            button(
-                "conflict-replace",
-                Message::ConflictReplace,
-                true,
-                &buttons.replace,
-                handle.clone(),
-                |h, cx| choose(h, ConflictAction::Replace, false, cx),
-                cx,
-            ),
-            t,
+        .child(choice(
+            "conflict-replace",
+            ConflictAction::Replace,
+            &buttons.replace,
         )),
     );
     comparison

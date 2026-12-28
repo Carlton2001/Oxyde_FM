@@ -21,7 +21,7 @@ Codecs run in workers on both systems; the parent owns the files and decides eff
 - Workers run in capability-less LPAC on Windows, under bubblewrap and seccomp on Linux. The parent validates paths, types, sizes and sequences.
 - Readers receive an open file and the secret of that request; they never reopen the path or look up a password.
 - Only the Linux listing worker installs `LinuxPlatform`, for source checks.
-- The implementation is installed once before dispatch. It copies through the engine's `perform_copy_real`, so progress, pause, cancel and outcomes go through the same `FileOperation`. An `ArchiveContext` carries its state through rebuilds and retries.
+- The implementation is installed once before dispatch. It copies through the engine's `perform_copy_real`, so progress, pause, cancel and outcomes go through the same `FileOperation`, which follows the items in the views until everything is published (`follow_in_views`, `views_published`). An `ArchiveContext` carries its state through rebuilds and retries.
 - `cfg(test)` local variants do not prove the production path; `archive_io_pipeline` and `linux_archive_workers` in [`oxyde-integration-tests`](../../../crates/oxyde-integration-tests/tests/README.md) do.
 
 ### Transport

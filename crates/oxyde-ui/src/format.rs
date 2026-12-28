@@ -754,7 +754,7 @@ pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
         || ArchiveSourceConflict::from_message(cause)
         || ArchivePasswordFailure::from_message(cause).is_some()
         || SourceSelectionFailure::from_message(cause).is_some()
-        || TransferDestinationCollision::from_message(cause).is_some()
+        || cause.contains(DESTINATION_CHANGED)
 }
 
 /// Why a format failed, in the interface's language.
@@ -998,15 +998,6 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         };
         return i18n.text(message).to_string();
     }
-    if let Some(path) =
-        oxyde_core::models::error::TransferDestinationCollision::from_message(detail)
-    {
-        let mut args = FluentArgs::new();
-        args.set("path", display_paths(path));
-        return i18n
-            .text_with_args(Message::TransferDestinationCollision, &args)
-            .to_string();
-    }
     if let Some(path) = oxyde_core::models::error::MountNotEntered::from_message(detail) {
         let mut args = FluentArgs::new();
         args.set("path", display_paths(path));
@@ -1039,6 +1030,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     }
     if detail.contains(oxyde_core::models::error::DESTINATION_INSIDE_SOURCE) {
         return i18n.text(Message::TransferInsideSource).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::DESTINATION_CHANGED) {
+        return i18n.text(Message::TransferDestinationChanged).to_string();
     }
     if detail.contains(oxyde_core::models::error::OVERLAPPING_SOURCES) {
         return i18n.text(Message::TransferOverlappingSources).to_string();

@@ -1,6 +1,6 @@
 use super::ConflictDialogState;
-use oxyde_platform_api::models::{ConflictAction, ConflictEntry};
-use std::collections::HashMap;
+use oxyde_platform_api::models::{ConflictAction, ConflictEntry, FileEntry};
+use std::collections::{HashMap, HashSet};
 
 impl ConflictDialogState {
     #[cfg(test)]
@@ -13,8 +13,10 @@ impl ConflictDialogState {
         self.record_choices(conflicts, &[index], action);
     }
 
-    /// [`Self::record_choice`] for each of `indices` in turn, the folders' automatic
-    /// descendants updated in one pass over the conflicts rather than one per folder.
+    /// [`Self::record_choice`] for each of `indices` in turn, the automatic decisions updated
+    /// in one pass over the conflicts. The first choice of the advanced list gives the other
+    /// conflicts the opposite one, but the folders holding the chosen item merge. What a
+    /// chosen folder holds takes the choice made on it, unless a nearer one was made.
     pub(super) fn record_choices(
         &mut self,
         conflicts: &[ConflictEntry],
@@ -24,12 +26,13 @@ impl ConflictDialogState {
         let Some(&index) = indices.first() else {
             return;
         };
-        let first = self.advanced && !self.opposite_initialized;
-        if first {
+        if self.advanced && !self.opposite_initialized {
             self.opposite_initialized = true;
+            let above: HashSet<_> = ancestors(&conflicts[index].source.path).collect();
+            // Nothing is replaced for having kept both elsewhere.
             let opposite = match action {
                 ConflictAction::Skip => ConflictAction::Replace,
-                ConflictAction::Replace => ConflictAction::Skip,
+                ConflictAction::Replace | ConflictAction::KeepBoth => ConflictAction::Skip,
             };
             let remaining: Vec<_> = conflicts
                 .iter()
@@ -38,58 +41,163 @@ impl ConflictDialogState {
                 .map(|(_, c)| c.source.path.clone())
                 .collect();
             for path in remaining {
-                self.resolutions.insert(path.clone(), opposite);
+                let action = match above.contains(path.as_str()) {
+                    true => ConflictAction::Replace,
+                    false => opposite,
+                };
+                self.resolutions.insert(path.clone(), action);
                 self.automatic.insert(path);
             }
         }
-        let mut folders = std::collections::HashSet::new();
-        for (position, &index) in indices.iter().enumerate() {
+        let mut folders = HashSet::new();
+        for &index in indices {
             let selected = &conflicts[index];
             self.resolutions
                 .insert(selected.source.path.clone(), action);
             self.automatic.remove(&selected.source.path);
-            // The very first choice leaves the others their opposite default.
-            if selected.source.is_dir && !(first && position == 0) {
+            if action == ConflictAction::KeepBoth && selected.source.is_dir {
+                self.kept.insert(selected.source.path.clone());
+            } else {
+                self.kept.remove(&selected.source.path);
+            }
+            if selected.source.is_dir {
                 folders.insert(selected.source.path.as_str());
             }
         }
         if folders.is_empty() {
             return;
         }
-        // Update automatic children, preserving explicit exceptions.
         for c in conflicts {
-            if self.automatic.contains(&c.source.path)
-                && ancestors(&c.source.path).any(|a| folders.contains(a))
+            let path = c.source.path.as_str();
+            if self.automatic.contains(path)
+                && chosen_above(self, path).is_some_and(|folder| folders.contains(folder))
             {
-                self.resolutions.insert(c.source.path.clone(), action);
+                self.resolutions.insert(path.to_string(), action);
             }
         }
     }
-    pub(super) fn counts(&self, conflicts: &[ConflictEntry]) -> (usize, usize) {
-        conflicts.iter().fold((0, 0), |(replace, skip), c| {
-            match decision(self, &c.source.path) {
-                Some(ConflictAction::Replace) => (replace + 1, skip),
-                Some(ConflictAction::Skip) => (replace, skip + 1),
-                None => (replace, skip),
-            }
+
+    /// The conflicts that the user settled neither by themselves nor with a folder: what is
+    /// chosen for all applies to them alone.
+    pub(super) fn unsettled<'a>(
+        &'a self,
+        conflicts: &'a [ConflictEntry],
+    ) -> impl Iterator<Item = (usize, &'a ConflictEntry)> {
+        conflicts.iter().enumerate().filter(|(_, conflict)| {
+            let path = conflict.source.path.as_str();
+            // Asked at each frame: no path is walked before a first choice.
+            self.resolutions.is_empty()
+                || !(chosen(self, path) || chosen_above(self, path).is_some())
         })
     }
+
+    pub(super) fn counts(&self, conflicts: &[ConflictEntry]) -> Counts {
+        let mut counts = Counts::default();
+        for conflict in conflicts {
+            if kept_with(self, &conflict.source.path).is_some() {
+                continue;
+            }
+            *match outcome(self, conflict) {
+                Some(ConflictAction::Replace) => &mut counts.replace,
+                Some(ConflictAction::KeepBoth) => &mut counts.keep,
+                Some(ConflictAction::Skip) => &mut counts.skip,
+                None => &mut counts.undecided,
+            } += 1;
+        }
+        counts
+    }
+
+    /// What the transfer of `paths` is given: those from which something goes, and the
+    /// decision of each conflict.
+    pub(crate) fn decided(
+        &self,
+        paths: Vec<String>,
+        conflicts: &[ConflictEntry],
+    ) -> (Vec<String>, HashMap<String, ConflictAction>) {
+        let resolutions = self.completed_resolutions(conflicts);
+        (actionable_transfer_paths(paths, &resolutions), resolutions)
+    }
+
     /// The queue rechecks conflicts, so every known pair needs an explicit decision.
     /// Unanswered pairs are skipped; newly appearing conflicts still fail that check.
-    pub(crate) fn completed_resolutions(
+    pub(super) fn completed_resolutions(
         &self,
         conflicts: &[ConflictEntry],
     ) -> HashMap<String, ConflictAction> {
-        let mut resolutions = self.resolutions.clone();
-        for conflict in conflicts {
-            resolutions
-                .entry(conflict.source.path.clone())
-                .or_insert_with(|| {
-                    decision(self, &conflict.source.path).unwrap_or(ConflictAction::Skip)
-                });
-        }
-        resolutions
+        let decided = conflicts.iter().map(|conflict| {
+            let action = outcome(self, conflict).unwrap_or(ConflictAction::Skip);
+            (conflict.source.path.clone(), action)
+        });
+        decided.collect()
     }
+}
+
+/// Without the sources skipped with all they hold.
+fn actionable_transfer_paths(
+    paths: Vec<String>,
+    resolutions: &HashMap<String, ConflictAction>,
+) -> Vec<String> {
+    let goes = |action: &ConflictAction| *action != ConflictAction::Skip;
+    let going = resolutions.iter().filter(|(_, action)| goes(action));
+    let giving: HashSet<&str> = going.flat_map(|(path, _)| ancestors(path)).collect();
+    let gives =
+        |path: &String| resolutions.get(path).is_none_or(goes) || giving.contains(path.as_str());
+    paths.into_iter().filter(gives).collect()
+}
+
+/// How many conflicts each decision settles. What a folder kept with another one holds
+/// meets no conflict any more, and counts nowhere.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Counts {
+    pub replace: usize,
+    pub keep: usize,
+    pub skip: usize,
+    pub undecided: usize,
+}
+
+/// Whether the new item can take the place of the existing one, as the transfer does it: a
+/// folder merges into a folder, a file replaces a file, and a link replaces either a file or
+/// a link.
+pub(super) fn replaceable(conflict: &ConflictEntry) -> bool {
+    let link = |entry: &FileEntry| entry.is_symlink || entry.is_junction;
+    let folder = |entry: &FileEntry| entry.is_dir && !link(entry);
+    let (source, target) = (&conflict.source, &conflict.target);
+    if folder(source) {
+        folder(target)
+    } else {
+        !folder(target) && (link(source) || !link(target))
+    }
+}
+
+/// Whether the user chose for `path` itself.
+fn chosen(state: &ConflictDialogState, path: &str) -> bool {
+    state.resolutions.contains_key(path) && !state.automatic.contains(path)
+}
+
+/// The nearest folder holding `path` that the user chose for.
+fn chosen_above<'a>(state: &ConflictDialogState, path: &'a str) -> Option<&'a str> {
+    ancestors(path).find(|folder| chosen(state, folder))
+}
+
+/// What becomes of `conflict` as things stand. Both items are kept when « Replace », which
+/// a folder or all the conflicts were given, does not apply to it.
+pub(super) fn outcome(
+    state: &ConflictDialogState,
+    conflict: &ConflictEntry,
+) -> Option<ConflictAction> {
+    let action = decision(state, &conflict.source.path)?;
+    if action == ConflictAction::Replace && !replaceable(conflict) {
+        return Some(ConflictAction::KeepBoth);
+    }
+    Some(action)
+}
+
+/// The folder, kept with another one, that takes `path` along whatever was decided for it.
+pub(super) fn kept_with<'a>(state: &ConflictDialogState, path: &'a str) -> Option<&'a str> {
+    if state.kept.is_empty() {
+        return None;
+    }
+    ancestors(path).find(|folder| state.kept.contains(*folder))
 }
 /// FAT and exFAT keep modification times to 2 s: a copy there is not "newer" for it.
 pub(super) const SAME_TIME_MS: u64 = 2_000;
@@ -125,6 +233,9 @@ pub(super) fn decision(state: &ConflictDialogState, path: &str) -> Option<Confli
     if state.resolutions.is_empty() {
         return None;
     }
+    if kept_with(state, path).is_some() {
+        return Some(ConflictAction::KeepBoth);
+    }
     state
         .resolutions
         .get(path)
@@ -150,8 +261,24 @@ pub(super) fn filtered_indices(
         .collect()
 }
 #[cfg(test)]
+#[path = "rules/tests/applied.rs"]
+mod applied_tests;
+
+#[cfg(test)]
 #[path = "rules/tests/bulk.rs"]
 mod bulk_tests;
+
+#[cfg(test)]
+#[path = "rules/tests/first_choice.rs"]
+mod first_choice_tests;
+
+#[cfg(test)]
+#[path = "rules/tests/kept_both.rs"]
+mod kept_both_tests;
+
+#[cfg(test)]
+#[path = "rules/tests/skip.rs"]
+mod skip_tests;
 
 #[cfg(test)]
 mod tests {
@@ -288,8 +415,9 @@ mod tests {
             assert!(!state.automatic.contains("root/a"));
             assert!(state.automatic.contains("root/b"));
             assert!(state.automatic.contains("root/c"));
+            let counts = state.counts(&conflicts);
             assert_eq!(
-                state.counts(&conflicts),
+                (counts.replace, counts.skip),
                 if first == ConflictAction::Skip {
                     (2, 1)
                 } else {
@@ -312,14 +440,16 @@ mod tests {
         state.record_choice(&conflicts, 0, ConflictAction::Skip);
         state.record_choice(&conflicts, 1, ConflictAction::Skip);
         state.record_choice(&conflicts, 0, ConflictAction::Replace);
-        assert_eq!(state.counts(&conflicts), (2, 1));
+        let counts = state.counts(&conflicts);
+        assert_eq!((counts.replace, counts.skip), (2, 1));
         assert!(!state.automatic.contains("a"));
         assert!(!state.automatic.contains("b"));
         assert!(state.automatic.contains("c"));
         state.advanced = false;
         state.advanced = true;
         state.record_choice(&conflicts, 1, ConflictAction::Replace);
-        assert_eq!(state.counts(&conflicts), (3, 0));
+        let counts = state.counts(&conflicts);
+        assert_eq!((counts.replace, counts.skip), (3, 0));
         assert!(state.automatic.contains("c"));
     }
     #[test]
@@ -352,10 +482,7 @@ mod tests {
             ..Default::default()
         };
         state.record_choice(&conflicts, 0, ConflictAction::Skip);
-        assert_eq!(
-            decision(&state, "root/child"),
-            Some(ConflictAction::Replace)
-        );
+        assert_eq!(decision(&state, "root/child"), Some(ConflictAction::Skip));
         state.record_choice(&conflicts, 2, ConflictAction::Skip);
         state.record_choice(&conflicts, 0, ConflictAction::Replace);
         assert_eq!(

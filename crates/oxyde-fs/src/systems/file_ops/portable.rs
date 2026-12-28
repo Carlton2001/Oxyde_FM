@@ -12,11 +12,13 @@ mod send;
 pub(crate) use conflicts::check_conflicts;
 pub(crate) use names::local;
 
+use super::decisions::Decisions;
 use super::{FileOperation, FileOperationManager, OpStatus};
 use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, PORTABLE_DEVICE_GONE};
 use crate::models::{ConflictAction, FileEntry};
 use crate::platform::PortableSession;
 use crate::systems::copy_stages::{CopyStage, CopyStages, Scope};
+use crate::systems::given_names::{GivenNames, Reason};
 use crate::utils::portable_path;
 use std::collections::HashMap;
 use std::io;
@@ -82,6 +84,19 @@ impl Devices {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// A free name of `names` for the item that would have gone to `wanted` on a device.
+    fn give(
+        &mut self,
+        names: &GivenNames,
+        wanted: &str,
+        is_directory: bool,
+        reason: Reason,
+    ) -> io::Result<String> {
+        let mut taken = |path: &Path| Ok(self.entry(text(path))?.is_some());
+        let given = names.give(Path::new(wanted), is_directory, reason, &mut taken)?;
+        Ok(text(&given).to_owned())
     }
 
     /// Whether the device holding `path` shows any file. Plugged in, a phone waits for its
@@ -285,10 +300,6 @@ impl Run {
     }
 }
 
-fn decision(resolutions: &Resolutions, source: &Path) -> Option<ConflictAction> {
-    FileOperationManager::get_resolution(source, resolutions.as_ref()?)
-}
-
 /// The detail an operation ends with, which the interface translates.
 fn failure(error: io::Error, what: impl FnOnce() -> String) -> String {
     match error.kind() {
@@ -318,10 +329,12 @@ pub(super) fn transfer(
     trash_entries: &[crate::platform::TrashTransferEntry],
 ) -> Result<(), String> {
     let run = Run::new(op);
+    let retried = !op.lock().unwrap().folders.is_empty();
+    let decisions = Decisions::new(resolutions.as_ref(), retried);
     let (from_devices, from_disk): (Vec<_>, Vec<_>) =
         sources.into_iter().partition(|source| is_portable(source));
     if !is_portable(destination) {
-        return receive::run(&run, from_devices, destination, is_move, &resolutions);
+        return receive::run(&run, from_devices, destination, is_move, &decisions);
     }
     // Searches may gather files of the computer and of the phone in one selection.
     let mut devices = Devices::default();
@@ -332,7 +345,7 @@ pub(super) fn transfer(
             from_devices,
             destination,
             is_move,
-            &resolutions,
+            &decisions,
         )?;
     }
     if from_disk.is_empty() {
@@ -344,7 +357,7 @@ pub(super) fn transfer(
         from_disk,
         destination,
         is_move,
-        &resolutions,
+        &decisions,
         trash_entries,
     )
 }
@@ -358,3 +371,7 @@ pub(crate) mod fake;
 #[cfg(test)]
 #[path = "portable/tests/transfers.rs"]
 mod transfer_tests;
+
+#[cfg(test)]
+#[path = "portable/tests/kept_both.rs"]
+mod kept_both_tests;

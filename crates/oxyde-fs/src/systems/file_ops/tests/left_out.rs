@@ -212,9 +212,10 @@ fn a_retry_asks_only_for_the_missing_files_and_puts_them_in_their_folder() {
     let folder = phone.root.path().join("202611__");
     fs::create_dir(folder.join("Album")).unwrap();
     fs::write(folder.join("Album/IMG_9.MOV"), "nine").unwrap();
-    let mut resolutions = std::collections::HashMap::new();
-    let decision = crate::models::ConflictAction::Replace;
-    resolutions.insert(folder.to_string_lossy().into_owned(), decision);
+    let decided = [folder.clone(), folder.join("IMG_2.MOV")].map(|path| {
+        let decision = crate::models::ConflictAction::Replace;
+        (path.to_string_lossy().into_owned(), decision)
+    });
     let target = phone.target.path().to_path_buf();
     fs::create_dir(target.join("202611__")).unwrap();
     fs::write(target.join("202611__/IMG_2.MOV"), "old").unwrap();
@@ -222,7 +223,7 @@ fn a_retry_asks_only_for_the_missing_files_and_puts_them_in_their_folder() {
         FileOpType::Copy,
         vec![folder.clone()],
         Some(target.clone()),
-        Some(resolutions),
+        Some(decided.into()),
     ));
     assert_eq!(left(&first).failed, 2);
     // What was copied, changed since, is not copied again.

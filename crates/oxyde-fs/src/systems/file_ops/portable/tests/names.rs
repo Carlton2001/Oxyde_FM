@@ -26,22 +26,3 @@ fn a_temporary_name_stays_hidden_and_near_the_name_it_stands_for() {
     assert_ne!(first, beside("photo.jpg"));
     assert!(beside(&"é".repeat(255)).encode_utf16().count() <= 255);
 }
-
-#[test]
-fn only_a_file_replaces_a_file_and_only_when_asked() {
-    use ConflictAction::{Replace, Skip};
-    for (folder, existing, decision, expected) in [
-        (false, None, None, Taken::Free),
-        (true, None, None, Taken::Free),
-        (true, Some(true), None, Taken::Merge),
-        (true, Some(true), Some(Replace), Taken::Merge),
-        (false, Some(false), None, Taken::Skip),
-        (false, Some(false), Some(Skip), Taken::Skip),
-        (false, Some(false), Some(Replace), Taken::Replace),
-        (false, Some(true), Some(Replace), Taken::Clash),
-        (true, Some(false), Some(Replace), Taken::Clash),
-        (true, Some(false), None, Taken::Skip),
-    ] {
-        assert_eq!(Taken::by(folder, existing, decision), expected);
-    }
-}

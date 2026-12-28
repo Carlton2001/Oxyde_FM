@@ -2,6 +2,7 @@
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOpType, FileOperation};
+use crate::systems::given_names::follow;
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{SelectedFile, SelectedLink};
 use std::path::{Path, PathBuf};
@@ -24,13 +25,23 @@ impl Planned {
         self.directories.len() + self.links.len() + self.quiet.len() + self.files.len()
     }
 
+    /// The folder planned as `folder` is called `renamed`: what it is to hold follows.
+    pub(super) fn renamed(&mut self, folder: &Path, renamed: &Path) {
+        let directories = self.directories.iter_mut().map(|(_, place)| place);
+        let links = self.links.iter_mut().chain(&mut self.quiet);
+        let links = links.map(|(_, place, _)| place);
+        let files = self.files.iter_mut().map(|(_, place, _)| place);
+        for place in directories.chain(links).chain(files) {
+            follow(place, folder, renamed);
+        }
+    }
+
     /// Asks about the folder `source`, whose destination was refused. Left out, it takes with
     /// it all it was to hold, and its source keeps everything.
     pub(super) fn directory_refused(
         &mut self,
         op: &Arc<Mutex<FileOperation>>,
         failures: &Failures,
-        directories: &[(PathBuf, PathBuf)],
         (source, destination): (&Path, &Path),
         refusal: Refusal,
         source_directories: &mut SourceDirectories,
@@ -39,7 +50,8 @@ impl Planned {
         let others = op.lock().unwrap().sources.len() > 1
             || self.files.iter().any(|(file, ..)| apart(file.path()))
             || self.links.iter().any(|(link, ..)| apart(link.path()))
-            || directories
+            || self
+                .directories
                 .iter()
                 .any(|(folder, _)| apart(folder) && !source.starts_with(folder));
         let cause = refusal.message.clone();

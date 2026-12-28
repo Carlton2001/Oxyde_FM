@@ -38,7 +38,8 @@ pub(crate) fn check_conflicts(
                     source.to_string_lossy().into_owned(),
                 ));
             };
-            if incoming.is_dir && existing.is_dir {
+            // Nothing merges into the folder a link leads to.
+            if incoming.is_dir && existing.is_dir && !existing.is_symlink {
                 let children = children(&mut devices, &source)?;
                 pending.extend(children.into_iter().rev().map(|(path, name)| {
                     let target = child(&target, &name);

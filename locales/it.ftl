@@ -20,6 +20,7 @@ rename-error-unavailable = Questo elemento non può essere rinominato al momento
 rename-error-task-failed = Rinomina non riuscita. Riprova.
 
 conflict-skip-all = Ignora tutti
+conflict-keep-all = Mantieni tutti
 
 conflict-replace-all = Sostituisci tutti
 
@@ -1563,8 +1564,12 @@ conflict-target = File esistente
 conflict-newer = Più recente
 conflict-older = Più vecchio
 conflict-larger = Più grande
-conflict-items = elementi
+conflict-items = { $count ->
+    [one] ({ $formatted } elemento)
+   *[other] ({ $formatted } elementi)
+    }
 conflict-skip = Ignora
+conflict-keep-both = Mantieni entrambi
 conflict-replace = Sostituisci
 conflict-all = Tutti
 conflict-identical = Identici
@@ -1576,6 +1581,7 @@ conflict-advanced = Avanzato
 conflict-apply = Applica decisioni
 conflict-step-title = { $current } / { $total } Conflitto di file
 conflict-inherited = Ereditato da { $parent }: { $action }
+label-before-value = { $label }:
 conflict-back = Indietro
 conflict-recent-tab = Recenti
 conflict-older-tab = Vecchi
@@ -1583,6 +1589,10 @@ conflict-automatic = Auto
 conflict-apply-summary = Applica: { $replace_count ->
         [one] { $replace_number } sostituzione
        *[other] { $replace_number } sostituzioni
+    }{ $keep_count ->
+        [0] { "" }
+        [one] , { $keep_number } mantenuto
+       *[other] , { $keep_number } mantenuti
     }, { $skip_count ->
         [one] { $skip_number } ignorato
        *[other] { $skip_number } ignorati
@@ -1850,7 +1860,7 @@ settings-cloud-roots = Unità cloud
 settings-cloud-roots-description = Mostra le unità cloud registrate nella barra laterale.
 
 trash-restore-summary = Ripristino terminato: { $restored } elemento/i ripristinato/i, { $failed } non riuscito/i. Gli altri elementi sono stati elaborati. Consulta il registro per i dettagli.
-transfer-destination-collision = Più elementi selezionati avrebbero la stessa destinazione: { $path }. Rinominali o trasferiscili separatamente. Nessun file è stato trasferito.
+transfer-destination-changed = Dalle tue risposte sono comparsi nella destinazione elementi con lo stesso nome. Nulla è stato trasferito. Avvia di nuovo il trasferimento per scegliere cosa farne.
 delete-mount-not-entered = In { $path } si trova un altro volume o una cartella montata: Oxyde non vi entra per eliminare. Smontala prima.
 archive-link-refused = Un archivio non può contenere un link: { $path }. Oxyde rifiuta i link all’apertura e all’estrazione degli archivi, perché nessuna estrazione possa scrivere fuori dalla sua destinazione. Non è stato modificato nulla.
 

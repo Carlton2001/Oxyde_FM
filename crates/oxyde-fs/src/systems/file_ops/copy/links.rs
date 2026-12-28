@@ -8,7 +8,8 @@ use crate::models::error::LINKS_NOT_HELD;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
 use crate::platform::platform;
 use crate::systems::{
-    destination_tree::DestinationTree, link_moves::SourceKept, source_selection::SelectedLink,
+    destination_tree::DestinationTree, given_names::GivenNames, link_moves::SourceKept,
+    source_selection::SelectedLink,
 };
 use std::fs::File;
 use std::io;
@@ -47,12 +48,13 @@ impl FileOperationManager {
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         links: Vec<(SelectedLink, PathBuf, bool)>,
+        names: &GivenNames,
         failures: &Failures,
         processed_files: &AtomicUsize,
         is_move: bool,
     ) -> Result<(), String> {
         let sources = op.lock().unwrap().sources.clone();
-        for (mut link, destination, replace) in links {
+        for (mut link, mut destination, replace) in links {
             Self::archive_checkpoint(op)?;
             loop {
                 match Self::transfer_link(op, tree, &link, &destination, replace, is_move) {
@@ -94,6 +96,11 @@ impl FileOperationManager {
                         }
                     }
                     Err(Refused::Whole(refusal)) => {
+                        let place = (link.path(), destination.as_path());
+                        if let Some(next) = Self::another_name(op, names, place, &refusal.error) {
+                            destination = next;
+                            continue;
+                        }
                         let failure = Failure {
                             step: step(op),
                             source: link.path(),

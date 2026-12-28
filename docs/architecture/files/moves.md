@@ -8,7 +8,7 @@ Code: [`whole_moves.rs`](../../../crates/oxyde-fs/src/systems/file_ops/copy/whol
 
 A selected folder is renamed whole when its name is free in the destination and both are on the same volume (`Platform::same_mount`; on Linux, same mount and device by `statx`).
 
-- Item by item otherwise: merge into an existing folder, two selected folders of the same name, another volume, trash and archives.
+- Item by item otherwise: merge into an existing folder, two selected folders of the same name, something skipped in it, another volume, trash and archives.
 - The rename waits until all destinations validate, like other effects.
 - Windows refuses to rename a folder while a program holds an item below it, or without the right to delete it. The folder then moves item by item, and those that cannot are [asked about](operations.md#items-that-fail).
 - On Windows, a folder renamed whole keeps its permissions, as in Explorer; moved item by item, its folders take the destination's.

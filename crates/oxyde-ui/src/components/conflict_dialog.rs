@@ -21,10 +21,12 @@ use std::collections::{HashMap, HashSet};
 #[derive(Clone)]
 struct ConflictButtons {
     skip: FocusHandle,
+    keep: FocusHandle,
     replace: FocusHandle,
     cancel: FocusHandle,
     advanced: FocusHandle,
     skip_all: FocusHandle,
+    keep_all: FocusHandle,
     replace_all: FocusHandle,
     back: FocusHandle,
     apply: FocusHandle,
@@ -35,10 +37,12 @@ impl ConflictButtons {
         let stop = || cx.focus_handle().tab_stop(true);
         Self {
             skip: stop(),
+            keep: stop(),
             replace: stop(),
             cancel: stop(),
             advanced: stop(),
             skip_all: stop(),
+            keep_all: stop(),
             replace_all: stop(),
             back: stop(),
             apply: stop(),
@@ -63,6 +67,8 @@ pub(crate) struct ConflictDialogState {
     collapsed: HashSet<String>,
     pub(crate) resolutions: HashMap<String, ConflictAction>,
     automatic: HashSet<String>,
+    /// The folders the user keeps with another one, which take along all they hold.
+    kept: HashSet<String>,
     opposite_initialized: bool,
     /// The advanced list, scrolled to the row the keyboard selects.
     list_scroll: UniformListScrollHandle,
@@ -88,6 +94,7 @@ impl Default for ConflictDialogState {
             collapsed: HashSet::new(),
             resolutions: HashMap::new(),
             automatic: HashSet::new(),
+            kept: HashSet::new(),
             opposite_initialized: false,
             list_scroll: UniformListScrollHandle::new(),
             depth: None,

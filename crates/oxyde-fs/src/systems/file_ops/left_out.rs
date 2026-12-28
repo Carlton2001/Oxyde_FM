@@ -5,6 +5,7 @@ use super::{FileOpType, FileOperation};
 use crate::models::error::{
     FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE,
 };
+use crate::systems::given_names::follow;
 use crate::systems::source_selection::FoundLink;
 use std::collections::HashSet;
 use std::io::{self, ErrorKind};
@@ -172,6 +173,16 @@ impl FileOperation {
         let listed = files.len();
         files.retain(|file| !below(file));
         listed - files.len()
+    }
+
+    /// What was left out below the folder `source` goes with it, to `renamed` instead of
+    /// `folder`, both from the destination.
+    pub(super) fn left_out_follows(&mut self, source: &Path, folder: &Path, renamed: &Path) {
+        for (path, place) in &mut self.left_out.files {
+            if path != source && path.starts_with(source) {
+                follow(place, folder, renamed);
+            }
+        }
     }
 
     /// The copy of `source` is no longer at `destination`: the source, which stays, is left

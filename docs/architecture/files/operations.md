@@ -134,7 +134,7 @@ On Linux, only the rights of the folder count, as for `rm -f` and Nautilus.
 - It stops when the device is gone. GVfs shows the folder of an unplugged phone a moment longer, where each file fails at once: the transfer looks for its file under `/dev/bus/usb` (`Platform::device_node`), then for its folder (`device_root`).
 - Any other failure of such a file is [asked about](#items-that-fail). Transfers to an archive stop: an archive is complete or refused. So do those that go through the Windows portable device interface.
 - What the user skipped ends the transfer in the same way, with `skipped` set: the operation is "Incomplete" rather than failed, and the notice lists the items.
-- The notice's Retry takes the missing files only, each into the folder that lacks it (`file_ops/retry.rs`), with the conflict decisions of the transfer. After an unplugging, these are all the files not received. A file that came there meanwhile is kept, without a question. A retry that fails is offered again for what is still missing.
+- The notice's Retry takes the missing files only, each into the folder that lacks it (`file_ops/retry.rs`), with the conflict decisions of the transfer. After an unplugging, these are all the files not received. A file that came there meanwhile is kept, without a question; the one retried goes beside it if both were to be kept. A retry that fails is offered again for what is still missing.
 - A retry finds the photos of an iPhone whose setting changed since: `IMG_1.JPG` is then `IMG_1.HEIC`. On Linux it mounts a phone plugged in again (`Platform::reach_device`). A retried move removes the folders it empties.
 - Closing the notice gives up the retry: the list is kept nowhere else. Until then, files dropped by another program stay in their staging folder.
 - A permanent deletion goes on after a refused item, also inside a folder, which stays with the folders holding that item and nothing else (`file_ops/delete/undeleted.rs`). It ends only when the volume or the phone is gone (`unfinished`: the notice then does not say that the rest was deleted). It asks nothing: the rest would go anyway.
@@ -185,9 +185,24 @@ Storage type comes from `Platform::is_ssd`, queried once per drive.
 - Shared contracts and held-parent checks live in `oxyde-platform-api`; native libraries own identities, open resources, primitives and watchers. Callers keep guards through the final effect.
 - [`commands/io.rs`](../../../crates/oxyde-fs/src/commands/io.rs) handles native entries; the [combined namespace](../../../crates/oxyde-archive/src/commands/io.rs) routes listing and renaming to native or archive paths.
 - Archive paths reach the engine through the [archive contract](../content/archives.md#paths-and-responsibilities), which reports progress and outcomes in the same operation.
-- All destinations are reserved before the first effect. Permission to replace never allows overwriting another source of the batch. A move onto itself is skipped; a copy onto itself takes a free translated name.
-- The conflict dialog keeps per-path decisions; in advanced mode, folder decisions are inherited, explicit exceptions first. At the first individual choice, undecided items get the opposite one. Nothing starts before full validation; Esc cancels.
+- All places are taken before the first effect (`copy/destinations.rs`). Permission to replace never allows overwriting another source of the batch. A move onto itself is skipped; a copy onto itself takes a [free name](names.md#free-names).
+- Several items of one name in a copy or a move, selected in different folders or met in merged ones, all arrive: folders merge, and any later item takes the next free name. Nothing is asked and nothing is lost.
+- The conflict dialog keeps one decision per path: Skip, Keep both or Replace. Skip all, Keep all and Replace all answer for the conflicts not decided yet, by themselves or with a folder. Nothing starts before full validation; Esc cancels.
+- In the advanced list, what a folder holds follows the nearest folder decided, explicit exceptions first. At the first individual choice, the other items get the opposite one: Skip after Replace or Keep both, Replace after Skip. Not what the chosen folder holds, which takes its choice, nor the folders holding the chosen item, which merge.
+- Replacing a folder merges into it. A file never replaces a folder nor a link, and a folder never merges into a linked one: Replace is dimmed there, and Replace all, or a Replace inherited from a folder, keeps both.
+- A skipped folder stays with what the other one lacks. What was decided apart in it still goes.
+- `file_ops/decisions.rs` applies the decisions. A file is replaced only for a decision of its own: one that came in a merged folder since the question refuses the transfer before any effect (`DESTINATION_CHANGED`), and a retry, which asks nothing, keeps it.
 - Copy and cut from the trash keep physical paths as identity. Direct restore never overwrites or creates a missing parent, and one failure does not stop the others.
 - Shell deletion keeps its path race limits ([security R2](../../security/status.md)).
+
+### Keep both
+
+The item that arrives takes a [free name](names.md#free-names); the one already there is not touched.
+
+- A folder arrives whole under its new name, merged with nothing: what it holds meets no conflict any more. The dialog shows its content as decided with it and leaves it out of the counts (`conflict_dialog/rules.rs`).
+- A move on the same volume stays a rename.
+- `file_ops/copy/places.rs` decides where each item goes, `systems/given_names.rs` keeps the names given. When another program takes one before the item is created, the item takes the next (`another_name`); on a phone, the names are only chosen beforehand.
+- Undo, Redo, history and the selection of the created items use the names taken in the end (`item_goes_to`).
+- Extraction asks nothing: it always creates items of its own, numbered from `(1)`.
 
 Engine tests against the real platform: `crates/oxyde-fs/src/tests/`. Measuring: [copy](../../diagnostics/copy.md), [deletion](../../diagnostics/delete.md).

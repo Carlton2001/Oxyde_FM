@@ -5,13 +5,13 @@ use crate::models::{ConflictEntry, HistoryManager};
 use crate::systems::file_ops::{FileOpType, ItemOutcome};
 use std::fs;
 
-struct Outcome {
-    result: Result<(), String>,
+pub(super) struct Outcome {
+    pub(super) result: Result<(), String>,
     op: Arc<Mutex<FileOperation>>,
 }
 
 impl Outcome {
-    fn done(self) -> Arc<Mutex<FileOperation>> {
+    pub(super) fn done(self) -> Arc<Mutex<FileOperation>> {
         self.result.unwrap();
         let op = self.op.lock().unwrap();
         assert_eq!(op.processed_files, op.total_files);
@@ -23,7 +23,7 @@ impl Outcome {
     }
 
     /// The outcome of each source once the operation ended as it did.
-    fn items(&self) -> Vec<ItemOutcome> {
+    pub(super) fn items(&self) -> Vec<ItemOutcome> {
         let mut op = self.op.lock().unwrap();
         op.execution_started = true;
         op.status = match &self.result {
@@ -45,10 +45,19 @@ fn prepared(
     replaced: &[&str],
     prepare: impl FnOnce(&FileOperation),
 ) -> Outcome {
-    let resolutions = replaced
-        .iter()
-        .map(|path| (path.to_string(), ConflictAction::Replace))
-        .collect();
+    let replaced = replaced.iter().map(|path| (*path, ConflictAction::Replace));
+    decided(kind, sources, target, replaced, prepare)
+}
+
+pub(super) fn decided<'a>(
+    kind: FileOpType,
+    sources: &[&str],
+    target: &str,
+    decisions: impl Iterator<Item = (&'a str, ConflictAction)>,
+    prepare: impl FnOnce(&FileOperation),
+) -> Outcome {
+    let resolutions = decisions.map(|(path, action)| (path.to_owned(), action));
+    let resolutions = resolutions.collect();
     let sources: Vec<PathBuf> = sources.iter().map(PathBuf::from).collect();
     let op = Arc::new(Mutex::new(FileOperation::new(
         kind.clone(),
@@ -75,7 +84,7 @@ fn moved(sources: &[&str], target: &str) -> Outcome {
 }
 
 /// What a folder of the computer holds, sorted; folders end with `/`.
-fn tree(root: &Path) -> Vec<String> {
+pub(super) fn tree(root: &Path) -> Vec<String> {
     let mut tree: Vec<String> = walkdir::WalkDir::new(root)
         .min_depth(1)
         .into_iter()

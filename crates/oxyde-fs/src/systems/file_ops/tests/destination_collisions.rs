@@ -1,3 +1,5 @@
+//! Items of one name in a transfer: nothing is asked, and each of them arrives.
+use super::kept_both::{plant, planted, tree};
 use super::*;
 
 fn assert_no_effects(op: &Arc<Mutex<FileOperation>>) {
@@ -8,120 +10,98 @@ fn assert_no_effects(op: &Arc<Mutex<FileOperation>>) {
     assert_eq!(op.processed_files, 0);
 }
 
-#[test]
-fn colliding_file_destinations_preserve_all_sources_and_existing_outputs() {
-    for is_move in [false, true] {
-        for existing in [false, true] {
-            for reverse in [false, true] {
-                for turbo in [false, true] {
-                    let root = tempfile::tempdir().unwrap();
-                    for name in ["a", "b", "target"] {
-                        std::fs::create_dir(root.path().join(name)).unwrap();
-                    }
-                    let a = root.path().join("a/report.txt");
-                    let b = root.path().join("b/report.txt");
-                    let target = root.path().join("target");
-                    std::fs::write(&a, b"source A unique").unwrap();
-                    std::fs::write(&b, b"source B unique").unwrap();
-                    if existing {
-                        std::fs::write(target.join("report.txt"), b"old destination").unwrap();
-                    }
-                    let mut sources = vec![a.clone(), b.clone()];
-                    if reverse {
-                        sources.reverse();
-                    }
-                    let resolutions = sources
-                        .iter()
-                        .map(|source| {
-                            (
-                                source.to_string_lossy().into_owned(),
-                                ConflictAction::Replace,
-                            )
-                        })
-                        .collect();
-                    let mut operation = FileOperation::new(
-                        if is_move {
-                            FileOpType::Move
-                        } else {
-                            FileOpType::Copy
-                        },
-                        sources.clone(),
-                        Some(target.clone()),
-                        None,
-                    );
-                    operation.set_turbo(turbo);
-                    let op = Arc::new(Mutex::new(operation));
-                    let error = FileOperationManager::perform_copy(
-                        &op,
-                        sources,
-                        Some(target.clone()),
-                        is_move,
-                        Some(resolutions),
-                    )
-                    .unwrap_err();
-                    assert!(error.contains("Transfer destination collision"), "{error}");
-                    assert_eq!(std::fs::read(&a).unwrap(), b"source A unique");
-                    assert_eq!(std::fs::read(&b).unwrap(), b"source B unique");
-                    if existing {
-                        assert_eq!(
-                            std::fs::read(target.join("report.txt")).unwrap(),
-                            b"old destination"
-                        );
-                    }
-                    assert_eq!(
-                        std::fs::read_dir(&target).unwrap().count(),
-                        usize::from(existing)
-                    );
-                    assert_no_effects(&op);
-                }
-            }
-        }
+/// Transfers `sources` to `to`, all below `root`, each conflict of `replaced` to be replaced.
+fn transferred(
+    root: &Path,
+    sources: &[&str],
+    replaced: &[&str],
+    is_move: bool,
+    turbo: bool,
+) -> Arc<Mutex<FileOperation>> {
+    let below = |name: &&str| {
+        name.split('/')
+            .fold(root.to_path_buf(), |at, it| at.join(it))
+    };
+    let sources: Vec<_> = sources.iter().map(below).collect();
+    let decided = replaced.iter().map(|name| {
+        let source = below(name).to_string_lossy().into_owned();
+        (source, ConflictAction::Replace)
+    });
+    let kind = match is_move {
+        true => FileOpType::Move,
+        false => FileOpType::Copy,
+    };
+    let to = Some(root.join("to"));
+    let mut operation = FileOperation::new(kind, sources.clone(), to.clone(), None);
+    operation.set_turbo(turbo);
+    let op = Arc::new(Mutex::new(operation));
+    FileOperationManager::perform_copy(&op, sources, to, is_move, Some(decided.collect())).unwrap();
+    op
+}
+
+/// What `transferred` leaves of `sources`, once they arrived.
+fn stays(root: &Path, sources: &[(&str, &str)], is_move: bool) {
+    for (name, content) in sources {
+        let source = std::fs::read_to_string(root.join(name));
+        assert_eq!(source.ok().as_deref(), (!is_move).then_some(*content));
     }
 }
 
 #[test]
-fn nested_collisions_are_refused_before_unrelated_directory_creation() {
-    let root = tempfile::tempdir().unwrap();
-    let first = root.path().join("a/folder");
-    let second = root.path().join("b/folder");
-    let target = root.path().join("target");
-    for path in [
-        first.join("nested"),
-        first.join("new-empty"),
-        second.join("nested"),
-        target.join("folder/nested"),
-    ] {
-        std::fs::create_dir_all(path).unwrap();
+fn files_of_one_name_all_arrive_and_the_later_ones_are_numbered() {
+    let items = [("a/report.txt", "A"), ("b/report.txt", "B")];
+    for case in 0..16 {
+        let [is_move, existing, reverse, turbo] = [1, 2, 4, 8].map(|bit| case & bit != 0);
+        let root = tempfile::tempdir().unwrap();
+        let root = root.path();
+        plant(root, &items);
+        plant(root, &[("to/", "")]);
+        if existing {
+            plant(root, &[("to/report.txt", "old")]);
+        }
+        let mut sources = ["a/report.txt", "b/report.txt"];
+        if reverse {
+            sources.reverse();
+        }
+        let op = transferred(root, &sources, &sources, is_move, turbo);
+        let [first, second] = if reverse { ["B", "A"] } else { ["A", "B"] };
+        let arrived = [("report.txt", first), ("report (2).txt", second)];
+        assert_eq!(tree(&root.join("to")), planted(&arrived));
+        stays(root, &items, is_move);
+        assert_eq!(op.lock().unwrap().processed_files, 2);
     }
-    std::fs::write(first.join("nested/report.txt"), b"first").unwrap();
-    std::fs::write(second.join("nested/report.txt"), b"second").unwrap();
-    let output = target.join("folder/nested/report.txt");
-    std::fs::write(&output, b"existing").unwrap();
-    let resolutions = [first.clone(), second.clone()]
-        .into_iter()
-        .map(|path| (path.to_string_lossy().into_owned(), ConflictAction::Replace))
-        .collect();
-    let op = operation();
-    let error = FileOperationManager::perform_copy(
-        &op,
-        vec![first.clone(), second.clone()],
-        Some(target.clone()),
-        true,
-        Some(resolutions),
-    )
-    .unwrap_err();
-    assert!(error.contains("Transfer destination collision"), "{error}");
-    assert_eq!(
-        std::fs::read(first.join("nested/report.txt")).unwrap(),
-        b"first"
-    );
-    assert_eq!(
-        std::fs::read(second.join("nested/report.txt")).unwrap(),
-        b"second"
-    );
-    assert_eq!(std::fs::read(output).unwrap(), b"existing");
-    assert!(!target.join("folder/new-empty").exists());
-    assert_no_effects(&op);
+}
+
+#[test]
+fn files_of_one_name_in_merged_folders_all_arrive() {
+    let items = [
+        ("a/folder/nested/report.txt", "first"),
+        ("a/folder/new-empty/", ""),
+        ("b/folder/nested/report.txt", "second"),
+        ("b/folder/nested/report (2).txt", "third"),
+        ("to/folder/nested/report.txt", "old"),
+    ];
+    let sources = ["a/folder", "b/folder"];
+    let [first, second] = sources.map(|name| format!("{name}/nested/report.txt"));
+    for is_move in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        plant(root.path(), &items);
+        let replaced = [sources[0], sources[1], &first, &second];
+        let op = transferred(root.path(), &sources, &replaced, is_move, false);
+        assert_eq!(
+            op.lock().unwrap().item_states(),
+            [ItemOutcome::Completed; 2]
+        );
+        let arrived = [
+            ("folder/nested/report.txt", "first"),
+            ("folder/nested/report (3).txt", "second"),
+            ("folder/nested/report (2).txt", "third"),
+            ("folder/new-empty/", ""),
+        ];
+        assert_eq!(tree(&root.path().join("to")), planted(&arrived));
+        stays(root.path(), &[items[0], items[2], items[3]], is_move);
+        assert_eq!(root.path().join("a/folder").exists(), !is_move);
+    }
 }
 
 #[test]
@@ -201,125 +181,119 @@ fn explicit_skip_does_not_reserve_an_output_against_the_other_source() {
 }
 
 #[test]
-fn a_planned_file_cannot_also_be_a_directory_or_a_parent() {
+fn a_file_and_a_folder_of_one_name_both_arrive() {
+    let items = [("a/shared.d", "file"), ("b/shared.d/child", "child")];
     for is_move in [false, true] {
         for reverse in [false, true] {
             let root = tempfile::tempdir().unwrap();
-            let file = root.path().join("a/shared");
-            let directory = root.path().join("b/shared");
-            let target = root.path().join("target");
-            std::fs::create_dir(root.path().join("a")).unwrap();
-            std::fs::create_dir_all(&directory).unwrap();
-            std::fs::create_dir(&target).unwrap();
-            std::fs::write(&file, b"file").unwrap();
-            std::fs::write(directory.join("child"), b"child").unwrap();
-            let mut sources = vec![file.clone(), directory.clone()];
+            plant(root.path(), &items);
+            plant(root.path(), &[("to/", "")]);
+            let mut sources = ["a/shared.d", "b/shared.d"];
             if reverse {
                 sources.reverse();
             }
-            let op = operation();
-            let error = FileOperationManager::perform_copy(
-                &op,
-                sources,
-                Some(target.clone()),
-                is_move,
-                None,
-            )
-            .unwrap_err();
-            assert!(error.contains("Transfer destination collision"), "{error}");
-            assert_eq!(std::fs::read(&file).unwrap(), b"file");
-            assert_eq!(std::fs::read(directory.join("child")).unwrap(), b"child");
-            assert_eq!(std::fs::read_dir(target).unwrap().count(), 0);
-            assert_no_effects(&op);
+            transferred(root.path(), &sources, &[], is_move, false);
+            let arrived = match reverse {
+                false => [("shared.d", "file"), ("shared.d (2)/child", "child")],
+                true => [("shared (2).d", "file"), ("shared.d/child", "child")],
+            };
+            assert_eq!(tree(&root.path().join("to")), planted(&arrived));
+            stays(root.path(), &items, is_move);
         }
     }
 }
 
 #[cfg(target_os = "windows")]
 #[test]
-fn windows_case_aliases_are_rejected_for_new_and_existing_destinations() {
-    for (left, right) in [("Report.txt", "report.txt"), ("École.txt", "école.txt")] {
+fn names_that_windows_takes_for_one_are_told_apart() {
+    for (left, right, second) in [
+        ("Report.txt", "report.txt", "report (2).txt"),
+        ("École.txt", "école.txt", "école (2).txt"),
+    ] {
         for existing in [false, true] {
             let root = tempfile::tempdir().unwrap();
-            for name in ["a", "b", "target"] {
-                std::fs::create_dir(root.path().join(name)).unwrap();
-            }
-            let first = root.path().join("a").join(left);
-            let second = root.path().join("b").join(right);
-            let target = root.path().join("target");
-            std::fs::write(&first, b"first").unwrap();
-            std::fs::write(&second, b"second").unwrap();
+            let sources = [format!("a/{left}"), format!("b/{right}")];
+            let sources = [sources[0].as_str(), sources[1].as_str()];
+            let items = [(sources[0], "first"), (sources[1], "second")];
+            plant(root.path(), &items);
+            plant(root.path(), &[("to/", "")]);
             if existing {
-                std::fs::write(target.join(left), b"old").unwrap();
+                std::fs::write(root.path().join("to").join(left), "old").unwrap();
             }
-            let sources = vec![first.clone(), second.clone()];
-            let resolutions = sources
-                .iter()
-                .map(|path| (path.to_string_lossy().into_owned(), ConflictAction::Replace))
-                .collect();
-            let op = operation();
-            let error = FileOperationManager::perform_copy(
-                &op,
-                sources,
-                Some(target.clone()),
-                true,
-                Some(resolutions),
-            )
-            .unwrap_err();
-            assert!(error.contains("Transfer destination collision"), "{error}");
-            assert_eq!(std::fs::read(&first).unwrap(), b"first");
-            assert_eq!(std::fs::read(&second).unwrap(), b"second");
-            assert_eq!(
-                std::fs::read_dir(&target).unwrap().count(),
-                usize::from(existing)
-            );
-            if existing {
-                assert_eq!(std::fs::read(target.join(left)).unwrap(), b"old");
-            }
-            assert_no_effects(&op);
+            transferred(root.path(), &sources, &sources, true, false);
+            let arrived = [(left, "first"), (second, "second")];
+            assert_eq!(tree(&root.path().join("to")), planted(&arrived));
+            stays(root.path(), &items, true);
         }
     }
 }
 
 #[test]
-fn rejected_transfer_never_adds_an_undo_entry() {
+fn undo_and_redo_follow_the_items_of_one_name() {
+    let items = [
+        ("from/a/x.txt", "one"),
+        ("from/b/x.txt", "two"),
+        ("from/a/d/y", "one"),
+        ("from/b/d/y", "two"),
+    ];
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let root = tempfile::tempdir().unwrap();
+        plant(root.path(), &items);
+        plant(root.path(), &[("to/", "")]);
+        let before = tree(root.path());
+        let sources = ["a/x.txt", "b/x.txt", "a/d", "b/d"];
+        let sources = sources.map(|name| root.path().join("from").join(name));
+        let to = Some(root.path().join("to"));
+        let op = FileOperation::new(kind, sources.to_vec(), to, None);
+        let op = Arc::new(Mutex::new(op));
+        let history = Arc::new(HistoryManager::new());
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let run = FileOperationManager::execute_operation(history.clone(), op.clone());
+        runtime.block_on(run);
+        assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
+        let arrived = [
+            ("x.txt", "one"),
+            ("x (2).txt", "two"),
+            ("d/y", "one"),
+            ("d/y (2)", "two"),
+        ];
+        assert_eq!(tree(&root.path().join("to")), planted(&arrived));
+        let after = tree(root.path());
+        for _ in 0..2 {
+            let undo = crate::commands::ops::undo_last_action(&history);
+            runtime.block_on(undo).unwrap();
+            assert_eq!(tree(root.path()), before);
+            let redo = crate::commands::ops::redo_last_action(&history);
+            runtime.block_on(redo).unwrap();
+            assert_eq!(tree(root.path()), after);
+        }
+    }
+}
+
+#[test]
+fn a_transfer_refused_never_adds_an_undo_entry() {
     let root = tempfile::tempdir().unwrap();
-    for name in ["a", "b", "target"] {
-        std::fs::create_dir(root.path().join(name)).unwrap();
-    }
-    let sources: Vec<_> = ["a/report.txt", "b/report.txt"]
-        .into_iter()
-        .map(|name| root.path().join(name))
-        .collect();
-    for (index, source) in sources.iter().enumerate() {
-        std::fs::write(source, index.to_string()).unwrap();
-    }
-    let target = root.path().join("target");
-    std::fs::write(target.join("report.txt"), b"old").unwrap();
-    let resolutions = sources
-        .iter()
-        .map(|path| (path.to_string_lossy().into_owned(), ConflictAction::Replace))
-        .collect();
+    let items = [("d/new", "new"), ("d/late", "new"), ("to/d/late", "old")];
+    plant(root.path(), &items);
+    let source = root.path().join("d");
+    let decided = (
+        source.to_string_lossy().into_owned(),
+        ConflictAction::Replace,
+    );
     let op = Arc::new(Mutex::new(FileOperation::new(
         FileOpType::Move,
-        sources.clone(),
-        Some(target.clone()),
-        Some(resolutions),
+        vec![source],
+        Some(root.path().join("to")),
+        Some(HashMap::from([decided])),
     )));
     let history = Arc::new(HistoryManager::new());
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    runtime.block_on(FileOperationManager::execute_operation(
-        history.clone(),
-        op.clone(),
-    ));
-    assert!(
-        matches!(&op.lock().unwrap().status, OpStatus::Error(error) if error.contains("Transfer destination collision"))
-    );
+    let run = FileOperationManager::execute_operation(history.clone(), op.clone());
+    runtime.block_on(run);
+    let refused = crate::models::error::DESTINATION_CHANGED;
+    assert!(matches!(&op.lock().unwrap().status, OpStatus::Error(error) if error == refused));
     let state = history.get_state();
     assert!(state.undo_stack.is_empty() && state.redo_stack.is_empty());
-    for (index, source) in sources.iter().enumerate() {
-        assert_eq!(std::fs::read_to_string(source).unwrap(), index.to_string());
-    }
-    assert_eq!(std::fs::read(target.join("report.txt")).unwrap(), b"old");
+    assert_eq!(tree(root.path()), planted(&items));
     assert_no_effects(&op);
 }

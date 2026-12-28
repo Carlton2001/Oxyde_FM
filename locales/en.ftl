@@ -10,6 +10,7 @@ rename-error-invalid-name = Renaming failed. Check the name and try again.
 rename-error-unavailable = This item cannot be renamed right now.
 rename-error-task-failed = Renaming failed. Try again.
 conflict-skip-all = Skip all
+conflict-keep-all = Keep all
 conflict-replace-all = Replace all
 
 common-close = Close
@@ -1225,8 +1226,12 @@ conflict-target = Existing file
 conflict-newer = Newer
 conflict-older = Older
 conflict-larger = Larger
-conflict-items = items
+conflict-items = { $count ->
+    [one] ({ $formatted } item)
+   *[other] ({ $formatted } items)
+    }
 conflict-skip = Skip
+conflict-keep-both = Keep both
 conflict-replace = Replace
 conflict-all = All
 conflict-identical = Identical
@@ -1238,6 +1243,7 @@ conflict-advanced = Advanced
 conflict-apply = Apply decisions
 conflict-step-title = { $current } / { $total } File conflict
 conflict-inherited = Inherited from { $parent }: { $action }
+label-before-value = { $label }:
 conflict-back = Back
 conflict-recent-tab = Newer
 conflict-older-tab = Older
@@ -1245,6 +1251,10 @@ conflict-automatic = Auto
 conflict-apply-summary = Apply: { $replace_count ->
         [one] { $replace_number } replacement
        *[other] { $replace_number } replacements
+    }{ $keep_count ->
+        [0] { "" }
+        [one] , { $keep_number } kept
+       *[other] , { $keep_number } kept
     }, { $skip_count ->
         [one] { $skip_number } skipped
        *[other] { $skip_number } skipped
@@ -1512,7 +1522,7 @@ settings-cloud-roots = Cloud drives
 settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 
 trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
-transfer-destination-collision = Several selected items would use the same destination: { $path }. Rename them or transfer them separately. No files have been transferred.
+transfer-destination-changed = Items with the same names have appeared in the destination since you answered. Nothing has been transferred. Start the transfer again to choose what becomes of them.
 delete-mount-not-entered = Another volume or a mounted folder is at { $path }: Oxyde does not enter it to delete. Unmount it first.
 archive-link-refused = An archive cannot contain a link: { $path }. Oxyde refuses links when opening and extracting archives, so that no extraction can write outside its destination. Nothing has been changed.
 

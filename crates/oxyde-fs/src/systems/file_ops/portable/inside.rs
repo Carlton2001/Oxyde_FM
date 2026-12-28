@@ -1,17 +1,18 @@
 //! From a device to itself, or to another one. A move is one request where the device
 //! accepts it; everything else goes through a temporary file of the computer, as a device
 //! does not read and write at once.
-use super::names::Taken;
+use super::names::Places;
 use super::send::{deliver, fits, folder, make_folder};
-use super::{copying, decision, failure, same_device, text, Devices, Resolutions, Run};
+use super::{copying, failure, same_device, text, Devices, Run};
 use crate::models::error::{
-    TransferDestinationCollision, COPY_TARGET_NOT_REPLACEABLE, DESTINATION_INSIDE_SOURCE,
-    OVERLAPPING_SOURCES,
+    COPY_TARGET_NOT_REPLACEABLE, DESTINATION_INSIDE_SOURCE, OVERLAPPING_SOURCES,
 };
 use crate::models::FileEntry;
-use crate::systems::transfer_naming::CopyNames;
+use crate::platform::PortableSession;
+use crate::systems::file_ops::decisions::{Decisions, Taken};
+use crate::systems::given_names::Reason;
 use crate::utils::portable_path;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -24,63 +25,94 @@ struct Transferred {
     replace: bool,
 }
 
-#[derive(Default)]
-struct Plan {
-    folders: Vec<(String, String)>,
+struct Plan<'a> {
+    decisions: &'a Decisions<'a>,
+    /// Those to make, parents first.
+    folders: Vec<(PathBuf, String)>,
+    /// Those a move empties, parents first.
+    emptied: Vec<String>,
     files: Vec<Transferred>,
     bytes: u64,
-    names: HashSet<String>,
+    places: Places,
 }
 
-impl Plan {
+impl Plan<'_> {
+    /// What becomes of `entry`, whose name leads to `destination`.
+    fn taken(
+        &self,
+        devices: &mut Devices,
+        entry: &FileEntry,
+        destination: &str,
+    ) -> io::Result<Taken> {
+        let existing = devices.entry(destination)?.map(|existing| existing.is_dir);
+        let source = Path::new(&entry.path);
+        self.decisions.taken(source, entry.is_dir, existing)
+    }
+
+    /// Adds `source` and all it holds. Where it goes, and whether something was left out.
     fn add(
         &mut self,
         run: &Run,
         devices: &mut Devices,
         source: FileEntry,
-        destination: String,
-        resolutions: &Resolutions,
-    ) -> io::Result<bool> {
+        mut root: String,
+    ) -> io::Result<(String, bool)> {
         let mut skipped = false;
-        let mut pending = vec![(source, destination)];
-        while let Some((entry, destination)) = pending.pop() {
+        let mut selected = true;
+        // Nothing is taken below a name that was given.
+        let fresh = self.places.given.gave(Path::new(&root));
+        let mut pending = vec![(source, root.clone(), fresh)];
+        while let Some((entry, place, mut fresh)) = pending.pop() {
             run.checkpoint()?;
-            let existing = devices.entry(&destination)?.map(|existing| existing.is_dir);
-            let decided = decision(resolutions, Path::new(&entry.path));
-            let replace = match Taken::by(entry.is_dir, existing, decided) {
-                Taken::Free | Taken::Merge => false,
-                Taken::Replace => true,
+            let taken = match fresh {
+                true => Taken::Free,
+                false => self.taken(devices, &entry, &place)?,
+            };
+            match taken {
                 Taken::Skip => {
                     skipped = true;
                     continue;
                 }
                 Taken::Clash => return Err(io::Error::other(COPY_TARGET_NOT_REPLACEABLE)),
-            };
-            let new = self.names.insert(destination.to_lowercase());
+                _ => {}
+            }
+            let source = (Path::new(&entry.path), entry.is_dir);
+            let both = taken == Taken::KeepBoth;
+            let destination =
+                self.places
+                    .choose((run, &mut *devices), source, place.clone(), both)?;
+            let named = destination != place;
+            fresh |= named;
+            if std::mem::take(&mut selected) {
+                root.clone_from(&destination);
+            }
             if entry.is_dir {
                 let children = devices
                     .holding(&entry.path)?
                     .list(&entry.path, &run.cancel)?;
                 pending.extend(children.into_iter().rev().map(|child| {
                     let destination = portable_path::child(&destination, &child.name);
-                    (child, destination)
+                    self.places.given.plan(Path::new(&destination));
+                    (child, destination, fresh)
                 }));
-                self.folders.push((entry.path, destination));
-            } else if new {
+                let source = PathBuf::from(&entry.path);
+                self.folders.push((source, destination));
+                if taken == Taken::Open {
+                    skipped = true;
+                } else {
+                    self.emptied.push(entry.path);
+                }
+            } else {
                 self.bytes += entry.size;
                 self.files.push(Transferred {
                     source: entry.path,
                     destination,
                     modified: entry.modified,
-                    replace,
+                    replace: taken == Taken::Replace && !named,
                 });
-            } else {
-                return Err(io::Error::other(TransferDestinationCollision {
-                    path: destination,
-                }));
             }
         }
-        Ok(skipped)
+        Ok((root, skipped))
     }
 
     /// Adds a selected item, and tells the operation what it amounts to.
@@ -90,13 +122,12 @@ impl Plan {
         devices: &mut Devices,
         source: FileEntry,
         destination: String,
-        resolutions: &Resolutions,
         is_move: bool,
     ) -> Result<(), String> {
         let planned = self.folders.len() + self.files.len();
         let (path, is_dir) = (PathBuf::from(&source.path), source.is_dir);
-        let skipped = self
-            .add(run, devices, source, destination.clone(), resolutions)
+        let (destination, skipped) = self
+            .add(run, devices, source, destination)
             .map_err(|error| failure(error, || format!("Cannot read {path:?}")))?;
         run.op.lock().unwrap().item_plan(
             &path,
@@ -115,12 +146,27 @@ pub(super) fn run(
     sources: Vec<PathBuf>,
     target: &Path,
     is_move: bool,
-    resolutions: &Resolutions,
+    decisions: &Decisions,
 ) -> Result<(), String> {
     let target = text(target);
     folder(devices, target)?;
-    let suffix = run.op.lock().unwrap().copy_name_suffix.clone();
-    let mut plan = Plan::default();
+    let mut plan = Plan {
+        decisions,
+        folders: Vec::new(),
+        emptied: Vec::new(),
+        files: Vec::new(),
+        bytes: 0,
+        places: Places::new(run),
+    };
+    // How many sources have each name.
+    let mut names = HashMap::new();
+    for source in &sources {
+        if let Some((_, name)) = portable_path::split(text(source)) {
+            let destination = portable_path::child(target, &name);
+            plan.places.given.plan(Path::new(&destination));
+            *names.entry(destination.to_lowercase()).or_insert(0) += 1;
+        }
+    }
     let mut whole = Vec::new();
     for (index, source) in sources.iter().enumerate() {
         let path = text(source);
@@ -147,38 +193,48 @@ pub(super) fn run(
                 run.op.lock().unwrap().item_skipped(source);
                 continue;
             }
-            destination =
-                copy_name(devices, target, &entry, &suffix, &plan.names).map_err(reading)?;
-        } else if is_move
-            && same_device(path, target)
-            && devices.entry(&destination).map_err(reading)?.is_none()
-            && plan.names.insert(destination.to_lowercase())
-        {
-            run.op
-                .lock()
-                .unwrap()
-                .item_plan(source, destination.clone().into(), 1, false, false);
-            whole.push((entry, destination));
-            continue;
+            let given = &plan.places.given;
+            destination = devices
+                .give(given, &destination, entry.is_dir, Reason::BesideSource)
+                .map_err(reading)?;
+        } else if is_move && same_device(path, target) {
+            let taken = plan.taken(devices, &entry, &destination).map_err(reading)?;
+            // Folders of one name merge.
+            let merges = entry.is_dir && names.get(&destination.to_lowercase()) > Some(&1);
+            let free = taken == Taken::Free && !merges && decisions.whole(source);
+            if free || taken == Taken::KeepBoth {
+                let item = (source.as_path(), entry.is_dir);
+                destination = plan
+                    .places
+                    .choose((run, &mut *devices), item, destination, !free)
+                    .map_err(reading)?;
+                run.op.lock().unwrap().item_plan(
+                    source,
+                    destination.clone().into(),
+                    1,
+                    false,
+                    false,
+                );
+                whole.push((entry, destination));
+                continue;
+            }
         }
-        plan.select(run, devices, entry, destination, resolutions, is_move)?;
+        plan.select(run, devices, entry, destination, is_move)?;
     }
     run.planned(whole.len(), 0, 0);
     for (entry, destination) in whole {
         let source = PathBuf::from(&entry.path);
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(&source);
-        let moved = devices.holding(target).and_then(|device| {
-            device.relocate(&entry.path, target)?;
-            // Asked again: some devices accept the request and move nothing.
-            device.entry(&destination).map(|_| ())
-        });
+        let moved = devices
+            .holding(target)
+            .and_then(|device| relocate(device, &entry.path, target, &destination));
         match moved {
             Ok(()) => run.file_done(&source),
             Err(error) if error.kind() == io::ErrorKind::Unsupported => {
                 run.op.lock().unwrap().total_files -= 1;
-                plan.names.remove(&destination.to_lowercase());
-                plan.select(run, devices, entry, destination, resolutions, is_move)?;
+                plan.places.leave(&destination);
+                plan.select(run, devices, entry, destination, is_move)?;
             }
             Err(error) => {
                 let what = || format!("Cannot move {source:?} to {destination:?}");
@@ -190,8 +246,8 @@ pub(super) fn run(
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 
-    for (_, destination) in &plan.folders {
-        make_folder(run, devices, destination)?;
+    for (source, destination) in &plan.folders {
+        make_folder(run, devices, source, destination)?;
     }
     for file in &plan.files {
         let source = Path::new(&file.source);
@@ -202,28 +258,42 @@ pub(super) fn run(
         run.file_done(source);
     }
     if is_move {
-        let folders: Vec<String> = plan.folders.into_iter().map(|(path, _)| path).collect();
-        run.remove_emptied(devices, &folders)
+        run.remove_emptied(devices, &plan.emptied)
             .map_err(|error| failure(error, || "Cannot remove the moved folders".into()))?;
     }
     Ok(())
 }
 
-/// The first free « name - Copy » in `folder`, as beside an item of the computer.
-fn copy_name(
-    devices: &mut Devices,
+/// Moves `path` into `folder` as `destination`, whose name a device only gives in place.
+fn relocate(
+    device: &mut dyn PortableSession,
+    path: &str,
     folder: &str,
-    source: &FileEntry,
-    suffix: &str,
-    given: &HashSet<String>,
-) -> io::Result<String> {
-    for name in CopyNames::new(Path::new(&source.name), source.is_dir, suffix)? {
-        let path = portable_path::child(folder, &name.to_string_lossy());
-        if !given.contains(&path.to_lowercase()) && devices.entry(&path)?.is_none() {
-            return Ok(path);
-        }
+    destination: &str,
+) -> io::Result<()> {
+    let split = |path| portable_path::split(path).ok_or(io::ErrorKind::InvalidInput);
+    let ((above, former), (_, name)) = (split(path)?, split(destination)?);
+    let moved = |device: &mut dyn PortableSession, path: &str| {
+        device.relocate(path, folder)?;
+        // Asked again: some devices accept the request and move nothing.
+        device.entry(destination).map(|_| ())
+    };
+    if portable_path::same(&former, &name) {
+        return moved(device, path);
     }
-    Err(io::ErrorKind::AlreadyExists.into())
+    device
+        .rename(path, &name)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotConnected => error,
+            // It is copied under its new name instead.
+            _ => io::ErrorKind::Unsupported.into(),
+        })?;
+    let renamed = portable_path::child(&above, &name);
+    moved(device, &renamed).inspect_err(|_| {
+        if let Err(error) = device.rename(&renamed, &former) {
+            log::warn!("{renamed:?} keeps this name in its folder: {error}");
+        }
+    })
 }
 
 fn transfer(run: &Run, devices: &mut Devices, file: &Transferred, is_move: bool) -> io::Result<()> {

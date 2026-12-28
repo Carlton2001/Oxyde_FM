@@ -11,13 +11,10 @@ fn files_planned_at_a_share_root_stay_inside_it() {
     let tree = crate::systems::destination_tree::DestinationTree::new(share).unwrap();
     let root = tree.path().to_path_buf();
     assert!(root.join("planned.txt").starts_with(&root));
-    let directories = [root.join("planned folder")];
-    let files = [
-        root.join("planned.txt"),
-        root.join("planned folder").join("inner.txt"),
-    ];
-    validate(&root, directories.iter(), files.iter(), false, &mut || {
-        Ok(())
-    })
-    .unwrap();
+    let mut places = Destinations::new(&root, &|_| false).unwrap();
+    let folder = root.join("planned folder");
+    let items = [(folder.join("inner.txt"), false), (folder, true)];
+    for (place, is_directory) in items.into_iter().chain([(root.join("planned.txt"), false)]) {
+        assert!(places.take(&place, is_directory, &mut || Ok(())).unwrap());
+    }
 }

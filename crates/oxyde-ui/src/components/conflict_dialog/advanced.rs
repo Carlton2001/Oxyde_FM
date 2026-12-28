@@ -1,6 +1,6 @@
 use super::comparison::conflict_icon;
-use super::controls::{automatic_badge, edit, visible};
-use super::rules::{ancestors, category, decision, parent};
+use super::controls::{automatic_badge, edit, visible, KEEP_BOTH_ICON};
+use super::rules::{ancestors, category, kept_with, outcome, parent};
 use crate::app::{OxydeApp, PendingFileOperation};
 use crate::elements::resize_separator::resize_separator;
 use crate::format::format_number;
@@ -241,7 +241,10 @@ fn conflict_row(
     let h = handle.clone();
     let collapse = handle.clone();
     let path = c.source.path.clone();
-    let resolved = decision(&pending.dialog, &path);
+    let resolved = outcome(&pending.dialog, c);
+    let kept = kept_with(&pending.dialog, &path).is_some();
+    let automatic = !kept && pending.dialog.automatic.contains(&path);
+    let explicit = !kept && !automatic && pending.dialog.resolutions.contains_key(&path);
     let mut row = div()
         .id(("conflict-row", i))
         .w_full()
@@ -328,36 +331,23 @@ fn conflict_row(
         );
     let mut status = div().flex().flex_none().items_center().gap(rems(0.5));
     if let Some(action) = resolved {
+        let (icon, color) = match action {
+            ConflictAction::Replace => ("icons/circle-check.svg", t.toast_success),
+            ConflictAction::KeepBoth => (KEEP_BOTH_ICON, t.accent),
+            ConflictAction::Skip => ("icons/circle-x.svg", t.error),
+        };
         status = status.child(
             svg()
-                .path(if action == ConflictAction::Replace {
-                    "icons/circle-check.svg"
-                } else {
-                    "icons/circle-x.svg"
-                })
+                .path(icon)
                 .size(rems(0.75))
                 .flex_none()
-                .text_color(if action == ConflictAction::Replace {
-                    t.toast_success
-                } else {
-                    t.error
-                })
-                .opacity(
-                    if pending.dialog.resolutions.contains_key(&c.source.path)
-                        && !pending.dialog.automatic.contains(&c.source.path)
-                    {
-                        1.0
-                    } else {
-                        0.45
-                    },
-                ),
+                .text_color(color)
+                .opacity(if explicit { 1.0 } else { 0.45 }),
         );
     }
     row = row.child(
         status
-            .when(pending.dialog.automatic.contains(&c.source.path), |d| {
-                d.child(automatic_badge(cx))
-            })
+            .when(automatic, |d| d.child(automatic_badge(cx)))
             .child(status_dot(category(c), cx)),
     );
     row.into_any_element()

@@ -1,4 +1,5 @@
 use super::controls::{button, button_with_label, choose, edit, restore_focus};
+use super::rules::replaceable;
 use crate::app::{OxydeApp, PendingFileOperation};
 use crate::components::modal::Modal;
 use crate::format::format_number;
@@ -55,20 +56,17 @@ pub(super) fn render_frame(
             rems(if advanced { 0.0 } else { 1.25 }),
         );
     if advanced {
-        let (replace, skip) = pending.dialog.counts(&pending.conflicts);
-        // Every conflict with a decision is counted once, as a replacement or a skip.
-        let all_resolved = replace + skip == pending.conflicts.len();
+        let counts = pending.dialog.counts(&pending.conflicts);
+        let all_resolved = counts.undecided == 0;
         let mut args = FluentArgs::new();
-        args.set("replace_count", replace);
-        args.set("skip_count", skip);
-        args.set(
-            "replace_number",
-            format_number(replace as u64, cx.i18n().language()),
-        );
-        args.set(
-            "skip_number",
-            format_number(skip as u64, cx.i18n().language()),
-        );
+        for (count, number, value) in [
+            ("replace_count", "replace_number", counts.replace),
+            ("keep_count", "keep_number", counts.keep),
+            ("skip_count", "skip_number", counts.skip),
+        ] {
+            args.set(count, value);
+            args.set(number, format_number(value as u64, cx.i18n().language()));
+        }
         let apply_label = cx
             .i18n()
             .text_with_args(Message::ConflictApplySummary, &args);
@@ -102,11 +100,14 @@ pub(super) fn render_frame(
                 .when(!all_resolved, |d| d.opacity(0.5)),
             );
     } else {
+        let left = || pending.dialog.unsettled(&pending.conflicts);
+        let replaces = left().next().is_none() || left().any(|(_, conflict)| replaceable(conflict));
         modal = modal
             .arrow_stops([
                 buttons.cancel.clone(),
                 buttons.advanced.clone(),
                 buttons.skip_all.clone(),
+                buttons.keep_all.clone(),
                 buttons.replace_all.clone(),
             ])
             .action(button(
@@ -139,14 +140,30 @@ pub(super) fn render_frame(
                 cx,
             ))
             .action(button(
-                "conflict-replace-all",
-                Message::ConflictReplaceAll,
-                true,
-                &buttons.replace_all,
+                "conflict-keep-all",
+                Message::ConflictKeepAll,
+                !replaces,
+                &buttons.keep_all,
                 handle.clone(),
-                |h, cx| choose(h, ConflictAction::Replace, true, cx),
+                |h, cx| choose(h, ConflictAction::KeepBoth, true, cx),
                 cx,
-            ));
+            ))
+            .action(
+                button(
+                    "conflict-replace-all",
+                    Message::ConflictReplaceAll,
+                    replaces,
+                    &buttons.replace_all,
+                    handle.clone(),
+                    move |h, cx| {
+                        if replaces {
+                            choose(h, ConflictAction::Replace, true, cx);
+                        }
+                    },
+                    cx,
+                )
+                .when(!replaces, |d| d.opacity(0.5)),
+            );
     }
     let resize_handle = handle.clone();
     let release_handle = handle.clone();

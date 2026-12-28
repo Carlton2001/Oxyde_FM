@@ -30,6 +30,31 @@ pub(super) struct ItemProgress {
 }
 
 impl ItemProgress {
+    fn complete(&self) -> bool {
+        self.planned
+            && self.expected > 0
+            && self.done == self.expected
+            && !self.skipped
+            && (!self.requires_removal || self.removed)
+    }
+
+    /// What became of the item once nothing more is to come.
+    fn ended(&self) -> ItemOutcome {
+        if self.complete() {
+            ItemOutcome::Completed
+        } else if self.retained {
+            ItemOutcome::Partial
+        } else if self.failed {
+            ItemOutcome::Failed
+        } else if self.started {
+            ItemOutcome::Interrupted
+        } else if self.skipped {
+            ItemOutcome::Skipped
+        } else {
+            ItemOutcome::NotProcessed
+        }
+    }
+
     /// One of its files was not transferred, and the others go on.
     pub(super) fn incomplete(&mut self) {
         self.started = true;
@@ -58,19 +83,27 @@ impl FileOperation {
             progress.expected = expected;
             progress.planned = true;
             progress.skipped |= skipped;
-            if let Some(previous) = progress.destination.replace(destination.clone()) {
-                if self
-                    .item_destinations
-                    .get(&previous)
-                    .is_some_and(|source| source == path)
-                {
-                    self.item_destinations.remove(&previous);
-                }
-            }
-            self.item_destinations
-                .insert(destination, path.to_path_buf());
             progress.requires_removal = requires_removal;
+            self.item_goes_to(path, destination);
         }
+    }
+
+    /// The selected item `path` goes to `destination`.
+    pub(super) fn item_goes_to(&mut self, path: &Path, destination: PathBuf) {
+        let Some(progress) = self.item_progress.get_mut(path) else {
+            return;
+        };
+        if let Some(previous) = progress.destination.replace(destination.clone()) {
+            if self
+                .item_destinations
+                .get(&previous)
+                .is_some_and(|source| source == path)
+            {
+                self.item_destinations.remove(&previous);
+            }
+        }
+        self.item_destinations
+            .insert(destination, path.to_path_buf());
     }
 
     /// Mark a source as touched before writing so retry cannot replay it blindly.
@@ -91,6 +124,40 @@ impl FileOperation {
     pub(super) fn item_effect(&mut self, path: &Path) {
         if let Some(progress) = self.progress_for(path) {
             progress.retained = true;
+        }
+    }
+
+    /// The items of a transfer from or to an archive are read at `views`, the paths they
+    /// have in the private views of their archives, and followed there.
+    pub fn follow_in_views(&mut self, views: &[PathBuf]) {
+        for view in views {
+            self.item_progress.entry(view.clone()).or_default();
+        }
+    }
+
+    /// The archives are written, the folders filled and the sources of a move removed:
+    /// `sources`, followed at `views`, are in `destination` for good, less what was skipped.
+    pub fn views_published(&mut self, sources: &[PathBuf], views: &[PathBuf], destination: &Path) {
+        for (source, view) in sources.iter().zip(views) {
+            let progress = if source == view {
+                self.item_progress.get(view).cloned()
+            } else {
+                self.item_progress.remove(view)
+            };
+            let Some(mut progress) = progress else {
+                continue;
+            };
+            let outcome = if progress.planned && !progress.skipped && !progress.failed {
+                ItemOutcome::Completed
+            } else if progress.skipped && !progress.retained {
+                ItemOutcome::Skipped
+            } else {
+                progress.ended()
+            };
+            self.item_outcomes.insert(source.clone(), outcome);
+            let name = progress.destination.as_deref().and_then(Path::file_name);
+            progress.destination = name.map(|name| destination.join(name));
+            self.item_progress.insert(source.clone(), progress);
         }
     }
 
@@ -131,12 +198,9 @@ impl FileOperation {
         }
     }
 
-    pub(super) fn item_directory(&mut self, destination: &Path, done: bool) {
-        // The deepest root holding the destination is its first ancestor that is one.
-        let source = destination
-            .ancestors()
-            .find_map(|ancestor| self.item_destinations.get(ancestor));
-        if let Some(progress) = source.and_then(|source| self.item_progress.get_mut(source)) {
+    /// Counted by its source: the folders of several items may merge into one.
+    pub(super) fn item_directory(&mut self, source: &Path, done: bool) {
+        if let Some(progress) = self.progress_for(source) {
             progress.started = true;
             if done {
                 progress.done += 1;
@@ -207,25 +271,8 @@ impl FileOperation {
                         } else {
                             ItemOutcome::Pending
                         }
-                    } else if progress.planned
-                        && progress.expected > 0
-                        && progress.done == progress.expected
-                        && !progress.skipped
-                        && (!progress.requires_removal || progress.removed)
-                    {
-                        ItemOutcome::Completed
-                    } else if terminal {
-                        if progress.retained {
-                            ItemOutcome::Partial
-                        } else if progress.failed {
-                            ItemOutcome::Failed
-                        } else if progress.started {
-                            ItemOutcome::Interrupted
-                        } else if progress.skipped {
-                            ItemOutcome::Skipped
-                        } else {
-                            ItemOutcome::NotProcessed
-                        }
+                    } else if terminal || progress.complete() {
+                        progress.ended()
                     } else if progress.started {
                         ItemOutcome::InProgress
                     } else if progress.skipped {

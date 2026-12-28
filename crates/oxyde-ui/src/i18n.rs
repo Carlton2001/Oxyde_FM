@@ -224,6 +224,7 @@ pub enum Message {
     ConflictLarger,
     ConflictItems,
     ConflictSkip,
+    ConflictKeepBoth,
     ConflictReplace,
     ConflictAll,
     ConflictIdentical,
@@ -237,10 +238,12 @@ pub enum Message {
     ConflictAutomatic,
     ConflictStepTitle,
     ConflictInherited,
+    LabelBeforeValue,
     ConflictBack,
     ConflictRecentTab,
     ConflictOlderTab,
     ConflictSkipAll,
+    ConflictKeepAll,
     ConflictReplaceAll,
     Close,
     Retry,
@@ -1109,7 +1112,7 @@ pub enum Message {
     TransferSourceSpecial,
     TransferLinksNotHeld,
     TransferLinkRightMissing,
-    TransferDestinationCollision,
+    TransferDestinationChanged,
     DeleteMountNotEntered,
     ArchiveLinkRefused,
     TransferSourceUnverified,
@@ -1530,6 +1533,7 @@ impl Message {
             Self::ConflictLarger => "conflict-larger",
             Self::ConflictItems => "conflict-items",
             Self::ConflictSkip => "conflict-skip",
+            Self::ConflictKeepBoth => "conflict-keep-both",
             Self::ConflictReplace => "conflict-replace",
             Self::ConflictAll => "conflict-all",
             Self::ConflictIdentical => "conflict-identical",
@@ -1543,10 +1547,12 @@ impl Message {
             Self::ConflictApply => "conflict-apply",
             Self::ConflictStepTitle => "conflict-step-title",
             Self::ConflictInherited => "conflict-inherited",
+            Self::LabelBeforeValue => "label-before-value",
             Self::ConflictBack => "conflict-back",
             Self::ConflictRecentTab => "conflict-recent-tab",
             Self::ConflictOlderTab => "conflict-older-tab",
             Self::ConflictSkipAll => "conflict-skip-all",
+            Self::ConflictKeepAll => "conflict-keep-all",
             Self::ConflictReplaceAll => "conflict-replace-all",
             Self::Close => "common-close",
             Self::Retry => "common-retry",
@@ -2526,7 +2532,7 @@ impl Message {
             Self::TransferSourceSpecial => "transfer-source-special",
             Self::TransferLinksNotHeld => "transfer-links-not-held",
             Self::TransferLinkRightMissing => "transfer-link-right-missing",
-            Self::TransferDestinationCollision => "transfer-destination-collision",
+            Self::TransferDestinationChanged => "transfer-destination-changed",
             Self::DeleteMountNotEntered => "delete-mount-not-entered",
             Self::ArchiveLinkRefused => "archive-link-refused",
             Self::TransferSourceUnverified => "transfer-source-unverified",
@@ -2915,6 +2921,13 @@ impl I18n {
         text
     }
 
+    /// `label` followed by its colon, as the language writes it.
+    pub fn before_value(&self, label: &str) -> SharedString {
+        let mut args = FluentArgs::new();
+        args.set("label", label);
+        self.text_with_args(Message::LabelBeforeValue, &args)
+    }
+
     pub fn text_with_args(&self, message: Message, args: &FluentArgs<'_>) -> SharedString {
         self.format(message.key(), Some(args))
     }
@@ -2979,6 +2992,10 @@ mod folder_size_tests;
 #[cfg(test)]
 #[path = "i18n/tests/duplicates.rs"]
 mod duplicate_size_tests;
+
+#[cfg(test)]
+#[path = "i18n/tests/conflicts.rs"]
+mod conflict_count_tests;
 
 #[cfg(test)]
 mod tests {
@@ -3252,6 +3269,7 @@ mod tests {
                 Message::ConflictLarger,
                 Message::ConflictItems,
                 Message::ConflictSkip,
+                Message::ConflictKeepBoth,
                 Message::ConflictReplace,
                 Message::ConflictAll,
                 Message::ConflictIdentical,
@@ -3265,10 +3283,12 @@ mod tests {
                 Message::ConflictAutomatic,
                 Message::ConflictStepTitle,
                 Message::ConflictInherited,
+                Message::LabelBeforeValue,
                 Message::ConflictBack,
                 Message::ConflictRecentTab,
                 Message::ConflictOlderTab,
                 Message::ConflictSkipAll,
+                Message::ConflictKeepAll,
                 Message::ConflictReplaceAll,
                 Message::Close,
                 Message::Retry,
@@ -4144,7 +4164,7 @@ mod tests {
                 Message::TransferSourceSpecial,
                 Message::TransferLinksNotHeld,
                 Message::TransferLinkRightMissing,
-                Message::TransferDestinationCollision,
+                Message::TransferDestinationChanged,
                 Message::DeleteMountNotEntered,
                 Message::ArchiveLinkRefused,
                 Message::TransferSourceUnverified,
@@ -4462,6 +4482,8 @@ mod tests {
             args.set("skip_count", 1);
             args.set("replace_number", "2");
             args.set("skip_number", "1");
+            args.set("keep_count", 1);
+            args.set("keep_number", "1");
             args.set("total", 3);
             args.set("parent", "Documents");
             args.set("action", "Remplacer");
@@ -4518,6 +4540,7 @@ mod tests {
             args.set("volumes", "G:");
             args.set("usable", "8 Go");
             args.set("character", ".");
+            args.set("label", "Date");
             for message in messages {
                 let pattern = i18n
                     .active

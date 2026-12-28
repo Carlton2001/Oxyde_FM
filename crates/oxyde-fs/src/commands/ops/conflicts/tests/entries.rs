@@ -74,6 +74,27 @@ fn links_conflict_as_single_items_including_broken_targets() {
     assert_eq!(names, ["folder", "broken"]);
 }
 
+#[test]
+fn what_a_link_to_a_folder_leads_to_is_not_asked_about() {
+    let root = tempfile::tempdir().unwrap();
+    let (source, target) = (root.path().join("folder"), root.path().join("target"));
+    let outside = root.path().join("outside");
+    for folder in [&source, &target, &outside] {
+        std::fs::create_dir(folder).unwrap();
+    }
+    std::fs::write(source.join("child"), "new").unwrap();
+    std::fs::write(outside.join("child"), "elsewhere").unwrap();
+    let link = target.join("folder");
+    #[cfg(windows)]
+    crate::platform::windows_reparse_tests::junction(&link, &outside);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&outside, link).unwrap();
+    let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+    let conflicts = check_conflicts_real(vec![text(source)], text(target)).unwrap();
+    assert_eq!(conflicts.len(), 1);
+    assert!(conflicts[0].target.is_symlink && !conflicts[0].source.is_symlink);
+}
+
 #[cfg(windows)]
 #[test]
 fn a_link_to_a_folder_is_one_item_and_those_kept_for_old_programs_are_not_asked_about() {

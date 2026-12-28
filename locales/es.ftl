@@ -20,6 +20,7 @@ rename-error-unavailable = Este elemento no se puede renombrar ahora.
 rename-error-task-failed = No se pudo cambiar el nombre. Inténtelo de nuevo.
 
 conflict-skip-all = Omitir todos
+conflict-keep-all = Conservar todo
 
 conflict-replace-all = Reemplazar todo
 
@@ -1563,8 +1564,12 @@ conflict-target = Archivo existente
 conflict-newer = Más reciente
 conflict-older = Más antiguo
 conflict-larger = Más grande
-conflict-items = elementos
+conflict-items = { $count ->
+    [one] ({ $formatted } elemento)
+   *[other] ({ $formatted } elementos)
+    }
 conflict-skip = Omitir
+conflict-keep-both = Conservar ambos
 conflict-replace = Reemplazar
 conflict-all = Todos
 conflict-identical = Idénticos
@@ -1576,6 +1581,7 @@ conflict-advanced = Avanzado
 conflict-apply = Aplicar decisiones
 conflict-step-title = { $current } / { $total } Conflicto de archivo
 conflict-inherited = Heredado de { $parent }: { $action }
+label-before-value = { $label }:
 conflict-back = Volver
 conflict-recent-tab = Recientes
 conflict-older-tab = Antiguos
@@ -1583,6 +1589,10 @@ conflict-automatic = Auto
 conflict-apply-summary = Aplicar: { $replace_count ->
         [one] { $replace_number } reemplazo
        *[other] { $replace_number } reemplazos
+    }{ $keep_count ->
+        [0] { "" }
+        [one] , { $keep_number } conservado
+       *[other] , { $keep_number } conservados
     }, { $skip_count ->
         [one] { $skip_number } omitido
        *[other] { $skip_number } omitidos
@@ -1850,7 +1860,7 @@ settings-cloud-roots = Unidades en la nube
 settings-cloud-roots-description = Mostrar las unidades en la nube registradas en la barra lateral.
 
 trash-restore-summary = Restauración terminada: { $restored } elemento(s) restaurado(s), { $failed } fallido(s). Los demás elementos se procesaron. Consulte el registro para más detalles.
-transfer-destination-collision = Varios elementos seleccionados tendrían el mismo destino: { $path }. Cámbieles el nombre o transfiéralos por separado. No se ha transferido ningún archivo.
+transfer-destination-changed = Desde sus respuestas han aparecido en el destino elementos con el mismo nombre. No se ha transferido nada. Inicie de nuevo la transferencia para elegir qué hacer con ellos.
 delete-mount-not-entered = En { $path } hay otro volumen o una carpeta montada: Oxyde no entra en ella para eliminar. Desmóntela primero.
 archive-link-refused = Un archivo comprimido no puede contener un enlace: { $path }. Oxyde rechaza los enlaces al abrir y extraer archivos comprimidos, para que ninguna extracción pueda escribir fuera de su destino. No se ha modificado nada.
 

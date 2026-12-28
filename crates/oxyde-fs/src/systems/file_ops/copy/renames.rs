@@ -4,6 +4,7 @@ use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
 use crate::systems::copy_stages::CopyStages;
 use crate::systems::destination_tree::DestinationTree;
+use crate::systems::given_names::GivenNames;
 use crate::systems::source_selection::SelectedFile;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -22,12 +23,13 @@ impl FileOperationManager {
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         files: Vec<PlannedFile>,
+        names: &GivenNames,
         failures: &Failures,
         (processed_bytes, processed_files): (&AtomicU64, &AtomicUsize),
         stages: &CopyStages,
     ) -> Result<Vec<PlannedFile>, String> {
         let mut remaining = Vec::new();
-        for (mut source, destination, replace) in files {
+        for (mut source, mut destination, replace) in files {
             Self::archive_checkpoint(op)?;
             op.lock().unwrap().item_started(source.path());
             loop {
@@ -71,6 +73,11 @@ impl FileOperationManager {
                         remaining.push((source, destination, replace));
                     }
                     Err(error) => {
+                        let place = (source.path(), destination.as_path());
+                        if let Some(next) = Self::another_name(op, names, place, &error) {
+                            destination = next;
+                            continue;
+                        }
                         let message = format!(
                             "Cannot move {:?} to {:?}: {error}",
                             source.path(),

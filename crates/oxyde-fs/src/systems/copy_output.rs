@@ -13,7 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 /// Longest file name, in UTF-16 units on Windows and bytes elsewhere.
-const NAME_LIMIT: usize = 255;
+pub(super) const NAME_LIMIT: usize = 255;
 /// Attempts at a free temporary name beside a replaced file.
 pub(super) const TEMPORARY_ATTEMPTS: usize = 4;
 
@@ -325,8 +325,17 @@ pub(super) fn temporary_name(name: &OsStr, suffix: &str) -> OsString {
     result
 }
 
+/// The length of a name, as `NAME_LIMIT` counts it.
+pub(super) fn name_length(name: &OsStr) -> usize {
+    #[cfg(target_os = "windows")]
+    return std::os::windows::ffi::OsStrExt::encode_wide(name).count();
+    #[cfg(not(target_os = "windows"))]
+    return name.len();
+}
+
+/// The beginning of `name`, in at most `budget` units and whole characters.
 #[cfg(target_os = "windows")]
-fn shortened(name: &OsStr, budget: usize) -> OsString {
+pub(super) fn shortened(name: &OsStr, budget: usize) -> OsString {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     let mut units: Vec<u16> = name.encode_wide().collect();
     if units.len() > budget {
@@ -343,7 +352,7 @@ fn shortened(name: &OsStr, budget: usize) -> OsString {
 }
 
 #[cfg(not(target_os = "windows"))]
-fn shortened(name: &OsStr, budget: usize) -> OsString {
+pub(super) fn shortened(name: &OsStr, budget: usize) -> OsString {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let bytes = name.as_bytes();
     if bytes.len() <= budget {

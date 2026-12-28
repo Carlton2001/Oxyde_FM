@@ -14,6 +14,7 @@ use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_durability::Pending;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_copy::CopiedFile;
+use crate::systems::given_names::GivenNames;
 use crate::systems::source_reading::Compare;
 use crate::systems::source_selection::SelectedFile;
 use std::io;
@@ -26,6 +27,7 @@ pub(super) struct CopyWorkerInputs {
     pub(super) num_tasks: usize,
     pub(super) is_move: bool,
     pub(super) files: Arc<Vec<(SelectedFile, PathBuf, bool)>>,
+    pub(super) names: GivenNames,
     pub(super) processed_bytes: Arc<AtomicU64>,
     pub(super) processed_files: Arc<AtomicUsize>,
     pub(super) cancel: Arc<AtomicBool>,
@@ -42,6 +44,16 @@ pub(super) struct CopyWorkerInputs {
     /// Volumes the operation flushes once its copies are done.
     pub(super) durability: Arc<Pending>,
     pub(super) failures: Failures,
+}
+
+/// A file to copy: as planned, or once more.
+#[derive(Default)]
+struct Turn {
+    index: usize,
+    /// The file as it is now, which the user asked to try again.
+    file: Option<SelectedFile>,
+    /// Another name, when another program took the one it was given.
+    destination: Option<PathBuf>,
 }
 
 /// A move's copy kept, whose source waits for the copy to reach the device.
@@ -98,6 +110,7 @@ impl FileOperationManager {
             num_tasks,
             is_move,
             files,
+            names,
             processed_bytes,
             processed_files,
             cancel,
@@ -161,8 +174,7 @@ impl FileOperationManager {
         };
 
         let result = (|| -> Result<(), String> {
-            // An item that failed, which the user asked to try again, as it is now.
-            let mut again: Option<(usize, SelectedFile)> = None;
+            let mut again: Option<Turn> = None;
             loop {
                 // A failed worker ends the batch: idle workers would otherwise wait for
                 // items that nobody takes any more.
@@ -184,10 +196,14 @@ impl FileOperationManager {
                     continue;
                 }
 
-                let (i, reselected) = match again.take() {
-                    Some((i, file)) => (i, Some(file)),
-                    None => (idx.fetch_add(1, Ordering::Relaxed), None),
-                };
+                let Turn {
+                    index: i,
+                    file: reselected,
+                    destination: renamed,
+                } = again.take().unwrap_or_else(|| Turn {
+                    index: idx.fetch_add(1, Ordering::Relaxed),
+                    ..Turn::default()
+                });
                 if i >= num_tasks {
                     break;
                 }
@@ -200,6 +216,7 @@ impl FileOperationManager {
                 }
 
                 let (planned, dest, replace_existing) = &files[i];
+                let dest = renamed.as_ref().unwrap_or(dest);
                 let selected = reselected.as_ref().unwrap_or(planned);
                 let src = selected.path();
                 let retry = |next: Next| {
@@ -208,7 +225,11 @@ impl FileOperationManager {
                         .lock()
                         .unwrap()
                         .resized(selected.size, current.size);
-                    Some((i, current))
+                    Some(Turn {
+                        index: i,
+                        file: Some(current),
+                        destination: renamed.clone(),
+                    })
                 };
                 operation.lock().unwrap().item_started(src);
                 operation.lock().unwrap().current_file = Some(src.to_string_lossy().into_owned());
@@ -426,6 +447,18 @@ impl FileOperationManager {
                 let mut output = match output {
                     Ok(output) => output,
                     Err(error) => {
+                        if let Some(next) =
+                            Self::another_name(&operation, &names, (src, dest), &error)
+                        {
+                            drop((source_guard, copy_source));
+                            processed_bytes.fetch_sub(copied, Ordering::Relaxed);
+                            again = Some(Turn {
+                                index: i,
+                                file: reselected,
+                                destination: Some(next),
+                            });
+                            continue;
+                        }
                         let message = match error.kind() {
                             std::io::ErrorKind::PermissionDenied => "error_access_denied".into(),
                             std::io::ErrorKind::StorageFull => "error_disk_full".into(),

@@ -122,6 +122,7 @@ pub(in crate::systems) fn transfer_with(
     // among them, left every source untouched.
     {
         let mut locked = op.lock().unwrap();
+        locked.follow_in_views(&real_sources);
         for source in &sources {
             locked.item_started(source);
         }
@@ -244,11 +245,11 @@ pub(in crate::systems) fn transfer_with(
             )
             .map_err(|error| error.to_string())?;
     }
+    let mut locked = op.lock().unwrap();
+    locked.views_published(&sources, &real_sources, &target);
     // These effects are not filesystem Undo entries: their paths may belong to a
     // temporary view. A copy into a real folder keeps what it wrote there, for Undo.
-    op.lock()
-        .unwrap()
-        .forget_archive_view_effects(target_archive.is_none() && !is_move);
+    locked.forget_archive_view_effects(target_archive.is_none() && !is_move);
     Ok(())
 }
 

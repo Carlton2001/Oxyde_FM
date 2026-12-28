@@ -43,6 +43,7 @@ mod archive_preparation;
 mod archives;
 #[cfg(windows)]
 mod junctions;
+mod kept_both;
 #[cfg(target_os = "linux")]
 mod link_copy;
 mod new_folder;

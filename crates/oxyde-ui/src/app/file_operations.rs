@@ -25,22 +25,6 @@ pub(crate) enum RetriedWork {
     Transfer(Box<oxyde_fs::systems::file_ops::FileOperation>),
 }
 
-fn actionable_transfer_paths(
-    paths: Vec<String>,
-    resolutions: &std::collections::HashMap<String, oxyde_platform_api::models::ConflictAction>,
-) -> Vec<String> {
-    paths
-        .into_iter()
-        .filter(|path| {
-            resolutions.get(path) != Some(&oxyde_platform_api::models::ConflictAction::Skip)
-        })
-        .collect()
-}
-
-#[cfg(test)]
-#[path = "file_operations/tests/skip.rs"]
-mod skip_tests;
-
 impl OxydeApp {
     pub fn execute_undo(&mut self, cx: &mut Context<Self>) {
         if self.history_operation_in_progress {
@@ -631,8 +615,7 @@ impl OxydeApp {
     }
 
     fn apply_pending(&mut self, pending: PendingFileOperation, cx: &mut Context<Self>) {
-        let resolutions = pending.dialog.completed_resolutions(&pending.conflicts);
-        let paths = actionable_transfer_paths(pending.paths, &resolutions);
+        let (paths, resolutions) = pending.dialog.decided(pending.paths, &pending.conflicts);
         if paths.is_empty() {
             self.toast(
                 ToastKind::Info,

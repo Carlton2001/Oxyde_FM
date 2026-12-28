@@ -1,5 +1,5 @@
 use super::actionable_transfer_paths;
-use oxyde_platform_api::models::ConflictAction::{Replace, Skip};
+use oxyde_platform_api::models::ConflictAction::{KeepBoth, Replace, Skip};
 use std::collections::HashMap;
 
 #[test]
@@ -14,6 +14,26 @@ fn ignoring_conflicts_still_transfers_non_conflicting_sources() {
     assert_eq!(
         actionable_transfer_paths(vec!["a".into(), "b".into(), "c".into()], &choices),
         vec!["b", "c"]
+    );
+}
+
+#[test]
+fn a_skipped_folder_is_opened_for_what_goes_from_it() {
+    let separator = std::path::MAIN_SEPARATOR;
+    let below = |name: &str| name.replace('/', &separator.to_string());
+    let choices = HashMap::from([
+        (below("d"), Skip),
+        (below("d/sub"), Skip),
+        (below("d/sub/a"), KeepBoth),
+        (below("d2"), Skip),
+        (below("d2/a"), Skip),
+        ("mtp://Phone/Interne/DCIM".into(), Skip),
+        ("mtp://Phone/Interne/DCIM/a.jpg".into(), Replace),
+    ]);
+    let paths = ["d", "d2", "mtp://Phone/Interne/DCIM"].map(String::from);
+    assert_eq!(
+        actionable_transfer_paths(paths.to_vec(), &choices),
+        ["d", "mtp://Phone/Interne/DCIM"]
     );
 }
 

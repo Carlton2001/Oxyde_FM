@@ -14,6 +14,7 @@ mod archive_preparation;
 #[cfg(target_os = "linux")]
 mod caseless_destinations;
 mod copy_history;
+mod decisions;
 mod destination_collisions;
 #[cfg(target_os = "linux")]
 mod extended_attributes;
@@ -22,6 +23,7 @@ mod file_dates;
 mod history_redo;
 #[cfg(target_os = "linux")]
 mod invalid_names;
+mod kept_both;
 #[cfg(target_os = "linux")]
 mod link_copy;
 #[cfg(target_os = "linux")]

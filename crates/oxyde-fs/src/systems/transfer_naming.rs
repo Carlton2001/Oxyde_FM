@@ -1,8 +1,9 @@
 //! Transfer naming is advisory; publication still uses exclusive native helpers.
+use super::copy_output::{name_length, shortened, NAME_LIMIT};
 use super::path_parents::HeldParents;
 use crate::platform::platform;
+use crate::utils::archive::split_compound_tar_suffix;
 use std::{
-    collections::HashSet,
     ffi::{OsStr, OsString},
     io,
     path::{Path, PathBuf},
@@ -42,71 +43,70 @@ pub(crate) fn target_in(folder: &Path, name: &OsStr) -> PathBuf {
     }
 }
 
-/// Longest name NTFS, ext4 and most other file systems store: 255 UTF-16 units on
-/// Windows, 255 bytes elsewhere.
-fn fits_name(name: &std::ffi::OsStr) -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        name.encode_wide().count() <= 255
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        name.as_bytes().len() <= 255
-    }
+/// How an item whose name is taken is told from the one that has it.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Apart<'a> {
+    /// A copy beside its source: « name - Copy », « name - Copy (2) »…
+    Copy(&'a str),
+    /// An item the user keeps with the one already there: « name (2) », « name (3) »…
+    Number,
 }
 
-/// The names a copy of an item beside it may take, in order: « name - Copy »,
-/// « name - Copy (2) »…
-pub(super) struct CopyNames<'a> {
-    stem: &'a std::ffi::OsStr,
-    extension: Option<&'a std::ffi::OsStr>,
-    suffix: &'a str,
+/// The names such an item may take, in order. What tells it apart comes before the
+/// extension, a whole `.tar.gz` included; a folder and a dotfile have none.
+pub(super) struct FreeNames<'a> {
+    stem: OsString,
+    extension: OsString,
+    apart: Apart<'a>,
     index: usize,
 }
 
-impl<'a> CopyNames<'a> {
-    pub fn new(source: &'a Path, is_directory: bool, suffix: &'a str) -> io::Result<Self> {
-        if suffix.is_empty()
-            || suffix
-                .chars()
-                .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "Invalid copy name suffix",
-            ));
+impl<'a> FreeNames<'a> {
+    pub fn new(name: &OsStr, is_directory: bool, apart: Apart<'a>) -> io::Result<Self> {
+        if let Apart::Copy(suffix) = apart {
+            if suffix.is_empty()
+                || suffix
+                    .chars()
+                    .any(|c| c.is_control() || "<>:\"/\\|?*".contains(c))
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Invalid copy name suffix",
+                ));
+            }
         }
-        let stem = if is_directory {
-            source.file_name()
-        } else {
-            source.file_stem()
-        }
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "Missing copy source name"))?;
+        let (stem, extension) = match extension(name).filter(|_| !is_directory) {
+            Some((stem, extension)) => {
+                let mut dotted = OsString::from(".");
+                dotted.push(extension);
+                (stem.to_os_string(), dotted)
+            }
+            None => (name.to_os_string(), OsString::new()),
+        };
         Ok(Self {
             stem,
-            extension: (!is_directory).then(|| source.extension()).flatten(),
-            suffix,
+            extension,
+            apart,
             index: 0,
         })
     }
-
-    fn named(&self, stem: &std::ffi::OsStr) -> OsString {
-        let mut name = OsString::from(stem);
-        name.push(format!(" - {}", self.suffix));
-        if self.index > 1 {
-            name.push(format!(" ({})", self.index));
-        }
-        if let Some(extension) = self.extension {
-            name.push(".");
-            name.push(extension);
-        }
-        name
-    }
 }
 
-impl Iterator for CopyNames<'_> {
+/// The name before its extension, then the extension. « 1. Introduction » has none.
+fn extension(name: &OsStr) -> Option<(&OsStr, &OsStr)> {
+    let compound = name.to_str().and_then(split_compound_tar_suffix);
+    if let Some((stem, extension)) = compound.filter(|(stem, _)| !stem.is_empty()) {
+        return Some((stem.as_ref(), extension.as_ref()));
+    }
+    let (name, extension) = (Path::new(name), Path::new(name).extension()?);
+    let text = extension.to_string_lossy();
+    if text.is_empty() || text.contains(char::is_whitespace) {
+        return None;
+    }
+    Some((name.file_stem()?, extension))
+}
+
+impl Iterator for FreeNames<'_> {
     type Item = OsString;
 
     fn next(&mut self) -> Option<OsString> {
@@ -114,50 +114,29 @@ impl Iterator for CopyNames<'_> {
             return None;
         }
         self.index += 1;
-        let mut name = self.named(self.stem);
-        // A long name loses the end of its stem rather than exceed what file systems store.
-        if !fits_name(&name) {
-            let text = self.stem.to_string_lossy();
-            let mut characters: Vec<char> = text.chars().collect();
-            while !characters.is_empty() && !fits_name(&name) {
-                characters.pop();
-                name = self.named(std::ffi::OsStr::new(&characters.iter().collect::<String>()));
-            }
+        let mark = match (self.apart, self.index) {
+            (Apart::Copy(suffix), 1) => format!(" - {suffix}"),
+            (Apart::Copy(suffix), index) => format!(" - {suffix} ({index})"),
+            (Apart::Number, index) => format!(" ({})", index + 1),
+        };
+        // A long name loses the end of its stem rather than exceed what file systems
+        // store; an extension that long is none.
+        let room = NAME_LIMIT.saturating_sub(name_length(OsStr::new(&mark)));
+        let mut kept = room.saturating_sub(name_length(&self.extension));
+        if kept < 8 && name_length(&self.stem) > kept {
+            self.stem.push(std::mem::take(&mut self.extension));
+            kept = room;
         }
+        let mut name = shortened(&self.stem, kept);
+        name.push(mark);
+        name.push(&self.extension);
         Some(name)
     }
 }
 
-pub(super) fn copy_name(
-    source: &Path,
-    directory: &Path,
-    is_directory: bool,
-    suffix: &str,
-    reserved: &mut HashSet<PathBuf>,
-) -> io::Result<PathBuf> {
-    for name in CopyNames::new(source, is_directory, suffix)? {
-        let target = directory.join(name);
-        if reserved.contains(&target) {
-            continue;
-        }
-        match std::fs::symlink_metadata(&target) {
-            Ok(_) => continue,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                reserved.insert(target.clone());
-                return Ok(target);
-            }
-            Err(error) => return Err(error),
-        }
-    }
-    Err(io::Error::new(
-        io::ErrorKind::AlreadyExists,
-        "No available copy name",
-    ))
-}
-
 #[cfg(test)]
-#[path = "transfer_naming/tests/long_names.rs"]
-mod long_name_tests;
+#[path = "transfer_naming/tests/free_names.rs"]
+mod free_name_tests;
 
 #[cfg(test)]
 #[path = "transfer_naming/tests/hard_links.rs"]
@@ -166,38 +145,6 @@ mod hard_link_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn copy_names_preserve_extensions_and_never_select_an_existing_item() {
-        let root = tempfile::tempdir().unwrap();
-        let source = root.path().join("École.txt");
-        std::fs::write(&source, "original").unwrap();
-        std::fs::write(root.path().join("École - Copie.txt"), "witness").unwrap();
-        let mut reserved = HashSet::new();
-        assert_eq!(
-            copy_name(&source, root.path(), false, "Copie", &mut reserved).unwrap(),
-            root.path().join("École - Copie (2).txt")
-        );
-        assert_eq!(
-            copy_name(&source, root.path(), false, "Copie", &mut reserved).unwrap(),
-            root.path().join("École - Copie (3).txt")
-        );
-        assert_eq!(
-            copy_name(
-                &root.path().join("folder.ext"),
-                root.path(),
-                true,
-                "Copy",
-                &mut reserved
-            )
-            .unwrap(),
-            root.path().join("folder.ext - Copy")
-        );
-        assert_eq!(std::fs::read(source).unwrap(), b"original");
-        assert_eq!(
-            std::fs::read(root.path().join("École - Copie.txt")).unwrap(),
-            b"witness"
-        );
-    }
     #[test]
     fn comparison_recognizes_aliases_without_conflating_equal_contents() {
         let root = tempfile::tempdir().unwrap();

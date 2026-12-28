@@ -1,3 +1,4 @@
+use super::decisions::Decisions;
 use super::{
     FileOpType, FileOperation, FileOperationManager, OpStatus, OperationScheduler,
     ScheduledOperation,
@@ -387,12 +388,12 @@ impl FileOperationManager {
                 locked
                     .sources
                     .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
+                    .map(|path| crate::utils::path_text::encode(path))
                     .collect(),
                 locked
                     .destination
                     .as_ref()
-                    .map(|path| path.to_string_lossy().into_owned()),
+                    .map(|path| crate::utils::path_text::encode(path)),
                 locked.resolutions.clone().unwrap_or_default(),
             )
         };
@@ -400,12 +401,18 @@ impl FileOperationManager {
             return Ok(());
         };
         tokio::task::spawn_blocking(move || {
-            let checked = futures::executor::block_on(crate::commands::ops::check_conflicts(sources, destination))
-                .map_err(|error| error.to_string())?;
-            if checked.iter().any(|conflict| {
-                Self::get_resolution(std::path::Path::new(&conflict.source.path), &resolutions).is_none()
-            }) {
-                return Err("Destination changed while the operation was waiting; retry the transfer to resolve new conflicts".to_string());
+            let checked = futures::executor::block_on(crate::commands::ops::check_conflicts(
+                sources,
+                destination,
+            ))
+            .map_err(|error| error.to_string())?;
+            let decisions = Decisions::new(Some(&resolutions), false);
+            let settled = |path: &str| decisions.settle(&crate::utils::path_text::decode(path));
+            if !checked
+                .iter()
+                .all(|conflict| settled(&conflict.source.path))
+            {
+                return Err(crate::models::error::DESTINATION_CHANGED.to_string());
             }
             Ok(())
         })

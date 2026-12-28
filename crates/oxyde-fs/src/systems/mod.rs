@@ -13,6 +13,7 @@ pub(crate) use oxyde_platform_api::systems::kept_handles;
 pub mod destination_tree;
 pub mod file_copy;
 pub mod file_ops;
+mod given_names;
 pub(crate) mod history_directories;
 pub(crate) mod history_directory_attributes;
 pub(crate) mod history_file_undo;

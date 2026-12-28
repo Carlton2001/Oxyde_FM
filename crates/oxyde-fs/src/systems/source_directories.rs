@@ -1,4 +1,5 @@
 //! Capture source directories before moving contents; never rediscover cleanup by name.
+use super::given_names::follow;
 use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use super::source_selection::FoundLink;
@@ -174,6 +175,13 @@ impl SourceDirectories {
                 let folder = folder.to_path_buf();
                 self.links.entry(folder).or_default().push(link);
             }
+        }
+    }
+
+    /// The folder that was to go to `planned` goes to `renamed`, with those it holds.
+    pub fn renamed(&mut self, planned: &Path, renamed: &Path) {
+        for entry in &mut self.entries {
+            follow(&mut entry.destination, planned, renamed);
         }
     }
 

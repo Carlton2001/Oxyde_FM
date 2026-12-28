@@ -1,16 +1,13 @@
-//! Validate the complete transfer namespace before any destination is created.
-//! Directory merges are allowed; files must have distinct publication names.
+//! The places the items of a transfer take, before any is created. Folders share theirs and
+//! merge; any other item is alone in its own, as its volume tells names apart.
+use crate::platform::{platform, FileIdentity, FileNameRules};
 use crate::systems::path_parents::HeldParents;
-use crate::{
-    models::error::TransferDestinationCollision,
-    platform::{platform, FileIdentity, FileNameRules},
-};
 use std::{
     collections::HashMap,
     ffi::OsString,
     fs::File,
     io,
-    path::{Component, Path, PathBuf},
+    path::{Component, Path},
 };
 
 struct Node {
@@ -20,12 +17,15 @@ struct Node {
     file: bool,
 }
 
-struct Destinations {
+/// Tells the destinations whose creation may fail without harm: the transfer asks about its
+/// failures, or chose the name and takes another.
+type Settles<'a> = &'a dyn Fn(&Path) -> bool;
+
+pub(in crate::systems::file_ops) struct Destinations<'a> {
     root: HeldParents,
     nodes: Vec<Node>,
     directories: HashMap<FileIdentity, usize>,
-    /// The transfer asks about its failures.
-    asks: bool,
+    settles: Settles<'a>,
 }
 
 /// A directory already at its destination.
@@ -66,14 +66,10 @@ fn retained_name(file: &File, path: &Path) -> io::Result<OsString> {
     name.ok_or_else(|| io::Error::other("Retained destination has no name"))
 }
 
-fn collision(path: &Path) -> io::Error {
-    io::Error::other(TransferDestinationCollision {
-        path: path.to_string_lossy().into_owned(),
-    })
-}
-
-impl Destinations {
-    fn new(path: &Path, asks: bool) -> io::Result<Self> {
+impl<'a> Destinations<'a> {
+    /// The places below `path`. An existing one that cannot be opened is refused, unless
+    /// `settles` holds.
+    pub(in crate::systems::file_ops) fn new(path: &Path, settles: Settles<'a>) -> io::Result<Self> {
         let root = HeldParents::new(&path.join(".oxyde-plan-root"))?;
         let directory = root.directory().try_clone()?;
         let rules = platform().file_name_rules(&directory)?;
@@ -87,15 +83,28 @@ impl Destinations {
                 file: false,
             }],
             directories: HashMap::from([(identity, 0)]),
-            asks,
+            settles,
         })
     }
 
-    /// One that cannot be opened keeps the name it was given: its creation will fail, and
-    /// that is asked about.
-    fn known<T>(&self, existing: io::Result<Option<T>>) -> io::Result<Option<T>> {
+    /// Takes the place `path` for an item, a folder or not. False when another item of the
+    /// transfer has it.
+    pub(in crate::systems::file_ops) fn take(
+        &mut self,
+        path: &Path,
+        is_directory: bool,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<bool> {
+        if is_directory {
+            return Ok(self.directory(path, checkpoint)?.is_some());
+        }
+        self.file(path, checkpoint)
+    }
+
+    /// One that cannot be opened keeps the name it was given, if its creation may fail.
+    fn known<T>(&self, path: &Path, existing: io::Result<Option<T>>) -> io::Result<Option<T>> {
         existing.or_else(|error| {
-            if !self.asks {
+            if !(self.settles)(path) {
                 return Err(error);
             }
             log::info!("Destination not checked before its creation: {error}");
@@ -103,11 +112,12 @@ impl Destinations {
         })
     }
 
+    /// None when a file of the transfer has its place, or that of a folder holding it.
     fn directory(
         &mut self,
         path: &Path,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<usize> {
+    ) -> io::Result<Option<usize>> {
         let relative = path
             .strip_prefix(self.root.resolved_directory())
             .map_err(|_| io::Error::other("Planned destination is outside its retained root"))?;
@@ -125,13 +135,13 @@ impl Destinations {
             let key = self.nodes[index].rules.key(name);
             if let Some(&child) = self.nodes[index].children.get(&key) {
                 if self.nodes[child].file {
-                    return Err(collision(&current));
+                    return Ok(None);
                 }
                 index = child;
                 continue;
             }
             let existing = match &self.nodes[index].directory {
-                Some(parent) => self.known(existing_directory(parent, &current))?,
+                Some(parent) => self.known(&current, existing_directory(parent, &current))?,
                 None => None,
             };
             let canonical_key = existing
@@ -164,31 +174,33 @@ impl Destinations {
             }
             index = child;
         }
-        Ok(index)
+        Ok(Some(index))
     }
 
     fn file(
         &mut self,
         path: &Path,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::other("Planned destination has no parent"))?;
-        let index = self.directory(parent, checkpoint)?;
+        let Some(index) = self.directory(parent, checkpoint)? else {
+            return Err(io::ErrorKind::NotADirectory.into());
+        };
         checkpoint()?;
         let mut name = path
             .file_name()
             .ok_or_else(|| io::Error::other("Planned destination has no name"))?
             .to_os_string();
         if let Some(directory) = &self.nodes[index].directory {
-            if let Some(existing) = self.known(existing_name(directory, path))? {
+            if let Some(existing) = self.known(path, existing_name(directory, path))? {
                 name = existing;
             }
         }
         let key = self.nodes[index].rules.key(&name);
         if self.nodes[index].children.contains_key(&key) {
-            return Err(collision(path));
+            return Ok(false);
         }
         let child = self.nodes.len();
         self.nodes.push(Node {
@@ -198,26 +210,8 @@ impl Destinations {
             file: true,
         });
         self.nodes[index].children.insert(key, child);
-        Ok(())
+        Ok(true)
     }
-}
-
-/// With `asks`, an existing destination that cannot be opened does not end the check.
-pub(in crate::systems::file_ops) fn validate<'a>(
-    root: &Path,
-    directories: impl Iterator<Item = &'a PathBuf>,
-    files: impl Iterator<Item = &'a PathBuf>,
-    asks: bool,
-    checkpoint: &mut dyn FnMut() -> io::Result<()>,
-) -> io::Result<()> {
-    let mut destinations = Destinations::new(root, asks)?;
-    for path in directories {
-        destinations.directory(path, checkpoint)?;
-    }
-    for path in files {
-        destinations.file(path, checkpoint)?;
-    }
-    checkpoint()
 }
 
 #[cfg(all(test, target_os = "windows"))]

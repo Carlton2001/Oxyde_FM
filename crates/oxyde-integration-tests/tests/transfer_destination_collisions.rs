@@ -1,14 +1,13 @@
-//! Exercise production planning, including the native archive worker path.
+//! Items of one name in a transfer all arrive, through the native archive worker too.
 #![cfg(target_os = "windows")]
 #[path = "../../platform-native/built_binary.rs"]
 mod built_binary;
-use oxyde_core::models::error::TransferDestinationCollision;
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
 use oxyde_platform_api::models::ConflictAction;
 use oxyde_platform_api::utils::archive_io_protocol::with_worker_executable_for_tests;
 use std::{
     fs,
-    io::Write,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -24,7 +23,8 @@ fn zip(path: &Path, entries: &[(&str, &[u8])]) {
     writer.finish().unwrap();
 }
 
-fn reject(sources: Vec<PathBuf>, target: PathBuf, is_move: bool, prepared_entries: usize) {
+/// Transfers `sources`, each to replace what has its name in `target`.
+fn transfer(sources: Vec<PathBuf>, target: PathBuf, is_move: bool) {
     let resolutions = sources
         .iter()
         .map(|path| (path.to_string_lossy().into_owned(), ConflictAction::Replace))
@@ -39,24 +39,36 @@ fn reject(sources: Vec<PathBuf>, target: PathBuf, is_move: bool, prepared_entrie
         Some(target.clone()),
         None,
     )));
-    let error =
-        FileOperationManager::perform_copy(&op, sources, Some(target), is_move, Some(resolutions))
-            .unwrap_err();
-    assert!(
-        TransferDestinationCollision::from_message(&error).is_some(),
-        "{error}"
-    );
-    let op = op.lock().unwrap();
-    assert!(op.created_files.is_empty() && op.created_dirs.is_empty());
-    assert!(op.moved_files.is_empty() && op.copied_files.is_empty());
-    assert!(op.overwritten_files.is_empty());
-    // Native archive preparation counts extracted workspace entries before
-    // planning the transfer. None may be added for the rejected transfer.
-    assert_eq!(op.processed_files, prepared_entries);
+    FileOperationManager::perform_copy(&op, sources, Some(target), is_move, Some(resolutions))
+        .unwrap();
+}
+
+/// The files of `archive`, by name.
+fn unzip(archive: &Path) -> Vec<(String, String)> {
+    let mut archive = zip::ZipArchive::new(fs::File::open(archive).unwrap()).unwrap();
+    let mut files: Vec<_> = (0..archive.len())
+        .map(|index| {
+            let mut file = archive.by_index(index).unwrap();
+            let mut content = String::new();
+            file.read_to_string(&mut content).unwrap();
+            (file.name().unwrap().to_string(), content)
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn files(items: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut items: Vec<_> = items
+        .iter()
+        .map(|(name, content)| (name.to_string(), content.to_string()))
+        .collect();
+    items.sort();
+    items
 }
 
 #[test]
-fn production_transfer_rejects_before_replacing_or_removing_any_source() {
+fn files_of_one_name_all_arrive_in_a_folder() {
     for is_move in [false, true] {
         let root = tempfile::tempdir().unwrap();
         for name in ["a", "b", "target"] {
@@ -68,22 +80,24 @@ fn production_transfer_rejects_before_replacing_or_removing_any_source() {
         fs::write(&a, b"source A").unwrap();
         fs::write(&b, b"source B").unwrap();
         fs::write(target.join("report.txt"), b"original").unwrap();
-        reject(vec![a.clone(), b.clone()], target.clone(), is_move, 0);
-        assert_eq!(fs::read(a).unwrap(), b"source A");
-        assert_eq!(fs::read(b).unwrap(), b"source B");
-        assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"original");
-        assert_eq!(fs::read_dir(target).unwrap().count(), 1);
+        transfer(vec![a.clone(), b.clone()], target.clone(), is_move);
+        assert_eq!((a.exists(), b.exists()), (!is_move, !is_move));
+        assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"source A");
+        assert_eq!(
+            fs::read(target.join("report (2).txt")).unwrap(),
+            b"source B"
+        );
+        assert_eq!(fs::read_dir(target).unwrap().count(), 2);
     }
 }
 
 #[test]
-fn production_archive_destination_stays_byte_identical_on_collision() {
+fn files_of_one_name_all_arrive_in_an_archive() {
     with_worker_executable_for_tests(&built_binary::path("oxyde-archive-io-worker"), || {
         for is_move in [false, true] {
             let root = tempfile::tempdir().unwrap();
             let archive = root.path().join("target.zip");
             zip(&archive, &[("report.txt", b"original")]);
-            let before = fs::read(&archive).unwrap();
             let sources: Vec<_> = ["a", "b"]
                 .into_iter()
                 .map(|parent| {
@@ -94,17 +108,16 @@ fn production_archive_destination_stays_byte_identical_on_collision() {
                     source
                 })
                 .collect();
-            reject(sources.clone(), archive.clone(), is_move, 1);
-            assert_eq!(fs::read(archive).unwrap(), before);
-            for (source, expected) in sources.iter().zip([b"a", b"b"]) {
-                assert_eq!(fs::read(source).unwrap(), expected);
-            }
+            transfer(sources.clone(), archive.clone(), is_move);
+            let expected = files(&[("report.txt", "a"), ("report (2).txt", "b")]);
+            assert_eq!(unzip(&archive), expected);
+            assert!(sources.iter().all(|source| source.exists() != is_move));
         }
     });
 }
 
 #[test]
-fn production_archive_sources_and_real_destination_stay_unchanged() {
+fn files_of_one_name_all_arrive_from_an_archive() {
     with_worker_executable_for_tests(&built_binary::path("oxyde-archive-io-worker"), || {
         for is_move in [false, true] {
             let root = tempfile::tempdir().unwrap();
@@ -113,19 +126,17 @@ fn production_archive_sources_and_real_destination_stay_unchanged() {
                 &archive,
                 &[("a/report.txt", b"first"), ("b/report.txt", b"second")],
             );
-            let before = fs::read(&archive).unwrap();
             let target = root.path().join("target");
             fs::create_dir(&target).unwrap();
             fs::write(target.join("report.txt"), b"original").unwrap();
-            reject(
-                vec![archive.join("a/report.txt"), archive.join("b/report.txt")],
-                target.clone(),
-                is_move,
-                2,
-            );
-            assert_eq!(fs::read(archive).unwrap(), before);
-            assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"original");
-            assert_eq!(fs::read_dir(target).unwrap().count(), 1);
+            let sources = vec![archive.join("a/report.txt"), archive.join("b/report.txt")];
+            transfer(sources, target.clone(), is_move);
+            let left = unzip(&archive);
+            let left = left.iter().filter(|(name, _)| !name.ends_with('/')).count();
+            assert_eq!(left, if is_move { 0 } else { 2 });
+            assert_eq!(fs::read(target.join("report.txt")).unwrap(), b"first");
+            assert_eq!(fs::read(target.join("report (2).txt")).unwrap(), b"second");
+            assert_eq!(fs::read_dir(target).unwrap().count(), 2);
         }
     });
 }

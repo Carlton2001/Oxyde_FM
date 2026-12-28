@@ -1,19 +1,20 @@
 //! From the computer to a folder of a device.
-use super::names::{beside, Taken};
-use super::{copying, decision, failure, text, Devices, Resolutions, Run};
+use super::names::{beside, Places};
+use super::{copying, failure, text, Devices, Run};
 use crate::models::error::{
-    SourceSelectionFailure, TransferDestinationCollision, COPY_TARGET_NOT_REPLACEABLE,
-    OVERLAPPING_SOURCES, PORTABLE_HOLDS_NO_LINK,
+    SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, OVERLAPPING_SOURCES,
+    PORTABLE_HOLDS_NO_LINK,
 };
 use crate::platform::{NewPortableFile, PortableSession, TrashTransferEntry};
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_stages::CopyStage;
+use crate::systems::file_ops::decisions::{Decisions, Taken};
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{
     FoundLink, SelectedEntry, SelectedFile, SelectedLink, SelectionParents, SourceWalk,
 };
 use crate::utils::portable_path;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -25,16 +26,15 @@ struct Outgoing {
     replace: bool,
 }
 
-#[derive(Default)]
-struct Plan {
+struct Plan<'a> {
+    decisions: &'a Decisions<'a>,
     /// Parents first.
-    folders: Vec<String>,
+    folders: Vec<(PathBuf, String)>,
     files: Vec<Outgoing>,
     /// The links a move takes nowhere, which leave with their folder.
     quiet: Vec<FoundLink>,
     bytes: u64,
-    /// Destinations given so far, whose case a device does not tell apart.
-    names: HashSet<String>,
+    places: Places,
 }
 
 /// The size and the date a device is told, read from the file as it is held.
@@ -48,30 +48,40 @@ fn announced(file: &File) -> io::Result<(u64, Option<u64>)> {
     Ok((metadata.len(), modified))
 }
 
-impl Plan {
-    fn take_name(&mut self, destination: &str) -> io::Result<()> {
-        if self.names.insert(destination.to_lowercase()) {
-            return Ok(());
-        }
-        Err(io::Error::other(TransferDestinationCollision {
-            path: destination.into(),
-        }))
+impl Plan<'_> {
+    /// The names of what `folder` holds, which goes to `destination`, for the free names to
+    /// avoid them.
+    fn list(&mut self, folder: &Path, destination: &str) {
+        let names = folder.read_dir().into_iter().flatten();
+        let names = names.map_while(Result::ok).map(|entry| entry.file_name());
+        self.places.given.plan_in(Path::new(destination), names);
     }
 
-    /// Adds `selected` and all it holds. Whether something was left out.
+    /// Adds `selected` and all it holds. Where it goes, and whether something was left out.
     fn add(
         &mut self,
         run: &Run,
         devices: &mut Devices,
         selected: SelectedEntry,
-        destination: &str,
-        resolutions: &Resolutions,
+        destination: String,
         mut moved: Option<&mut SourceDirectories>,
-    ) -> io::Result<bool> {
+    ) -> io::Result<(String, bool)> {
         let root = selected.path().to_path_buf();
+        // Where it goes, then each folder that takes another name.
+        let mut places = HashMap::from([(root.clone(), destination)]);
         let mut skipped = false;
         let mut walk = SourceWalk::new(selected);
         while let Some(entry) = walk.next(&mut || run.checkpoint())? {
+            let mut above = entry.path().ancestors();
+            let (from, to) = above
+                .find_map(|folder| places.get_key_value(folder))
+                .ok_or(io::ErrorKind::InvalidInput)?;
+            // Nothing is taken below a name that was given.
+            let fresh = self.places.given.gave(Path::new(to));
+            if entry.is_link() && !fresh && self.decisions.skips(entry.path()) {
+                skipped = true;
+                continue;
+            }
             let quiet = |link: &&SelectedLink| link.goes_quietly(&run.op.lock().unwrap().sources);
             if let Some(link) = entry.link().filter(quiet) {
                 if moved.is_some() {
@@ -86,17 +96,18 @@ impl Plan {
                     entry.path()
                 )));
             }
-            let relative = entry.path().strip_prefix(&root).map_err(io::Error::other)?;
-            let destination = relative
-                .components()
-                .fold(destination.to_owned(), |path, name| {
-                    portable_path::child(&path, &name.as_os_str().to_string_lossy())
-                });
-            let existing = devices.entry(&destination)?.map(|existing| existing.is_dir);
-            let decided = decision(resolutions, entry.path());
-            let replace = match Taken::by(entry.is_dir(), existing, decided) {
-                Taken::Free | Taken::Merge => false,
-                Taken::Replace => true,
+            let relative = entry.path().strip_prefix(from).map_err(io::Error::other)?;
+            let place = relative.components().fold(to.clone(), |path, name| {
+                portable_path::child(&path, &name.as_os_str().to_string_lossy())
+            });
+            let taken = if fresh {
+                Taken::Free
+            } else {
+                let existing = devices.entry(&place)?.map(|existing| existing.is_dir);
+                self.decisions
+                    .taken(entry.path(), entry.is_dir(), existing)?
+            };
+            match taken {
                 Taken::Skip => {
                     skipped = true;
                     if entry.is_dir() {
@@ -105,26 +116,38 @@ impl Plan {
                     continue;
                 }
                 Taken::Clash => return Err(io::Error::other(COPY_TARGET_NOT_REPLACEABLE)),
-            };
+                _ => {}
+            }
+            let source = (entry.path(), entry.is_dir());
+            let both = taken == Taken::KeepBoth;
+            let destination =
+                self.places
+                    .choose((run, &mut *devices), source, place.clone(), both)?;
+            let named = destination != place;
+            if named {
+                places.insert(entry.path().to_path_buf(), destination.clone());
+            }
             if entry.is_dir() {
-                if let Some(moved) = moved.as_deref_mut() {
-                    entry.capture_directory(Path::new(&destination), moved)?;
+                if !fresh && !named {
+                    self.list(entry.path(), &destination);
                 }
-                // Folders of one name selected in several places merge.
-                self.names.insert(destination.to_lowercase());
-                self.folders.push(destination);
+                match moved.as_deref_mut() {
+                    _ if taken == Taken::Open => skipped = true,
+                    Some(moved) => entry.capture_directory(Path::new(&destination), moved)?,
+                    None => {}
+                }
+                self.folders.push((entry.path().to_path_buf(), destination));
             } else {
-                self.take_name(&destination)?;
                 let source = entry.into_file()?;
                 self.bytes += source.size;
                 self.files.push(Outgoing {
                     source,
                     destination,
-                    replace,
+                    replace: taken == Taken::Replace && !named,
                 });
             }
         }
-        Ok(skipped)
+        Ok((places.remove(&root).unwrap_or_default(), skipped))
     }
 }
 
@@ -134,7 +157,7 @@ pub(super) fn run(
     sources: Vec<PathBuf>,
     target: &Path,
     is_move: bool,
-    resolutions: &Resolutions,
+    decisions: &Decisions,
     trash_entries: &[TrashTransferEntry],
 ) -> Result<(), String> {
     let target = text(target);
@@ -142,14 +165,16 @@ pub(super) fn run(
     let mut parents = SelectionParents::default();
     let mut selection = crate::systems::source_path_set::SourcePathSet::default();
     let mut directories = SourceDirectories::counted_in(Default::default());
-    let mut plan = Plan::default();
+    let mut plan = Plan {
+        decisions,
+        folders: Vec::new(),
+        files: Vec::new(),
+        quiet: Vec::new(),
+        bytes: 0,
+        places: Places::new(run),
+    };
+    let mut destinations = Vec::with_capacity(sources.len());
     for source in &sources {
-        let selecting = || format!("Cannot select source {source:?}");
-        let selected = SelectedEntry::select_in(source, &mut parents)
-            .map_err(|error| failure(error, selecting))?;
-        if !selection.insert(selected.resolved_path()) {
-            return Err(format!("{OVERLAPPING_SOURCES}: {source:?}"));
-        }
         // An item of the trash takes back the name it had.
         let name = trash_entries
             .iter()
@@ -157,13 +182,22 @@ pub(super) fn run(
             .map_or(source.as_path(), |entry| entry.original_path.as_path())
             .file_name()
             .ok_or("Invalid source name")?
-            .to_string_lossy()
-            .into_owned();
+            .to_string_lossy();
         let destination = portable_path::child(target, &name);
+        plan.places.given.plan(Path::new(&destination));
+        destinations.push(destination);
+    }
+    for (source, destination) in sources.iter().zip(destinations) {
+        let selecting = || format!("Cannot select source {source:?}");
+        let selected = SelectedEntry::select_in(source, &mut parents)
+            .map_err(|error| failure(error, selecting))?;
+        if !selection.insert(selected.resolved_path()) {
+            return Err(format!("{OVERLAPPING_SOURCES}: {source:?}"));
+        }
         let (planned, is_dir) = (plan.folders.len() + plan.files.len(), selected.is_dir());
         let moved = is_move.then_some(&mut directories);
-        let skipped = plan
-            .add(run, devices, selected, &destination, resolutions, moved)
+        let (destination, skipped) = plan
+            .add(run, devices, selected, destination, moved)
             .map_err(|error| failure(error, || format!("Cannot enumerate source {source:?}")))?;
         run.op.lock().unwrap().item_plan(
             source,
@@ -179,8 +213,8 @@ pub(super) fn run(
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 
-    for folder in &plan.folders {
-        make_folder(run, devices, folder)?;
+    for (source, folder) in &plan.folders {
+        make_folder(run, devices, source, folder)?;
     }
     for file in std::mem::take(&mut plan.files) {
         let source = file.source.path().to_path_buf();
@@ -230,10 +264,15 @@ pub(super) fn fits(devices: &mut Devices, target: &str, bytes: u64) -> Result<()
 }
 
 /// Creates a planned folder, unless it is one the transfer merges into.
-pub(super) fn make_folder(run: &Run, devices: &mut Devices, path: &str) -> Result<(), String> {
+pub(super) fn make_folder(
+    run: &Run,
+    devices: &mut Devices,
+    source: &Path,
+    path: &str,
+) -> Result<(), String> {
     run.checkpoint().map_err(|error| error.to_string())?;
     let destination = Path::new(path);
-    run.op.lock().unwrap().item_directory(destination, false);
+    run.op.lock().unwrap().item_directory(source, false);
     let mut make = || {
         if devices.entry(path)?.is_some_and(|entry| entry.is_dir) {
             return Ok(false);
@@ -248,7 +287,7 @@ pub(super) fn make_folder(run: &Run, devices: &mut Devices, path: &str) -> Resul
     if created {
         journal.item_directory_created(destination);
     }
-    journal.item_directory(destination, true);
+    journal.item_directory(source, true);
     Ok(())
 }
 

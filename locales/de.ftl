@@ -20,6 +20,7 @@ rename-error-unavailable = Dieses Element kann derzeit nicht umbenannt werden.
 rename-error-task-failed = Umbenennen fehlgeschlagen. Versuchen Sie es erneut.
 
 conflict-skip-all = Alle überspringen
+conflict-keep-all = Alle behalten
 
 conflict-replace-all = Alle ersetzen
 
@@ -1563,8 +1564,12 @@ conflict-target = Vorhandene Datei
 conflict-newer = Neuer
 conflict-older = Älter
 conflict-larger = Größer
-conflict-items = Elemente
+conflict-items = { $count ->
+    [one] ({ $formatted } Element)
+   *[other] ({ $formatted } Elemente)
+    }
 conflict-skip = Überspringen
+conflict-keep-both = Beide behalten
 conflict-replace = Ersetzen
 conflict-all = Alle
 conflict-identical = Identisch
@@ -1576,6 +1581,7 @@ conflict-advanced = Erweitert
 conflict-apply = Entscheidungen anwenden
 conflict-step-title = { $current } / { $total } Dateikonflikt
 conflict-inherited = Von { $parent } übernommen: { $action }
+label-before-value = { $label }:
 conflict-back = Zurück
 conflict-recent-tab = Neuer
 conflict-older-tab = Älter
@@ -1583,6 +1589,10 @@ conflict-automatic = Auto
 conflict-apply-summary = Anwenden: { $replace_count ->
         [one] { $replace_number } Ersetzung
        *[other] { $replace_number } Ersetzungen
+    }{ $keep_count ->
+        [0] { "" }
+        [one] , { $keep_number } behalten
+       *[other] , { $keep_number } behalten
     }, { $skip_count ->
         [one] { $skip_number } übersprungen
        *[other] { $skip_number } übersprungen
@@ -1850,7 +1860,7 @@ settings-cloud-roots = Cloud-Laufwerke
 settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenleiste anzeigen.
 
 trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
-transfer-destination-collision = Mehrere ausgewählte Elemente würden dasselbe Ziel verwenden: { $path }. Benennen Sie sie um oder übertragen Sie sie einzeln. Es wurden keine Dateien übertragen.
+transfer-destination-changed = Seit Ihren Antworten sind gleichnamige Elemente im Ziel hinzugekommen. Es wurde nichts übertragen. Starten Sie die Übertragung erneut, um zu wählen, was mit ihnen geschieht.
 delete-mount-not-entered = Unter { $path } befindet sich ein anderer Datenträger oder ein eingehängter Ordner: Oxyde löscht nicht darin. Hängen Sie ihn zuerst aus.
 archive-link-refused = Ein Archiv kann keinen Link enthalten: { $path }. Oxyde lehnt Links beim Öffnen und Entpacken von Archiven ab, damit keine Extraktion außerhalb ihres Ziels schreiben kann. Es wurde nichts geändert.
 
