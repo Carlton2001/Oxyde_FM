@@ -923,6 +923,9 @@ pub trait Platform: Send + Sync {
         allow_changes: bool,
     ) -> std::io::Result<std::fs::File>;
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<FileIdentity>;
+    /// Whether `path` still leads to `file`, a copy held since its publication there. On a
+    /// local Windows volume, that handle and those of its folders fix their names.
+    fn leads_to(&self, path: &std::path::Path, file: &std::fs::File) -> std::io::Result<bool>;
     /// The last change of anything in `file`, its dates included. None where the file system
     /// has no reliable change time, or on a server.
     fn file_changed(&self, _file: &std::fs::File) -> std::io::Result<Option<FileChange>> {
@@ -1204,13 +1207,16 @@ pub trait Platform: Send + Sync {
     /// Remove the selected object and its children by retained identities.
     /// Reparse entries and links are removed themselves; their targets are never traversed.
     /// `workers` above one removes independent subfolders in parallel;
-    /// the checkpoint is then called from several threads.
+    /// both callbacks are then called from several threads.
+    /// A folder loses all it can: `refused` is told the items that stay, but not the
+    /// folders that stay because they hold them.
     fn remove_operation_tree(
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
         workers: usize,
         checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+        refused: RefusedRemoval,
     ) -> std::io::Result<()>;
     /// Whether Turbo removes several items of the folder of `path` faster at once
     /// than one after the other.
@@ -1645,8 +1651,22 @@ pub trait Platform: Send + Sync {
     }
     /// Whether the user may not create, rename or remove entries in this folder, as
     /// Nautilus greys its write actions; false when unknown. Blocking.
-    fn folder_denies_writes(&self, _path: &std::path::Path) -> bool {
-        false
+    fn folder_denies_writes(&self, path: &std::path::Path) -> bool {
+        self.folder_write_refusal(path).is_some()
+    }
+    /// Why, where the system tells a read-only volume from a missing right. Blocking.
+    fn folder_write_refusal(&self, _path: &std::path::Path) -> Option<std::io::Error> {
+        None
+    }
+    /// Whether the volume of this folder is still there, asked after a failure: a disk
+    /// pulled out or a share gone fails every item. Blocking.
+    fn volume_answers(&self, folder: &std::path::Path) -> bool {
+        folder.metadata().is_ok()
+    }
+    /// The size no file may exceed on this folder's volume, when the system reports a larger
+    /// one as a full disk.
+    fn largest_file(&self, _folder: &std::fs::File) -> Option<u64> {
+        None
     }
     /// Which of the `subfolders` listed in `folder` deny writes, as `folder_denies_writes`;
     /// empty where asking each one would cost too much. Blocking.
@@ -2099,6 +2119,9 @@ pub trait Platform: Send + Sync {
     }
 }
 
+/// Told each item a removal leaves in place; its error ends the removal.
+pub type RefusedRemoval<'a> =
+    &'a (dyn Fn(&std::path::Path, std::io::Error) -> std::io::Result<()> + Sync);
 pub type CloudStatusProbe =
     Box<dyn Fn(&std::path::Path, &std::fs::Metadata) -> Option<crate::models::CloudStatus>>;
 

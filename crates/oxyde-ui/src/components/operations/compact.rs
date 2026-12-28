@@ -40,10 +40,18 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             } else {
                 theme.accent
             };
-            let icon = if paused { "icons/pause.svg" } else { icon };
+            let icon = if paused {
+                "icons/pause.svg"
+            } else if op.asking {
+                "icons/circle-question-mark.svg"
+            } else {
+                icon
+            };
             let verified = super::verification::verified_fill(&op.verification, paused, theme);
             let progress_label = if paused {
                 cx.i18n().text(Message::OpsPaused)
+            } else if op.asking {
+                cx.i18n().text(Message::OpsWaiting)
             } else if finalizing {
                 super::verification::short_stage(&op.verification, cx.i18n())
             } else {

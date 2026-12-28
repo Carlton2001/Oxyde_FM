@@ -3,7 +3,7 @@ use super::{ChangeProof, FileChange, FileIdentity};
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::os::windows::{
-    fs::{FileExt, OpenOptionsExt},
+    fs::{FileExt, MetadataExt, OpenOptionsExt},
     io::AsRawHandle,
 };
 use std::path::Path;
@@ -12,8 +12,8 @@ use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
     FileBasicInfo, FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
     GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
 };
 use windows::Win32::System::{
     Ioctl::{FSCTL_READ_FILE_USN_DATA, READ_FILE_USN_DATA},
@@ -135,6 +135,36 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
     }
 }
 
+/// Whether `path` still leads to the held `file`. Nothing is asked of a local volume: the
+/// handle, which shares no deletion, fixes the name. The programs of a server may not respect
+/// it, as inside a WSL distribution. What cannot be told apart is taken for the same file: WSL
+/// finds what a handle holds by its name, so that a replacement goes unnoticed there.
+pub(super) fn leads_to(path: &Path, file: &File) -> bool {
+    !super::windows_copy_flush::on_network(file) || names(path, file)
+}
+
+fn names(path: &Path, file: &File) -> bool {
+    let named = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES.0)
+        .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0 | FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(path);
+    let named = match named {
+        Ok(named) => named,
+        Err(error) => return error.kind() != io::ErrorKind::NotFound,
+    };
+    match (identity(&named), identity(file)) {
+        (Ok(named), Ok(held)) if named != held => {}
+        _ => return true,
+    }
+    // A server may number a file again: its length and dates then tell.
+    let state = |file: &File| -> io::Result<_> {
+        let it = file.metadata()?;
+        Ok((it.len(), it.last_write_time(), it.creation_time()))
+    };
+    matches!((state(&named), state(file)), (Ok(named), Ok(held)) if named == held)
+}
+
 /// The last change of a local NTFS or ReFS file. FAT and exFAT have no change time, and a
 /// server answers with its own rules. Any program may set that time back
 /// (`FILE_BASIC_INFO`): the volume's journal or the content completes it.
@@ -245,6 +275,9 @@ fn content_ends(file: &File) -> io::Result<[u8; 32]> {
 #[cfg(test)]
 #[path = "windows_archive_source/tests/change_time.rs"]
 mod change_time_tests;
+#[cfg(test)]
+#[path = "windows_archive_source/tests/held_name.rs"]
+mod held_name_tests;
 #[cfg(test)]
 #[path = "windows_archive_source/tests/path_identity.rs"]
 mod path_identity_tests;

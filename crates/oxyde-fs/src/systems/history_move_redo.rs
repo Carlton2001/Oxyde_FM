@@ -1,10 +1,11 @@
 //! Move Redo directory effects remain bound through success, rollback and unwinding.
 use super::history_directories::{Directories, Removal};
 use crate::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
-use crate::models::{CommandError, TransactionDetails};
+use crate::models::{content::CopiedContent, CommandError, TransactionDetails};
 use crate::platform::platform;
+use crate::systems::file_ops::history_redo::{copy_files, RedoCopyFiles, RedoneCopies};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -282,8 +283,75 @@ impl Drop for Journal {
     }
 }
 
-pub(crate) fn redo(details: &TransactionDetails) -> Result<(), CommandError> {
-    super::history_renamed_dirs::apply(details, true)
+/// Copies the move left beside sources it could not remove: done again as they were, as
+/// copies.
+fn copies_beside(details: &TransactionDetails) -> io::Result<RedoCopyFiles> {
+    let moved = details.moved_files.iter().flatten();
+    let moved: HashSet<&str> = moved.map(|(_, copy)| copy.as_str()).collect();
+    let created: HashSet<&str> = details
+        .created_files
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .filter(|copy| !moved.contains(copy))
+        .collect();
+    let hashes: HashMap<&str, &String> = details
+        .copied_file_hashes
+        .iter()
+        .flatten()
+        .map(|(path, hash)| (path.as_str(), hash))
+        .collect();
+    let shared: HashMap<&Path, _> = details
+        .shared_copies
+        .iter()
+        .flatten()
+        .map(|copy| (copy.path.as_path(), copy.content))
+        .collect();
+    let mut files = RedoCopyFiles::new();
+    for (source, copy) in details.copied_files.iter().flatten() {
+        if !created.contains(copy.as_str()) {
+            continue;
+        }
+        let content = hashes
+            .get(copy.as_str())
+            .map(|hash| CopiedContent::Hash((*hash).clone()))
+            .or_else(|| {
+                shared
+                    .get(Path::new(copy))
+                    .copied()
+                    .map(CopiedContent::Shared)
+            })
+            .ok_or_else(|| super::history_move::move_identity_failure(Path::new(source), false))?;
+        if fs::symlink_metadata(copy).is_ok() {
+            return Err(failure(Issue::Conflict, copy.as_str()));
+        }
+        files.push((source.into(), copy.into(), content));
+    }
+    Ok(files)
+}
+
+/// What proves the copies made again replaces what proved the former ones.
+fn remember(details: &mut TransactionDetails, redone: RedoneCopies) {
+    let copies: HashSet<String> = redone.hashes.iter().map(|(path, _)| path.clone()).collect();
+    let shared: HashSet<PathBuf> = redone.shared.iter().map(|copy| copy.path.clone()).collect();
+    let again = |path: &str| copies.contains(path) || shared.contains(Path::new(path));
+    let hashes = details.copied_file_hashes.get_or_insert_default();
+    hashes.retain(|(path, _)| !again(path));
+    hashes.extend(redone.hashes);
+    let former = details.shared_copies.get_or_insert_default();
+    former.retain(|copy| !again(&copy.path.to_string_lossy()));
+    former.extend(redone.shared);
+    let moved = details.moved_file_identities.get_or_insert_default();
+    moved.retain(|(path, _)| !again(path));
+    let identities = redone.identities.iter();
+    moved.extend(identities.map(|(path, identity)| (path.clone(), (*identity).into())));
+    let copied = details.copied_file_identities.get_or_insert_default();
+    copied.retain(|(path, _)| !again(path));
+    copied.extend(redone.identities);
+}
+
+pub(crate) fn redo(details: &mut TransactionDetails) -> Result<(), CommandError> {
+    let redone = super::history_renamed_dirs::apply(details, true)
         .and_then(|renamed| redo_with(details, &mut Native).map_err(|error| renamed.revert(error)))
         .map_err(|error| match CommandError::from(error) {
             CommandError::HistoryIdentity(failure) => {
@@ -296,9 +364,14 @@ pub(crate) fn redo(details: &TransactionDetails) -> Result<(), CommandError> {
                 })
             }
             other => other,
-        })
+        })?;
+    remember(details, redone);
+    Ok(())
 }
-fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> io::Result<()> {
+fn redo_with(
+    details: &TransactionDetails,
+    checkpoint: &mut impl Checkpoint,
+) -> io::Result<RedoneCopies> {
     let (Some(moved), Some(moved_dirs), Some(hashes)) = (
         &details.moved_files,
         &details.moved_dirs,
@@ -378,6 +451,8 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
         directory_identities.insert(path.clone(), identity.clone());
     }
     let links = details.moved_links.clone().unwrap_or_default();
+    let beside = copies_beside(details)?;
+    let links_beside = details.created_links.as_deref().unwrap_or_default();
     let mut paths = created.clone();
     for link in &links {
         for path in [&link.source, &link.path] {
@@ -497,6 +572,17 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
         for source in &removed {
             journal.remove(source, checkpoint)?;
         }
+        // Last: they take back what they made when they fail, and nothing fails after them.
+        super::history_links::redo(links_beside)?;
+        let redone = copy_files(beside, &mut ()).map_err(|error| {
+            if let Err(rollback) = super::history_links::remove(links_beside) {
+                log::warn!("Links made again are left: {rollback}");
+            }
+            match error {
+                CommandError::HistoryCopy(copy) => failure(Issue::Changed, copy.path),
+                error => io::Error::other(error.to_string()),
+            }
+        })?;
         let recreated: Vec<_> = journal
             .effects
             .iter()
@@ -506,22 +592,25 @@ fn redo_with(details: &TransactionDetails, checkpoint: &mut impl Checkpoint) -> 
             })
             .collect();
         attributes.apply(&mut journal.directories, &recreated);
-        Ok(())
+        Ok(redone)
     })();
-    if let Err(error) = result {
-        let errors = journal.rollback();
-        return if errors.is_empty() {
-            Err(error)
-        } else {
-            Err(failure(
-                Issue::Incomplete,
-                format!("{error}; {}", errors.join("; ")),
-            ))
-        };
-    }
+    let redone = match result {
+        Ok(redone) => redone,
+        Err(error) => {
+            let errors = journal.rollback();
+            return if errors.is_empty() {
+                Err(error)
+            } else {
+                Err(failure(
+                    Issue::Incomplete,
+                    format!("{error}; {}", errors.join("; ")),
+                ))
+            };
+        }
+    };
     journal.finished = true;
     journal.effects.clear();
-    Ok(())
+    Ok(redone)
 }
 
 #[cfg(all(test, target_os = "windows"))]

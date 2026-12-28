@@ -302,10 +302,12 @@ operations-calculating = Berechnung...
 operations-running = Wird ausgeführt
 
 operations-paused = Pausiert
+operations-waiting = Antwort erforderlich
 
 operations-cancelled = Abgebrochen
 
 operations-completed = Abgeschlossen
+operations-incomplete = Unvollständig
 
 operations-error = Fehlgeschlagen
 
@@ -1681,6 +1683,8 @@ transfer-source-special = { $path } ist eine Verknüpfung oder eine Spezialdatei
 transfer-source-unverified = Die Identität der Quelle kann an diesem Speicherort nicht überprüft werden. Der Vorgang wurde gestoppt; bereits übertragene Elemente bleiben erhalten. Versuchen Sie es von einem kompatiblen lokalen Ordner aus.
 transfer-target-not-replaceable = Das vorhandene Element kann nicht ersetzt werden, da es keine reguläre Datei ist (zum Beispiel ein Link). Es wurde beibehalten; benennen Sie es um oder verschieben Sie es und versuchen Sie es erneut.
 transfer-copy-differs = Die Kopie von { $path } stimmt nicht mit dem Original überein, das in der Zwischenzeit nicht geändert wurde. Oxyde hat die Kopie entfernt und das Original beibehalten. Ursache ist oft ein defekter Datenträger, USB-Stick, ein Kabel oder ein Speichermodul: Prüfen Sie diese, bevor Sie es erneut versuchen.
+transfer-moved-copy-gone = Die Kopie befindet sich nicht mehr am Ziel: Sie wurde umbenannt, verschoben oder gelöscht, bevor das Verschieben abgeschlossen war. Das Original ist an seinem Platz geblieben.
+transfer-moved-source-changed = Das Original wurde nach dem Kopieren geändert. Es bleibt an seinem Platz, mit seinen Änderungen, die in der Kopie fehlen.
 transfer-portable-gone = Das Gerät antwortet nicht mehr. Schließen Sie es erneut an, entsperren Sie es, erlauben Sie erneut die Dateiübertragung und versuchen Sie es noch einmal.
 transfer-device-conversion = Das Gerät hat { $path } nicht bereitgestellt.
 device-conversion-advice = Steht es auf Automatisch, konvertiert ein iPhone seine Fotos und Videos während der Übertragung, was oft fehlschlägt. Öffnen Sie auf dem iPhone Einstellungen > Apps > Fotos, wählen Sie unten auf der Seite Originale behalten und schließen Sie es dann erneut an.
@@ -1700,6 +1704,9 @@ system-error-name-too-long = Der Name oder Pfad ist für diesen Speicherort zu l
 system-error-read-only = Das Ziel ist schreibgeschützt.
 system-error-network = Der Netzwerkspeicherort ist nicht erreichbar. Prüfen Sie die Verbindung und versuchen Sie es erneut.
 system-error-not-ready = Das Laufwerk ist nicht bereit. Prüfen Sie, ob der Datenträger oder das Gerät eingelegt und angeschlossen ist.
+system-error-too-large = Die Datei ist zu groß für den Zieldatenträger: Unter FAT32 darf eine Datei höchstens 4 GB groß sein.
+system-error-unreadable = Der Datenträger oder das Gerät kann diese Daten nicht lesen oder schreiben. Möglicherweise ist es beschädigt oder schlecht angeschlossen.
+system-error-name-refused = Das Ziel akzeptiert diesen Namen nicht.
 system-error-item = Element: { $path }
 
 trash-restore-ambiguous = Mehrere Papierkorbelemente stammen vom selben Speicherort. Öffnen Sie den Papierkorb und wählen Sie das gewünschte Element zum Wiederherstellen aus. Bereits wiederhergestellte Elemente bleiben erhalten.
@@ -1755,12 +1762,17 @@ shell-delete-access-denied = Zugriff verweigert. Sie haben keine Berechtigung, d
 shell-delete-not-recyclable = Windows kann dieses Element nicht in den { -trash } verschieben; es wurde beibehalten. Verwenden Sie endgültiges Löschen, um es zu löschen.
 shell-delete-destroyed = Windows hat dieses Element endgültig gelöscht, statt es in den { -trash } zu verschieben. Es kann nicht wiederhergestellt werden.
 delete-batch-failed = { $failed } von { $total } Elementen konnten nicht gelöscht werden.
+delete-items-left = { $count ->
+    [one] { $number } Element konnte nicht gelöscht werden.
+   *[other] { $number } Elemente konnten nicht gelöscht werden.
+    }
 trash-selection-unavailable = { $count ->
     [one] Ein ausgewähltes Element ist nicht mehr im { -trash }: Ein anderes Programm hat es wiederhergestellt oder gelöscht.
    *[other] { $count } ausgewählte Elemente sind nicht mehr im { -trash }: Ein anderes Programm hat sie wiederhergestellt oder gelöscht.
 }
 delete-single-failed = Das Element konnte nicht gelöscht werden.
-delete-batch-processed = Die übrigen Elemente wurden gelöscht. Fehlgeschlagene Elemente sind in der Liste des Vorgangs markiert.
+delete-batch-processed = Der Rest wurde gelöscht.
+delete-left-list = Verbliebene Elemente
 delete-failure-cause = Ursache
 delete-retry-hint = Schließen Sie die Programme, die diese Dateien verwenden, und klicken Sie dann auf „Erneut versuchen“.
 delete-failed-title = Löschen unvollständig
@@ -1773,6 +1785,16 @@ files-not-given-others = Die übrigen wurden übertragen.
 files-not-given-list = Fehlende Dateien
 files-not-given-hint = Klicken Sie auf „Erneut versuchen“, um nur die fehlenden Dateien anzufordern.
 files-not-given-originals-hint = Klicken Sie auf „Erneut versuchen“, um nur die fehlenden Dateien anzufordern. Wenn Sie zuvor diese Einstellung ändern, kommen die Fotos als HEIC an.
+items-skipped = { $count ->
+    [one] { $number } Element wurde übersprungen.
+   *[other] { $number } Elemente wurden übersprungen.
+    }
+items-skipped-list = Übersprungene Elemente
+items-skipped-hint = Klicken Sie auf „Erneut versuchen“, um es nur mit diesen Elementen noch einmal zu versuchen.
+failed-item-title = Vorgang angehalten
+failed-item-copy = „{ $name }“ konnte nicht kopiert werden.
+failed-item-move = „{ $name }“ konnte nicht verschoben werden.
+failed-item-removal = „{ $name }“ wurde kopiert, aber das Original konnte nicht gelöscht werden.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

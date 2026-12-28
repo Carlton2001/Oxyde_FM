@@ -11,11 +11,18 @@ use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
+use oxyde_core::models::error::FilesNotGiven;
 use oxyde_fs::systems::file_ops::{FileOpType, OpStatus, OperationDetail};
 use std::path::{Path, PathBuf};
 
+/// The operation went to its end, without some items.
+fn incomplete(error: &str) -> bool {
+    FilesNotGiven::reported_by(error)
+}
+
 pub(super) fn status_color(status: &OpStatus, theme: OxydeTheme) -> Hsla {
     match status {
+        OpStatus::Error(error) if incomplete(error) => theme.text_muted,
         OpStatus::Error(_) => theme.error,
         OpStatus::Completed => theme.success_text,
         // Amber warning sits too close to most accents: a pause dims instead.
@@ -27,6 +34,7 @@ pub(super) fn status_color(status: &OpStatus, theme: OxydeTheme) -> Hsla {
 /// The fill and text of a state's badge, as the items' (`items::outcome::label`).
 pub(super) fn status_badge(status: &OpStatus, theme: OxydeTheme) -> (Hsla, Hsla) {
     match status {
+        OpStatus::Error(error) if incomplete(error) => (theme.badge_surface, theme.text_muted),
         OpStatus::Error(_) => (theme.danger_background, theme.text_on_danger),
         OpStatus::Completed => (theme.success_text.opacity(0.16), theme.success_text),
         OpStatus::Paused | OpStatus::Cancelled => (theme.badge_surface, theme.text_muted),
@@ -34,14 +42,17 @@ pub(super) fn status_badge(status: &OpStatus, theme: OxydeTheme) -> (Hsla, Hsla)
     }
 }
 
-pub(super) fn status_label(status: &OpStatus) -> Message {
+/// `asking`: it waits for the user about an item that failed.
+pub(super) fn status_label(status: &OpStatus, asking: bool) -> Message {
     match status {
+        OpStatus::Calculating | OpStatus::Running if asking => Message::OpsWaiting,
         OpStatus::Queued => Message::OpsQueued,
         OpStatus::Calculating => Message::OpsCalculating,
         OpStatus::Running => Message::OpsRunning,
         OpStatus::Paused => Message::OpsPaused,
         OpStatus::Cancelled => Message::OpsCancelled,
         OpStatus::Completed => Message::OpsCompleted,
+        OpStatus::Error(error) if incomplete(error) => Message::OpsIncomplete,
         OpStatus::Error(_) => Message::OpsError,
     }
 }
@@ -112,11 +123,9 @@ fn place(
                 .flex_none()
                 .text_color(theme.text),
         )
-        .child(
-            div()
-                .min_w_0()
-                .child(cx.i18n().text_with_args(message, &args)),
-        )
+        .child(div().min_w_0().child(crate::format::breakable_paths(
+            cx.i18n().text_with_args(message, &args),
+        )))
 }
 
 impl OperationsPanelView {
@@ -165,7 +174,8 @@ impl OperationsPanelView {
             })
             .child(div().flex_1())
             .child(super::items::outcome::badge(
-                cx.i18n().text(status_label(&operation.status)),
+                cx.i18n()
+                    .text(status_label(&operation.status, operation.asking)),
                 fill,
                 text,
             ))
@@ -220,7 +230,10 @@ impl OperationsPanelView {
                             .rounded(rems(0.375))
                             .bg(theme.error.opacity(0.08))
                             .text_color(theme.error)
-                            .child(crate::format::error_detail(&error, cx.i18n())),
+                            .child(crate::format::breakable_paths(crate::format::error_detail(
+                                &error,
+                                cx.i18n(),
+                            ))),
                     )
                 },
             )

@@ -39,6 +39,23 @@ fn refused_replacement_of_a_link_is_translated_in_every_language() {
 }
 
 #[test]
+fn what_keeps_the_original_of_a_moved_file_is_explained_in_every_language() {
+    use crate::i18n::{I18n, Message};
+    use oxyde_core::models::error::{MOVED_COPY_GONE, MOVED_SOURCE_CHANGED};
+    for (cause, message) in [
+        (MOVED_COPY_GONE, Message::TransferMovedCopyGone),
+        (MOVED_SOURCE_CHANGED, Message::TransferMovedSourceChanged),
+    ] {
+        for language in Language::ALL {
+            let i18n = I18n::for_language(language);
+            let translated = error_detail(&format!("{cause}: \"/b/photo\""), &i18n);
+            assert_eq!(translated, i18n.text(message));
+            assert!(!translated.starts_with('['));
+        }
+    }
+}
+
+#[test]
 fn a_copy_that_differs_from_its_source_is_explained_in_every_language() {
     use crate::i18n::I18n;
     let detail = format!(

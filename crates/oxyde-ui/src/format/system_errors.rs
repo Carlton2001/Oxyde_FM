@@ -25,6 +25,9 @@ fn message_for(code: i32) -> Option<Message> {
         206 => Message::SystemErrorNameTooLong,
         19 => Message::SystemErrorReadOnly,
         21 => Message::SystemErrorNotReady,
+        223 => Message::SystemErrorTooLarge,
+        23 | 27 | 483 | 1117 => Message::SystemErrorUnreadable,
+        123 => Message::SystemErrorNameRefused,
         53 | 59 | 64 | 67 | 121 | 1231 | 1232 => Message::SystemErrorNetwork,
         _ => return None,
     })
@@ -42,6 +45,9 @@ fn message_for(code: i32) -> Option<Message> {
         36 => Message::SystemErrorNameTooLong,
         30 => Message::SystemErrorReadOnly,
         123 => Message::SystemErrorNotReady,
+        27 => Message::SystemErrorTooLarge,
+        5 => Message::SystemErrorUnreadable,
+        84 => Message::SystemErrorNameRefused,
         100 | 101 | 110 | 112 | 113 => Message::SystemErrorNetwork,
         _ => return None,
     })

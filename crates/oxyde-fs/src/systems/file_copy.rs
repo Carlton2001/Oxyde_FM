@@ -182,7 +182,16 @@ pub(super) struct CopiedFile {
     pub content: CopiedContent,
     /// The source's own content, when it was compared and did not change meanwhile.
     pub source: Option<SourceRead>,
+    /// The resolved name it was published under.
+    pub(super) path: std::path::PathBuf,
     pub(super) _parents: super::path_parents::HeldParents,
+}
+
+impl CopiedFile {
+    /// Whether its name still leads to it, which is what the user would find.
+    pub(super) fn at_its_destination(&self) -> io::Result<bool> {
+        platform().leads_to(&self.path, &self.file)
+    }
 }
 
 pub(super) fn copy_with_source(
@@ -417,6 +426,7 @@ fn copy_with_parents_checked(
         file: output,
         content,
         source: source_read,
+        path: destination,
         _parents: destination_parents,
     })
 }

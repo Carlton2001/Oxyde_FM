@@ -490,6 +490,7 @@ impl Render for OxydeApp {
 
         self.ensure_dialog_window(dialog_windows::DialogKind::Trash, _window, cx);
         self.ensure_dialog_window(dialog_windows::DialogKind::Conflict, _window, cx);
+        self.ensure_dialog_window(dialog_windows::DialogKind::FailedItem, _window, cx);
         // Modal prompts are fixed native windows centered over this one.
         for kind in dialog_windows::DialogKind::FIXED {
             self.ensure_dialog_window(kind, _window, cx);

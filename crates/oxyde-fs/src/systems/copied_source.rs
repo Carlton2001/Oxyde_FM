@@ -2,6 +2,7 @@
 use super::file_copy::CopiedFile;
 use super::source_reading::{SourceRead, State};
 use crate::models::content::{CopiedContent, FileStamp};
+use crate::models::error::{MOVED_COPY_GONE, MOVED_SOURCE_CHANGED};
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
@@ -50,6 +51,25 @@ impl CopiedSource {
     pub fn file(&self) -> &File {
         &self.file
     }
+    /// Why this source could not go once copied, as far as the system tells before: a
+    /// read-only file on Windows, a folder or a volume without the right to write elsewhere.
+    pub fn stays(&self) -> Option<io::Error> {
+        #[cfg(target_os = "windows")]
+        {
+            let metadata = self.file.metadata().ok()?;
+            let access_denied = || io::Error::from_raw_os_error(5);
+            metadata.permissions().readonly().then(access_denied)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let folder = self._parents.resolved_directory();
+            // GVfs says so of the cameras that take no file, which may still delete theirs.
+            if platform().device_root(folder).is_some() {
+                return None;
+            }
+            platform().folder_write_refusal(folder)
+        }
+    }
     pub fn parents(&self) -> &super::path_parents::HeldParents {
         &self._parents
     }
@@ -73,12 +93,12 @@ impl CopiedSource {
         // Read like the copy, by position on a helper thread past a few MiB.
         let (hash, _) = super::copy_hash::hash(&self.file, checkpoint)?;
         if hash != expected {
-            return Err(io::Error::other(format!(
-                "Copied move source changed: {}",
-                self.path.display()
-            )));
+            return Err(self.changed());
         }
         Ok(())
+    }
+    fn changed(&self) -> io::Error {
+        io::Error::other(format!("{MOVED_SOURCE_CHANGED}: {}", self.path.display()))
     }
     /// Verifies this source against its kept copy.
     pub fn verify_copy(
@@ -99,22 +119,49 @@ impl CopiedSource {
         self.verify(&copied, checkpoint)
     }
     /// Requires successful verification while retaining this same source handle.
-    pub fn remove_verified(self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
+    pub fn remove_verified(
+        &self,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
         checkpoint()?;
         let _removing = super::copy_stages::enter(super::copy_stages::CopyStage::RemovingSource);
         platform().remove_open_file(&self.file, &self.path)
     }
+    #[cfg(all(test, target_os = "windows"))]
     pub fn finish(
         mut self,
         output: CopiedFile,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
+        self.remove_copied(&output, checkpoint)
+    }
+    /// Removes this source once `output` proves its copy, still at its destination. Refused,
+    /// both stay held.
+    pub fn remove_copied(
+        &mut self,
+        output: &CopiedFile,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
         // The copied file remains held throughout verification/deletion; it
         // cannot be replaced or written through an incompatible Windows handle.
-        self.verify_copy(&output, checkpoint)?;
-        self.remove_verified(checkpoint)?;
-        drop(output.file);
-        Ok(())
+        self.verify_copy(output, checkpoint)?;
+        // Waits during a pause: the name is checked after it.
+        checkpoint()?;
+        if !output.at_its_destination()? {
+            return Err(io::Error::other(MOVED_COPY_GONE));
+        }
+        self.remove_verified(&mut || Ok(())).map_err(|error| {
+            // Many editors save by putting another file under the name.
+            let replaced = platform()
+                .leads_to(&self.path, &self.file)
+                .is_ok_and(|it| !it)
+                && self.path.symlink_metadata().is_ok();
+            if replaced {
+                self.changed()
+            } else {
+                error
+            }
+        })
     }
 }
 
@@ -194,6 +241,7 @@ mod tests {
             file: platform().open_file_for_move(&destination).unwrap(),
             content: CopiedContent::Hash(hash),
             source: None,
+            path: destination.clone(),
             _parents: super::super::path_parents::HeldParents::new(&destination).unwrap(),
         };
         let error = held.finish(output, &mut || Ok(())).unwrap_err();

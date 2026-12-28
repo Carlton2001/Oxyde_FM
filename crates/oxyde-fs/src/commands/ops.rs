@@ -331,9 +331,9 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             left_in_trash,
         });
     };
-    let transaction = Some(operation.transaction().clone());
+    let mut transaction = Some(operation.transaction().clone());
 
-    if let Some(ref tx) = transaction {
+    if let Some(ref mut tx) = transaction {
         info!("Undoing transaction: {:?}", tx.op_type);
         match tx.undo_block() {
             Some(crate::models::transaction::UndoBlock::Overwrite) => {
@@ -358,7 +358,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                 retained = crate::systems::history_file_undo::undo_copy(&tx.details)?;
             }
             TransactionType::Move => {
-                retained = crate::systems::history_file_undo::undo(&tx.details)?;
+                retained = crate::systems::history_file_undo::undo(&mut tx.details)?;
             }
             TransactionType::Delete => {
                 #[cfg(target_os = "windows")]
@@ -402,7 +402,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                 crate::systems::new_folder_history::undo(&tx.details)?;
             }
         }
-        operation.complete();
+        operation.complete_with_details(tx.details.clone());
     }
     Ok(UndoReport {
         transaction,
@@ -624,7 +624,7 @@ async fn redo(
                 }
             }
             TransactionType::Move => {
-                crate::systems::history_move_redo::redo(&tx.details)?;
+                crate::systems::history_move_redo::redo(&mut tx.details)?;
             }
             TransactionType::Rename if tx.batch_rename.is_some() => {
                 crate::commands::batch_rename::replay(tx.batch_rename.as_deref().unwrap(), true)?;

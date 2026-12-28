@@ -15,14 +15,17 @@ mod copy;
 mod delete;
 mod device_conversion;
 mod execution;
+mod failures;
 mod format;
 mod idle_workers;
 mod new_folder;
 pub(crate) mod portable;
+mod questions;
 mod scheduler;
 mod summaries;
 pub use crate::systems::copy_stages::CopyStage;
 pub use copy::with_copy_workers_for_benchmark;
+pub use questions::{FailedItem, FailedStep, FailureAnswer};
 pub use summaries::{OperationDetail, OperationProgress, OperationSummary, Verification};
 pub(crate) mod history_redo;
 pub use history_redo::RedoCopyPanel;
@@ -103,6 +106,8 @@ pub struct FileOperation {
     started_at: Option<std::time::Instant>,
     paused_since: Option<std::time::Instant>,
     paused_total: std::time::Duration,
+    /// When a transfer last moved forward.
+    progressed_at: Option<std::time::Instant>,
     speed_sample_at: Option<std::time::Instant>,
     speed_sample_bytes: u64,
     pub compression_quality: String,
@@ -152,7 +157,9 @@ pub struct FileOperation {
     pub turbo_flag: Arc<AtomicBool>,
     resume_requested: bool,
     execution_started: bool,
-    /// The files a phone or a camera did not give, which the transfer went on without.
+    /// Asks about the items that fail, when somebody answers.
+    questions: Arc<questions::Questions>,
+    /// What the transfer went on without.
     left_out: left_out::LeftOut,
     /// For a retry, the folder each source goes in, from the destination.
     folders: HashMap<PathBuf, PathBuf>,
@@ -216,6 +223,7 @@ impl FileOperation {
             started_at: self.started_at,
             paused_since: self.paused_since,
             paused_total: self.paused_total,
+            progressed_at: self.progressed_at,
             speed_sample_at: None,
             speed_sample_bytes: 0,
             compression_quality: self.compression_quality.clone(),
@@ -254,6 +262,7 @@ impl FileOperation {
             turbo_flag: self.turbo_flag.clone(),
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
+            questions: self.questions.clone(),
             left_out: Default::default(),
             folders: HashMap::new(),
             unrecorded: self.unrecorded,
@@ -300,6 +309,7 @@ impl FileOperation {
             started_at: None,
             paused_since: None,
             paused_total: std::time::Duration::ZERO,
+            progressed_at: None,
             speed_sample_at: None,
             speed_sample_bytes: 0,
             compression_quality: "normal".into(),
@@ -338,6 +348,7 @@ impl FileOperation {
             turbo_flag: Arc::new(AtomicBool::new(false)),
             resume_requested: false,
             execution_started: false,
+            questions: Default::default(),
             left_out: Default::default(),
             folders: HashMap::new(),
             unrecorded: false,
@@ -372,6 +383,13 @@ impl FileOperation {
     /// Keeps the operation out of the history: a copy made to open a file.
     pub fn unrecorded(mut self) -> Self {
         self.unrecorded = true;
+        self
+    }
+
+    /// Asks the user about each item that fails, through `failed_item` and `answer_failure`.
+    /// A copy or a move without anybody to answer stops at the first.
+    pub fn asking_about_failures(self) -> Self {
+        self.questions.attend(true);
         self
     }
 
@@ -640,6 +658,26 @@ impl FileOperationManager {
             return true;
         }
         false
+    }
+
+    /// The item operation `id` waits for an answer about.
+    pub fn failed_item(&self, id: &str) -> Option<FailedItem> {
+        let operations = self.operations.lock().unwrap();
+        let operation = operations.get(id)?.lock().unwrap();
+        operation.questions.shown()
+    }
+
+    /// Answers `question` of operation `id`; false when it no longer waits.
+    pub fn answer_failure(&self, id: &str, question: u64, answer: FailureAnswer) -> bool {
+        let questions = {
+            let operations = self.operations.lock().unwrap();
+            let Some(operation) = operations.get(id) else {
+                return false;
+            };
+            let questions = operation.lock().unwrap().questions.clone();
+            questions
+        };
+        questions.answer(question, answer)
     }
 
     pub fn get_operation(&self, id: &str) -> Option<FileOperation> {

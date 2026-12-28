@@ -1,7 +1,10 @@
-//! A phone or a camera may fail to give a file, such as a video an iPhone does not manage to
-//! convert: a transfer from it goes on with the others, then names those it left out.
+//! What a transfer goes on without, then names. A phone or a camera may fail to give a file,
+//! such as a video an iPhone does not manage to convert. Elsewhere, the user skips an item
+//! that failed (`failures`).
 use super::{FileOpType, FileOperation};
-use crate::models::error::{FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE};
+use crate::models::error::{
+    FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE,
+};
 use std::collections::HashSet;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -97,6 +100,11 @@ pub(super) struct LeftOut {
     pub(super) files: Vec<(PathBuf, PathBuf)>,
     /// Why the first is missing.
     first: String,
+    /// The user skipped some of them.
+    pub(super) skipped: bool,
+    /// Those whose copy is done and whose source could not be removed: nothing is left to
+    /// transfer.
+    pub(super) copied: Vec<PathBuf>,
     /// Whether the device left before the end: `files` then holds all it did not give.
     pub(super) gone: bool,
 }
@@ -113,7 +121,7 @@ impl FileOperation {
     /// Goes on without `source`, planned for `size` bytes, that `cause` kept from being copied
     /// into `folder` of the destination.
     pub(super) fn leave_out(&mut self, source: &Path, folder: &Path, size: u64, cause: String) {
-        log::warn!("Left on its device: {cause}");
+        log::warn!("Left out: {cause}");
         let selected = source
             .ancestors()
             .find(|path| self.item_progress.contains_key(*path))
@@ -121,19 +129,65 @@ impl FileOperation {
         if let Some(progress) = selected.and_then(|path| self.item_progress.get_mut(&path)) {
             progress.incomplete();
         }
-        let reads = if self.op_type == FileOpType::Move {
-            2
-        } else {
-            1
-        };
-        self.total_bytes = self.total_bytes.saturating_sub(size);
-        self.verification_total = self.verification_total.saturating_sub(size * reads);
+        self.discount(size);
         if self.left_out.files.is_empty() {
             self.left_out.first = cause;
         }
         self.left_out
             .files
             .push((source.to_path_buf(), folder.to_path_buf()));
+    }
+
+    /// `size` bytes of the plan will not be copied nor read back.
+    pub(super) fn discount(&mut self, size: u64) {
+        self.resized(size, 0);
+    }
+
+    /// A file planned for `planned` bytes has `size`.
+    pub(super) fn resized(&mut self, planned: u64, size: u64) {
+        let reads = if self.op_type == FileOpType::Move {
+            2
+        } else {
+            1
+        };
+        let resized =
+            |total: u64, reads: u64| (total + size * reads).saturating_sub(planned * reads);
+        self.total_bytes = resized(self.total_bytes, 1);
+        self.verification_total = resized(self.verification_total, reads);
+    }
+
+    /// What was left out below `folder`, left out in its turn for `cause`, now counts with it:
+    /// a retry takes the folder whole. Returns how many items were listed there.
+    pub(super) fn left_out_with(&mut self, folder: &Path, cause: &str) -> usize {
+        let below =
+            |(source, _): &(PathBuf, PathBuf)| source != folder && source.starts_with(folder);
+        let files = &mut self.left_out.files;
+        if files.first().is_some_and(below) {
+            self.left_out.first = cause.into();
+        }
+        let listed = files.len();
+        files.retain(|file| !below(file));
+        listed - files.len()
+    }
+
+    /// The copy of `source` is no longer at `destination`: the source, which stays, is left
+    /// out.
+    pub(super) fn copy_gone(&mut self, source: &Path, destination: &Path, folder: &Path) {
+        self.forget_copy(destination);
+        let cause = format!("{MOVED_COPY_GONE}: {destination:?}");
+        self.leave_out(source, folder, 0, cause);
+        self.left_out.skipped = true;
+    }
+
+    /// Undo has nothing to look for at `destination`.
+    pub(super) fn forget_copy(&mut self, destination: &Path) {
+        let kept = |path: &PathBuf| path != destination;
+        self.created_files.retain(kept);
+        self.copied_files.retain(|(_, path)| kept(path));
+        self.copied_file_hashes.retain(|(path, _)| kept(path));
+        self.copied_file_identities.retain(|(path, _)| kept(path));
+        self.moved_file_identities.retain(|(path, _)| kept(path));
+        self.shared_copies.retain(|copy| kept(&copy.path));
     }
 
     /// The device left: what it had yet to give of `files`, each with its destination in
@@ -157,11 +211,16 @@ impl FileOperation {
     /// How a transfer that reached its end ends. A file transferred alone keeps its precise
     /// error.
     pub(super) fn without_left_out(&self) -> Result<(), String> {
-        let LeftOut { files, first, .. } = &self.left_out;
+        let LeftOut {
+            files,
+            first,
+            skipped,
+            ..
+        } = &self.left_out;
         if files.is_empty() {
             return Ok(());
         }
-        if self.total_files <= 1 {
+        if self.total_files <= 1 && !skipped {
             return Err(first.clone());
         }
         let name = |(source, folder): &(PathBuf, PathBuf)| {
@@ -171,6 +230,7 @@ impl FileOperation {
         let left = FilesNotGiven {
             failed: files.len(),
             total: self.total_files,
+            skipped: *skipped,
             names: files.iter().take(NAMED).map(name).collect(),
             first: first.clone(),
         };

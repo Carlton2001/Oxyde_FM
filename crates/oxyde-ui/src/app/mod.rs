@@ -48,6 +48,7 @@ mod calendar;
 mod clipboard;
 mod cloud_availability;
 mod created_selection;
+pub(crate) mod failed_items;
 mod file_operations;
 mod file_preparation;
 pub(crate) use archives::archive_extension;
@@ -543,6 +544,8 @@ pub struct OxydeApp {
     rename_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     rename_generation: u64,
     pub(crate) pending_file_operations: std::collections::VecDeque<PendingFileOperation>,
+    /// The first is shown, the others are those of other operations.
+    pub(crate) failed_items: std::collections::VecDeque<failed_items::FailedItemPrompt>,
     /// Staging folders of dropped streamed files, kept until their copy ends.
     drop_stagings: std::collections::HashMap<String, std::rc::Rc<crate::platform::DropStaging>>,
     /// Folders being created in archives, by operation: the tab that renames each and its parent.
@@ -933,6 +936,7 @@ impl OxydeApp {
             rename_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             rename_generation: 0,
             pending_file_operations: std::collections::VecDeque::new(),
+            failed_items: std::collections::VecDeque::new(),
             drop_stagings: Default::default(),
             archive_folders: Default::default(),
             file_operation_notice: None,

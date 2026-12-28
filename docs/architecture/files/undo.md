@@ -36,6 +36,7 @@ The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_o
 The journal records what each operation did (items created, moved or copied, with identities and proofs of content), not its request.
 
 - Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
+- A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. Redo copies it again and leaves the source.
 - A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
 - Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low.
@@ -54,6 +55,8 @@ A copy read back has a BLAKE3 hash. One that shares its source's blocks (Btrfs, 
 | Redo | Reads the source, refused if its content changed | Refused if the source was touched at all, permissions included |
 
 On Linux, a copy read once by Undo is then followed by its state: setting it aside and removing it read nothing more.
+
+When Undo moves a copy back because its source is gone, that file is the source from then on: the journal takes its new state, which Redo compares.
 
 ### Redo of a copy
 

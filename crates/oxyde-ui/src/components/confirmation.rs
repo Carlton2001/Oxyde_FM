@@ -2,6 +2,7 @@
 //! what it concerns, and a warning when the action cannot be undone. Their buttons are
 //! `dialog::button`, the action taking `Tone::variant`.
 use crate::elements::button::ButtonVariant;
+use crate::format::breakable_paths;
 use crate::theme::OxydeTheme;
 use gpui::prelude::FluentBuilder;
 use gpui::*;
@@ -68,7 +69,7 @@ pub(crate) fn body(
                                 div()
                                     .text_size(rems(0.875))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child(question),
+                                    .child(breakable_paths(question)),
                             )
                         })
                         .children(details),
@@ -100,11 +101,30 @@ pub(crate) fn warning(text: SharedString, theme: OxydeTheme) -> Div {
         .child(div().flex_1().min_w_0().child(text))
 }
 
+/// A tinted block under the question, `label` naming what it holds.
+pub(crate) fn panel(theme: OxydeTheme, tint: Hsla, label: SharedString) -> Div {
+    div()
+        .mt(rems(0.5))
+        .flex()
+        .flex_col()
+        .gap(rems(0.25))
+        .px(rems(0.75))
+        .py(rems(0.5))
+        .rounded_md()
+        .bg(tint.opacity(0.08))
+        .child(
+            div()
+                .text_size(rems(0.75))
+                .text_color(theme.text_muted)
+                .child(label),
+        )
+}
+
 /// A secondary line under the question.
 pub(crate) fn detail(text: impl Into<SharedString>, theme: OxydeTheme) -> AnyElement {
     div()
         .min_w_0()
         .text_color(theme.text_muted)
-        .child(text.into())
+        .child(breakable_paths(text))
         .into_any_element()
 }

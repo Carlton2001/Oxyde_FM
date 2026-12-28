@@ -1,9 +1,10 @@
 //! Walk/delete retained objects without reopening a pathname or following links.
+//! An item that cannot go is reported, and the rest goes without it.
 use std::ffi::{c_void, OsString};
 use std::fs::File;
 use std::io;
 use std::os::windows::{ffi::OsStringExt, fs::MetadataExt, io::AsRawHandle};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
 use windows::Win32::Storage::FileSystem::{
@@ -34,10 +35,43 @@ unsafe extern "system" {
     fn RtlNtStatusToDosError(status: i32) -> u32;
 }
 
+type Checkpoint<'a> = &'a (dyn Fn() -> io::Result<()> + Sync);
+/// Told each item that cannot go; its error ends the removal.
+type Refused<'a> = &'a (dyn Fn(&Path, io::Error) -> io::Result<()> + Sync);
+
 struct Directory {
     object: File,
     reader: File,
     names: Names,
+    /// Only names what stays: every item is reached through its retained parent.
+    path: PathBuf,
+    /// Some of what it holds stays, already reported, and so does the folder.
+    holds: bool,
+}
+
+impl Directory {
+    fn new(object: File, reader: File, path: PathBuf) -> Self {
+        Self {
+            object,
+            reader,
+            names: Names::new(WALK_BUFFER),
+            path,
+            holds: false,
+        }
+    }
+
+    /// Removes the folder once its listing is over. Whether it went.
+    fn finish(self, checkpoint: Checkpoint, refused: Refused) -> io::Result<bool> {
+        if self.holds {
+            return Ok(false);
+        }
+        drop(self.reader);
+        checkpoint()?;
+        match super::windows_file_moves::remove(&self.object) {
+            Ok(()) => Ok(true),
+            Err(error) => refused(&self.path, error).map(|()| false),
+        }
+    }
 }
 
 /// Small: a deletion keeps one buffer per level of the folder being walked.
@@ -187,11 +221,14 @@ pub(super) fn enumerate(
     Ok(())
 }
 
+/// A folder loses all it can: `refused` is told the items that stay, one by one, but not
+/// the folders that stay because they hold them.
 pub(super) fn remove(
     parent: &File,
     path: &Path,
     workers: usize,
-    checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
+    checkpoint: Checkpoint,
+    refused: Refused,
 ) -> io::Result<()> {
     let leaf = path
         .file_name()
@@ -204,26 +241,25 @@ pub(super) fn remove(
         return super::windows_file_moves::remove(&selected);
     }
     let reader = directory_reader(parent, leaf)?;
-    let root = Directory {
-        object: selected,
-        reader,
-        names: Names::new(WALK_BUFFER),
-    };
+    let root = Directory::new(selected, reader, path.to_path_buf());
     if workers <= 1 {
-        return traverse(root, checkpoint);
+        return traverse(root, checkpoint, refused).map(|_| ());
     }
-    remove_parallel(root, workers, checkpoint)
+    remove_parallel(root, workers, checkpoint, refused)
 }
 
 /// Turbo: the calling thread enumerates the selected folder and opens each
 /// child itself; first-level subfolders, already retained, are handed to a
 /// bounded pool and removed there. The selected folder is removed last.
 fn remove_parallel(
-    root: Directory,
+    mut root: Directory,
     workers: usize,
-    checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
+    checkpoint: Checkpoint,
+    refused: Refused,
 ) -> io::Result<()> {
     let stop = AtomicBool::new(false);
+    // A subfolder that stays keeps the selected folder.
+    let holds = AtomicBool::new(false);
     let failure = Mutex::new(None::<io::Error>);
     // Workers stop at their next checkpoint after any failure or cancellation.
     let guarded = || {
@@ -243,37 +279,44 @@ fn remove_parallel(
         if stop.load(Ordering::Relaxed) {
             continue; // Release the queued handles undeleted.
         }
-        if let Err(error) = traverse(directory, &guarded) {
-            stop.store(true, Ordering::Relaxed);
-            failure
-                .lock()
-                .unwrap_or_else(|p| p.into_inner())
-                .get_or_insert(error);
+        match traverse(directory, &guarded, refused) {
+            Ok(true) => {}
+            Ok(false) => holds.store(true, Ordering::Relaxed),
+            Err(error) => {
+                stop.store(true, Ordering::Relaxed);
+                failure
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .get_or_insert(error);
+            }
         }
     };
-    let (object, result) = std::thread::scope(|scope| {
+    let result = std::thread::scope(|scope| {
         // Workers start with the subfolders they take: deleting many folders
         // that hold only files starts no thread.
         let mut started = 0;
-        let Directory {
-            object,
-            reader,
-            mut names,
-        } = root;
-        let result = traverse_children(&object, &reader, &mut names, &guarded, &mut |child| {
-            if started < workers {
-                scope.spawn(worker);
-                started += 1;
+        let result = (|| -> io::Result<()> {
+            loop {
+                match next_child(&mut root, &guarded, refused)? {
+                    Step::Enter(child) => {
+                        if started < workers {
+                            scope.spawn(worker);
+                            started += 1;
+                        }
+                        sender
+                            .send(child)
+                            .map_err(|_| io::Error::other("Deletion workers stopped"))?;
+                    }
+                    Step::Next => {}
+                    Step::End => return Ok(()),
+                }
             }
-            sender
-                .send(child)
-                .map_err(|_| io::Error::other("Deletion workers stopped"))
-        });
+        })();
         if result.is_err() {
             stop.store(true, Ordering::Relaxed);
         }
         drop(sender);
-        (object, result)
+        result
     });
     // Every worker has finished: report its first failure before the caller's.
     if let Some(error) = failure.into_inner().unwrap_or_else(|p| p.into_inner()) {
@@ -282,8 +325,8 @@ fn remove_parallel(
         }
     }
     result?;
-    checkpoint()?;
-    super::windows_file_moves::remove(&object)
+    root.holds |= holds.into_inner();
+    root.finish(checkpoint, refused).map(|_| ())
 }
 
 fn open_for_delete(parent: &File, leaf: &std::ffi::OsStr) -> io::Result<File> {
@@ -295,76 +338,79 @@ fn open_for_delete(parent: &File, leaf: &std::ffi::OsStr) -> io::Result<File> {
     )
 }
 
-/// Removes the direct children of `object`: files and links in place,
-/// subfolders through `subfolder`. The directory itself is left in place.
-fn traverse_children(
-    object: &File,
-    reader: &File,
-    names: &mut Names,
-    checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
-    subfolder: &mut dyn FnMut(Directory) -> io::Result<()>,
-) -> io::Result<()> {
-    loop {
-        checkpoint()?;
-        let Some(name) = names.next(reader)? else {
-            return Ok(());
-        };
-        if name == "." || name == ".." {
-            continue;
-        }
-        if let Some(directory) = remove_or_open(object, &name, checkpoint)? {
-            subfolder(directory)?;
-        }
-    }
+enum Step {
+    Enter(Directory),
+    /// The child went, or was reported.
+    Next,
+    End,
 }
 
-/// Removes a non-directory child, or returns a retained ordinary subfolder.
-fn remove_or_open(
-    parent: &File,
-    name: &std::ffi::OsStr,
-    checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
-) -> io::Result<Option<Directory>> {
+/// Next child of `directory`: a file or a link is removed in place, an ordinary subfolder
+/// is opened, retained and returned. The directory itself is left in place.
+fn next_child(
+    directory: &mut Directory,
+    checkpoint: Checkpoint,
+    refused: Refused,
+) -> io::Result<Step> {
     checkpoint()?;
-    let child = match open_for_delete(parent, name) {
-        Ok(child) => child,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
+    let name = match directory.names.next(&directory.reader) {
+        Ok(Some(name)) if name == "." || name == ".." => return Ok(Step::Next),
+        Ok(Some(name)) => name,
+        Ok(None) => return Ok(Step::End),
+        Err(error) => {
+            refused(&directory.path, error)?;
+            directory.holds = true;
+            return Ok(Step::End);
+        }
     };
-    let metadata = child.metadata()?;
-    if metadata.is_dir() && metadata.file_attributes() & 0x400 == 0 {
-        let reader = directory_reader(parent, name)?;
-        return Ok(Some(Directory {
-            object: child,
-            reader,
-            names: Names::new(WALK_BUFFER),
-        }));
-    }
     checkpoint()?;
-    super::windows_file_moves::remove(&child)?;
-    Ok(None)
+    let removed = match open_for_delete(&directory.object, &name) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Step::Next),
+        Err(error) => Err(error),
+        Ok(child) => match child.metadata() {
+            Err(error) => Err(error),
+            Ok(metadata) if metadata.is_dir() && metadata.file_attributes() & 0x400 == 0 => {
+                match directory_reader(&directory.object, &name) {
+                    Ok(reader) => {
+                        let path = directory.path.join(&name);
+                        return Ok(Step::Enter(Directory::new(child, reader, path)));
+                    }
+                    Err(error) => Err(error),
+                }
+            }
+            Ok(_) => {
+                checkpoint()?;
+                super::windows_file_moves::remove(&child)
+            }
+        },
+    };
+    if let Err(error) = removed {
+        refused(&directory.path.join(&name), error)?;
+        directory.holds = true;
+    }
+    Ok(Step::Next)
 }
 
-fn traverse(root: Directory, checkpoint: &(dyn Fn() -> io::Result<()> + Sync)) -> io::Result<()> {
+/// Whether `root` itself went: a folder stays with the items it still holds.
+fn traverse(root: Directory, checkpoint: Checkpoint, refused: Refused) -> io::Result<bool> {
     let mut stack = vec![root];
     // Stack space, buffers and handles scale with depth, not with the number
     // of children. No Rust recursion on untrusted trees.
-    while let Some(directory) = stack.last_mut() {
-        checkpoint()?;
-        let Some(name) = directory.names.next(&directory.reader)? else {
-            let directory = stack.pop().unwrap();
-            drop(directory.reader);
-            checkpoint()?;
-            super::windows_file_moves::remove(&directory.object)?;
-            continue;
-        };
-        if name == "." || name == ".." {
-            continue;
-        }
-        if let Some(child) = remove_or_open(&directory.object, &name, checkpoint)? {
-            stack.push(child);
+    loop {
+        let directory = stack.last_mut().expect("a folder");
+        match next_child(directory, checkpoint, refused)? {
+            Step::Enter(child) => stack.push(child),
+            Step::Next => {}
+            Step::End => {
+                let done = stack.pop().expect("a folder");
+                let gone = done.finish(checkpoint, refused)?;
+                let Some(parent) = stack.last_mut() else {
+                    return Ok(gone);
+                };
+                parent.holds |= !gone;
+            }
         }
     }
-    Ok(())
 }
 
 #[cfg(test)]

@@ -136,8 +136,9 @@ pub(super) fn run(
     let folders: Vec<PathBuf> = plan.folders.iter().map(|(_, path)| path.clone()).collect();
     crate::systems::file_ops::copy::validate_destinations(
         &target,
-        &folders,
+        folders.iter(),
         plan.files.iter().map(|file| &file.destination),
+        false,
         &mut || run.checkpoint(),
     )
     .map_err(|error| error.to_string())?;

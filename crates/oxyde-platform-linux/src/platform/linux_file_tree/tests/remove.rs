@@ -2,6 +2,16 @@ use super::*;
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::AtomicUsize;
 
+/// Removes with the first item that stays as the error.
+fn remove(parent: &File, path: &Path, workers: usize, checkpoint: Checkpoint) -> io::Result<()> {
+    let first = Mutex::new(None);
+    super::remove(parent, path, workers, checkpoint, &|_, error| {
+        first.lock().unwrap().get_or_insert(error);
+        Ok(())
+    })?;
+    first.into_inner().unwrap().map_or(Ok(()), Err)
+}
+
 fn tree() -> (tempfile::TempDir, PathBuf) {
     let root = tempfile::tempdir().unwrap();
     let folder = root.path().join("folder");
@@ -103,7 +113,55 @@ fn files_and_links_are_removed_alone() {
 }
 
 #[test]
-fn an_unreadable_folder_stops_the_deletion_with_its_name() {
+fn the_rest_goes_without_what_is_refused_and_the_folders_holding_it() {
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    for workers in [1, 4] {
+        let (_root, folder) = tree();
+        // One cannot be listed, the content of the other cannot go.
+        let (deep, more) = (folder.join("sub/deep"), folder.join("other/more"));
+        mode(&deep, 0o000);
+        mode(&more, 0o555);
+        let refused = Mutex::new(Vec::new());
+        super::remove(
+            &parent(&folder),
+            &folder,
+            workers,
+            &|| Ok(()),
+            &|path, error| {
+                let name = path.strip_prefix(&folder).unwrap().to_path_buf();
+                refused.lock().unwrap().push((name, error));
+                Ok(())
+            },
+        )
+        .unwrap();
+        mode(&deep, 0o700);
+        mode(&more, 0o700);
+        let mut refused = refused.into_inner().unwrap();
+        refused.sort_by(|a, b| a.0.cmp(&b.0));
+        let names: Vec<_> = refused
+            .iter()
+            .map(|(path, _)| path.to_str().unwrap())
+            .collect();
+        // Neither twice, nor the folders that stay because of them.
+        assert_eq!(names, ["other/more/f", "sub/deep"], "{workers}");
+        for (name, error) in &refused {
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{workers}");
+            let named = error.to_string().contains(name.to_str().unwrap());
+            assert!(named, "{error}");
+        }
+        assert_eq!(std::fs::read(deep.join("c")).unwrap(), [2]);
+        // sub, deep, c, d, other, more, f.
+        assert_eq!(walk(&folder), 7, "{workers}");
+    }
+}
+
+#[test]
+fn an_error_of_the_caller_ends_the_removal() {
     if rustix::process::geteuid().is_root() {
         return;
     }
@@ -111,11 +169,17 @@ fn an_unreadable_folder_stops_the_deletion_with_its_name() {
         let (_root, folder) = tree();
         let deep = folder.join("sub/deep");
         std::fs::set_permissions(&deep, std::fs::Permissions::from_mode(0o000)).unwrap();
-        let error = remove(&parent(&folder), &folder, workers, &|| Ok(())).unwrap_err();
+        let result = super::remove(
+            &parent(&folder),
+            &folder,
+            workers,
+            &|| Ok(()),
+            &|_, error| Err(error),
+        );
         std::fs::set_permissions(&deep, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let error = result.unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{workers}");
-        assert!(error.to_string().contains("deep"), "{error}");
-        assert_eq!(std::fs::read(deep.join("c")).unwrap(), [2]);
+        assert!(folder.join("sub").exists());
     }
 }
 

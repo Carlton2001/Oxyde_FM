@@ -1,10 +1,13 @@
 use super::super::device_conversion;
+use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::idle_workers::IdleWorkers;
 use super::super::left_out::{self, After, Device};
+use super::super::questions::FailedStep;
 use super::super::{
     FileOperation, FileOperationManager, RestoreNormalPriority, FILE_OPS_LOG_TARGET,
 };
 use crate::models::content::{CopiedContent, SharedCopy};
+use crate::models::error::MOVED_COPY_GONE;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
 use crate::systems::copied_source::CopiedSource;
@@ -13,6 +16,7 @@ use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_copy::CopiedFile;
 use crate::systems::source_reading::Compare;
 use crate::systems::source_selection::SelectedFile;
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -37,6 +41,7 @@ pub(super) struct CopyWorkerInputs {
     pub(super) copy_stages: Arc<crate::systems::copy_stages::CopyStages>,
     /// Volumes the operation flushes once its copies are done.
     pub(super) durability: Arc<Pending>,
+    pub(super) failures: Failures,
 }
 
 /// A move's copy kept, whose source waits for the copy to reach the device.
@@ -45,6 +50,13 @@ struct WaitingMove {
     destination: PathBuf,
     held: CopiedSource,
     output: CopiedFile,
+}
+
+impl WaitingMove {
+    /// Verifies then removes the source.
+    fn finish(&mut self, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
+        self.held.remove_copied(&self.output, &mut || checkpoint())
+    }
 }
 
 /// Moves whose copies are flushed together, then whose sources are removed.
@@ -100,6 +112,7 @@ impl FileOperationManager {
             recovery_target,
             copy_stages,
             durability,
+            failures,
         } = inputs;
         let _stages = crate::systems::copy_stages::Scope::enter(Some(copy_stages.clone()));
 
@@ -116,9 +129,10 @@ impl FileOperationManager {
             .first()
             .and_then(|(file, _, _)| Device::holding(file.path()));
         let mut batch = MoveBatch::new(durability.another());
+        let stopped = || cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some();
         // Stops on cancellation or another worker's failure; waits during a pause.
         let checkpoint = || loop {
-            if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
+            if stopped() {
                 return Err(std::io::Error::new(
                     std::io::ErrorKind::Interrupted,
                     "Operation cancelled",
@@ -130,11 +144,29 @@ impl FileOperationManager {
             std::thread::sleep(std::time::Duration::from_millis(100));
         };
 
+        // A wait for the user holds no copy whose source still has to go.
+        let finish_batch = |batch: &mut MoveBatch| {
+            let finished = Self::finish_moves(
+                batch,
+                &destination_tree,
+                &operation,
+                &processed_files,
+                &checkpoint,
+                &failures,
+                &stopped,
+            );
+            finished.inspect_err(|message| {
+                error_share.lock().unwrap().get_or_insert(message.clone());
+            })
+        };
+
         let result = (|| -> Result<(), String> {
+            // An item that failed, which the user asked to try again, as it is now.
+            let mut again: Option<(usize, SelectedFile)> = None;
             loop {
                 // A failed worker ends the batch: idle workers would otherwise wait for
                 // items that nobody takes any more.
-                if cancel.load(Ordering::Relaxed) || error_share.lock().unwrap().is_some() {
+                if stopped() {
                     break;
                 }
 
@@ -143,14 +175,19 @@ impl FileOperationManager {
 
                 // Normal mode keeps one worker active; fast mode can use the
                 // extra workers selected for a large batch of small files.
-                if !is_turbo && thread_idx > 0 {
+                if !is_turbo && thread_idx > 0 && again.is_none() {
+                    // No source waits for a turn that may be long in coming.
+                    finish_batch(&mut batch)?;
                     if idx.load(Ordering::Relaxed) >= num_tasks || idle.wait() {
                         break;
                     }
                     continue;
                 }
 
-                let i = idx.fetch_add(1, Ordering::Relaxed);
+                let (i, reselected) = match again.take() {
+                    Some((i, file)) => (i, Some(file)),
+                    None => (idx.fetch_add(1, Ordering::Relaxed), None),
+                };
                 if i >= num_tasks {
                     break;
                 }
@@ -162,8 +199,17 @@ impl FileOperationManager {
                     }
                 }
 
-                let (selected, dest, replace_existing) = &files[i];
+                let (planned, dest, replace_existing) = &files[i];
+                let selected = reselected.as_ref().unwrap_or(planned);
                 let src = selected.path();
+                let retry = |next: Next| {
+                    let current = (next == Next::Again).then(|| selected.again())?;
+                    operation
+                        .lock()
+                        .unwrap()
+                        .resized(selected.size, current.size);
+                    Some((i, current))
+                };
                 operation.lock().unwrap().item_started(src);
                 operation.lock().unwrap().current_file = Some(src.to_string_lossy().into_owned());
 
@@ -204,8 +250,12 @@ impl FileOperationManager {
                     })
                     .transpose()
                     .map_err(|error| error.to_string())?;
-                // Goes on without a file its device does not give; ends the batch otherwise.
-                let failed = |error: std::io::Error, message: String, received: u64| {
+                // Goes on without a file its device does not give, or that the user skips; ends
+                // the batch otherwise.
+                let failed = |batch: &mut MoveBatch,
+                              error: std::io::Error,
+                              message: String,
+                              received: Option<u64>| {
                     // A selection can gather files of several devices.
                     let other = match &device {
                         Some(device) if device.holds(src) => None,
@@ -217,30 +267,56 @@ impl FileOperationManager {
                     let after = device.map_or(After::Stop, |device| {
                         left_out::after(&error, || device.answers())
                     });
+                    processed_bytes.fetch_sub(received.unwrap_or_default(), Ordering::Relaxed);
                     let message = match after {
                         After::Others if !into_archive && !from_view => {
-                            processed_bytes.fetch_sub(received, Ordering::Relaxed);
                             let mut operation = operation.lock().unwrap();
                             let folder = left_out::folder_in(destination_tree.path(), dest);
                             operation.leave_out(src, folder, selected.size, message);
-                            return Ok(());
+                            return Ok(Next::LeftOut);
                         }
                         After::Gone => {
                             log::warn!("Device lost: {message}");
                             crate::models::error::PORTABLE_DEVICE_GONE.to_string()
                         }
-                        After::Others | After::Stop => message,
+                        After::Others | After::Stop => {
+                            if failures.will_wait() && !stopped() {
+                                finish_batch(batch)?;
+                            }
+                            let failure = Failure {
+                                step: if is_move {
+                                    FailedStep::Move
+                                } else {
+                                    FailedStep::Copy
+                                },
+                                source: src,
+                                destination: dest,
+                                reading: received.is_none(),
+                                size: selected.size,
+                                others: failures.several(),
+                                refusal: Refusal::new(error, message),
+                            };
+                            match failures.decide(failure, &stopped) {
+                                Ok(next) => return Ok(next),
+                                Err(message) => message,
+                            }
+                        }
                     };
                     error_share.lock().unwrap().get_or_insert(message.clone());
                     Err(message)
                 };
                 let source_guard = if is_move || deferred_moves.is_some() {
-                    match crate::systems::copied_source::CopiedSource::open_selected(selected) {
+                    let opened = CopiedSource::open_selected(selected).and_then(|source| {
+                        // Refused before its copy, which would be left beside it.
+                        let stays = deferred_moves.is_none().then(|| source.stays());
+                        stays.flatten().map_or(Ok(source), Err)
+                    });
+                    match opened {
                         Ok(source) => Some(source),
                         Err(error) => {
                             let message = format!("Cannot hold move source {:?}: {error}", src);
                             let message = device_conversion::explain(message, &error, src);
-                            failed(error, message, 0)?;
+                            again = retry(failed(&mut batch, error, message, None)?);
                             continue;
                         }
                     }
@@ -253,7 +329,7 @@ impl FileOperationManager {
                         Err(error) => {
                             let message = format!("Cannot hold copy source {:?}: {error}", src);
                             let message = device_conversion::explain(message, &error, src);
-                            failed(error, message, 0)?;
+                            again = retry(failed(&mut batch, error, message, None)?);
                             continue;
                         }
                     }
@@ -359,7 +435,9 @@ impl FileOperationManager {
                                 device_conversion::explain(message, &error, src)
                             }
                         };
-                        failed(error, message, copied)?;
+                        // The user may have to repair it: nothing holds it meanwhile.
+                        drop((source_guard, copy_source));
+                        again = retry(failed(&mut batch, error, message, Some(copied))?);
                         continue;
                     }
                 };
@@ -464,16 +542,7 @@ impl FileOperationManager {
                         output,
                     });
                     if batch.full() {
-                        Self::finish_moves(
-                            &mut batch,
-                            &destination_tree,
-                            &operation,
-                            &processed_files,
-                            &checkpoint,
-                        )
-                        .inspect_err(|message| {
-                            error_share.lock().unwrap().get_or_insert(message.clone());
-                        })?;
+                        finish_batch(&mut batch)?;
                     }
                     continue;
                 }
@@ -498,6 +567,8 @@ impl FileOperationManager {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(100));
             },
+            &failures,
+            &stopped,
         )
         .inspect_err(|message| {
             error_share.lock().unwrap().get_or_insert(message.clone());
@@ -505,14 +576,17 @@ impl FileOperationManager {
         result.and(finished)
     }
 
-    /// Flushes the batch's copies, then verifies and removes each source in order.
-    /// A move that fails stays a copy, with its source.
+    /// Flushes the batch's copies, then verifies and removes each source in order. A source
+    /// refused stays beside its copy: the user is asked about it once the others are gone.
+    /// One whose copy is no longer there stays too.
     fn finish_moves(
         batch: &mut MoveBatch,
         destination_tree: &DestinationTree,
         operation: &Mutex<FileOperation>,
         processed_files: &AtomicUsize,
-        checkpoint: &dyn Fn() -> std::io::Result<()>,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+        failures: &Failures,
+        stopped: &dyn Fn() -> bool,
     ) -> Result<(), String> {
         batch.bytes = 0;
         batch.started = None;
@@ -531,25 +605,89 @@ impl FileOperationManager {
                     format!("Cannot write the moved files to their device: {error}")
                 })?;
         }
-        while let Some(waiting) = batch.moves.pop_front() {
+        let removed = |waiting: WaitingMove| {
+            let mut journal = operation.lock().unwrap();
+            journal.item_done(&waiting.source);
+            journal
+                .moved_files
+                .push((waiting.source, waiting.destination));
+            drop(journal);
+            processed_files.fetch_add(1, Ordering::Relaxed);
+        };
+        let gone = |waiting: WaitingMove, error: io::Error| {
             let WaitingMove {
                 source,
                 destination,
-                held,
-                output,
+                ..
             } = waiting;
-            held.finish(output, &mut || checkpoint()).map_err(|error| {
-                batch.moves.clear();
-                format!(
-                    "Copied destination, but cannot remove {:?}: {error}",
-                    source
-                )
-            })?;
+            if !failures.asks() {
+                return Err(format!("Cannot remove {source:?}: {error}"));
+            }
+            let folder = left_out::folder_in(destination_tree.path(), &destination);
             let mut journal = operation.lock().unwrap();
-            journal.moved_files.push((source.clone(), destination));
-            journal.item_done(&source);
-            drop(journal);
-            processed_files.fetch_add(1, Ordering::Relaxed);
+            journal.copy_gone(&source, &destination, folder);
+            Ok(())
+        };
+        let copy_gone = |error: &io::Error| error.to_string() == MOVED_COPY_GONE;
+        let mut refused = Vec::new();
+        while let Some(mut waiting) = batch.moves.pop_front() {
+            match waiting.finish(checkpoint) {
+                Ok(()) => removed(waiting),
+                Err(error) if copy_gone(&error) => gone(waiting, error).inspect_err(|_| {
+                    batch.moves.clear();
+                })?,
+                Err(error) => {
+                    // The others would fail too: their sources stay.
+                    if !failures.asks()
+                        || stopped()
+                        || super::super::failures::concerns_volume(&error)
+                    {
+                        batch.moves.clear();
+                    }
+                    refused.push((waiting, error));
+                }
+            }
+        }
+        for (mut waiting, mut error) in refused {
+            loop {
+                let WaitingMove {
+                    source,
+                    destination,
+                    ..
+                } = &waiting;
+                let message = format!("Copied destination, but cannot remove {source:?}: {error}");
+                let failure = Failure {
+                    step: FailedStep::Removal,
+                    source,
+                    destination,
+                    reading: true,
+                    size: 0,
+                    others: true,
+                    refusal: Refusal::new(error, message),
+                };
+                if failures.decide(failure, stopped)? == Next::LeftOut {
+                    let there = waiting.output.at_its_destination().unwrap_or(true);
+                    let mut journal = operation.lock().unwrap();
+                    if there {
+                        // Its copy is complete: transferring it again would not remove it.
+                        journal.left_out.copied.push(waiting.source);
+                    } else {
+                        journal.forget_copy(&waiting.destination);
+                    }
+                    break;
+                }
+                match waiting.finish(checkpoint) {
+                    Ok(()) => {
+                        removed(waiting);
+                        break;
+                    }
+                    Err(again) if copy_gone(&again) => {
+                        gone(waiting, again)?;
+                        break;
+                    }
+                    Err(again) => error = again,
+                }
+            }
         }
         Ok(())
     }

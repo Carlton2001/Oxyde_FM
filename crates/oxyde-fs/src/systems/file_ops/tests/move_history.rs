@@ -464,16 +464,11 @@ fn native_cross_volume_move_history_roundtrip() {
 #[test]
 #[ignore = "requires OXYDE_TEST_SECOND_VOLUME; checks partial initial Move using generated fixtures"]
 fn native_cross_volume_refused_source_delete_can_be_undone() {
-    struct WritablePaths(Vec<PathBuf>);
-    impl Drop for WritablePaths {
+    struct Running(std::process::Child);
+    impl Drop for Running {
         fn drop(&mut self) {
-            for path in &self.0 {
-                if let Ok(metadata) = std::fs::metadata(path) {
-                    let mut permissions = metadata.permissions();
-                    permissions.set_readonly(false);
-                    std::fs::set_permissions(path, permissions).unwrap();
-                }
-            }
+            let _ = self.0.kill();
+            let _ = self.0.wait();
         }
     }
     let second_root = PathBuf::from(
@@ -486,24 +481,29 @@ fn native_cross_volume_refused_source_delete_can_be_undone() {
         .tempdir_in(second_root)
         .unwrap();
     let regular = first.path().join("regular.txt");
-    let readonly = first.path().join("readonly.txt");
-    let target = second.path().join("readonly.txt");
-    let _cleanup = WritablePaths(vec![readonly.clone(), target.clone()]);
+    // A program that runs can be read, not deleted.
+    let program = first.path().join("program.exe");
+    let target = second.path().join("program.exe");
+    let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let ping = system.join("System32/ping.exe");
     std::fs::write(&regular, b"regular move").unwrap();
-    std::fs::write(&readonly, b"readonly move").unwrap();
+    std::fs::copy(&ping, &program).unwrap();
+    let content = std::fs::read(ping).unwrap();
     assert_eq!(
         std::fs::rename(&regular, second.path().join("probe"))
             .unwrap_err()
             .kind(),
         std::io::ErrorKind::CrossesDevices
     );
-    let mut permissions = std::fs::metadata(&readonly).unwrap().permissions();
-    permissions.set_readonly(true);
-    std::fs::set_permissions(&readonly, permissions).unwrap();
+    let running = std::process::Command::new(&program)
+        .args(["-n", "120", "127.0.0.1"])
+        .stdout(std::process::Stdio::null())
+        .spawn();
+    let _running = Running(running.unwrap());
     let history = Arc::new(HistoryManager::new());
     let op = Arc::new(Mutex::new(FileOperation::new(
         FileOpType::Move,
-        vec![regular.clone(), readonly.clone()],
+        vec![regular.clone(), program.clone()],
         Some(second.path().into()),
         None,
     )));
@@ -517,14 +517,12 @@ fn native_cross_volume_refused_source_delete_can_be_undone() {
         assert!(matches!(state.status, OpStatus::Error(ref message) if message.contains("cannot remove")), "{:?}", state.status);
         assert_eq!(state.moved_files.len(), 1);
         assert!(!regular.exists());
-        assert_eq!(std::fs::read(&readonly).unwrap(), b"readonly move");
-        assert_eq!(std::fs::read(&target).unwrap(), b"readonly move");
-        assert!(std::fs::metadata(&readonly).unwrap().permissions().readonly());
+        assert_eq!(std::fs::read(&program).unwrap(), content);
+        assert_eq!(std::fs::read(&target).unwrap(), content);
         assert_eq!(history.get_state().undo_stack.len(), 1);
         crate::commands::ops::undo_last_action(&history).await.unwrap();
         assert_eq!(std::fs::read(&regular).unwrap(), b"regular move");
-        assert_eq!(std::fs::read(&readonly).unwrap(), b"readonly move");
-        assert!(std::fs::metadata(&readonly).unwrap().permissions().readonly());
+        assert_eq!(std::fs::read(&program).unwrap(), content);
         assert_eq!(std::fs::read_dir(second.path()).unwrap().count(), 0);
         assert_eq!(history.get_state().redo_stack.len(), 1);
     });

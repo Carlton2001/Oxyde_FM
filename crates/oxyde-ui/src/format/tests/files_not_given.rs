@@ -6,6 +6,7 @@ fn left(failed: usize, first: String) -> FilesNotGiven {
     FilesNotGiven {
         failed,
         total: 1436,
+        skipped: false,
         names: vec!["202611__/IMG_2.MOV".into()],
         first,
     }
@@ -35,11 +36,28 @@ fn files_a_device_did_not_give_are_counted_with_their_cause_in_every_language() 
     }
 }
 
+#[test]
+fn what_the_user_skipped_is_not_blamed_on_a_device() {
+    for language in Language::ALL {
+        let i18n = I18n::for_language(language);
+        for failed in [1, 12] {
+            let mut skipped = left(failed, "error_access_denied".into());
+            let given = files_not_given(&skipped, &i18n).0;
+            skipped.skipped = true;
+            let (heading, cause) = files_not_given(&skipped, &i18n);
+            assert!(heading.contains(&failed.to_string()), "{heading}");
+            assert!(heading != given && !heading.contains("{$"));
+            let denied = i18n.text(Message::SystemErrorAccessDenied);
+            assert_eq!(cause, denied.as_ref());
+        }
+    }
+}
+
 /// A name may repeat what the messages of other failures start with.
 #[test]
 fn the_names_of_the_files_are_not_read_as_a_failure() {
     let mut named = left(1, "odd".into());
-    named.names = vec!["Delete batch [1/2]: \"a\"\n.jpg".into()];
+    named.names = vec!["Items not deleted: {}\n.jpg".into()];
     let i18n = I18n::for_language(Language::English);
     let shown = error_detail(&named.to_string(), &i18n);
     let heading = files_not_given(&named, &i18n).0;

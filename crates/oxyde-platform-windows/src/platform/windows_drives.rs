@@ -528,6 +528,28 @@ pub(super) fn volume_is_read_only(root: &std::path::Path) -> bool {
     .is_ok_and(|_| flags & FILE_READ_ONLY_VOLUME != 0)
 }
 
+/// FAT and FAT32 hold no file of 4 GiB or more, and answer one as a full disk.
+pub(super) fn largest_file(folder: &std::fs::File) -> Option<u64> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::GetVolumeInformationByHandleW;
+    let mut name = [0u16; 32];
+    unsafe {
+        GetVolumeInformationByHandleW(
+            HANDLE(folder.as_raw_handle()),
+            None,
+            None,
+            None,
+            None,
+            Some(&mut name),
+        )
+    }
+    .ok()?;
+    String::from_utf16_lossy(&name)
+        .starts_with("FAT")
+        .then_some(u64::from(u32::MAX))
+}
+
 pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::ERROR_CONNECTION_UNAVAIL;

@@ -11,6 +11,8 @@ pub struct OperationProgress {
     pub total_files: usize,
     pub processed_files: usize,
     pub verification: Verification,
+    /// It waits for the user to decide about an item that failed.
+    pub asking: bool,
 }
 
 /// How far a copy secured its data: the stage it is in past its bytes, and the
@@ -53,6 +55,7 @@ impl FileOperation {
             total_files: self.total_files,
             processed_files: self.processed_files,
             verification: self.verification(),
+            asking: self.questions.waiting(),
         }
     }
 }
@@ -82,6 +85,8 @@ pub struct OperationDetail {
     pub speed_samples: u64,
     pub duration_ms: Option<u64>,
     pub verification: Verification,
+    /// It waits for the user to decide about an item that failed.
+    pub asking: bool,
     pub turbo: bool,
     /// The first source in name order and how many there are.
     pub first_source: Option<std::path::PathBuf>,
@@ -128,6 +133,7 @@ impl FileOperationManager {
             speed_samples: op.speed_samples,
             duration_ms: op.duration_ms,
             verification: op.verification(),
+            asking: op.questions.waiting(),
             turbo: op.turbo,
             first_source: op.first_sources.first().cloned(),
             source_count: op.sources.len(),

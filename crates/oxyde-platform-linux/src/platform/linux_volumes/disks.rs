@@ -55,6 +55,50 @@ pub(super) fn disk(path: &Path) -> Disk {
     disk
 }
 
+/// Whether the disk holding `folder` is still plugged in: until it is unmounted, the kernel
+/// shows what it had read of a disk pulled out.
+pub(in crate::platform) fn plugged(folder: &Path) -> bool {
+    let Ok(metadata) = folder.metadata() else {
+        return false;
+    };
+    let (major, minor) = (
+        rustix::fs::major(metadata.dev()),
+        rustix::fs::minor(metadata.dev()),
+    );
+    let path = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+    listed(&path, (major, minor), Path::new("/sys"), &mounts::table())
+}
+
+/// Btrfs and shares have a device number of their own: the mount table names what holds them.
+fn listed(path: &Path, (major, minor): (u32, u32), sys: &Path, entries: &[MountEntry]) -> bool {
+    let block = sys.join("dev/block");
+    if major != 0 {
+        return !block.exists() || block.join(format!("{major}:{minor}")).exists();
+    }
+    deepest(path, entries).is_none_or(|entry| !removed(Path::new(&entry.source), sys))
+}
+
+/// Whether the device `source` was there and is gone. A name without a node tells nothing:
+/// `/dev/root`, or any disk of the machine seen from a container.
+fn removed(source: &Path, sys: &Path) -> bool {
+    let disks = sys.join("class/block");
+    source.parent() == Some(Path::new("/dev"))
+        && !source.ends_with("root")
+        && !source.exists()
+        && disks.exists()
+        && source
+            .file_name()
+            .is_some_and(|name| !disks.join(name).exists())
+}
+
+/// The deepest mount holding the path; a later mount on the same point hides earlier ones.
+fn deepest<'a>(path: &Path, entries: &'a [MountEntry]) -> Option<&'a MountEntry> {
+    entries
+        .iter()
+        .filter(|entry| path.starts_with(&entry.point))
+        .max_by_key(|entry| Path::new(&entry.point).components().count())
+}
+
 /// `device` gives the major and minor numbers of a `/dev` node.
 pub(super) fn resolve(
     path: &Path,
@@ -62,12 +106,7 @@ pub(super) fn resolve(
     sys: &Path,
     device: &dyn Fn(&str) -> Option<(u32, u32)>,
 ) -> Disk {
-    // The deepest mount holding the path; a later mount on the same point hides earlier ones.
-    let Some(entry) = entries
-        .iter()
-        .filter(|entry| path.starts_with(&entry.point))
-        .max_by_key(|entry| Path::new(&entry.point).components().count())
-    else {
+    let Some(entry) = deepest(path, entries) else {
         return Disk::default();
     };
     if REMOTE.contains(&entry.fs_type.as_str()) || entry.source.starts_with("//") {

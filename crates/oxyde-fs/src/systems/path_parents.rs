@@ -123,19 +123,38 @@ fn path_identity_after_move(
         .then(|| crate::models::transaction::HistoryMoveIdentity::from_file(&file).ok())?
 }
 
+/// `refused` is told the items of `path` that stay, named below it; the rest goes.
 pub(crate) fn remove(
     path: &Path,
     workers: usize,
     checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
+    refused: crate::platform::RefusedRemoval,
 ) -> io::Result<()> {
     let parents = HeldParents::new(path)?;
     let resolved = parents.resolved_path(path)?;
-    platform().remove_operation_tree(parents.directory(), &resolved, workers, checkpoint)
+    let named = |left: &Path, error| match left.strip_prefix(&resolved) {
+        Ok(inside) if !inside.as_os_str().is_empty() => refused(&path.join(inside), error),
+        _ => refused(path, error),
+    };
+    platform().remove_operation_tree(parents.directory(), &resolved, workers, checkpoint, &named)
 }
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {
     use super::*;
+    /// Removes with the first item that stays as the error.
+    fn remove(
+        path: &Path,
+        workers: usize,
+        checkpoint: &(dyn Fn() -> io::Result<()> + Sync),
+    ) -> io::Result<()> {
+        let first = std::sync::Mutex::new(None);
+        super::remove(path, workers, checkpoint, &|_, error| {
+            first.lock().unwrap().get_or_insert(error);
+            Ok(())
+        })?;
+        first.into_inner().unwrap().map_or(Ok(()), Err)
+    }
     #[test]
     fn recursive_delete_removes_selected_and_nested_junctions_without_traversal() {
         use crate::platform::windows_reparse_tests::{junction, Retarget};

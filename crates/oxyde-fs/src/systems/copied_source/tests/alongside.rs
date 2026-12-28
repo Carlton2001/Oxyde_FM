@@ -57,3 +57,32 @@ fn a_source_written_after_its_read_beside_the_copy_is_read_again() {
     assert!(held.verify(&expected, &mut || Ok(())).is_err());
     assert!(path.exists());
 }
+
+#[test]
+fn a_source_whose_copy_left_its_name_during_a_pause_is_not_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let destination = root.path().join("destination");
+    std::fs::write(&source, b"only content").unwrap();
+    for replaced in [false, true] {
+        let mut held = CopiedSource::open(&source).unwrap();
+        let output = super::super::file_copy::copy_with_source(
+            &source,
+            &destination,
+            false,
+            Some(held.file()),
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        let mut paused = || {
+            let _ = std::fs::remove_file(&destination);
+            if replaced {
+                std::fs::write(&destination, b"another file")?;
+            }
+            Ok(())
+        };
+        let error = held.remove_copied(&output, &mut paused).unwrap_err();
+        assert_eq!(error.to_string(), MOVED_COPY_GONE);
+        assert_eq!(std::fs::read(&source).unwrap(), b"only content");
+    }
+}

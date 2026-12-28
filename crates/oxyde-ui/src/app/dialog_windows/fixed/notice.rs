@@ -1,12 +1,12 @@
 //! Operation notices: a heading, the cause set apart, then what to do next.
 use crate::app::file_operations::RetriedWork;
 use crate::app::OxydeApp;
-use crate::components::confirmation::{self, Tone};
+use crate::components::confirmation::{self, panel, Tone};
 use crate::components::dialog;
 use crate::components::modal::Modal;
 use crate::components::scroll_area::scroll_area;
 use crate::elements::button::ButtonVariant;
-use crate::format::{display_paths, error_detail, format_number};
+use crate::format::{breakable_paths, display_paths, error_detail, format_number};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
@@ -43,28 +43,47 @@ const SHOWN_LAST_COPIES: usize = 5;
 /// A longer list scrolls in its panel.
 const UNSCROLLED_LOCATIONS: usize = 8;
 
-/// A transfer that went on without what a phone or a camera did not give.
+/// How many of the `count` items left are not among the `names` listed.
+fn unlisted(count: usize, names: &[String], i18n: &I18n) -> Option<SharedString> {
+    let omitted = count.saturating_sub(names.len());
+    (omitted > 0).then(|| {
+        let mut args = FluentArgs::new();
+        args.set("count", omitted);
+        args.set("number", format_number(omitted as u64, i18n.language()));
+        i18n.text_with_args(Message::DuplicateLastCopyMore, &args)
+    })
+}
+
+fn listed(names: &[String]) -> Vec<String> {
+    names
+        .iter()
+        .map(|name| oxyde_core::utils::path_text::display(name))
+        .collect()
+}
+
+/// A transfer that went on without what a phone or a camera did not give, or without what
+/// the user skipped.
 fn files_left(left: FilesNotGiven, retry: bool, i18n: &I18n) -> Notice {
     let (heading, cause) = crate::format::files_not_given(&left, i18n);
-    let omitted = left.failed.saturating_sub(left.names.len());
     Notice {
         title: i18n.text(Message::FilesNotGivenTitle),
         heading,
         note: (left.failed < left.total).then(|| i18n.text(Message::FilesNotGivenOthers)),
         cause: Some(cause),
-        locations: left
-            .names
-            .iter()
-            .map(|name| oxyde_core::utils::path_text::display(name))
-            .collect(),
-        locations_label: Message::FilesNotGivenList,
-        more: (omitted > 0).then(|| {
-            let mut args = FluentArgs::new();
-            args.set("count", omitted);
-            args.set("number", format_number(omitted as u64, i18n.language()));
-            i18n.text_with_args(Message::DuplicateLastCopyMore, &args)
+        locations: listed(&left.names),
+        locations_label: if left.skipped {
+            Message::ItemsSkippedList
+        } else {
+            Message::FilesNotGivenList
+        },
+        more: unlisted(left.failed, &left.names, i18n),
+        hint: retry.then(|| {
+            i18n.text(if left.skipped {
+                Message::ItemsSkippedHint
+            } else {
+                asked_again(&left.first)
+            })
         }),
-        hint: retry.then(|| i18n.text(asked_again(&left.first))),
     }
 }
 
@@ -175,29 +194,27 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
     let deletion = matches!(retry, Some(RetriedWork::Deletion { .. }));
     if batch.is_some() || deletion || MountNotEntered::from_message(detail).is_some() {
         let (heading, note, cause) = match &batch {
-            Some(batch) => {
-                let mut args = FluentArgs::new();
-                args.set(
-                    "failed",
-                    format_number(batch.failed as u64, i18n.language()),
-                );
-                args.set("total", format_number(batch.total as u64, i18n.language()));
-                (
-                    i18n.text_with_args(Message::DeleteBatchFailed, &args),
-                    Some(i18n.text(Message::DeleteBatchProcessed)),
-                    batch.first.as_str(),
-                )
-            }
+            Some(batch) => (
+                crate::format::items_not_deleted(batch, i18n),
+                batch
+                    .total
+                    .map_or(!batch.unfinished, |total| batch.failed < total)
+                    .then(|| i18n.text(Message::DeleteBatchProcessed)),
+                batch.first.as_str(),
+            ),
             None => (i18n.text(Message::DeleteSingleFailed), None, detail),
         };
+        let left = batch.as_ref().map_or(&[][..], |batch| &batch.names);
         return Notice {
             title: i18n.text(Message::DeleteFailedTitle),
             heading,
             note,
             cause: Some(error_detail(cause, i18n)),
-            locations: Vec::new(),
-            locations_label: Message::ArchiveRecoveryLocations,
-            more: None,
+            locations: listed(left),
+            locations_label: Message::DeleteLeftList,
+            more: batch
+                .as_ref()
+                .and_then(|batch| unlisted(batch.failed, left, i18n)),
             hint: deletion.then(|| i18n.text(Message::DeleteRetryHint)),
         };
     }
@@ -219,24 +236,6 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
     }
 }
 
-fn panel(theme: OxydeTheme, tint: Hsla, label: SharedString) -> Div {
-    div()
-        .mt(rems(0.5))
-        .flex()
-        .flex_col()
-        .gap(rems(0.25))
-        .px(rems(0.75))
-        .py(rems(0.5))
-        .rounded_md()
-        .bg(tint.opacity(0.08))
-        .child(
-            div()
-                .text_size(rems(0.75))
-                .text_color(theme.text_muted)
-                .child(label),
-        )
-}
-
 fn paragraphs(
     notice: Notice,
     theme: OxydeTheme,
@@ -245,7 +244,7 @@ fn paragraphs(
 ) -> Vec<AnyElement> {
     let mut paragraphs = vec![div()
         .font_weight(FontWeight::MEDIUM)
-        .child(notice.heading)
+        .child(breakable_paths(notice.heading))
         .into_any_element()];
     if let Some(note) = notice.note {
         paragraphs.push(confirmation::detail(note, theme));
@@ -257,7 +256,7 @@ fn paragraphs(
         let locations = notice
             .locations
             .into_iter()
-            .map(|location| div().child(location));
+            .map(|location| div().child(breakable_paths(location)));
         list = if scrolled {
             list.child(scroll_area(
                 "operation-notice-locations",
@@ -292,7 +291,7 @@ fn paragraphs(
                 theme.error,
                 cx.i18n().text(Message::DeleteFailureCause),
             )
-            .child(div().text_color(theme.error).child(cause))
+            .child(div().text_color(theme.error).child(breakable_paths(cause)))
             .into_any_element(),
         );
     }
@@ -326,9 +325,11 @@ pub(super) fn render_notice(
     let notice = notice(key, &detail, retry, cx.i18n());
     let retry = retry.is_some();
     let title = notice.title.clone();
-    // A refusal destroyed nothing and failed nothing.
+    // A refusal destroyed nothing and failed nothing; the user chose what to skip.
     let (icon, tone) = if key == Message::DuplicateLastCopy {
         ("icons/files.svg", Tone::Neutral)
+    } else if FilesNotGiven::from_message(&detail).is_some_and(|left| left.skipped) {
+        ("icons/info.svg", Tone::Neutral)
     } else {
         ("icons/circle-x.svg", Tone::Danger)
     };

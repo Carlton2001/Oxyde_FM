@@ -35,6 +35,14 @@ fn common_windows_errors_are_named() {
         message("x (os error 53)"),
         Some(Message::SystemErrorNetwork)
     );
+    assert_eq!(
+        message("x (os error 223)"),
+        Some(Message::SystemErrorTooLarge)
+    );
+    assert_eq!(
+        message("x (os error 1117)"),
+        Some(Message::SystemErrorUnreadable)
+    );
     assert_eq!(message("x (os error 4390)"), None);
 }
 
@@ -56,5 +64,17 @@ fn common_unix_errors_are_named() {
     assert_eq!(
         message("x (os error 123)"),
         Some(Message::SystemErrorNotReady)
+    );
+    assert_eq!(
+        message("x (os error 27)"),
+        Some(Message::SystemErrorTooLarge)
+    );
+    assert_eq!(
+        message("x (os error 5)"),
+        Some(Message::SystemErrorUnreadable)
+    );
+    assert_eq!(
+        message("x (os error 84)"),
+        Some(Message::SystemErrorNameRefused)
     );
 }

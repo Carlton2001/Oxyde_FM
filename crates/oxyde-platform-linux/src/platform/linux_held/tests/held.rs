@@ -173,3 +173,20 @@ fn publication_is_exclusive_on_every_listed_file_system() {
         assert!(!sub.exists(), "{}", base.display());
     }
 }
+
+#[test]
+fn a_name_leads_to_the_held_file_until_it_goes_or_changes() {
+    let (root, folder) = folder();
+    let path = folder.join("copy");
+    fs::write(&path, b"copy").unwrap();
+    let file = held(&path);
+    assert!(leads_to(&path, &file).unwrap());
+    fs::rename(&folder, root.path().join("elsewhere")).unwrap();
+    assert!(!leads_to(&path, &file).unwrap());
+    fs::rename(root.path().join("elsewhere"), &folder).unwrap();
+    assert!(leads_to(&path, &file).unwrap());
+    fs::remove_file(&path).unwrap();
+    assert!(!leads_to(&path, &file).unwrap());
+    fs::write(&path, b"copy").unwrap();
+    assert!(!leads_to(&path, &file).unwrap());
+}

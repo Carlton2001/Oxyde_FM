@@ -429,9 +429,10 @@ impl OxydeApp {
                         .flex()
                         .flex_col()
                         .gap(rems(0.5))
-                        .child(message)
+                        .child(crate::format::breakable_paths(message))
                         .when(toast.message == Message::ArchiveRecoveryNotice, |column| {
-                            column.child(crate::format::error_detail(&toast.detail, cx.i18n()))
+                            let detail = crate::format::error_detail(&toast.detail, cx.i18n());
+                            column.child(crate::format::breakable_paths(detail))
                         })
                         .when_some(action, |column, action| match action {
                             ToastAction::ExtractArchive(source) => column.child(

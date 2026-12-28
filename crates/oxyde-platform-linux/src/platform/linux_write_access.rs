@@ -4,11 +4,16 @@ use std::path::Path;
 
 /// A path the kernel cannot judge (archive member, vanished folder) is left writable.
 pub(super) fn denies_writes(path: &Path) -> bool {
+    write_refusal(path).is_some()
+}
+
+/// Why the folder refuses writes: its rights, or its read-only volume.
+pub(super) fn write_refusal(path: &Path) -> Option<std::io::Error> {
     use rustix::io::Errno;
-    matches!(
-        rustix::fs::access(path, rustix::fs::Access::WRITE_OK),
-        Err(Errno::ACCESS | Errno::ROFS)
-    )
+    match rustix::fs::access(path, rustix::fs::Access::WRITE_OK) {
+        Err(error @ (Errno::ACCESS | Errno::ROFS)) => Some(error.into()),
+        _ => None,
+    }
 }
 
 /// The listed subfolders that refuse writes. Kernel pseudo file systems and network or

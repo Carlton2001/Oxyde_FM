@@ -13,13 +13,15 @@ const MAX_QUEUED_NOTICES: usize = 8;
 pub(crate) struct Retry {
     pub(crate) detail: String,
     pub(crate) work: RetriedWork,
+    /// Where the files dropped by another program wait to be copied.
+    pub(super) staging: Option<std::rc::Rc<crate::platform::DropStaging>>,
 }
 
 #[derive(Clone)]
 pub(crate) enum RetriedWork {
     /// What a deletion left behind.
     Deletion { paths: Vec<String>, permanent: bool },
-    /// The files a phone or a camera did not give.
+    /// The items that failed, skipped or not given by a phone or a camera.
     Transfer(Box<oxyde_fs::systems::file_ops::FileOperation>),
 }
 
@@ -373,7 +375,8 @@ impl OxydeApp {
             paths.into_iter().map(std::path::PathBuf::from).collect(),
             Some(std::path::PathBuf::from(&target_dir)),
             resolutions,
-        );
+        )
+        .asking_about_failures();
         op.compression_quality = self.archive_quality_for_path(op.destination.as_ref().unwrap());
         op.archive_qualities = self.archive_qualities();
         op.copy_name_suffix = cx.i18n().text(Message::CopyNameSuffix).to_string();
@@ -396,6 +399,7 @@ impl OxydeApp {
 
     /// `quiet`: whoever queued the operation reports its end, as a Redo does its copy.
     pub(super) fn watch_operation(&mut self, op_id: String, quiet: bool, cx: &mut Context<Self>) {
+        use oxyde_core::models::error::FilesNotGiven;
         use oxyde_fs::systems::file_ops::{FileOpType, OpStatus};
         let operations = self.file_ops.clone();
         let Some(handle) = self.handle.clone() else {
@@ -433,6 +437,7 @@ impl OxydeApp {
                     }
                     let op_type = progress.op_type.clone();
                     let status = progress.status.clone();
+                    let asking = progress.asking;
                     previous = Some(progress);
                     if quiet
                         && matches!(
@@ -460,6 +465,7 @@ impl OxydeApp {
                                 });
                             }
                             handle.update(&mut cx, |app, cx| {
+                                app.follow_failed_item(&op_id, asking, cx);
                                 if changed {
                                     cx.notify();
                                 } else if let Some(panel) = &app.operations_panel_view {
@@ -473,26 +479,43 @@ impl OxydeApp {
                             // What a deletion left on disk is read off the UI thread:
                             // a share that stopped answering is what makes it fail.
                             let outcomes = operations.operation_item_outcomes(&op_id);
-                            let retry = {
+                            let work = {
                                 let (op_type, error) = (op_type.clone(), error.clone());
                                 let transfer = operations.left_out_retry(&op_id);
-                                tokio::task::spawn_blocking(move || {
-                                    let work = match transfer {
-                                        Some(transfer) => RetriedWork::Transfer(Box::new(transfer)),
-                                        None => delete_retry(outcomes?, &op_type, &error)?,
-                                    };
-                                    let detail = error;
-                                    Some(Retry { detail, work })
+                                tokio::task::spawn_blocking(move || match transfer {
+                                    Some(transfer) => {
+                                        Some(RetriedWork::Transfer(Box::new(transfer)))
+                                    }
+                                    None => delete_retry(outcomes?, &op_type, &error),
                                 })
                                 .await
                                 .ok()
                                 .flatten()
                             };
+                            // It went to its end without some items: the others are there.
+                            let results = if FilesNotGiven::reported_by(&error) {
+                                Some(
+                                    transfer_results(
+                                        &handle,
+                                        &operations,
+                                        &op_id,
+                                        &op_type,
+                                        &mut cx,
+                                    )
+                                    .await,
+                                )
+                            } else {
+                                None
+                            };
                             handle.update(&mut cx, |this, cx| {
                                 this.reporting_from(origin, |this| {
                                     this.resume_viewers_after_deletion(&op_id, true, cx);
                                     log::warn!("File operation failed: {error}");
-                                    this.refresh_portable_tabs(cx);
+                                    if let Some(results) = results {
+                                        this.show_transfer_results(&op_id, results, cx);
+                                    } else {
+                                        this.refresh_portable_tabs(cx);
+                                    }
                                     if this.archive_folder_failed(&op_id, &error, cx) {
                                         cx.notify();
                                         return;
@@ -504,6 +527,11 @@ impl OxydeApp {
                                     // The alert below reports the kept files; a toast would repeat it.
                                     let recovery =
                                         this.refresh_after_archive_recovery(&error, cx).is_some();
+                                    let retry = work.map(|work| Retry {
+                                        detail: error.clone(),
+                                        work,
+                                        staging: this.drop_stagings.get(&op_id).cloned(),
+                                    });
                                     this.report_notice(
                                         (
                                             if recovery {
@@ -521,40 +549,13 @@ impl OxydeApp {
                             break;
                         }
                         OpStatus::Completed => {
-                            // What it created is read off the UI thread: a large copy
-                            // has many sources.
-                            let (tracked, follows) = handle.update(&mut cx, |this, _| {
-                                let follows = op_type == FileOpType::Move && this.keeps_results();
-                                (this.tracks_created_items(&op_id), follows)
-                            });
-                            let created = if tracked {
-                                let (operations, id) = (operations.clone(), op_id.clone());
-                                tokio::task::spawn_blocking(move || {
-                                    super::created_selection::created_paths(&operations, &id)
-                                })
-                                .await
-                                .unwrap_or_default()
-                            } else {
-                                Vec::new()
-                            };
-                            let moved = if follows {
-                                let (operations, id) = (operations.clone(), op_id.clone());
-                                tokio::task::spawn_blocking(move || {
-                                    super::created_selection::moved_items(&operations, &id)
-                                })
-                                .await
-                                .unwrap_or_default()
-                            } else {
-                                Vec::new()
-                            };
+                            let results =
+                                transfer_results(&handle, &operations, &op_id, &op_type, &mut cx)
+                                    .await;
                             handle.update(&mut cx, |this, cx| {
                                 this.reporting_from(origin, |this| {
                                     this.resume_viewers_after_deletion(&op_id, false, cx);
-                                    this.follow_in_results(&moved);
-                                    this.refresh_all_tabs(cx);
-                                    this.created_items_ended(&op_id, created, cx);
-                                    this.refresh_sidebars();
-                                    this.reconcile_watchers(cx);
+                                    this.show_transfer_results(&op_id, results, cx);
                                     let message = match op_type {
                                         FileOpType::Copy => Message::ToastCopyCompleted,
                                         FileOpType::Move => Message::ToastMoveCompleted,
@@ -588,8 +589,10 @@ impl OxydeApp {
                         }
                     }
                 }
-                // Copied, failed or cancelled: the staged streamed files go.
-                handle.update(&mut cx, |this, _| {
+                // Copied, failed or cancelled: the staged streamed files go, or wait for the
+                // notice's Retry.
+                handle.update(&mut cx, |this, cx| {
+                    this.follow_failed_item(&op_id, false, cx);
                     this.drop_stagings.remove(&op_id);
                     this.operation_windows.remove(&op_id);
                 });
@@ -599,6 +602,20 @@ impl OxydeApp {
             }
         })
         .detach();
+    }
+
+    /// The tabs show what `op_id` left in them, and select what it created.
+    fn show_transfer_results(
+        &mut self,
+        op_id: &str,
+        results: TransferResults,
+        cx: &mut Context<Self>,
+    ) {
+        self.follow_in_results(&results.moved);
+        self.refresh_all_tabs(cx);
+        self.created_items_ended(op_id, results.created, cx);
+        self.refresh_sidebars();
+        self.reconcile_watchers(cx);
     }
 
     pub(crate) fn cancel_pending_file_operation(&mut self, cx: &mut Context<Self>) {
@@ -638,6 +655,42 @@ impl OxydeApp {
         );
         cx.notify();
     }
+}
+
+/// What an ended operation created, and what it moved, from and to.
+#[derive(Default)]
+struct TransferResults {
+    created: Vec<std::path::PathBuf>,
+    moved: Vec<(String, String)>,
+}
+
+/// Read off the UI thread: a large copy has many sources.
+async fn transfer_results(
+    handle: &Entity<OxydeApp>,
+    operations: &std::sync::Arc<oxyde_fs::systems::file_ops::FileOperationManager>,
+    op_id: &str,
+    op_type: &oxyde_fs::systems::file_ops::FileOpType,
+    cx: &mut AsyncApp,
+) -> TransferResults {
+    let (tracked, follows) = handle.update(cx, |this, _| {
+        let follows =
+            *op_type == oxyde_fs::systems::file_ops::FileOpType::Move && this.keeps_results();
+        (this.tracks_created_items(op_id), follows)
+    });
+    if !tracked && !follows {
+        return TransferResults::default();
+    }
+    let (operations, id) = (operations.clone(), op_id.to_owned());
+    tokio::task::spawn_blocking(move || TransferResults {
+        created: tracked
+            .then(|| super::created_selection::created_paths(&operations, &id))
+            .unwrap_or_default(),
+        moved: follows
+            .then(|| super::created_selection::moved_items(&operations, &id))
+            .unwrap_or_default(),
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// Selected items a Trash/Delete operation did not finish, still on disk. Blocking.
@@ -696,14 +749,15 @@ impl OxydeApp {
     pub(crate) fn retry_from_notice(&mut self, cx: &mut Context<Self>) {
         let retry = self.notice_retry.take();
         self.dismiss_notice();
-        match retry.map(|retry| retry.work) {
-            Some(RetriedWork::Deletion { paths, permanent }) => {
-                self.queue_trash_delete(paths, permanent, cx)
+        if let Some(Retry { work, staging, .. }) = retry {
+            match work {
+                RetriedWork::Deletion { paths, permanent } => {
+                    self.queue_trash_delete(paths, permanent, cx)
+                }
+                RetriedWork::Transfer(operation) => {
+                    self.requeue_operation(*operation, staging, None, cx)
+                }
             }
-            Some(RetriedWork::Transfer(operation)) => {
-                self.requeue_operation(*operation, None, None, cx)
-            }
-            None => {}
         }
         cx.notify();
     }

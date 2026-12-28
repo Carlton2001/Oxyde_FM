@@ -1,6 +1,7 @@
 //! Reversible Copy/Move Undo effects, retained until every filesystem phase succeeds.
 use super::history_move::Proof;
 use super::path_parents::HeldParents;
+use crate::models::content::FileStamp;
 use crate::models::transaction::{HistoryDirectoryIdentity, HistoryFileIdentity, HistoryLink};
 use crate::models::{CommandError, TransactionDetails};
 use crate::platform::platform;
@@ -218,7 +219,10 @@ impl Plan {
             .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
             .collect();
         let mut moved_targets = HashSet::new();
-        for (original, destination) in moved.iter().rev() {
+        // A copy whose source could not be removed, and is gone since, holds the only content
+        // left: it goes back like a moved file.
+        let returned = only_copies(details, moved, created)?;
+        for (original, destination) in moved.iter().chain(&returned).rev() {
             let original = PathBuf::from(original);
             let destination = PathBuf::from(destination);
             match fs::symlink_metadata(&original) {
@@ -267,7 +271,18 @@ impl Plan {
                 proof,
             });
         }
-        let moved_links = details.moved_links.clone().unwrap_or_default();
+        let mut moved_links = details.moved_links.clone().unwrap_or_default();
+        let mut links = Vec::new();
+        for link in details.created_links.iter().flatten() {
+            if missing(&link.source)? {
+                moved_links.push(link.clone());
+                continue;
+            }
+            let parents = HeldParents::new(&link.path)?;
+            let current = platform().track_source_item(parents.directory(), &link.path)?;
+            verified_link(link, &current)?;
+            links.push(link.clone());
+        }
         for link in moved_links.iter().rev() {
             match fs::symlink_metadata(&link.source) {
                 Ok(_) => {
@@ -367,7 +382,7 @@ impl Plan {
             identities,
             files,
             discard,
-            links: vec![],
+            links,
             moved_links,
             source_dirs,
             remove_dirs,
@@ -376,6 +391,30 @@ impl Plan {
             ),
         })
     }
+}
+fn missing(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
+        Err(error) => Err(error),
+    }
+}
+/// The sources, now missing, and the copies a move left beside them.
+fn only_copies(
+    details: &TransactionDetails,
+    moved: &[(String, String)],
+    created: &[String],
+) -> io::Result<Vec<(String, String)>> {
+    let gone: HashSet<&str> = moved.iter().map(|(_, copy)| copy.as_str()).collect();
+    let created: HashSet<&str> = created.iter().map(String::as_str).collect();
+    let mut only = Vec::new();
+    for (source, copy) in details.copied_files.iter().flatten() {
+        let beside = created.contains(copy.as_str()) && !gone.contains(copy.as_str());
+        if beside && missing(Path::new(source))? {
+            only.push((source.clone(), copy.clone()));
+        }
+    }
+    Ok(only)
 }
 fn sorted_directories(paths: &[String]) -> Vec<PathBuf> {
     let mut paths: Vec<_> = paths
@@ -713,8 +752,9 @@ impl Drop for Journal {
     }
 }
 /// Undoes a move; returns the staged outputs left behind after it completed.
-pub(crate) fn undo(details: &TransactionDetails) -> Result<Vec<PathBuf>, CommandError> {
-    undo_with(&NativeIo, details).map_err(|error| {
+pub(crate) fn undo(details: &mut TransactionDetails) -> Result<Vec<PathBuf>, CommandError> {
+    let returned = returned_unread(details)?;
+    let retained = undo_with(&NativeIo, details).map_err(|error| {
         match CommandError::from(error) {
             // Partial Move outputs use Copy's fixed-identity staging primitive,
             // while their user-facing explanation still concerns the move.
@@ -733,7 +773,47 @@ pub(crate) fn undo(details: &TransactionDetails) -> Result<Vec<PathBuf>, Command
             }
             other => other,
         }
-    })
+    })?;
+    follow_returned(details, &returned);
+    Ok(retained)
+}
+/// The copies put back that no hash proves: Redo copies them again.
+fn returned_unread(details: &TransactionDetails) -> io::Result<HashSet<String>> {
+    let (Some(moved), Some(created)) = (&details.moved_files, &details.created_files) else {
+        return Ok(HashSet::new());
+    };
+    if details.shared_copies.iter().flatten().next().is_none() {
+        return Ok(HashSet::new());
+    }
+    let only = only_copies(details, moved, created)?;
+    Ok(only.into_iter().map(|(_, copy)| copy).collect())
+}
+/// A copy put back is now the source that Redo expects, in the state Undo left it.
+fn follow_returned(details: &mut TransactionDetails, returned: &HashSet<String>) {
+    if returned.is_empty() {
+        return;
+    }
+    let moved = details.moved_file_identities.iter().flatten();
+    let identities: HashMap<&str, _> = moved
+        .filter(|(copy, _)| returned.contains(copy))
+        .map(|(copy, identity)| (copy.as_str(), identity))
+        .collect();
+    for copy in details.shared_copies.iter_mut().flatten() {
+        let Some(identity) = identities.get(&*copy.path.to_string_lossy()) else {
+            continue;
+        };
+        let stamp = HeldParents::new(&copy.source)
+            .and_then(|parents| parents.open_file(&copy.source))
+            .and_then(|file| match identity.snapshot() {
+                Some(identity) if identity.matches(&file)? => FileStamp::of(&file),
+                _ => Ok(None),
+            });
+        match stamp {
+            Ok(Some(stamp)) => copy.content.source = stamp,
+            // Redo refuses it, as any source it cannot recognize.
+            unknown => log::warn!("Undone file not recognized for Redo: {unknown:?}"),
+        }
+    }
 }
 /// Undoes a copy; returns the staged outputs left behind after it completed.
 pub(crate) fn undo_copy(details: &TransactionDetails) -> Result<Vec<PathBuf>, CommandError> {

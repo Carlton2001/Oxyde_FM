@@ -67,6 +67,17 @@ impl FileOperation {
         }
     }
 
+    /// Excludes from the duration the wait for an answer asked at `since`, when the pauses
+    /// lasted `paused`: from the last progress of the other workers, if they went on.
+    pub(super) fn waited(&mut self, since: Instant, paused: Duration) {
+        let idle = self.progressed_at.map_or(since, |last| last.max(since));
+        let until = self.paused_since.unwrap_or_else(Instant::now);
+        let counted = self.paused_total.saturating_sub(paused);
+        self.paused_total += until
+            .saturating_duration_since(idle)
+            .saturating_sub(counted);
+    }
+
     /// Time spent working since the start, pauses excluded.
     pub(super) fn active_duration(&self) -> Option<Duration> {
         let started = self.started_at?;

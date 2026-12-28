@@ -302,10 +302,12 @@ operations-calculating = Calculando...
 operations-running = En curso
 
 operations-paused = Pausado
+operations-waiting = Esperando respuesta
 
 operations-cancelled = Cancelada
 
 operations-completed = Completado
+operations-incomplete = Incompleta
 
 operations-error = Fallida
 
@@ -1681,6 +1683,8 @@ transfer-source-special = { $path } es un enlace o un archivo especial que Oxyde
 transfer-source-unverified = No se puede verificar la identidad del origen en esta ubicación. La operación se ha detenido; los elementos ya transferidos se conservan. Pruebe desde una carpeta local compatible.
 transfer-target-not-replaceable = El elemento existente no se puede reemplazar porque no es un archivo normal (por ejemplo, un enlace). Se ha conservado; cámbiele el nombre o muévalo e inténtelo de nuevo.
 transfer-copy-differs = La copia de { $path } no coincide con el original, que nada ha modificado mientras tanto. Oxyde ha eliminado la copia y ha conservado el original. La causa suele ser un disco, una memoria USB, un cable o un módulo de memoria defectuoso: compruébelos antes de volver a intentarlo.
+transfer-moved-copy-gone = La copia ya no está en su destino: se ha renombrado, movido o eliminado antes de que terminara el movimiento. El original se ha quedado en su sitio.
+transfer-moved-source-changed = El original se ha modificado después de copiarse. Se queda en su sitio con sus cambios, que la copia no tiene.
 transfer-portable-gone = El dispositivo ya no responde. Vuelva a conectarlo, desbloquéelo, permita de nuevo la transferencia de archivos e inténtelo otra vez.
 transfer-device-conversion = El dispositivo no ha proporcionado { $path }.
 device-conversion-advice = Con la opción Automático, un iPhone convierte sus fotos y vídeos mientras los transfiere, lo que falla a menudo. En el iPhone, abra Ajustes > Apps > Fotos, elija Conservar originales al final de la página y vuelva a conectarlo.
@@ -1700,6 +1704,9 @@ system-error-name-too-long = El nombre o la ruta son demasiado largos para esta 
 system-error-read-only = El destino es de solo lectura.
 system-error-network = No se puede acceder a la ubicación de red. Compruebe la conexión e inténtelo de nuevo.
 system-error-not-ready = La unidad no está preparada. Compruebe que el disco o el dispositivo esté insertado y conectado.
+system-error-too-large = El archivo es demasiado grande para el disco de destino: en FAT32, un archivo no puede superar los 4 GB.
+system-error-unreadable = El disco o el dispositivo no puede leer o escribir estos datos. Puede que esté dañado o mal conectado.
+system-error-name-refused = El destino no acepta este nombre.
 system-error-item = Elemento: { $path }
 
 trash-restore-ambiguous = Varios elementos de la { -trash } proceden de la misma ubicación. Abra la { -trash } y seleccione el elemento concreto que desea restaurar. Los elementos ya restaurados se conservan.
@@ -1755,12 +1762,17 @@ shell-delete-access-denied = Acceso denegado. No tiene permiso para eliminar est
 shell-delete-not-recyclable = Windows no puede mover este elemento a la { -trash }, así que se ha conservado. Use la eliminación definitiva para eliminarlo.
 shell-delete-destroyed = Windows ha eliminado este elemento definitivamente en lugar de moverlo a la { -trash }. No se puede restaurar.
 delete-batch-failed = No se pudieron eliminar { $failed } de { $total } elementos.
+delete-items-left = { $count ->
+    [one] No se ha podido eliminar { $number } elemento.
+   *[other] No se han podido eliminar { $number } elementos.
+    }
 trash-selection-unavailable = { $count ->
     [one] Un elemento seleccionado ya no está en la { -trash }: otro programa lo restauró o lo eliminó.
    *[other] { $count } elementos seleccionados ya no están en la { -trash }: otro programa los restauró o los eliminó.
 }
 delete-single-failed = No se pudo eliminar el elemento.
-delete-batch-processed = Los demás elementos se eliminaron. Los elementos con error están marcados en la lista de la operación.
+delete-batch-processed = El resto se ha eliminado.
+delete-left-list = Elementos conservados
 delete-failure-cause = Causa
 delete-retry-hint = Cierre los programas que usan estos archivos y haga clic en Reintentar.
 delete-failed-title = Eliminación incompleta
@@ -1773,6 +1785,16 @@ files-not-given-others = Los demás se han transferido.
 files-not-given-list = Archivos que faltan
 files-not-given-hint = Haga clic en Reintentar para pedir solo los archivos que faltan.
 files-not-given-originals-hint = Haga clic en Reintentar para pedir solo los archivos que faltan. Si cambia antes este ajuste, las fotos llegarán en HEIC.
+items-skipped = { $count ->
+    [one] Se ha omitido { $number } elemento.
+   *[other] Se han omitido { $number } elementos.
+    }
+items-skipped-list = Elementos omitidos
+items-skipped-hint = Haga clic en Reintentar para volver a intentarlo solo con estos elementos.
+failed-item-title = Operación en espera
+failed-item-copy = No se ha podido copiar «{ $name }».
+failed-item-move = No se ha podido mover «{ $name }».
+failed-item-removal = «{ $name }» se ha copiado, pero no se ha podido eliminar el original.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
 prepare-failed-title = No se pudo preparar

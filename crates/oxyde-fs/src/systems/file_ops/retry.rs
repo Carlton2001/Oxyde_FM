@@ -1,6 +1,6 @@
-//! A failed operation run again, for what the failure left: once its archive is unlocked, or
-//! for the files a phone or a camera did not give. What was done is not done twice and the
-//! conflict decisions still apply.
+//! A failed operation run again, for what the failure left: once its archive is unlocked, for
+//! the files a phone or a camera did not give, or for the items the user skipped. What was
+//! done is not done twice and the conflict decisions still apply.
 use super::{left_out, portable, FileOpType, FileOperation, FileOperationManager};
 use super::{ItemOutcome, OpStatus};
 use crate::models::error::PORTABLE_DEVICE_GONE;
@@ -20,9 +20,9 @@ impl FileOperationManager {
         operation.untouched_retry()
     }
 
-    /// Transfer `id` again for the files its phone or camera did not give, unplugged or not,
-    /// each into the folder that lacks it. A retry that failed is run again for those it still lacks. None
-    /// when the transfer ended otherwise.
+    /// Transfer `id` again for what it left out, or for all that its device did not give once
+    /// unplugged, each into the folder that lacks it. A retry that failed is run again for
+    /// what it still lacks. None when the transfer ended otherwise.
     pub fn left_out_retry(&self, id: &str) -> Option<FileOperation> {
         let operations = self.operations.lock().unwrap();
         let operation = operations.get(id)?.lock().unwrap();
@@ -86,7 +86,9 @@ impl FileOperationManager {
         let mut names = Vec::with_capacity(sources.len());
         for source in sources {
             Self::archive_checkpoint(op)?;
-            let others = source.to_str().map(device_media::renamed_photo);
+            let others = on_device(source)
+                .then(|| source.to_str().map(device_media::renamed_photo))
+                .flatten();
             let candidates = others.unwrap_or_default().into_iter().map(PathBuf::from);
             let mut name = None;
             for candidate in std::iter::once(source.clone()).chain(candidates) {
@@ -101,14 +103,19 @@ impl FileOperationManager {
     }
 }
 
-/// Whether the device holding `path` still shows its files.
+fn on_device(path: &Path) -> bool {
+    portable::is_portable(path) || left_out::device_root(path).is_some()
+}
+
+/// Whether the device holding `path` still shows its files. A folder of the computer has
+/// none to lose.
 fn answers(path: &Path) -> bool {
     if portable::is_portable(path) {
         return portable::shows_files(path);
     }
-    left_out::device_root(path)
-        .and_then(|root| std::fs::read_dir(root).ok())
-        .is_some_and(|mut entries| entries.next().is_some())
+    left_out::device_root(path).is_none_or(|root| {
+        std::fs::read_dir(root).is_ok_and(|mut entries| entries.next().is_some())
+    })
 }
 
 /// The folders `folder` of the destination stands for, which hold `source` and which a move
@@ -169,6 +176,10 @@ impl FileOperation {
             // It stopped before its end: the files it did not reach are missing too.
             return None;
         };
+        let missing: Vec<_> = missing
+            .into_iter()
+            .filter(|(source, _)| !self.left_out.copied.contains(source))
+            .collect();
         if missing.is_empty() || !matches!(self.op_type, FileOpType::Copy | FileOpType::Move) {
             return None;
         }
@@ -203,6 +214,7 @@ impl FileOperation {
         retry.archive_context = self.archive_context.clone();
         retry.copy_name_suffix = self.copy_name_suffix.clone();
         retry.set_turbo(self.turbo_flag.load(Ordering::Relaxed));
+        retry.questions.attend(self.questions.attended());
         retry
     }
 

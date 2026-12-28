@@ -210,6 +210,11 @@ pub const COPY_TARGET_NOT_REPLACEABLE: &str = "Copy target is not an ordinary fi
 /// A copy that does not hold the content of its source, which nothing wrote meanwhile: a
 /// memory or device failure. The copy is removed.
 pub const COPY_DIFFERS_FROM_SOURCE: &str = "The copy differs from its source";
+/// The copy of a moved file was renamed or removed before its source could go: the source
+/// stays.
+pub const MOVED_COPY_GONE: &str = "The copy is no longer at its destination";
+/// A moved file was written or replaced after its copy: it stays, with what the copy lacks.
+pub const MOVED_SOURCE_CHANGED: &str = "Copied move source changed";
 /// A transfer into one of its own sources, refused before any write.
 pub const DESTINATION_INSIDE_SOURCE: &str = "is inside source";
 /// Two selected sources where one contains the other, refused before any write.
@@ -297,65 +302,86 @@ impl DeleteAccessDenied {
     }
 }
 
-/// Summary of a multi-item deletion that kept going after some items were refused.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Summary of a deletion that kept going after some items were refused.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DeleteBatchFailure {
     pub failed: usize,
-    pub total: usize,
+    /// Items selected. None when some of those left were inside them: they were not counted.
+    pub total: Option<usize>,
+    /// The volume left or refused the rest: more stays than was counted.
+    #[serde(default)]
+    pub unfinished: bool,
+    /// Below the folder holding the selection. Fewer than `failed` when there are many.
+    pub names: Vec<String>,
+    /// Why the first one stays.
     pub first: String,
 }
 impl fmt::Display for DeleteBatchFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "Delete batch [{}/{}]: {}",
-            self.failed, self.total, self.first
+            "{}{}",
+            Self::MARKER,
+            serde_json::to_string(self).map_err(|_| fmt::Error)?
         )
     }
 }
 impl std::error::Error for DeleteBatchFailure {}
 impl DeleteBatchFailure {
+    const MARKER: &str = "Items not deleted: ";
+    /// Names kept for the interface; the items beyond are counted.
+    pub const NAMED: usize = 200;
+
     /// Single selections keep their precise error; larger ones get a summary.
-    pub fn summarize(total: usize, failures: Vec<String>) -> Result<(), String> {
-        let failed = failures.len();
-        let Some(first) = failures.into_iter().next() else {
+    pub fn summarize(
+        total: usize,
+        failures: Vec<(std::path::PathBuf, String)>,
+    ) -> Result<(), String> {
+        let Some((_, first)) = failures.first() else {
             return Ok(());
         };
         if total <= 1 {
-            return Err(first);
+            return Err(first.clone());
         }
+        let name = |(path, _): &(std::path::PathBuf, String)| {
+            let name = path.file_name().unwrap_or(path.as_os_str());
+            name.to_string_lossy().into_owned()
+        };
         Err(Self {
-            failed,
-            total,
-            first,
+            failed: failures.len(),
+            total: Some(total),
+            unfinished: false,
+            names: failures.iter().take(Self::NAMED).map(name).collect(),
+            first: first.clone(),
         }
         .to_string())
     }
     pub fn from_message(message: &str) -> Option<Self> {
-        let (_, value) = message.split_once("Delete batch [")?;
-        let (counts, first) = value.split_once("]: ")?;
-        let (failed, total) = counts.split_once('/')?;
-        Some(Self {
-            failed: failed.parse().ok()?,
-            total: total.parse().ok()?,
-            first: first.into(),
-        })
+        serde_json::from_str(message.strip_prefix(Self::MARKER)?).ok()
     }
 }
 
-/// Summary of a transfer that went on without the files a phone or a camera did not give.
+/// Summary of a transfer that went on without some of its items: the files a phone or a
+/// camera did not give, or those the user skipped once they failed.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FilesNotGiven {
     pub failed: usize,
     /// Files of the transfer.
     pub total: usize,
+    /// The user skipped some, which may be folders.
+    #[serde(default)]
+    pub skipped: bool,
     /// Below the folder holding the selection. Fewer than `failed` when there are many.
     pub names: Vec<String>,
-    /// Why the first one was not given.
+    /// Why the first one is missing.
     pub first: String,
 }
 impl FilesNotGiven {
     const MARKER: &str = "Files not given: ";
+    /// Whether `message` is such a summary: the transfer went to its end.
+    pub fn reported_by(message: &str) -> bool {
+        message.starts_with(Self::MARKER)
+    }
     pub fn from_message(message: &str) -> Option<Self> {
         serde_json::from_str(message.strip_prefix(Self::MARKER)?).ok()
     }

@@ -13,10 +13,12 @@ mod files_not_given_tests;
 #[cfg(test)]
 #[path = "format/tests/input.rs"]
 mod input_tests;
+mod path_breaks;
 pub mod permissions;
 mod system_errors;
 mod volume_names;
 pub use disks::{disk_description, physical_disk};
+pub(crate) use path_breaks::breakable_paths;
 pub use volume_names::{given_volume_name, VolumeNames};
 #[cfg(test)]
 #[path = "format/tests/transfer_collision.rs"]
@@ -318,12 +320,14 @@ mod tests {
             assert_eq!(error_detail(&first, &i18n), expected);
             let batch = oxyde_core::models::error::DeleteBatchFailure::summarize(
                 5,
-                vec![first, "second".into()],
+                vec![("/srv/a".into(), first), ("/srv/b".into(), "second".into())],
             )
             .unwrap_err();
             let displayed = error_detail(&batch, &i18n);
             assert!(
-                displayed.ends_with(&expected) && !displayed.contains("Delete refused ["),
+                displayed.ends_with(&expected)
+                    && !displayed.contains("Delete refused [")
+                    && !displayed.contains("names"),
                 "{displayed}"
             );
         }
@@ -347,7 +351,9 @@ mod tests {
             .to_string();
             let detail = oxyde_core::models::error::DeleteBatchFailure::summarize(
                 120,
-                vec![first, "second".into(), "third".into()],
+                [first, "second".into(), "third".into()]
+                    .map(|failure| ("C:/tmp/a".into(), failure))
+                    .into(),
             )
             .unwrap_err();
             let displayed = error_detail(&detail, &i18n);
@@ -356,7 +362,7 @@ mod tests {
                 "{displayed}"
             );
             assert!(displayed.contains(&i18n.text(Message::ShellDeleteUnconfirmed).to_string()));
-            assert!(!displayed.contains("Delete batch [") && !displayed.contains("{$"));
+            assert!(!displayed.contains("not deleted: {") && !displayed.contains("{$"));
         }
     }
     #[test]
@@ -775,7 +781,29 @@ pub fn format_failure(
     i18n.text(message).to_string()
 }
 
-/// How many files a phone or a camera did not give, then why.
+/// How many items a deletion left in place.
+pub fn items_not_deleted(
+    batch: &oxyde_core::models::error::DeleteBatchFailure,
+    i18n: &crate::i18n::I18n,
+) -> gpui::SharedString {
+    use crate::i18n::{FluentArgs, Message};
+    let failed = format_number(batch.failed as u64, i18n.language());
+    let mut args = FluentArgs::new();
+    match batch.total {
+        Some(total) => {
+            args.set("failed", failed);
+            args.set("total", format_number(total as u64, i18n.language()));
+            i18n.text_with_args(Message::DeleteBatchFailed, &args)
+        }
+        None => {
+            args.set("count", batch.failed);
+            args.set("number", failed);
+            i18n.text_with_args(Message::DeleteItemsLeft, &args)
+        }
+    }
+}
+
+/// How many files a phone or a camera did not give, or the user skipped, then why.
 pub fn files_not_given(
     left: &oxyde_core::models::error::FilesNotGiven,
     i18n: &crate::i18n::I18n,
@@ -793,7 +821,12 @@ pub fn files_not_given(
     } else {
         error_detail(&left.first, i18n)
     };
-    (i18n.text_with_args(Message::FilesNotGiven, &args), cause)
+    let heading = if left.skipped {
+        Message::ItemsSkipped
+    } else {
+        Message::FilesNotGiven
+    };
+    (i18n.text_with_args(heading, &args), cause)
 }
 
 pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
@@ -809,15 +842,7 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         return format_failure(&failure, i18n);
     }
     if let Some(batch) = oxyde_core::models::error::DeleteBatchFailure::from_message(detail) {
-        let mut args = FluentArgs::new();
-        args.set(
-            "failed",
-            format_number(batch.failed as u64, i18n.language()),
-        );
-        args.set("total", format_number(batch.total as u64, i18n.language()));
-        let mut text = i18n
-            .text_with_args(Message::DeleteBatchFailed, &args)
-            .to_string();
+        let mut text = items_not_deleted(&batch, i18n).to_string();
         text.push('\n');
         text.push_str(&error_detail(&batch.first, i18n));
         return text;
@@ -1032,6 +1057,12 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             .text_with_args(Message::TransferCopyDiffers, &args)
             .to_string();
     }
+    if detail.contains(oxyde_core::models::error::MOVED_COPY_GONE) {
+        return i18n.text(Message::TransferMovedCopyGone).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::MOVED_SOURCE_CHANGED) {
+        return i18n.text(Message::TransferMovedSourceChanged).to_string();
+    }
     if detail.contains(oxyde_core::models::error::PORTABLE_DEVICE_GONE) {
         return i18n.text(Message::TransferPortableGone).to_string();
     }
@@ -1061,6 +1092,14 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         return i18n.text(Message::ArchiveSourceChanged).to_string();
     }
     let Some(failure) = ArchiveLimitFailure::from_message(detail) else {
+        // Sent without a path nor a code when the operation concerns a single place.
+        match detail {
+            "error_access_denied" => {
+                return i18n.text(Message::SystemErrorAccessDenied).to_string();
+            }
+            "error_disk_full" => return i18n.text(Message::SystemErrorDiskFull).to_string(),
+            _ => {}
+        }
         if let Some(message) = system_errors::message(detail) {
             let mut text = i18n.text(message).to_string();
             let paths = quoted_paths(detail);

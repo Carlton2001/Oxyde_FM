@@ -10,7 +10,7 @@ A selected folder is renamed whole when its name is free in the destination and 
 
 - Item by item otherwise: merge into an existing folder, two selected folders of the same name, another volume, trash and archives.
 - The rename waits until all destinations validate, like other effects.
-- Windows refuses to rename a folder while a program holds an item below it, or without the right to delete it. The folder then moves item by item, as far as the items allow.
+- Windows refuses to rename a folder while a program holds an item below it, or without the right to delete it. The folder then moves item by item, and those that cannot are [asked about](operations.md#items-that-fail).
 - On Windows, a folder renamed whole keeps its permissions, as in Explorer; moved item by item, its folders take the destination's.
 - The folder's identity is the one the selection verified, checked before and taken again after each rename: exFAT identifies a folder by its entry in its parent.
 - Undo and Redo rename the folder back through the same primitive, never replacing; if the rest fails, renamed folders are put back (journal `renamed_dirs`).

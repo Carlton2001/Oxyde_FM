@@ -3,12 +3,14 @@
 //! system or a bind mount, inside or selected, is never entered. Pause and cancellation
 //! are checked before each item. A folder found not empty after a pass that removed
 //! something is listed again: FUSE and network listings can skip entries that go.
+//! An item that cannot go is reported, and the rest goes without it.
 use super::linux_mount_place::{status, status_of, Place};
 use rustix::{
     fs::{AtFlags, FileType, Mode, OFlags},
     io::Errno,
 };
 use std::{
+    collections::HashSet,
     ffi::{OsStr, OsString},
     fs::File,
     io,
@@ -27,6 +29,8 @@ use std::{
 const BTRFS: i64 = 0x9123_683e;
 
 type Checkpoint<'a> = &'a (dyn Fn() -> io::Result<()> + Sync);
+/// Told each item that cannot go; its error ends the removal.
+type Refused<'a> = &'a (dyn Fn(&Path, io::Error) -> io::Result<()> + Sync);
 
 /// A folder being emptied, through a single descriptor: the open file limit bounds the
 /// depth reached.
@@ -35,6 +39,8 @@ struct Frame {
     path: PathBuf,
     /// Something went since the listing last started.
     removed: bool,
+    /// The children that stay, already reported.
+    left: HashSet<OsString>,
 }
 
 impl Frame {
@@ -47,6 +53,10 @@ enum Step {
     Removed,
     Skipped,
     Enter(Frame),
+    /// A child that cannot go.
+    Refused(OsString, io::Error),
+    /// The folder cannot be listed further.
+    Unlisted(io::Error),
     End,
 }
 
@@ -107,106 +117,130 @@ fn enter(
         dir,
         path: path.to_path_buf(),
         removed: false,
+        left: HashSet::new(),
     })
 }
 
 /// Next child of `folder`: non-directories are removed in place, an ordinary subfolder
-/// is opened and returned.
+/// is opened and returned. Only the checkpoint is an error.
 fn next_child(folder: &mut Frame, boundary: Place, checkpoint: Checkpoint) -> io::Result<Step> {
     let entry = match folder.dir.read() {
         Some(Ok(entry)) => entry,
-        Some(Err(error)) => return Err(located(&folder.path, error)),
+        Some(Err(error)) => return Ok(Step::Unlisted(located(&folder.path, error))),
         None => return Ok(Step::End),
     };
     let name = OsString::from(OsStr::from_bytes(entry.file_name().to_bytes()));
-    if name == "." || name == ".." {
+    if name == "." || name == ".." || folder.left.contains(&name) {
         return Ok(Step::Skipped);
     }
     checkpoint()?;
     let path = folder.path.join(&name);
     let fd = folder.fd()?;
+    let refused = |error| Ok(Step::Refused(name.clone(), error));
     let item = match status(fd, name.as_os_str()) {
         Ok(item) => item,
         Err(Errno::NOENT) => return Ok(Step::Skipped),
-        Err(error) => return Err(located(&path, error)),
+        Err(error) => return refused(located(&path, error)),
     };
     if item.kind != FileType::Directory {
         return match rustix::fs::unlinkat(fd, name.as_os_str(), AtFlags::empty()) {
             Ok(()) => Ok(Step::Removed),
             Err(Errno::NOENT) => Ok(Step::Skipped),
-            Err(error) => Err(located(&path, error)),
+            Err(error) => refused(located(&path, error)),
         };
     }
     if !boundary.holds(item.place) {
-        return Err(not_entered(&path));
+        return refused(not_entered(&path));
     }
-    enter(fd, &name, &path, item.place, item.inode).map(Step::Enter)
+    enter(fd, &name, &path, item.place, item.inode)
+        .map_or_else(refused, |child| Ok(Step::Enter(child)))
 }
 
-/// Stops the walk at the first item it cannot remove.
-fn stop_at_first(error: io::Error) -> io::Result<()> {
-    Err(error)
-}
-
-/// Removes `root` and everything under it; `holder` is the held parent of `root`. An item
-/// that cannot go is handed to `leave`, which stops the walk or lets it go on without it.
+/// Removes `root` and all that can go under it; `holder` is the held parent of `root`.
+/// Whether `root` itself went: a folder stays with the items it still holds.
 fn drain(
     root: Frame,
     holder: BorrowedFd,
     boundary: Place,
     checkpoint: Checkpoint,
-    leave: &mut dyn FnMut(io::Error) -> io::Result<()>,
-) -> io::Result<()> {
+    refused: Refused,
+) -> io::Result<bool> {
     let mut stack = vec![root];
-    while let Some(top) = stack.last_mut() {
-        // A listing that fails ends: the folder is then left with what it still holds.
-        let step = next_child(top, boundary, checkpoint).or_else(|error| {
-            leave(error)?;
-            Ok::<_, io::Error>(Step::Skipped)
-        })?;
-        match step {
-            Step::Enter(child) => stack.push(child),
-            Step::Removed => top.removed = true,
-            Step::Skipped => {}
+    loop {
+        let top = stack.last_mut().expect("a frame");
+        let gone = match next_child(top, boundary, checkpoint)? {
+            Step::Enter(child) => {
+                stack.push(child);
+                continue;
+            }
+            Step::Removed => {
+                top.removed = true;
+                continue;
+            }
+            Step::Skipped => continue,
+            Step::Refused(name, error) => {
+                refused(&top.path.join(&name), error)?;
+                top.left.insert(name);
+                continue;
+            }
+            Step::Unlisted(error) => {
+                refused(&top.path, error)?;
+                false
+            }
+            // Listed again without what was reported, for the entries the listing passed.
+            Step::End if !top.left.is_empty() && top.removed => {
+                top.removed = false;
+                top.dir.rewind();
+                continue;
+            }
+            Step::End if !top.left.is_empty() => false,
             Step::End => {
                 // The folder looks empty: remove it through its own parent.
-                let mut done = stack.pop().expect("a frame");
-                let name = done
-                    .path
-                    .file_name()
-                    .expect("a named folder")
-                    .to_os_string();
                 checkpoint()?;
-                let parent = match stack.last() {
-                    Some(frame) => frame.fd()?,
-                    None => holder,
+                let done = stack.last().expect("a frame");
+                let parent = match stack.len() {
+                    1 => holder,
+                    depth => stack[depth - 2].fd()?,
                 };
-                match rustix::fs::unlinkat(parent, name.as_os_str(), AtFlags::REMOVEDIR) {
+                let name = done.path.file_name().expect("a named folder");
+                match rustix::fs::unlinkat(parent, name, AtFlags::REMOVEDIR) {
                     Err(Errno::NOTEMPTY) if done.removed => {
-                        done.removed = false;
-                        done.dir.rewind();
-                        stack.push(done);
+                        let again = stack.last_mut().expect("a frame");
+                        again.removed = false;
+                        again.dir.rewind();
+                        continue;
                     }
-                    Err(error) => leave(located(&done.path, error))?,
-                    Ok(()) => {
-                        if let Some(parent) = stack.last_mut() {
-                            parent.removed = true;
-                        }
+                    Err(error) => {
+                        refused(&done.path, located(&done.path, error))?;
+                        false
                     }
+                    Ok(()) => true,
                 }
             }
+        };
+        let done = stack.pop().expect("a frame");
+        let Some(parent) = stack.last_mut() else {
+            return Ok(gone);
+        };
+        if gone {
+            parent.removed = true;
+        } else {
+            let name = done.path.file_name().expect("a named folder");
+            parent.left.insert(name.to_os_string());
         }
     }
-    Ok(())
 }
 
 /// `parent` holds the folder of `path`; `path` itself may be a file, a link or a folder.
 /// With several workers, the subfolders of a selected folder are removed in parallel.
+/// A folder loses all it can: `refused` is told the items that stay, one by one, but not
+/// the folders that stay because they hold them.
 pub(super) fn remove(
     parent: &File,
     path: &Path,
     workers: usize,
     checkpoint: Checkpoint,
+    refused: Refused,
 ) -> io::Result<()> {
     let parent = parent.as_fd();
     let name = path
@@ -224,14 +258,14 @@ pub(super) fn remove(
         return Err(not_entered(path));
     }
     let root = enter(parent, name, path, item.place, item.inode)?;
-    // The walk would stop at a mount further down, after removing what it met first.
+    // Refused before anything goes, rather than emptied around the mount.
     if let Some(inner) = mounted_inside(&root) {
         return Err(not_entered(&inner));
     }
     if workers <= 1 {
-        return drain(root, parent, item.place, checkpoint, &mut stop_at_first);
+        return drain(root, parent, item.place, checkpoint, refused).map(|_| ());
     }
-    remove_parallel(root, parent, item.place, workers, checkpoint)
+    remove_parallel(root, parent, item.place, workers, checkpoint, refused)
 }
 
 /// Removes all it can of `path`, held by `parent`, and leaves the items that cannot go
@@ -252,11 +286,13 @@ pub(super) fn remove_what_can_go(parent: &File, path: &Path) -> io::Result<()> {
         return Err(not_entered(path));
     }
     let root = enter(parent, name, path, item.place, item.inode)?;
-    let mut first = None;
-    drain(root, parent, item.place, &|| Ok(()), &mut |error| {
+    let first = Mutex::new(None);
+    drain(root, parent, item.place, &|| Ok(()), &|_, error| {
+        let mut first = first.lock().unwrap_or_else(|p| p.into_inner());
         first.get_or_insert(error);
         Ok(())
     })?;
+    let first = first.into_inner().unwrap_or_else(|p| p.into_inner());
     first.map_or(Ok(()), Err)
 }
 
@@ -268,6 +304,7 @@ fn remove_parallel(
     boundary: Place,
     workers: usize,
     checkpoint: Checkpoint,
+    refused: Refused,
 ) -> io::Result<()> {
     // The workers remove their subfolders through a copy: the listing moves the original.
     let shared: OwnedFd = root
@@ -276,6 +313,8 @@ fn remove_parallel(
         .map_err(|error| located(&root.path, error))?;
     let stop = AtomicBool::new(false);
     let failure = Mutex::new(None::<io::Error>);
+    // The subfolders that stay, found once the listing is over.
+    let left = Mutex::new(HashSet::new());
     // Workers stop at their next checkpoint after any failure or cancellation.
     let guarded = || {
         if stop.load(Ordering::Relaxed) {
@@ -296,29 +335,36 @@ fn remove_parallel(
                 if stop.load(Ordering::Relaxed) {
                     continue; // Release the queued folders undeleted.
                 }
-                if let Err(error) = drain(
-                    frame,
-                    shared.as_fd(),
-                    boundary,
-                    &guarded,
-                    &mut stop_at_first,
-                ) {
-                    stop.store(true, Ordering::Relaxed);
-                    failure
-                        .lock()
-                        .unwrap_or_else(|p| p.into_inner())
-                        .get_or_insert(error);
+                let name = frame.path.file_name().map(OsStr::to_os_string);
+                match drain(frame, shared.as_fd(), boundary, &guarded, refused) {
+                    Ok(true) => {}
+                    Ok(false) => left.lock().unwrap_or_else(|p| p.into_inner()).extend(name),
+                    Err(error) => {
+                        stop.store(true, Ordering::Relaxed);
+                        failure
+                            .lock()
+                            .unwrap_or_else(|p| p.into_inner())
+                            .get_or_insert(error);
+                    }
                 }
             });
         }
-        let result = (|| -> io::Result<()> {
+        let result = (|| -> io::Result<bool> {
             loop {
                 match next_child(&mut root, boundary, &guarded)? {
                     Step::Enter(child) => sender
                         .send(child)
                         .map_err(|_| io::Error::other("Deletion workers stopped"))?,
                     Step::Removed | Step::Skipped => {}
-                    Step::End => return Ok(()),
+                    Step::Refused(name, error) => {
+                        refused(&root.path.join(&name), error)?;
+                        root.left.insert(name);
+                    }
+                    Step::Unlisted(error) => {
+                        refused(&root.path, error)?;
+                        return Ok(false);
+                    }
+                    Step::End => return Ok(true),
                 }
             }
         })();
@@ -334,11 +380,15 @@ fn remove_parallel(
             return Err(error);
         }
     }
-    result?;
+    if !result? {
+        return Ok(());
+    }
     drop(shared);
     // Its listing is over: the selected folder goes, or is listed again if it is not empty.
     root.removed = true;
-    drain(root, holder, boundary, checkpoint, &mut stop_at_first)
+    root.left
+        .extend(left.into_inner().unwrap_or_else(|p| p.into_inner()));
+    drain(root, holder, boundary, checkpoint, refused).map(|_| ())
 }
 
 #[cfg(test)]

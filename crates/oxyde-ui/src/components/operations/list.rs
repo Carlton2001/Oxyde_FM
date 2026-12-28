@@ -104,8 +104,8 @@ impl OperationsPanelView {
         };
         let verified = super::verification::verified_fill(&progress.verification, paused, theme);
         // Running: how far it got, or past its last byte what it does; else its
-        // state, on its badge.
-        let state = if running && !paused {
+        // state, on its badge, as when it waits for the user.
+        let state = if running && !paused && !progress.asking {
             div()
                 .flex_none()
                 .text_size(rems(0.75))
@@ -118,7 +118,8 @@ impl OperationsPanelView {
                 })
         } else {
             let (fill, text) = status_badge(&progress.status, theme);
-            badge(cx.i18n().text(status_label(&progress.status)), fill, text)
+            let label = status_label(&progress.status, progress.asking);
+            badge(cx.i18n().text(label), fill, text)
         };
         let summary_text =
             source_summary(summary.first_source.as_deref(), summary.source_count, cx);

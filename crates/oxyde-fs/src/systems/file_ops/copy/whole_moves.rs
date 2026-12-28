@@ -1,10 +1,14 @@
 //! Move a selected folder by renaming it whole, as Explorer and Nautilus do, when its
 //! name is free in the destination on the same volume.
+use super::super::failures::{Failure, Failures, Next, Refusal};
+use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
 use crate::models::transaction::{
     HistoryDirectoryIdentity, HistoryFileIdentity, HistoryRenamedDirectory,
 };
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// A folder the plan moves whole, proved by the identity its selection verified.
@@ -12,6 +16,17 @@ pub(super) struct WholeFolder {
     pub source: PathBuf,
     pub identity: HistoryFileIdentity,
     pub destination: PathBuf,
+}
+
+impl WholeFolder {
+    /// The folder its name leads to now, for the user who tries again.
+    fn select_again(&mut self) {
+        use crate::systems::source_selection::{SelectedEntry, SelectionParents};
+        let selected = SelectedEntry::select_in(&self.source, &mut SelectionParents::default());
+        if let Ok(identity) = selected.and_then(|folder| folder.directory_identity()) {
+            self.identity = identity;
+        }
+    }
 }
 
 /// Windows renames no folder while a program holds one of the items below it, nor one
@@ -28,12 +43,53 @@ fn moves_by_items(error: &std::io::Error) -> bool {
 }
 
 impl FileOperationManager {
+    /// Renames the folders planned whole. The identity of those, left in place, that have to
+    /// move item by item.
+    pub(super) fn move_whole_directories(
+        op: &Arc<Mutex<FileOperation>>,
+        folders: &mut [WholeFolder],
+        failures: &Failures,
+        processed_files: &AtomicUsize,
+    ) -> Result<HashMap<PathBuf, HistoryFileIdentity>, String> {
+        let mut opened = HashMap::new();
+        for folder in folders {
+            Self::archive_checkpoint(op)?;
+            loop {
+                match Self::move_whole_directory(op, folder) {
+                    Ok(true) => {
+                        processed_files.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Ok(false) => {
+                        opened.insert(folder.source.clone(), folder.identity);
+                    }
+                    Err(refusal) => {
+                        let failure = Failure {
+                            step: FailedStep::Move,
+                            source: &folder.source,
+                            destination: &folder.destination,
+                            reading: false,
+                            size: 0,
+                            others: failures.several(),
+                            refusal,
+                        };
+                        if failures.decide(failure, &|| false)? == Next::Again {
+                            folder.select_again();
+                            continue;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        Ok(opened)
+    }
+
     /// The plan checked that one rename can reach the destination, on its mount. False
     /// when the folder, left in place, has to move item by item.
-    pub(super) fn move_whole_directory(
+    fn move_whole_directory(
         op: &Arc<Mutex<FileOperation>>,
         folder: &WholeFolder,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, Refusal> {
         let WholeFolder {
             source,
             identity,
@@ -54,22 +110,20 @@ impl FileOperationManager {
                     inner.is::<crate::models::error::HistoryRenameFailure>()
                 }) =>
             {
-                return Err(
-                    crate::models::error::SourceSelectionFailure::changed(source).to_string(),
-                );
+                let error = crate::models::error::SourceSelectionFailure::changed(source);
+                let message = error.to_string();
+                return Err(Refusal::new(error, message));
             }
             Err(error) if moves_by_items(&error) => {
                 log::info!("{} moves item by item: {error}", source.display());
                 return Ok(false);
             }
             Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
-                return Err("error_access_denied".to_string());
+                return Err(Refusal::new(error, "error_access_denied".to_string()));
             }
             Err(error) => {
-                return Err(format!(
-                    "Cannot move {:?} to {:?}: {error}",
-                    source, destination
-                ))
+                let message = format!("Cannot move {source:?} to {destination:?}: {error}");
+                return Err(Refusal::new(error, message));
             }
         };
         if identity.is_none() {

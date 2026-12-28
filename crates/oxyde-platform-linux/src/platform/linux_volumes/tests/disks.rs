@@ -258,3 +258,21 @@ fn a_volume_knows_the_numbers_of_the_disks_under_it() {
     assert_eq!(below(number(259, 7)), Some(vec![number(259, 0)]));
     assert_eq!(below(number(1, 1)), None);
 }
+
+#[test]
+fn only_a_disk_the_kernel_no_longer_knows_is_unplugged() {
+    let sys = tempfile::tempdir().unwrap();
+    let there = |source: &str| {
+        let entries = [entry("/", "btrfs", source)];
+        listed(Path::new("/a"), (0, 40), sys.path(), &entries)
+    };
+    // Nothing tells which disks there are.
+    assert!(there("/dev/oxyde-gone1"));
+    std::fs::create_dir_all(sys.path().join("class/block/oxyde-hidden1")).unwrap();
+    assert!(!there("/dev/oxyde-gone1"));
+    // Known to the kernel, without a node in a container.
+    assert!(there("/dev/oxyde-hidden1"));
+    assert!(there("/dev/root"));
+    assert!(there("/dev/mapper/oxyde-luks"));
+    assert!(there("server:/export"));
+}

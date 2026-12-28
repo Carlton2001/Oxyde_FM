@@ -25,7 +25,7 @@ struct State {
     hides: bool,
     /// Whether it moves without transferring.
     relocates: bool,
-    /// Files it does not manage to give, once begun.
+    /// Files it does not manage to give, once begun, nor to delete.
     refused: Vec<String>,
     /// Set for a while once the next file it gives is begun.
     pauses: Option<Arc<AtomicBool>>,
@@ -359,6 +359,9 @@ impl PortableSession for Phone {
             state.find(path)?;
             if state.unlisted.iter().any(|file| is_within(file, path)) {
                 return Err(io::ErrorKind::DirectoryNotEmpty.into());
+            }
+            if state.refused.iter().any(|file| file == path) {
+                return Err(io::Error::other("the device refused"));
             }
             state.items.retain(|item| !is_within(&item.path, path));
             Ok(())

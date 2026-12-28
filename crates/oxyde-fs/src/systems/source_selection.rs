@@ -61,6 +61,13 @@ impl SelectedFile {
     pub fn resolved_path(&self) -> PathBuf {
         self.parent.resolved.join(self.path.file_name().unwrap())
     }
+    /// The file its name leads to now, in the same held folder: programs save by replacing.
+    /// This one when no ordinary file has that name.
+    pub fn again(&self) -> Self {
+        SelectedEntry::child(self.path.clone(), Arc::clone(&self.parent))
+            .and_then(SelectedEntry::into_file)
+            .unwrap_or_else(|_| self.clone())
+    }
     pub fn verify(&self, file: &File) -> io::Result<()> {
         let metadata = file.metadata()?;
         if !metadata.is_file() || platform().file_attributes(&metadata, "").2 {
@@ -113,6 +120,19 @@ impl SelectedLink {
     pub fn target(&self) -> &Path {
         &self.target
     }
+    /// The link its name leads to now, as for a file.
+    pub fn again(&self) -> Self {
+        SelectedEntry::child(self.path.clone(), Arc::clone(&self.parent))
+            .ok()
+            .and_then(|entry| entry.link)
+            .unwrap_or_else(|| self.clone())
+    }
+    /// Remove this same link, once its copy is in place.
+    pub fn remove(&self) -> io::Result<()> {
+        platform().remove_link(&self.parent.file, &self.path, &mut |current| {
+            self.matches(current)
+        })
+    }
     /// Confirm through the held parent that the same link still has the same target.
     pub fn verify(&self) -> io::Result<()> {
         let current = platform()
@@ -144,7 +164,9 @@ impl SelectedLink {
             &mut |current| self.matches(current),
         )
         .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound => SourceSelectionFailure::changed(&self.path),
+            io::ErrorKind::NotFound if !super::link_moves::source_kept(&error) => {
+                SourceSelectionFailure::changed(&self.path)
+            }
             _ => error,
         })
     }
@@ -372,16 +394,65 @@ impl SelectedEntry {
 }
 
 pub struct SourceWalk {
-    stack: Vec<SelectedEntry>,
+    stack: Vec<Step>,
     pending: Option<SelectedEntry>,
     capacity: Option<(usize, usize)>,
+    /// Whether an item that cannot be read stops the walk only until the caller decides.
+    names_unread: bool,
+    unread: Option<Unread>,
 }
+
+enum Step {
+    Entry(SelectedEntry),
+    Unread(Unread, io::Error),
+}
+
+/// What a walk could not read.
+enum Unread {
+    /// The content of this folder, already returned.
+    Listing(SelectedEntry),
+    Child(PathBuf, Arc<BoundDirectory>),
+}
+
 impl SourceWalk {
     pub fn new(root: SelectedEntry) -> Self {
         Self {
-            stack: vec![root],
+            stack: vec![Step::Entry(root)],
             pending: None,
             capacity: None,
+            names_unread: false,
+            unread: None,
+        }
+    }
+    /// Goes on past an item that cannot be read: `next` fails for that item alone, which
+    /// `unread` names, and the walk continues without it or `again` with it.
+    pub(super) fn naming_unread(mut self) -> Self {
+        self.names_unread = true;
+        self
+    }
+    /// The item the last failure of `next` concerns, and whether it is a folder already
+    /// returned, whose content cannot be listed.
+    pub(super) fn unread(&self) -> Option<(&Path, bool)> {
+        self.unread.as_ref().map(|unread| match unread {
+            Unread::Listing(folder) => (folder.path(), true),
+            Unread::Child(path, _) => (path.as_path(), false),
+        })
+    }
+    /// Reads again the item `unread` names.
+    pub(super) fn again(&mut self) {
+        match self.unread.take() {
+            Some(Unread::Listing(folder)) => self.pending = Some(folder),
+            Some(Unread::Child(path, parent)) => {
+                match SelectedEntry::child(path.clone(), Arc::clone(&parent)) {
+                    Ok(entry) => self.stack.push(Step::Entry(entry)),
+                    // Removed meanwhile, as `listed` accepts.
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => self
+                        .stack
+                        .push(Step::Unread(Unread::Child(path, parent), error)),
+                }
+            }
+            None => {}
         }
     }
     pub(super) fn skip_current_dir(&mut self) {
@@ -394,43 +465,74 @@ impl SourceWalk {
         &mut self,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<Option<SelectedEntry>> {
+        self.unread = None;
         checkpoint()?;
         if let Some(entry) = self.pending.take() {
-            let directory = entry.directory.unwrap();
-            let metadata = directory.file.metadata()?;
-            if !metadata.is_dir() || platform().file_attributes(&metadata, "").2 {
-                return Err(SourceSelectionFailure::changed(&entry.path));
+            match self.listed(&entry, checkpoint) {
+                Ok(children) => self.stack.extend(children.into_iter().rev()),
+                Err(error) => {
+                    self.unread = self.names_unread.then_some(Unread::Listing(entry));
+                    return Err(error);
+                }
             }
-            let mut children = Vec::new();
-            platform().enumerate_source_directory(&directory.file, &mut |name| {
-                checkpoint()?;
-                if let Some((remaining, limit)) = self.capacity {
-                    if self.stack.len().saturating_add(children.len()) >= remaining {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            crate::models::error::ArchiveLimitFailure {
-                                kind: crate::models::error::ArchiveLimitKind::Entries,
-                                limit: limit as u64,
-                            },
-                        ));
-                    }
-                }
-                match SelectedEntry::child(entry.path.join(name), Arc::clone(&directory)) {
-                    Ok(child) => children.push(child),
-                    // Removed between the listing and its capture (a browser cache, a build
-                    // folder): it is no longer part of the source, and the rest still is.
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error),
-                }
-                Ok(())
-            })?;
-            self.stack.extend(children.into_iter().rev());
         }
-        let entry = self.stack.pop();
-        if let Some(entry) = entry.as_ref().filter(|entry| entry.is_dir()) {
-            self.pending = Some(entry.clone());
+        match self.stack.pop() {
+            None => Ok(None),
+            Some(Step::Unread(unread, error)) => {
+                self.unread = Some(unread);
+                Err(error)
+            }
+            Some(Step::Entry(entry)) => {
+                if entry.is_dir() {
+                    self.pending = Some(entry.clone());
+                }
+                Ok(Some(entry))
+            }
         }
-        Ok(entry)
+    }
+    /// The items of a folder, in the order of its listing.
+    fn listed(
+        &self,
+        entry: &SelectedEntry,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<Vec<Step>> {
+        let directory = entry
+            .directory
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Selected source is not a directory"))?;
+        let metadata = directory.file.metadata()?;
+        if !metadata.is_dir() || platform().file_attributes(&metadata, "").2 {
+            return Err(SourceSelectionFailure::changed(&entry.path));
+        }
+        let mut children = Vec::new();
+        platform().enumerate_source_directory(&directory.file, &mut |name| {
+            checkpoint()?;
+            if let Some((remaining, limit)) = self.capacity {
+                if self.stack.len().saturating_add(children.len()) >= remaining {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        crate::models::error::ArchiveLimitFailure {
+                            kind: crate::models::error::ArchiveLimitKind::Entries,
+                            limit: limit as u64,
+                        },
+                    ));
+                }
+            }
+            let path = entry.path.join(name);
+            match SelectedEntry::child(path.clone(), Arc::clone(directory)) {
+                Ok(child) => children.push(Step::Entry(child)),
+                // Removed between the listing and its capture (a browser cache, a build
+                // folder): it is no longer part of the source, and the rest still is.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) if self.names_unread => {
+                    let unread = Unread::Child(path, Arc::clone(directory));
+                    children.push(Step::Unread(unread, error));
+                }
+                Err(error) => return Err(error),
+            }
+            Ok(())
+        })?;
+        Ok(children)
     }
 }
 

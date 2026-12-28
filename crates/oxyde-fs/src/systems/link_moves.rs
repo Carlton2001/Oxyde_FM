@@ -1,9 +1,31 @@
 //! Move one symbolic link between held parents, for a Move and its Undo/Redo.
 use crate::platform::platform;
-use std::{fs::File, io, path::Path};
+use std::{fmt, fs::File, io, path::Path};
+
+/// The link is at its destination, and its source could not be removed.
+#[derive(Debug)]
+pub(crate) struct SourceKept {
+    pub created: File,
+    pub error: io::Error,
+    /// Where the new link is, and why it stays.
+    detail: String,
+}
+impl fmt::Display for SourceKept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}; {}", self.error, self.detail)
+    }
+}
+impl std::error::Error for SourceKept {}
+
+pub(crate) fn source_kept(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<SourceKept>())
+}
 
 /// Rename the link on one volume; across volumes, recreate it then remove the
-/// source. `verify` accepts only the expected source link, before and after.
+/// source. `verify` accepts only the expected source link, before and after. Fails with
+/// `SourceKept` when both stay.
 pub(crate) fn move_link(
     source_parent: &File,
     source: &Path,
@@ -67,10 +89,17 @@ pub(crate) fn move_link(
                 };
                 return Err(match undone {
                     Ok(()) => error,
-                    Err(kept) => io::Error::new(
-                        error.kind(),
-                        format!("{error}; copy kept at {}: {kept}", destination.display()),
-                    ),
+                    Err(kept) => {
+                        let detail = format!("copy kept at {}: {kept}", destination.display());
+                        io::Error::new(
+                            error.kind(),
+                            SourceKept {
+                                created,
+                                error,
+                                detail,
+                            },
+                        )
+                    }
                 });
             }
             Ok(created)

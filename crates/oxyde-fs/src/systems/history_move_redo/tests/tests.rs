@@ -274,10 +274,10 @@ fn redo_move_keeps_a_child_arriving_before_source_cleanup() {
     assert_eq!(fs::read(parent.join("late.txt")).unwrap(), b"independent");
     assert_eq!(fs::read(&destination).unwrap(), b"moving file");
     assert!(!source.exists());
-    super::super::history_file_undo::undo(&tx).unwrap();
+    super::super::history_file_undo::undo(&mut tx).unwrap();
     assert_eq!(fs::read(&source).unwrap(), b"moving file");
     assert_eq!(fs::read(parent.join("late.txt")).unwrap(), b"independent");
-    redo(&tx).unwrap();
+    redo(&mut tx).unwrap();
     assert_eq!(fs::read(parent.join("late.txt")).unwrap(), b"independent");
 }
 

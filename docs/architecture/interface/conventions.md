@@ -71,6 +71,7 @@ Prompts are windows (`Modal`, see [windows](windows.md)): forms 30 rem, confirma
 - The keyboard starts on Cancel for irreversible or destructive choices, on the action otherwise.
 - Escape cancels, Enter presses the default. In a path field (`with_path_submit`), Enter takes the suggestion and checks the path off the UI thread.
 - A date field opens its picker as a popup (`advanced_search/calendar.rs`).
+- A path shown on several lines goes through `format::breakable_paths`: it breaks after its separators, not after the colon of its drive.
 - Window footers may wrap; `modal::responsive_form_row` stacks label and value. Zoom never widens the native window.
 
 ## Text fields

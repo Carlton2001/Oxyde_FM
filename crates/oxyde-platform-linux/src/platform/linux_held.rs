@@ -452,6 +452,31 @@ pub(super) fn rename_item(
     confirm(renamed, expected, source_parent, name, parent, target)
 }
 
+/// Whether `path` still leads to the held `file`: any program may have renamed or removed
+/// it, or a folder above. A share may number a file again: its length and date then tell.
+pub(super) fn leads_to(path: &Path, file: &File) -> io::Result<bool> {
+    let named = match std::fs::symlink_metadata(path) {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
+            return Ok(false)
+        }
+        named => named?,
+    };
+    if (named.dev(), named.ino()) == identity(file)? {
+        return Ok(true);
+    }
+    if !named.is_file() || super::linux_file_copy::on_local_file_system(file)? {
+        return Ok(false);
+    }
+    let held = file.metadata()?;
+    let state = |it: &std::fs::Metadata| (it.dev(), it.len(), it.mtime(), it.mtime_nsec());
+    Ok(state(&named) == state(&held))
+}
+
 /// A held folder for an absolute path whose last component is the effect's name.
 pub(super) fn hold_parent(path: &Path) -> io::Result<File> {
     let parent = path

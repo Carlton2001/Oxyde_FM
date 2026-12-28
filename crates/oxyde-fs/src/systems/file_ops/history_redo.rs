@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 pub(crate) type RedoCopyFiles = Vec<(PathBuf, PathBuf, CopiedContent)>;
 
 /// What proves the files copied again.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct RedoneCopies {
     pub identities: Vec<(String, HistoryFileIdentity)>,
     pub hashes: Vec<(String, String)>,

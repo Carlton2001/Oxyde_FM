@@ -3,7 +3,7 @@ use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use crate::platform::{platform, FileIdentity};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io,
     path::{Path, PathBuf},
@@ -11,6 +11,7 @@ use std::{
 };
 
 type BeforeRemove<'a> = dyn FnMut(&Path, &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> + 'a;
+type Refused<'a> = dyn FnMut(&Path, &Path, io::Error) -> io::Result<bool> + 'a;
 
 struct Entry {
     path: PathBuf,
@@ -109,14 +110,48 @@ impl SourceDirectories {
         Ok(())
     }
 
+    /// Leaves `folder` and those it holds in place: they are not moved after all.
+    pub fn forget(&mut self, folder: &Path) {
+        self.entries.retain(|entry| !entry.path.starts_with(folder));
+        self.directories.retain(|path, _| !path.starts_with(folder));
+    }
+
     pub fn remove_empty(
-        mut self,
+        self,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
         removed: &mut dyn FnMut(&Path, &Path),
     ) -> io::Result<()> {
-        self.remove_matching(&|_| true, checkpoint, &mut |_, _| Ok(()), removed)
+        self.remove_empty_but(
+            &HashSet::new(),
+            checkpoint,
+            &mut |_, _, error| Err(error),
+            removed,
+        )
     }
 
+    /// As `remove_empty`, leaving the folders `kept`, which still hold something. `refused` is
+    /// told of one that cannot go, with its place in the destination: true tries again, false
+    /// leaves it.
+    pub fn remove_empty_but(
+        mut self,
+        kept: &HashSet<PathBuf>,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        refused: &mut Refused<'_>,
+        removed: &mut dyn FnMut(&Path, &Path),
+    ) -> io::Result<()> {
+        self.remove_entries(
+            &|folder| !kept.contains(folder),
+            checkpoint,
+            &mut |_, _| Ok(()),
+            refused,
+            &mut |source, destination, _| {
+                removed(source, destination);
+                Ok(())
+            },
+        )
+    }
+
+    #[cfg(all(test, target_os = "windows"))]
     pub fn remove_matching(
         &mut self,
         matches: &dyn Fn(&Path) -> bool,
@@ -141,6 +176,22 @@ impl SourceDirectories {
         before_remove: &mut BeforeRemove<'_>,
         removed: &mut dyn FnMut(&Path, &Path, FileIdentity) -> io::Result<()>,
     ) -> io::Result<()> {
+        self.remove_entries(
+            matches,
+            checkpoint,
+            before_remove,
+            &mut |_, _, error| Err(error),
+            removed,
+        )
+    }
+    fn remove_entries(
+        &mut self,
+        matches: &dyn Fn(&Path) -> bool,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        before_remove: &mut BeforeRemove<'_>,
+        refused: &mut Refused<'_>,
+        removed: &mut dyn FnMut(&Path, &Path, FileIdentity) -> io::Result<()>,
+    ) -> io::Result<()> {
         self.entries
             .sort_by_key(|entry| std::cmp::Reverse(entry.path.components().count()));
         // Shared directory references must disappear bottom-up, including those
@@ -148,7 +199,12 @@ impl SourceDirectories {
         self.directories.clear();
         self.roots.clear();
         let entries = std::mem::take(&mut self.entries);
+        let mut left: Vec<PathBuf> = Vec::new();
         for entry in entries {
+            // Without a right on its parent, a folder that holds one left would be refused too.
+            if left.iter().any(|folder| folder.starts_with(&entry.path)) {
+                continue;
+            }
             if !matches(&entry.path) {
                 self.entries.push(entry);
                 continue;
@@ -163,26 +219,33 @@ impl SourceDirectories {
                     ),
                 )
             })?;
-            match platform().remove_empty_operation_directory(
-                &entry.parent,
-                &entry.path,
-                entry.identity,
-            ) {
-                Ok(()) => removed(&entry.path, &entry.destination, entry.identity)?,
-                Err(error)
-                    if matches!(
-                        error.kind(),
-                        io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::NotFound
-                    ) => {}
-                Err(error) => {
-                    return Err(io::Error::new(
-                        error.kind(),
-                        format!(
-                            "Moved contents, but cannot remove source directory {:?}: {error}",
-                            entry.path
-                        ),
-                    ));
+            loop {
+                match platform().remove_empty_operation_directory(
+                    &entry.parent,
+                    &entry.path,
+                    entry.identity,
+                ) {
+                    Ok(()) => removed(&entry.path, &entry.destination, entry.identity)?,
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::NotFound
+                        ) => {}
+                    Err(error) => {
+                        let error = io::Error::new(
+                            error.kind(),
+                            format!(
+                                "Moved contents, but cannot remove source directory {:?}: {error}",
+                                entry.path
+                            ),
+                        );
+                        if refused(&entry.path, &entry.destination, error)? {
+                            continue;
+                        }
+                        left.push(entry.path.clone());
+                    }
                 }
+                break;
             }
             // Drop the selected handle (and its retained parent) before the next entry.
         }

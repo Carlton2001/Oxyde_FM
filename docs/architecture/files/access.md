@@ -23,7 +23,7 @@ The result matches `mv`, `cp` and Nautilus:
 - Pause and cancel are checked before each item.
 - Each folder is removed after its content, through its held parent.
 - Another filesystem mounted inside is not visited and its removal fails, like `rm -r --one-file-system`.
-- A failure stops that selected item only; refused items are [reported](operations.md#per-item-results). Unreadable subfolders are not forced open.
+- An item that cannot go stays, with the folders holding it, and the rest goes; what stays is [reported](operations.md#per-item-results). Unreadable subfolders are not forced open.
 
 ## Turbo and parallelism
 

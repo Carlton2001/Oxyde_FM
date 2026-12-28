@@ -12,6 +12,7 @@ fn operation(status: OpStatus, processed: u64, total: u64) -> OperationProgress 
         total_files: 0,
         processed_files: 0,
         verification: Default::default(),
+        asking: false,
     }
 }
 
@@ -44,4 +45,10 @@ fn the_taskbar_shows_the_average_share_and_the_paused_or_measuring_states() {
         ]),
         TaskbarProgress::Running(0.5)
     );
+    // Waiting for the user about an item that failed.
+    let asking = OperationProgress {
+        asking: true,
+        ..operation(OpStatus::Running, 1, 2)
+    };
+    assert_eq!(taskbar_progress(&[asking]), TaskbarProgress::Paused(0.5));
 }

@@ -160,6 +160,9 @@ impl Platform for LinuxPlatform {
             kind,
         ))
     }
+    fn leads_to(&self, path: &std::path::Path, file: &std::fs::File) -> std::io::Result<bool> {
+        super::linux_held::leads_to(path, file)
+    }
     fn system_executable(
         &self,
         _executable: super::SystemExecutable,
@@ -358,8 +361,9 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
         workers: usize,
         checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+        refused: crate::platform::RefusedRemoval,
     ) -> std::io::Result<()> {
-        super::linux_file_tree::remove(parent, path, workers, checkpoint)
+        super::linux_file_tree::remove(parent, path, workers, checkpoint, refused)
     }
     fn create_copy_staging(
         &self,
@@ -896,8 +900,12 @@ impl Platform for LinuxPlatform {
             .map(|status| status.place.shared())
     }
 
-    fn folder_denies_writes(&self, path: &std::path::Path) -> bool {
-        super::linux_write_access::denies_writes(path)
+    fn folder_write_refusal(&self, path: &std::path::Path) -> Option<std::io::Error> {
+        super::linux_write_access::write_refusal(path)
+    }
+
+    fn volume_answers(&self, folder: &std::path::Path) -> bool {
+        super::linux_volumes::plugged(folder)
     }
 
     fn denied_subfolders(&self, folder: &std::path::Path, subfolders: Vec<String>) -> Vec<String> {

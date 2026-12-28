@@ -39,7 +39,7 @@ fn listings_and_deletions_span_several_buffers() {
     .unwrap();
     assert_eq!(listed, expected);
     let parent = open_directory(root.path());
-    remove(&parent, &tree, 1, &|| Ok(())).unwrap();
+    remove(&parent, &tree, 1, &|| Ok(()), &|_, error| Err(error)).unwrap();
     assert!(!tree.exists());
 }
 

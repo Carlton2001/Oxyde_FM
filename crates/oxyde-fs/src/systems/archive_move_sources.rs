@@ -151,6 +151,7 @@ impl ArchiveMoveSources {
                     ),
                 )
             })?;
+            drop(entry.source);
             removed(&entry.path, identity)?;
             // Keep the output alive until native source removal has completed.
             drop(entry.output);

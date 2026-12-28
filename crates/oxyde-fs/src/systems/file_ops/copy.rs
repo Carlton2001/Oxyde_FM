@@ -2,6 +2,8 @@ mod concurrency;
 mod destinations;
 mod directories;
 mod links;
+mod planned;
+mod renames;
 mod whole_moves;
 mod worker;
 
@@ -9,7 +11,9 @@ pub use concurrency::with_copy_workers_for_benchmark;
 pub(super) use destinations::validate as validate_destinations;
 
 use super::archives::archive_operations;
+use super::failures::{Failure, Failures, Next, Refusal};
 use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
+use crate::models::error::FilesNotGiven;
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
@@ -194,13 +198,19 @@ impl FileOperationManager {
             }
         }
         if metadata_errors.is_empty() {
-            result
-        } else {
-            Err(format!(
-                "{}; trash metadata: {}",
+            return result;
+        }
+        let metadata_errors = metadata_errors.join("; ");
+        match result {
+            // The interface reads the list of what was left out, which stays as it is.
+            Err(left) if FilesNotGiven::reported_by(&left) => {
+                log::warn!("Trash metadata left: {metadata_errors}");
+                Err(left)
+            }
+            result => Err(format!(
+                "{}; trash metadata: {metadata_errors}",
                 result.err().unwrap_or_default(),
-                metadata_errors.join("; ")
-            ))
+            )),
         }
     }
     /// Copy already resolved native paths without dispatching to archives again.
@@ -299,6 +309,15 @@ impl FileOperationManager {
             .map_err(|e| format!("Cannot hold destination {:?}: {e}", target_dir))?,
         );
         let target_dir = destination_tree.path().to_path_buf();
+        let failures = {
+            let locked = op.lock().unwrap();
+            let whole = locked.item_tracking_atomic
+                || deferred_moves.is_some()
+                || !locked.archive_path_mappings.is_empty();
+            drop(locked);
+            Failures::new(op, &target_dir, destination_tree.directory(), whole)
+        };
+        let left_before = op.lock().unwrap().left_out.files.len();
         #[cfg(all(target_os = "windows", not(test)))]
         let mut archive_budget =
             (!op.lock().unwrap().archive_owned_roots.is_empty()).then(|| archives.view_budget());
@@ -314,13 +333,41 @@ impl FileOperationManager {
         let selection_started = std::time::Instant::now();
         let mut selection_parents =
             crate::systems::source_selection::SelectionParents::counted_in(room.clone());
+        // Counted in the plan, which goes on without them.
+        let mut left_out = 0;
         for source in &sources {
             Self::archive_checkpoint(op)?;
-            let selected = crate::systems::source_selection::SelectedEntry::select_in(
-                source,
-                &mut selection_parents,
-            )
-            .map_err(|error| format!("Cannot select source {:?}: {error}", source))?;
+            let selected = loop {
+                let error = match crate::systems::source_selection::SelectedEntry::select_in(
+                    source,
+                    &mut selection_parents,
+                ) {
+                    Ok(selected) => break Some(selected),
+                    Err(error) => error,
+                };
+                let message = format!("Cannot select source {:?}: {error}", source);
+                let failure = Failure {
+                    step: planned::step(op),
+                    source,
+                    destination: &Self::planned_root(
+                        op,
+                        &target_dir,
+                        source,
+                        &source_name(source)?,
+                    ),
+                    reading: true,
+                    size: 0,
+                    others: sources.len() > 1,
+                    refusal: Refusal::new(error, message),
+                };
+                if failures.decide(failure, &|| false)? == Next::LeftOut {
+                    break None;
+                }
+            };
+            let Some(selected) = selected else {
+                left_out += 1;
+                continue;
+            };
             if let Some(expected) = opened.get(source) {
                 if selected.directory_identity().ok() != Some(*expected) {
                     return Err(
@@ -362,17 +409,16 @@ impl FileOperationManager {
             }
         }
         let mut total_bytes = 0;
-        let mut total_files = 0;
+        let mut total_files = left_out;
 
         // Build the conflict-aware plan before changing any source.
         if selected_sources.is_empty() {
+            op.lock().unwrap().total_files = total_files;
             return Ok(());
         }
 
         // 2. Calculate size and build file list with resolution checks
-        let mut files_to_process = Vec::new();
-        let mut directories_to_create = Vec::new();
-        let mut links_to_create = Vec::new();
+        let mut planned = planned::Planned::default();
         let mut directory_sources = HashMap::new();
         let mut whole_folders = Vec::new();
         // Folders of one name selected in several places merge into one destination.
@@ -397,18 +443,16 @@ impl FileOperationManager {
 
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
-            let first_file = files_to_process.len();
-            let first_directory = directories_to_create.len();
-            let first_link = links_to_create.len();
+            let first_planned = planned.len();
+            let mut left_below = 0;
             let mut skipped = false;
             Self::archive_checkpoint(op)?;
             let src = selected.path();
             let folder = folders
                 .get(src)
                 .filter(|folder| !folder.as_os_str().is_empty());
-            let dest_folder =
-                folder.map_or_else(|| target_dir.clone(), |folder| target_dir.join(folder));
-            let mut dest_root = target_in(&dest_folder, &source_name(src)?);
+            let mut dest_root = Self::planned_root(op, &target_dir, src, &source_name(src)?);
+            let dest_folder = dest_root.parent().unwrap_or(&target_dir).to_path_buf();
             let self_transfer = crate::systems::transfer_naming::same_entry(src, &dest_root)
                 || dest_root == src
                 || (dest_root.exists()
@@ -455,6 +499,7 @@ impl FileOperationManager {
                 && deferred_moves.is_none()
                 && !archive_destination
                 && op.lock().unwrap().archive_path_mappings.is_empty()
+                && (folder.is_none() || dest_folder.is_dir())
                 && dest_root
                     .symlink_metadata()
                     .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
@@ -484,26 +529,59 @@ impl FileOperationManager {
                 .iter()
                 .map(|(root, _)| root.clone())
                 .collect();
-            let mut walker = crate::systems::source_selection::SourceWalk::new(selected.clone());
+            let place = |path: &Path| -> Result<PathBuf, String> {
+                let relative = path.strip_prefix(src).map_err(|error| error.to_string())?;
+                Ok(relative
+                    .iter()
+                    .fold(dest_root.clone(), |folder, name| target_in(&folder, name)))
+            };
+            let mut walker =
+                crate::systems::source_selection::SourceWalk::new(selected.clone()).naming_unread();
             loop {
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &archive_budget {
                     let (remaining, limit) = budget.remaining_entries();
                     walker.bound_pending(remaining, limit);
                 }
-                let Some(entry) = walker
-                    .next(&mut || {
-                        #[cfg(all(target_os = "windows", not(test)))]
-                        if let Some(budget) = &archive_budget {
-                            return budget.checkpoint(&mut || {
-                                Self::archive_checkpoint(op).map_err(std::io::Error::other)
-                            });
+                let read = walker.next(&mut || {
+                    #[cfg(all(target_os = "windows", not(test)))]
+                    if let Some(budget) = &archive_budget {
+                        return budget.checkpoint(&mut || {
+                            Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                        });
+                    }
+                    Self::archive_checkpoint(op).map_err(std::io::Error::other)
+                });
+                let entry = match read {
+                    Ok(Some(entry)) => entry,
+                    Ok(None) => break,
+                    Err(error) => {
+                        let Some((path, listed)) = walker.unread() else {
+                            return Err(format!("Cannot enumerate source {:?}: {error}", src));
+                        };
+                        let message = format!("Cannot enumerate source {path:?}: {error}");
+                        let dest_path = place(path)?;
+                        let failure = Failure {
+                            step: planned::step(op),
+                            source: path,
+                            destination: &dest_path,
+                            reading: true,
+                            size: 0,
+                            others: path != src || sources.len() > 1,
+                            refusal: Refusal::new(error, message),
+                        };
+                        if failures.decide(failure, &|| false)? == Next::Again {
+                            walker.again();
+                            continue;
                         }
-                        Self::archive_checkpoint(op).map_err(std::io::Error::other)
-                    })
-                    .map_err(|error| format!("Cannot enumerate source {:?}: {error}", src))?
-                else {
-                    break;
+                        if listed {
+                            planned.directories.pop();
+                            directory_sources.remove(&dest_path);
+                            source_directories.forget(path);
+                        }
+                        left_below += 1;
+                        continue;
+                    }
                 };
                 // Only archive workspace items have an owner to check: other
                 // entries are not opened at planning.
@@ -516,13 +594,7 @@ impl FileOperationManager {
                     Self::verify_archive_item(op, &entry.resolved_path(), &file)
                         .map_err(|e| e.to_string())?;
                 }
-                let relative = entry
-                    .path()
-                    .strip_prefix(src)
-                    .map_err(|error| error.to_string())?;
-                let dest_path = relative
-                    .iter()
-                    .fold(dest_root.clone(), |folder, name| target_in(&folder, name));
+                let dest_path = place(entry.path())?;
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &mut archive_budget {
                     let name = dest_path
@@ -544,15 +616,34 @@ impl FileOperationManager {
                             continue;
                         }
                     }
-                    if is_move || deferred_moves.is_some() {
-                        entry
-                            .capture_directory(&dest_path, &mut source_directories)
-                            .map_err(|error| {
-                                format!(
-                                    "Cannot prepare source directory {:?} for move: {error}",
-                                    entry.path()
-                                )
-                            })?;
+                    let mut held = !is_move && deferred_moves.is_none();
+                    while !held {
+                        let captured = entry.capture_directory(&dest_path, &mut source_directories);
+                        let Err(error) = captured else {
+                            held = true;
+                            continue;
+                        };
+                        let message = format!(
+                            "Cannot prepare source directory {:?} for move: {error}",
+                            entry.path()
+                        );
+                        let failure = Failure {
+                            step: planned::step(op),
+                            source: entry.path(),
+                            destination: &dest_path,
+                            reading: true,
+                            size: 0,
+                            others: entry.path() != src || sources.len() > 1,
+                            refusal: Refusal::new(error, message),
+                        };
+                        if failures.decide(failure, &|| false)? == Next::LeftOut {
+                            break;
+                        }
+                    }
+                    if !held {
+                        left_below += 1;
+                        walker.skip_current_dir();
+                        continue;
                     }
                     match entry.directory_attributes() {
                         Ok(attributes) => {
@@ -564,7 +655,9 @@ impl FileOperationManager {
                             entry.path().display()
                         ),
                     }
-                    directories_to_create.push(dest_path);
+                    planned
+                        .directories
+                        .push((entry.path().to_path_buf(), dest_path));
                     continue;
                 }
                 if let Some(link) = entry.link() {
@@ -586,7 +679,9 @@ impl FileOperationManager {
                         continue;
                     }
                     total_files += 1;
-                    links_to_create.push((link.clone(), dest_path, replace_existing));
+                    planned
+                        .links
+                        .push((link.clone(), dest_path, replace_existing));
                     continue;
                 }
                 // A broken link occupies the name too: never publish blindly onto it.
@@ -603,14 +698,13 @@ impl FileOperationManager {
                 let file = entry.into_file().map_err(|error| error.to_string())?;
                 total_bytes += file.size;
                 total_files += 1;
-                files_to_process.push((file, dest_path, replace_existing));
+                planned.files.push((file, dest_path, replace_existing));
             }
+            total_files += left_below;
             op.lock().unwrap().item_plan(
                 src,
                 dest_root,
-                files_to_process.len() - first_file + directories_to_create.len() - first_directory
-                    + links_to_create.len()
-                    - first_link,
+                planned.len() - first_planned + left_below,
                 skipped,
                 is_move && selected.is_dir(),
             );
@@ -618,27 +712,25 @@ impl FileOperationManager {
 
         destinations::validate(
             &target_dir,
-            &directories_to_create,
-            files_to_process
+            planned.directories.iter().map(|(_, folder)| folder),
+            planned
+                .files
                 .iter()
                 .map(|(_, destination, _)| destination)
-                .chain(
-                    links_to_create
-                        .iter()
-                        .map(|(_, destination, _)| destination),
-                )
+                .chain(planned.links.iter().map(|(_, destination, _)| destination))
                 .chain(whole_folders.iter().map(|folder| &folder.destination)),
+            failures.asks(),
             &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
         )
         .map_err(|error| error.to_string())?;
 
         // All that the transfer will keep open, set aside before it creates anything.
         let kept_files = if deferred_moves.is_some() {
-            2 * files_to_process.len()
+            2 * planned.files.len()
         } else {
             0
         };
-        room.set_aside(directories_to_create.len() + kept_files)
+        room.set_aside(planned.directories.len() + kept_files)
             .map_err(|error| error.to_string())?;
         #[cfg(all(target_os = "windows", not(test)))]
         {
@@ -648,14 +740,14 @@ impl FileOperationManager {
                 .filter(|(root, _)| target_dir.starts_with(root))
             {
                 owner
-                    .set_aside(directories_to_create.len() + files_to_process.len())
+                    .set_aside(planned.directories.len() + planned.files.len())
                     .map_err(|error| error.to_string())?;
             }
         }
 
         log::info!(target: "oxyde::copy_timing",
             "copy_plan_traversal op={} files={} directories={} wall_s={:.6}",
-            op.lock().unwrap().id, total_files, directories_to_create.len(), traversal_started.elapsed().as_secs_f64());
+            op.lock().unwrap().id, total_files, planned.directories.len(), traversal_started.elapsed().as_secs_f64());
 
         {
             let mut locked = op.lock().unwrap();
@@ -705,15 +797,12 @@ impl FileOperationManager {
                 .collect();
             selected_sources.retain(|selected| !whole.contains(selected.path()));
         }
-        let mut opened = HashMap::new();
-        for folder in &whole_folders {
-            Self::archive_checkpoint(op)?;
-            if Self::move_whole_directory(op, folder)? {
-                processed_files_atomic.fetch_add(1, Ordering::Relaxed);
-            } else {
-                opened.insert(folder.source.clone(), folder.identity);
-            }
-        }
+        let opened = Self::move_whole_directories(
+            op,
+            &mut whole_folders,
+            &failures,
+            &processed_files_atomic,
+        )?;
         if !opened.is_empty() {
             let folders = whole_folders
                 .iter()
@@ -721,6 +810,14 @@ impl FileOperationManager {
                 .map(|folder| folder.source.clone())
                 .collect::<Vec<_>>();
             total_files -= folders.len();
+            {
+                // It counts its own items, or none when it can select no folder.
+                let mut locked = op.lock().unwrap();
+                locked.total_bytes = 0;
+                locked.verification_total = 0;
+                locked.total_files = 0;
+                locked.processed_files = 0;
+            }
             Self::transfer_items(
                 op,
                 folders,
@@ -734,117 +831,42 @@ impl FileOperationManager {
             // It planned and counted those folders alone.
             let mut locked = op.lock().unwrap();
             processed_bytes_atomic.fetch_add(locked.total_bytes, Ordering::Relaxed);
-            processed_files_atomic.fetch_add(locked.total_files, Ordering::Relaxed);
+            processed_files_atomic.fetch_add(locked.processed_files, Ordering::Relaxed);
             locked.total_bytes += total_bytes;
             locked.total_files += total_files;
             locked.verification_total += total_bytes * 2;
         }
         drop(whole_folders);
-        for directory in &directories_to_create {
-            if cancel_flag.load(Ordering::Relaxed) {
-                break;
-            }
-            op.lock().unwrap().item_directory(directory, false);
-            if fresh_copy_directories.contains(directory) {
-                destination_tree
-                    .reserve_copy_directory(directory, &mut |created| {
-                        Self::record_created_copy_directory(op, &destination_tree, created, is_move)
-                    })
-                    .map_err(|e| {
-                        format!("Cannot create new copy directory {:?}: {e}", directory)
-                    })?;
-                op.lock().unwrap().item_directory(directory, true);
-                continue;
-            }
-            destination_tree
-                .ensure_directory(
-                    directory,
-                    &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                    &mut |created| {
-                        Self::record_created_copy_directory(op, &destination_tree, created, is_move)
-                    },
-                )
-                .map_err(|e| format!("Cannot create directory {:?}: {e}", directory))?;
-            op.lock().unwrap().item_directory(directory, true);
-        }
-        for (link, destination, replace_existing) in &links_to_create {
-            Self::archive_checkpoint(op)?;
-            Self::transfer_link(
+        Self::create_directories(
+            op,
+            &destination_tree,
+            &mut planned,
+            &fresh_copy_directories,
+            &mut source_directories,
+            &failures,
+            is_move,
+        )?;
+        Self::transfer_links(
+            op,
+            &destination_tree,
+            planned.links,
+            &failures,
+            &processed_files_atomic,
+            is_move,
+        )?;
+        // Only what a move finds on another volume is copied.
+        let files_to_process = if is_move {
+            Self::rename_files(
                 op,
                 &destination_tree,
-                link,
-                destination,
-                *replace_existing,
-                is_move,
-            )?;
-            processed_files_atomic.fetch_add(1, Ordering::Relaxed);
-        }
-        drop(links_to_create);
-        // A rename preserves the file itself and does not read its contents.
-        // Let the filesystem determine volume boundaries (including mount points),
-        // rather than trusting the UI's disk estimate. Only cross-volume moves copy.
-        if is_move {
-            let mut remaining = Vec::new();
-            for (source, destination, replace_existing) in files_to_process {
-                Self::archive_checkpoint(op)?;
-                op.lock().unwrap().item_started(source.path());
-                let destination_parents = destination_tree
-                    .file_parents(
-                        &destination,
-                        &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                        &mut |created| {
-                            Self::record_created_copy_directory(
-                                op,
-                                &destination_tree,
-                                created,
-                                is_move,
-                            )
-                        },
-                    )
-                    .map_err(|e| format!("Cannot hold destination {:?}: {e}", destination))?;
-                match crate::systems::path_parents::move_selected_file_with_parents(
-                    &source,
-                    &destination,
-                    replace_existing,
-                    destination_parents,
-                    &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-                ) {
-                    Ok((size, identity)) => {
-                        let mut locked = op.lock().unwrap();
-                        locked.item_done(source.path());
-                        locked.current_file = Some(source.path().to_string_lossy().into_owned());
-                        if replace_existing {
-                            locked.overwritten_files.push(destination.clone());
-                        }
-                        if let Some(identity) = identity {
-                            locked
-                                .moved_file_identities
-                                .push((destination.clone(), identity));
-                        }
-                        locked
-                            .moved_files
-                            .push((source.path().to_path_buf(), destination));
-                        processed_bytes_atomic.fetch_add(size, Ordering::Relaxed);
-                        processed_files_atomic.fetch_add(1, Ordering::Relaxed);
-                        // Renamed, its data never left the device: nothing to read back.
-                        copy_stages.add_verified(size * 2);
-                        locked.processed_bytes = processed_bytes_atomic.load(Ordering::Relaxed);
-                        locked.processed_files = processed_files_atomic.load(Ordering::Relaxed);
-                    }
-                    Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-                        remaining.push((source, destination, replace_existing));
-                    }
-                    Err(error) => {
-                        return Err(format!(
-                            "Cannot move {:?} to {:?}: {error}",
-                            source.path(),
-                            destination
-                        ));
-                    }
-                }
-            }
-            files_to_process = remaining;
-        }
+                planned.files,
+                &failures,
+                (&processed_bytes_atomic, &processed_files_atomic),
+                &copy_stages,
+            )?
+        } else {
+            planned.files
+        };
         let num_tasks = files_to_process.len();
         let files_to_process_arc = Arc::new(files_to_process);
         let current_index = Arc::new(AtomicUsize::new(0));
@@ -904,6 +926,7 @@ impl FileOperationManager {
             let recovery_target = recovery_target.clone();
             let failure = error_captured.clone();
             let copy_stages = copy_stages.clone();
+            let failures = failures.clone();
 
             let handle = std::thread::spawn(move || {
                 let _working = working;
@@ -927,6 +950,7 @@ impl FileOperationManager {
                         recovery_target,
                         copy_stages,
                         durability,
+                        failures,
                     })
                     .inspect_err(|error| {
                         failure.lock().unwrap().get_or_insert_with(|| error.clone());
@@ -1026,7 +1050,8 @@ impl FileOperationManager {
         {
             let mut locked = op.lock().unwrap();
             locked.processed_bytes = locked.total_bytes;
-            locked.processed_files = locked.total_files - locked.left_out.files.len();
+            locked.processed_files =
+                locked.total_files - (locked.left_out.files.len() - left_before);
             locked.bytes_per_second = 0;
             // Every file was read back: sizes changed since the plan do not leave it short.
             copy_stages.add_verified(
@@ -1044,34 +1069,27 @@ impl FileOperationManager {
         } else if is_move {
             let _removing =
                 copy_stages.enter(crate::systems::copy_stages::CopyStage::RemovingSource);
-            source_directories
-                .remove_empty(
-                    &mut || {
-                        if cancel_flag.load(Ordering::Relaxed) {
-                            Err(std::io::Error::new(
-                                std::io::ErrorKind::Interrupted,
-                                "Operation cancelled",
-                            ))
-                        } else {
-                            Ok(())
-                        }
-                    },
-                    &mut |directory, destination| {
-                        let mut journal = op.lock().unwrap();
-                        journal.item_directory_removed(directory);
-                        journal
-                            .moved_dirs
-                            .push((directory.to_path_buf(), destination.to_path_buf()));
-                        journal.moved_directory_identities.push((
-                            directory.to_path_buf(),
-                            crate::models::transaction::HistoryDirectoryIdentity::vacant(),
-                        ));
-                    },
-                )
-                .map_err(|error| error.to_string())?;
+            Self::remove_source_directories(op, source_directories, &failures)?;
         }
 
         Ok(())
+    }
+
+    /// Where `source`, named `name`, goes: a retry gives each the folder that lacks it.
+    fn planned_root(
+        op: &Arc<Mutex<FileOperation>>,
+        target: &Path,
+        source: &Path,
+        name: &std::ffi::OsStr,
+    ) -> PathBuf {
+        let locked = op.lock().unwrap();
+        let folder = locked
+            .folders
+            .get(source)
+            .filter(|folder| !folder.as_os_str().is_empty());
+        let folder = folder.map_or_else(|| target.to_path_buf(), |folder| target.join(folder));
+        drop(locked);
+        target_in(&folder, name)
     }
 
     pub(super) fn emit_progress(
@@ -1107,6 +1125,9 @@ impl FileOperationManager {
             locked.bytes_per_second = sum / speed_samples.len() as u64;
         }
 
+        if (locked.processed_bytes, locked.processed_files) != (current_bytes, current_files) {
+            locked.progressed_at = Some(std::time::Instant::now());
+        }
         locked.processed_bytes = current_bytes;
         locked.processed_files = current_files;
 

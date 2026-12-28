@@ -340,6 +340,9 @@ impl Platform for WindowsPlatform {
     fn file_identity(&self, file: &std::fs::File) -> std::io::Result<super::FileIdentity> {
         super::windows_archive_source::identity(file)
     }
+    fn leads_to(&self, path: &std::path::Path, file: &std::fs::File) -> std::io::Result<bool> {
+        Ok(super::windows_archive_source::leads_to(path, file))
+    }
     fn file_changed(&self, file: &std::fs::File) -> std::io::Result<Option<super::FileChange>> {
         super::windows_archive_source::changed(file)
     }
@@ -546,8 +549,9 @@ impl Platform for WindowsPlatform {
         path: &std::path::Path,
         workers: usize,
         checkpoint: &(dyn Fn() -> std::io::Result<()> + Sync),
+        refused: crate::platform::RefusedRemoval,
     ) -> std::io::Result<()> {
-        super::windows_file_tree::remove(parent, path, workers, checkpoint)
+        super::windows_file_tree::remove(parent, path, workers, checkpoint, refused)
     }
     fn create_copy_staging(
         &self,
@@ -1048,6 +1052,9 @@ impl Platform for WindowsPlatform {
     }
     fn folder_denies_writes(&self, path: &std::path::Path) -> bool {
         super::windows_write_access::denies_writes(path)
+    }
+    fn largest_file(&self, folder: &std::fs::File) -> Option<u64> {
+        super::windows_drives::largest_file(folder)
     }
     fn denied_subfolders(&self, folder: &std::path::Path, subfolders: Vec<String>) -> Vec<String> {
         super::windows_write_access::denied_subfolders(folder, subfolders)

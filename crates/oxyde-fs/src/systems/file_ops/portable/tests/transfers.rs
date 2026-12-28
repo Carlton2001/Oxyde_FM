@@ -608,6 +608,48 @@ fn a_deletion_on_a_phone_goes_through_its_folders_and_spares_the_rest() {
 }
 
 #[test]
+fn a_deletion_goes_around_what_the_phone_refuses() {
+    use crate::models::error::DeleteBatchFailure;
+    let delete = |album: &str| {
+        let sources = vec![PathBuf::from(album)];
+        let operation = FileOperation::new(FileOpType::Delete, sources.clone(), None, None);
+        let op = Arc::new(Mutex::new(operation));
+        let result = FileOperationManager::perform_delete(&op, sources);
+        Outcome { result, op }
+    };
+    let phone = Phone::plug();
+    let album = phone.folder("Album");
+    phone.folder("Album/sub");
+    phone.folder("Album/other");
+    for file in ["Album/a", "Album/sub/b", "Album/sub/c", "Album/other/d"] {
+        phone.file(file, b"content");
+    }
+    phone.refusing("Album/sub/b");
+    let outcome = delete(&album);
+    assert_eq!(outcome.items(), [ItemOutcome::Failed]);
+    // The folders that hold it stay: the phone would remove them with it.
+    assert_eq!(phone.tree(), ["Album/", "Album/sub/", "Album/sub/b"]);
+    let report = DeleteBatchFailure::from_message(&outcome.result.unwrap_err()).unwrap();
+    let name = Path::new("Album/sub/b").to_string_lossy();
+    assert_eq!(report.names, [name]);
+    assert_eq!((report.failed, report.total), (1, None));
+    assert!(!report.unfinished);
+
+    // Unplugged once it refused another one, the rest is not said deleted.
+    phone.file("Album/sub/z", b"content");
+    phone.refusing("Album/sub/z");
+    phone.unplugged_after(4);
+    let report = delete(&album).result.unwrap_err();
+    let report = DeleteBatchFailure::from_message(&report).unwrap();
+    assert!(report.unfinished);
+    assert_eq!(report.names[0], Path::new("Album/sub/z").to_string_lossy());
+    phone.unplugged_after(usize::MAX);
+    phone.giving_all();
+    assert_eq!(delete(&album).result, Ok(()));
+    assert_eq!(phone.tree(), Vec::<String>::new());
+}
+
+#[test]
 fn conflicts_are_listed_across_the_computer_and_the_phone() {
     let phone = Phone::plug();
     let album = phone.folder("Album");

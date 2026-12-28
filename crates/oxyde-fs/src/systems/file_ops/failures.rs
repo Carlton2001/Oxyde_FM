@@ -1,0 +1,288 @@
+//! What a transfer does when one of its items fails. The user decides whether it is tried
+//! again or left out, as in Explorer and Nautilus, unless every item would fail: a full
+//! disk, a volume gone, a destination that refuses writes stop the transfer at once.
+use super::questions::{FailedItem, FailedStep, FailureAnswer, Questions};
+use super::{left_out, FileOperation};
+use crate::models::error::{
+    SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
+    MOVED_SOURCE_CHANGED,
+};
+use crate::platform::platform;
+use std::io::{self, ErrorKind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// The code of a file that its volume cannot hold, whatever its free space.
+const TOO_LARGE: i32 = if cfg!(target_os = "windows") { 223 } else { 27 };
+
+/// The code Linux file systems share for an invalid argument and a name they refuse, then
+/// the one that only says the latter.
+#[cfg(not(target_os = "windows"))]
+const REFUSED_NAME: (i32, i32) = (22, 84);
+
+/// An error with the text that reports it.
+pub(super) struct Refusal {
+    pub(super) error: io::Error,
+    pub(super) message: String,
+}
+
+impl Refusal {
+    pub(super) fn new(error: io::Error, message: String) -> Self {
+        Self { error, message }
+    }
+}
+
+/// An item of a transfer that failed.
+pub(super) struct Failure<'a> {
+    pub(super) step: FailedStep,
+    pub(super) source: &'a Path,
+    pub(super) destination: &'a Path,
+    /// Only its source was concerned yet.
+    pub(super) reading: bool,
+    /// Its planned size, zero when it was not counted yet.
+    pub(super) size: u64,
+    /// Others can go on without it.
+    pub(super) others: bool,
+    pub(super) refusal: Refusal,
+}
+
+/// What becomes of the item that failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Next {
+    Again,
+    LeftOut,
+}
+
+#[derive(Clone)]
+pub(super) struct Failures {
+    operation: Arc<Mutex<FileOperation>>,
+    questions: Arc<Questions>,
+    cancel: Arc<AtomicBool>,
+    target: PathBuf,
+    /// The size no file may exceed there, answered as a full disk.
+    largest: Option<u64>,
+    /// An archive takes all of a transfer or nothing.
+    whole: bool,
+}
+
+impl Failures {
+    pub(super) fn new(
+        operation: &Arc<Mutex<FileOperation>>,
+        target: &Path,
+        folder: &std::fs::File,
+        whole: bool,
+    ) -> Self {
+        // The interface polls the operation: nothing is asked of the volume meanwhile.
+        let largest = platform().largest_file(folder);
+        let locked = operation.lock().unwrap();
+        Self {
+            operation: operation.clone(),
+            questions: locked.questions.clone(),
+            cancel: locked.cancel_flag.clone(),
+            target: target.to_path_buf(),
+            largest,
+            whole,
+        }
+    }
+
+    /// Whether a failure is asked about. Without, it stops the transfer.
+    pub(super) fn asks(&self) -> bool {
+        !self.whole && self.questions.attended()
+    }
+
+    /// Whether the next failure would wait for the user.
+    pub(super) fn will_wait(&self) -> bool {
+        !self.whole && self.questions.will_wait()
+    }
+
+    /// The user's decision about an item that failed, recorded when it is left out. An error
+    /// when the transfer stops there: nobody answers, or the others would fail too.
+    pub(super) fn decide(
+        &self,
+        failure: Failure,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Next, String> {
+        let Failure {
+            step,
+            source,
+            destination,
+            reading,
+            size,
+            others,
+            refusal: Refusal {
+                mut error,
+                mut message,
+            },
+        } = failure;
+        let stopped = || self.cancel.load(Ordering::Relaxed) || stopped();
+        if !self.asks() || stopped() {
+            return Err(message);
+        }
+        let too_large = error.kind() == ErrorKind::StorageFull
+            && self.largest.is_some_and(|largest| size > largest);
+        let precise = if too_large {
+            Some(TOO_LARGE)
+        } else {
+            refused_name(&error, destination, reading)
+        };
+        let changed = step == FailedStep::Removal && changed_since(&error);
+        if changed {
+            error = io::Error::other(MOVED_SOURCE_CHANGED);
+            message = format!("Copied destination, but cannot remove {source:?}: {error}");
+        } else if let Some(code) = precise {
+            error = io::Error::from_raw_os_error(code);
+            message = format!("Cannot copy {source:?} to {destination:?}: {error}");
+        } else if self.concerns_all(&error, source, reading) {
+            return Err(message);
+        }
+        log::warn!("Waiting for an answer: {message}");
+        let since = std::time::Instant::now();
+        let paused = self.operation.lock().unwrap().paused_total;
+        let item = FailedItem {
+            question: 0,
+            step,
+            source: source.to_path_buf(),
+            destination: destination.to_path_buf(),
+            cause: cause(&error, &message),
+            others,
+            retry: !changed,
+        };
+        let answer = self.questions.ask(item, &stopped);
+        let mut operation = self.operation.lock().unwrap();
+        operation.waited(since, paused);
+        match answer {
+            None => Err(message),
+            Some(FailureAnswer::Retry) => Ok(Next::Again),
+            Some(FailureAnswer::Skip | FailureAnswer::SkipAll) => {
+                let folder = left_out::folder_in(&self.target, destination);
+                operation.leave_out(source, folder, size, message);
+                operation.left_out.skipped = true;
+                Ok(Next::LeftOut)
+            }
+        }
+    }
+
+    /// Whether the plan holds several items.
+    pub(super) fn several(&self) -> bool {
+        self.operation.lock().unwrap().total_files > 1
+    }
+
+    /// Whether the other items would fail as this one did.
+    fn concerns_all(&self, error: &io::Error, source: &Path, reading: bool) -> bool {
+        let text = error.to_string();
+        // Links and special files are refused as a whole, not item by item.
+        if SourceSelectionFailure::special_path(&text).is_some()
+            || text.contains(FILE_IDENTITY_UNAVAILABLE)
+            || ends_transfer(error.kind(), code(error, &text))
+        {
+            return true;
+        }
+        if !platform().volume_answers(&self.target)
+            || !self
+                .selection_folder(source)
+                .is_none_or(|folder| platform().volume_answers(&folder))
+        {
+            return true;
+        }
+        !reading
+            && error.kind() == ErrorKind::PermissionDenied
+            && platform().folder_denies_writes(&self.target)
+    }
+
+    /// The folder the selected item holding `source` was selected in.
+    fn selection_folder(&self, source: &Path) -> Option<PathBuf> {
+        let operation = self.operation.lock().unwrap();
+        source
+            .ancestors()
+            .find(|path| operation.item_progress.contains_key(*path))
+            .unwrap_or(source)
+            .parent()
+            .map(Path::to_path_buf)
+    }
+}
+
+/// The code of a name its destination refuses, such as `a:b` on FAT, when the system only
+/// speaks of an invalid argument.
+#[cfg(not(target_os = "windows"))]
+fn refused_name(error: &io::Error, destination: &Path, reading: bool) -> Option<i32> {
+    let name = destination.file_name()?.to_string_lossy();
+    let unusual = name.ends_with(['.', ' '])
+        || name
+            .chars()
+            .any(|c| !c.is_ascii() || c.is_ascii_control() || r#"\:*?"<>|"#.contains(c));
+    let (shared, precise) = REFUSED_NAME;
+    let refused = !reading && unusual && code(error, &error.to_string()) == Some(shared);
+    refused.then_some(precise)
+}
+
+/// Windows has a code for it.
+#[cfg(target_os = "windows")]
+fn refused_name(_: &io::Error, _: &Path, _: bool) -> Option<i32> {
+    None
+}
+
+/// Whether a source already copied is no longer what was copied: its removal would be
+/// refused each time.
+fn changed_since(error: &io::Error) -> bool {
+    let text = error.to_string();
+    text.contains(MOVED_SOURCE_CHANGED) || SourceSelectionFailure::from_message(&text) == Some(true)
+}
+
+/// Whether an error met while removing an item says that no other can go either.
+pub(super) fn concerns_volume(error: &io::Error) -> bool {
+    ends_transfer(error.kind(), code(error, &error.to_string()))
+}
+
+/// Kinds and codes that never concern one item: the disk, the volume, the network or the
+/// whole process.
+fn ends_transfer(kind: ErrorKind, code: Option<i32>) -> bool {
+    // Too many open files, then a drive not ready, a share or a device gone.
+    #[cfg(target_os = "windows")]
+    const CODES: &[i32] = &[4, 21, 53, 55, 59, 64, 67, 433, 1006, 1112, 1167, 1231, 1232];
+    // Too many open files, then a device, a medium or a host gone.
+    #[cfg(not(target_os = "windows"))]
+    const CODES: &[i32] = &[23, 24, 6, 19, 108, 112, 123];
+    matches!(
+        kind,
+        ErrorKind::Interrupted
+            | ErrorKind::StorageFull
+            | ErrorKind::QuotaExceeded
+            | ErrorKind::ReadOnlyFilesystem
+            | ErrorKind::OutOfMemory
+            | ErrorKind::NotConnected
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
+            | ErrorKind::HostUnreachable
+            | ErrorKind::NetworkUnreachable
+            | ErrorKind::NetworkDown
+    ) || code.is_some_and(|code| CODES.contains(&code))
+}
+
+/// The system code, also when the error was wrapped in a longer text.
+fn code(error: &io::Error, text: &str) -> Option<i32> {
+    error.raw_os_error().or_else(|| {
+        let (_, code) = text.rsplit_once("(os error ")?;
+        code.split_once(')')?.0.parse().ok()
+    })
+}
+
+/// What the interface words under the name of the item. Its paths are shown apart.
+fn cause(error: &io::Error, message: &str) -> String {
+    let text = error.to_string();
+    if error.kind() == ErrorKind::PermissionDenied && code(error, &text).is_none() {
+        "error_access_denied".into()
+    } else if [COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION]
+        .iter()
+        .any(|named| message.contains(named))
+    {
+        message.into()
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/failures.rs"]
+mod tests;

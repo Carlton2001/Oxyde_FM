@@ -1,5 +1,6 @@
 //! Dialogs locked over the main window: rename, compression, network drives, remote
-//! credentials, « Open With », formatting, confirmations and operation notices.
+//! credentials, « Open With », formatting, confirmations and operation notices. The question
+//! about a failed item is one of them, but leaves the main window usable.
 use super::DialogKind;
 use crate::app::OxydeApp;
 use gpui::prelude::*;
@@ -13,6 +14,12 @@ impl DialogKind {
         !matches!(self, Self::Trash | Self::Conflict)
     }
 
+    /// Whether the main window takes no input while the prompt is open. A failed item may
+    /// wait until the user has freed it there.
+    pub(super) fn locks_owner(self) -> bool {
+        self.is_fixed() && self != Self::FailedItem
+    }
+
     /// Initial content width, in rems; the height follows the content.
     pub(super) fn fixed_width(self) -> f32 {
         match self {
@@ -24,6 +31,8 @@ impl DialogKind {
             | Self::VolumePassword
             | Self::OpenWith => 30.0,
             Self::Format => 32.0,
+            // Four buttons on one line, in German too.
+            Self::FailedItem => 35.0,
             _ => 27.5,
         }
     }
@@ -46,7 +55,7 @@ impl DialogKind {
             Self::QuitConfirmation => app.quit_confirmation.is_some(),
             Self::OpenMany => app.open_many.is_some(),
             Self::Format => app.format_prompt.is_some(),
-            Self::Trash | Self::Conflict => false,
+            Self::Trash | Self::Conflict | Self::FailedItem => false,
         }
     }
 
@@ -94,6 +103,10 @@ impl DialogKind {
                 app.settings_confirmation.as_ref().map(|c| c.focus.clone())
             }
             Self::QuitConfirmation => app.quit_confirmation.as_ref().map(|c| c.focus.clone()),
+            Self::FailedItem => app
+                .failed_items
+                .front()
+                .map(|prompt| prompt.default_focus().clone()),
             // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
             Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
             // The usage first, as it sets the fields under it.
@@ -137,6 +150,7 @@ impl DialogKind {
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.resolve_settings_confirmation(false, window, cx),
             Self::Notice => app.dismiss_notice(),
+            Self::FailedItem => app.answer_failed_item(None, cx),
             // Closing it keeps Oxyde open; once cancelling, it stays until the end.
             Self::QuitConfirmation => {
                 if app
@@ -169,6 +183,7 @@ impl DialogKind {
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.settings_confirmation = None,
             Self::Notice => app.dismiss_notice(),
+            Self::FailedItem => app.answer_failed_item(None, cx),
             Self::QuitConfirmation => app.quit_confirmation = None,
             Self::OpenMany => app.open_many = None,
             Self::Format => app.format_prompt = None,
@@ -217,6 +232,9 @@ impl DialogKind {
                 settings::render_settings_confirmation(app, owner, window, cx).into_any_element()
             }
             Self::Notice => render_notice(app, owner, focus, window, cx).into_any_element(),
+            Self::FailedItem => {
+                crate::components::failed_item_dialog::render(app, owner, cx).into_any_element()
+            }
             Self::QuitConfirmation => {
                 crate::components::quit_confirmation::render(app, owner, window, cx)
                     .into_any_element()

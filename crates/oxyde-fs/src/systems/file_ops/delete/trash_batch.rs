@@ -49,7 +49,7 @@ impl FileOperationManager {
     pub(super) fn perform_selected_trash(
         op: &Arc<Mutex<FileOperation>>,
         selected: Vec<PreparedDelete>,
-        refused: Vec<String>,
+        refused: Vec<(std::path::PathBuf, String)>,
         control: ShellDeleteControl,
     ) -> Result<(), String> {
         let started = std::time::Instant::now();
@@ -131,7 +131,7 @@ impl FileOperationManager {
                     locked.item_failed(&path);
                     locked.processed_files += 1;
                 }
-                failures.push(failure);
+                failures.push((path, failure));
             }
         }
         log::info!(target: FILE_OPS_LOG_TARGET,

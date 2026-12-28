@@ -24,6 +24,46 @@ struct Destinations {
     root: HeldParents,
     nodes: Vec<Node>,
     directories: HashMap<FileIdentity, usize>,
+    /// The transfer asks about its failures.
+    asks: bool,
+}
+
+/// A directory already at its destination.
+struct Existing {
+    file: File,
+    identity: FileIdentity,
+    /// As it is written on the volume.
+    name: OsString,
+    rules: FileNameRules,
+}
+
+fn existing_directory(parent: &File, path: &Path) -> io::Result<Option<Existing>> {
+    let file = match platform().open_source_directory(parent, path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    Ok(Some(Existing {
+        identity: platform().file_identity(&file)?,
+        name: retained_name(&file, path)?,
+        rules: platform().file_name_rules(&file)?,
+        file,
+    }))
+}
+
+/// The name, as it is written on the volume, of what is already at `path`.
+fn existing_name(parent: &File, path: &Path) -> io::Result<Option<OsString>> {
+    match platform().track_source_item(parent, path) {
+        Ok(file) => retained_name(&file, path).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn retained_name(file: &File, path: &Path) -> io::Result<OsString> {
+    let resolved = platform().retained_file_path(file, path)?;
+    let name = resolved.file_name().map(ToOwned::to_owned);
+    name.ok_or_else(|| io::Error::other("Retained destination has no name"))
 }
 
 fn collision(path: &Path) -> io::Error {
@@ -33,7 +73,7 @@ fn collision(path: &Path) -> io::Error {
 }
 
 impl Destinations {
-    fn new(path: &Path) -> io::Result<Self> {
+    fn new(path: &Path, asks: bool) -> io::Result<Self> {
         let root = HeldParents::new(&path.join(".oxyde-plan-root"))?;
         let directory = root.directory().try_clone()?;
         let rules = platform().file_name_rules(&directory)?;
@@ -47,6 +87,19 @@ impl Destinations {
                 file: false,
             }],
             directories: HashMap::from([(identity, 0)]),
+            asks,
+        })
+    }
+
+    /// One that cannot be opened keeps the name it was given: its creation will fail, and
+    /// that is asked about.
+    fn known<T>(&self, existing: io::Result<Option<T>>) -> io::Result<Option<T>> {
+        existing.or_else(|error| {
+            if !self.asks {
+                return Err(error);
+            }
+            log::info!("Destination not checked before its creation: {error}");
+            Ok(None)
         })
     }
 
@@ -77,54 +130,32 @@ impl Destinations {
                 index = child;
                 continue;
             }
-            let directory = self.nodes[index]
-                .directory
+            let existing = match &self.nodes[index].directory {
+                Some(parent) => self.known(existing_directory(parent, &current))?,
+                None => None,
+            };
+            let canonical_key = existing
                 .as_ref()
-                .map(
-                    |parent| match platform().open_source_directory(parent, &current) {
-                        Ok(file) => Ok(Some(file)),
-                        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-                        Err(error) => Err(error),
-                    },
-                )
-                .transpose()?
-                .flatten();
-            let identity = directory
+                .map(|existing| self.nodes[index].rules.key(&existing.name));
+            let known = existing
                 .as_ref()
-                .map(|file| platform().file_identity(file))
-                .transpose()?;
-            let canonical_key = directory
-                .as_ref()
-                .map(|file| {
-                    let resolved = platform().retained_file_path(file, &current)?;
-                    let name = resolved
-                        .file_name()
-                        .ok_or_else(|| io::Error::other("Retained directory has no name"))?;
-                    Ok::<_, io::Error>(self.nodes[index].rules.key(name))
-                })
-                .transpose()?;
-            let child = if let Some(existing) =
-                identity.and_then(|id| self.directories.get(&id)).copied()
-            {
+                .and_then(|existing| self.directories.get(&existing.identity));
+            let child = if let Some(&known) = known {
                 // Different spellings (including Windows short names) may select
                 // the same existing parent. Its children share one namespace.
-                existing
+                known
             } else {
-                let rules = directory
-                    .as_ref()
-                    .map(|file| platform().file_name_rules(file))
-                    .transpose()?
-                    .unwrap_or(self.nodes[index].rules);
                 let child = self.nodes.len();
+                let rules = self.nodes[index].rules;
+                if let Some(existing) = &existing {
+                    self.directories.insert(existing.identity, child);
+                }
                 self.nodes.push(Node {
-                    directory,
-                    rules,
+                    rules: existing.as_ref().map_or(rules, |existing| existing.rules),
+                    directory: existing.map(|existing| existing.file),
                     children: HashMap::new(),
                     file: false,
                 });
-                if let Some(identity) = identity {
-                    self.directories.insert(identity, child);
-                }
                 child
             };
             self.nodes[index].children.insert(key, child);
@@ -151,16 +182,8 @@ impl Destinations {
             .ok_or_else(|| io::Error::other("Planned destination has no name"))?
             .to_os_string();
         if let Some(directory) = &self.nodes[index].directory {
-            match platform().track_source_item(directory, path) {
-                Ok(file) => {
-                    let resolved = platform().retained_file_path(&file, path)?;
-                    name = resolved
-                        .file_name()
-                        .ok_or_else(|| io::Error::other("Retained destination has no name"))?
-                        .to_os_string();
-                }
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
+            if let Some(existing) = self.known(existing_name(directory, path))? {
+                name = existing;
             }
         }
         let key = self.nodes[index].rules.key(&name);
@@ -179,13 +202,15 @@ impl Destinations {
     }
 }
 
+/// With `asks`, an existing destination that cannot be opened does not end the check.
 pub(in crate::systems::file_ops) fn validate<'a>(
     root: &Path,
-    directories: &[PathBuf],
+    directories: impl Iterator<Item = &'a PathBuf>,
     files: impl Iterator<Item = &'a PathBuf>,
+    asks: bool,
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<()> {
-    let mut destinations = Destinations::new(root)?;
+    let mut destinations = Destinations::new(root, asks)?;
     for path in directories {
         destinations.directory(path, checkpoint)?;
     }
@@ -198,3 +223,7 @@ pub(in crate::systems::file_ops) fn validate<'a>(
 #[cfg(all(test, target_os = "windows"))]
 #[path = "tests/share_roots.rs"]
 mod share_root_tests;
+
+#[cfg(all(test, unix))]
+#[path = "tests/unopened_destinations.rs"]
+mod unopened_tests;

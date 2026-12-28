@@ -1,20 +1,153 @@
 //! Copy or move symbolic links as links: never followed, kept with the same target.
+use super::super::failures::{Failure, Failures, Next, Refusal};
+use super::super::left_out;
+use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
+use super::planned::step;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
 use crate::platform::platform;
-use crate::systems::{destination_tree::DestinationTree, source_selection::SelectedLink};
-use std::path::Path;
+use crate::systems::{
+    destination_tree::DestinationTree, link_moves::SourceKept, source_selection::SelectedLink,
+};
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// What a transfer leaves of a link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kept {
+    Copied,
+    Moved,
+    /// The one of a move beside its source, which stays.
+    Beside,
+    /// Its source only: another program took the new one away.
+    Gone,
+}
+
+/// Why a link did not go.
+enum Refused {
+    /// Nothing changed.
+    Whole(Refusal),
+    /// It is at its destination, and its source could not be removed.
+    Source(File, io::Error),
+}
+
 impl FileOperationManager {
-    pub(super) fn transfer_link(
+    /// Each link with its destination and whether it replaces one.
+    pub(super) fn transfer_links(
+        op: &Arc<Mutex<FileOperation>>,
+        tree: &DestinationTree,
+        links: Vec<(SelectedLink, PathBuf, bool)>,
+        failures: &Failures,
+        processed_files: &AtomicUsize,
+        is_move: bool,
+    ) -> Result<(), String> {
+        for (mut link, destination, replace) in links {
+            Self::archive_checkpoint(op)?;
+            loop {
+                match Self::transfer_link(op, tree, &link, &destination, replace, is_move) {
+                    Ok(published) => {
+                        let transferred = if is_move { Kept::Moved } else { Kept::Copied };
+                        Self::record_link(
+                            op,
+                            &link,
+                            &destination,
+                            replace,
+                            &published,
+                            transferred,
+                        );
+                        processed_files.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(Refused::Source(created, error)) => {
+                        let settled = Self::remove_moved_link(
+                            op,
+                            tree,
+                            &link,
+                            &destination,
+                            (&created, error),
+                            failures,
+                        );
+                        let kept = settled.as_ref().map_or(Kept::Beside, |kept| *kept);
+                        Self::record_link(op, &link, &destination, replace, &created, kept);
+                        if settled? == Kept::Moved {
+                            processed_files.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Err(Refused::Whole(refusal)) => {
+                        let failure = Failure {
+                            step: step(op),
+                            source: link.path(),
+                            destination: &destination,
+                            reading: false,
+                            size: 0,
+                            others: failures.several(),
+                            refusal,
+                        };
+                        if failures.decide(failure, &|| false)? == Next::Again {
+                            link = link.again();
+                            continue;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Asks about the source of a link already at its destination, until it goes or stays.
+    fn remove_moved_link(
+        op: &Arc<Mutex<FileOperation>>,
+        tree: &DestinationTree,
+        link: &SelectedLink,
+        destination: &Path,
+        (created, mut error): (&File, io::Error),
+        failures: &Failures,
+    ) -> Result<Kept, String> {
+        let source = link.path();
+        loop {
+            let message = format!("Copied destination, but cannot remove {source:?}: {error}");
+            let failure = Failure {
+                step: FailedStep::Removal,
+                source,
+                destination,
+                reading: true,
+                size: 0,
+                others: true,
+                refusal: Refusal::new(error, message),
+            };
+            let next = failures.decide(failure, &|| false)?;
+            let there = platform().leads_to(destination, created).unwrap_or(false);
+            if next == Next::LeftOut {
+                if !there {
+                    return Ok(Kept::Gone);
+                }
+                let mut journal = op.lock().unwrap();
+                journal.left_out.copied.push(source.to_path_buf());
+                return Ok(Kept::Beside);
+            }
+            if !there {
+                let folder = left_out::folder_in(tree.path(), destination);
+                op.lock().unwrap().copy_gone(source, destination, folder);
+                return Ok(Kept::Gone);
+            }
+            match link.remove() {
+                Ok(()) => return Ok(Kept::Moved),
+                Err(again) => error = again,
+            }
+        }
+    }
+
+    fn transfer_link(
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         link: &SelectedLink,
         destination: &Path,
         replace_existing: bool,
         is_move: bool,
-    ) -> Result<(), String> {
+    ) -> Result<File, Refused> {
         let source = link.path();
         op.lock().unwrap().item_started(source);
         let parents = tree
@@ -23,16 +156,28 @@ impl FileOperationManager {
                 &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
                 &mut |created| Self::record_created_copy_directory(op, tree, created, is_move),
             )
-            .map_err(|error| format!("Cannot hold destination {:?}: {error}", destination))?;
-        let published = if is_move {
+            .map_err(|error| {
+                let message = format!("Cannot hold destination {destination:?}: {error}");
+                Refused::Whole(Refusal::new(error, message))
+            })?;
+        let transferred = |verb: &str, error: std::io::Error| {
+            let message = match error.kind() {
+                std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
+                _ => format!("Cannot {verb} {source:?} to {destination:?}: {error}"),
+            };
+            Refused::Whole(Refusal::new(error, message))
+        };
+        if is_move {
             link.move_to(parents.directory(), destination, replace_existing)
-                .map_err(|error| match error.kind() {
-                    std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
-                    _ => format!("Cannot move {:?} to {:?}: {error}", source, destination),
-                })?
+                .map_err(|error| match error.downcast::<SourceKept>() {
+                    Ok(kept) => Refused::Source(kept.created, kept.error),
+                    Err(error) => transferred("move", error),
+                })
         } else {
-            link.verify()
-                .map_err(|error| format!("Cannot hold copy source {:?}: {error}", source))?;
+            link.verify().map_err(|error| {
+                let message = format!("Cannot hold copy source {source:?}: {error}");
+                Refused::Whole(Refusal::new(error, message))
+            })?;
             platform()
                 .create_link(
                     parents.directory(),
@@ -40,12 +185,20 @@ impl FileOperationManager {
                     link.target(),
                     replace_existing,
                 )
-                .map_err(|error| match error.kind() {
-                    std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
-                    _ => format!("Cannot copy {:?} to {:?}: {error}", source, destination),
-                })?
-        };
-        let identity = HistoryLinkIdentity::from_file(&published).unwrap_or_else(|error| {
+                .map_err(|error| transferred("copy", error))
+        }
+    }
+
+    fn record_link(
+        op: &Arc<Mutex<FileOperation>>,
+        link: &SelectedLink,
+        destination: &Path,
+        replace_existing: bool,
+        published: &File,
+        kept: Kept,
+    ) {
+        let source = link.path();
+        let identity = HistoryLinkIdentity::from_file(published).unwrap_or_else(|error| {
             log::warn!(
                 target: FILE_OPS_LOG_TARGET,
                 "Link identity unavailable for {}: {error}",
@@ -63,14 +216,15 @@ impl FileOperationManager {
         if replace_existing {
             journal.overwritten_files.push(destination.to_path_buf());
         }
-        if is_move {
-            journal.moved_links.push(record);
-        } else if !replace_existing {
-            journal.created_links.push(record);
+        match kept {
+            Kept::Moved => journal.moved_links.push(record),
+            Kept::Copied | Kept::Beside if !replace_existing => journal.created_links.push(record),
+            Kept::Copied | Kept::Beside | Kept::Gone => {}
         }
         journal.current_file = Some(source.to_string_lossy().into_owned());
         journal.item_effect(source);
-        journal.item_done(source);
-        Ok(())
+        if matches!(kept, Kept::Moved | Kept::Copied) {
+            journal.item_done(source);
+        }
     }
 }

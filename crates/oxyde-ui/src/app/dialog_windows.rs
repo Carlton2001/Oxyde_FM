@@ -30,6 +30,7 @@ mod fixed;
 pub(super) enum DialogKind {
     Trash,
     Conflict,
+    FailedItem,
     Rename,
     Network,
     NetworkForce,
@@ -45,7 +46,7 @@ pub(super) enum DialogKind {
     Format,
 }
 
-pub(super) const DIALOG_KINDS: usize = 15;
+pub(super) const DIALOG_KINDS: usize = 16;
 
 impl DialogKind {
     pub(super) const FIXED: [Self; 13] = [
@@ -71,6 +72,7 @@ impl DialogKind {
         match self {
             Self::Trash => app.trash_settings.is_some(),
             Self::Conflict => !app.pending_file_operations.is_empty(),
+            Self::FailedItem => !app.failed_items.is_empty(),
             _ => self.fixed_active(app),
         }
     }
@@ -84,7 +86,7 @@ impl DialogKind {
             Self::OpenWith => "icons/app-window-plus.svg",
             Self::SettingsConfirmation => "icons/settings.svg",
             Self::Notice => "icons/circle-x.svg",
-            Self::QuitConfirmation => "icons/triangle-exclamation-point.svg",
+            Self::QuitConfirmation | Self::FailedItem => "icons/triangle-exclamation-point.svg",
             Self::OpenMany => "icons/folder-open.svg",
             Self::Format => "icons/hard-drive.svg",
         }
@@ -183,7 +185,7 @@ impl OxydeApp {
             return;
         }
         // A prompt opens over the main window the user works in, or the one it names; an
-        // operation's notice or conflicts over the main window it was asked in while
+        // operation's notice, conflicts or failed item over the main window it was asked in while
         // that one is open, else over the active browsing window, waiting for one if
         // need be.
         let origin = match kind {
@@ -192,6 +194,7 @@ impl OxydeApp {
                 .pending_file_operations
                 .front()
                 .map(|pending| pending.window),
+            DialogKind::FailedItem => self.failed_items.front().map(|prompt| prompt.window),
             _ => None,
         };
         let over = match origin {
@@ -252,7 +255,11 @@ impl OxydeApp {
                     }),
                     // As on Windows, the owner takes no input while the prompt is open.
                     #[cfg(target_os = "linux")]
-                    kind: WindowKind::Dialog,
+                    kind: if kind.locks_owner() {
+                        WindowKind::Dialog
+                    } else {
+                        WindowKind::Floating
+                    },
                     ..Default::default()
                 }
             } else {
@@ -298,7 +305,7 @@ impl OxydeApp {
                     raw_window_handle::HasWindowHandle::window_handle(window),
                 ) {
                     let platform = crate::platform::platform();
-                    let attached = if kind.is_fixed() {
+                    let attached = if kind.locks_owner() {
                         platform
                             .configure_fixed_dialog(handle.as_raw(), owner)
                             .or_else(|error| {
@@ -402,7 +409,7 @@ impl OxydeApp {
                             }
                         },
                     ));
-                    if kind.is_fixed() {
+                    if kind.locks_owner() {
                         // A modal prompt is part of its owner: the owner header stays active
                         // with it, and follows it when the user leaves for another application.
                         let dialog_id = window.window_handle().window_id();

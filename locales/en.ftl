@@ -205,8 +205,10 @@ operations-queued = Queued
 operations-calculating = Calculating…
 operations-running = Running
 operations-paused = Paused
+operations-waiting = Waiting for an answer
 operations-cancelled = Cancelled
 operations-completed = Completed
+operations-incomplete = Incomplete
 operations-error = Failed
 operations-to = To: { $path }
 operations-from = From: { $path }
@@ -1343,6 +1345,8 @@ transfer-source-special = { $path } is a link or a special file that Oxyde canno
 transfer-source-unverified = The source identity cannot be verified at this location. The operation stopped; items already transferred were kept. Try from a compatible local folder.
 transfer-target-not-replaceable = The existing item cannot be replaced because it is not a regular file (for example a link). It was kept; rename or move it and try again.
 transfer-copy-differs = The copy of { $path } does not match the original, which nothing changed meanwhile. Oxyde removed the copy and kept the original. The cause is often a faulty disk, USB drive, cable or memory module: check them before trying again.
+transfer-moved-copy-gone = The copy is no longer at its destination: it was renamed, moved or deleted before the move ended. The original stayed where it was.
+transfer-moved-source-changed = The original was changed after it was copied. It stays where it is with its changes, which the copy does not have.
 transfer-portable-gone = The device no longer answers. Plug it in again, unlock it, allow file transfer again, then retry.
 transfer-device-conversion = The device did not provide { $path }.
 device-conversion-advice = Set to Automatic, an iPhone converts its photos and videos as it transfers them, which often fails. On the iPhone, open Settings > Apps > Photos, choose Keep Originals at the bottom of the page, then plug it in again.
@@ -1362,6 +1366,9 @@ system-error-name-too-long = The name or path is too long for this location.
 system-error-read-only = The destination is read-only.
 system-error-network = The network location cannot be reached. Check the connection and try again.
 system-error-not-ready = The drive is not ready. Check that the disk or device is inserted and connected.
+system-error-too-large = The file is too large for the destination disk: on FAT32, a file cannot exceed 4 GB.
+system-error-unreadable = The disk or device cannot read or write this data. It may be damaged or poorly connected.
+system-error-name-refused = The destination does not accept this name.
 system-error-item = Item: { $path }
 
 trash-restore-ambiguous = Several { -trash } items came from the same location. Open the { -trash } and select the specific item to restore. Items already restored were kept.
@@ -1417,12 +1424,17 @@ shell-delete-access-denied = Access denied. You do not have permission to delete
 shell-delete-not-recyclable = Windows cannot move this item to the { -trash }, so it was kept. Use permanent deletion to delete it.
 shell-delete-destroyed = Windows deleted this item permanently instead of moving it to the { -trash }. It cannot be restored.
 delete-batch-failed = { $failed } of { $total } items could not be deleted.
+delete-items-left = { $count ->
+    [one] { $number } item could not be deleted.
+   *[other] { $number } items could not be deleted.
+    }
 trash-selection-unavailable = { $count ->
     [one] One selected item is no longer in the { -trash }: another program restored or deleted it.
    *[other] { $count } selected items are no longer in the { -trash }: another program restored or deleted them.
 }
 delete-single-failed = The item could not be deleted.
-delete-batch-processed = The other items were deleted. Failed items are marked in the operation’s list.
+delete-batch-processed = The rest was deleted.
+delete-left-list = Items kept
 delete-failure-cause = Cause
 delete-retry-hint = Close the programs using these files, then click Retry.
 delete-failed-title = Deletion incomplete
@@ -1435,6 +1447,16 @@ files-not-given-others = The others were transferred.
 files-not-given-list = Missing files
 files-not-given-hint = Click Retry to ask for the missing files only.
 files-not-given-originals-hint = Click Retry to ask for the missing files only. If you change this setting first, the photos will arrive in HEIC.
+items-skipped = { $count ->
+    [one] { $number } item was skipped.
+   *[other] { $number } items were skipped.
+    }
+items-skipped-list = Skipped items
+items-skipped-hint = Click Retry to try only these items again.
+failed-item-title = Operation on hold
+failed-item-copy = “{ $name }” could not be copied.
+failed-item-move = “{ $name }” could not be moved.
+failed-item-removal = “{ $name }” was copied, but the original could not be removed.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
 prepare-failed-title = Could not prepare

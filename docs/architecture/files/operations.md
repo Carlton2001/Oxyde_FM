@@ -91,6 +91,22 @@ Closing Oxyde while an operation or batch rename is running or paused opens the 
 - Cancel-and-quit cancels everything, waits up to 15 s for cleanup, then closes. The dialog says it is waiting after 800 ms.
 - Installing an update is refused while operations are active.
 
+## Items that fail
+
+A copy or a move goes on without an item that fails, as in Explorer and Nautilus: the operation waits while a dialog asks to retry, skip, skip all the next ones, or cancel.
+
+- One mechanism serves planning, folders, links, renames, copy workers and the removal of the sources: `file_ops/failures.rs` decides, `file_ops/questions.rs` holds the question. The interface polls `failed_item` and answers with `answer_failure` (`app/failed_items.rs`, `components/failed_item_dialog.rs`).
+- One question shows at a time, all operations included. The other workers of a Turbo copy go on meanwhile. The duration leaves the wait out, and the operation shows "Waiting for an answer".
+- Asked only when the interface queued the transfer (`FileOperation::asking_about_failures`), its retries included. Nobody answers a Redo, a history check or a benchmark: a failure stops them. So does one in a transfer to or from an archive, complete or refused.
+- Never asked, the operation stops at once: a full disk or quota, a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities. Links and special files inside a selected folder are still refused as a whole (`concerns_all`).
+- A file over 4 GiB on FAT is answered as a full disk by the system: `Platform::largest_file` tells it apart, and only that file is asked about. A name the target refuses, such as `a:b` on FAT, is an invalid argument for Linux: `failures.rs::refused_name` words it.
+- A folder that cannot be listed or created counts as one item, with what it holds. A selected item alone is retried or cancelled, not skipped.
+- Retry selects the item again through its held parent: a program may have saved it meanwhile by replacing the file, as Office does. A folder left out takes with it what was already left out below: Retry then takes it whole.
+- A move between volumes checks that a source can be removed before copying it (`CopiedSource::stays`). If the removal is refused later, skipping keeps the verified copy and the source. Retry is not offered for a source written or replaced since its copy (`MOVED_SOURCE_CHANGED`): it would be refused each time.
+- A worker finishes its batch of [flushed copies](#durability) before it asks: only the item in question waits, on both sides. A source is removed only if its copy still has its name at the destination (`Platform::leads_to`), checked after any pause; otherwise the source stays and is listed as left out.
+- On Windows, the handle kept on the copy fixes its name, except on a server: a program inside a WSL distribution can delete it. One replaced there goes unnoticed, as WSL finds what a handle holds by its name.
+- What was skipped leaves no partial file; in a move, its source and the folders holding it stay. Undo and Redo cover what was done.
+
 ## Per-item results
 
 | State | Meaning |
@@ -105,11 +121,14 @@ Closing Oxyde while an operation or batch rename is running or paused opens the 
 - Real receipts take priority over progress, and a final error removes none. Transfers track descendants and removal of the moved root; deletions track actual confirmation.
 - A transfer from a phone or a camera goes on without a file the device does not give (`file_ops/left_out.rs`), as an iPhone that fails to convert a video. It then ends in error with `FilesNotGiven`: counts, first cause and up to 200 names, listed by the notice. A move leaves these files on the device.
 - It stops when the device is gone. GVfs shows the folder of an unplugged phone a moment longer, where each file fails at once: the transfer looks for its file under `/dev/bus/usb` (`Platform::device_node`), then for its folder (`device_root`).
-- It also stops when the destination is full or refuses writes, or a copy differs from its source. Transfers to an archive also stop: an archive is complete or refused. So do transfers between folders of the computer, and those to a phone.
-- The notice's Retry asks the device for the missing files only, each into the folder that lacks it (`file_ops/retry.rs`), with the conflict decisions of the transfer. After an unplugging, these are all the files not received. A file that came there meanwhile is kept, without a question. A retry that fails is offered again for what is still missing.
+- Any other failure of such a file is [asked about](#items-that-fail). Transfers to an archive stop: an archive is complete or refused. So do those that go through the Windows portable device interface.
+- What the user skipped ends the transfer in the same way, with `skipped` set: the operation is "Incomplete" rather than failed, and the notice lists the items.
+- The notice's Retry takes the missing files only, each into the folder that lacks it (`file_ops/retry.rs`), with the conflict decisions of the transfer. After an unplugging, these are all the files not received. A file that came there meanwhile is kept, without a question. A retry that fails is offered again for what is still missing.
 - A retry finds the photos of an iPhone whose setting changed since: `IMG_1.JPG` is then `IMG_1.HEIC`. On Linux it mounts a phone plugged in again (`Platform::reach_device`). A retried move removes the folders it empties.
-- Closing the notice gives up the retry: the list is kept nowhere else.
-- A permanent deletion or move to the trash goes on after a refused item. `DeleteBatchFailure` then lists counts, cause and paths, with Retry on the items still on disk (`app/dialog_windows/fixed/notice.rs`).
+- Closing the notice gives up the retry: the list is kept nowhere else. Until then, files dropped by another program stay in their staging folder.
+- A permanent deletion goes on after a refused item, also inside a folder, which stays with the folders holding that item and nothing else (`file_ops/delete/undeleted.rs`). It ends only when the volume or the phone is gone (`unfinished`: the notice then does not say that the rest was deleted). It asks nothing: the rest would go anyway.
+- A move to the trash goes on after a refused selected item; a folder goes whole or stays whole.
+- `DeleteBatchFailure` then lists counts, first cause and up to 200 names, with Retry on the selected items still on disk (`app/dialog_windows/fixed/notice.rs`).
 
 ## Turbo
 

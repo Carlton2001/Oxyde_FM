@@ -16,5 +16,8 @@ fn files_planned_at_a_share_root_stay_inside_it() {
         root.join("planned.txt"),
         root.join("planned folder").join("inner.txt"),
     ];
-    validate(&root, &directories, files.iter(), &mut || Ok(())).unwrap();
+    validate(&root, directories.iter(), files.iter(), false, &mut || {
+        Ok(())
+    })
+    .unwrap();
 }

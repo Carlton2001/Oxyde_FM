@@ -21,7 +21,7 @@ fn taskbar_progress(operations: &[OperationProgress]) -> TaskbarProgress {
     let measured = |op: &OperationProgress| op.total_bytes > 0 || op.total_files > 0;
     if operations
         .iter()
-        .all(|op| matches!(op.status, OpStatus::Paused))
+        .all(|op| matches!(op.status, OpStatus::Paused) || op.asking)
     {
         TaskbarProgress::Paused(share)
     } else if operations

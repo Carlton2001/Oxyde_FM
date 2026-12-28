@@ -11,6 +11,7 @@ mod apple;
 pub(super) use apple::gives_originals;
 mod devices;
 pub(super) use devices::mount_again as mount_device_again;
+pub(super) use disks::plugged;
 pub(super) use usb::node_of as device_node;
 mod disks;
 mod fallback;

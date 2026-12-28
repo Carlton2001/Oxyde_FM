@@ -159,7 +159,7 @@ fn a_file_copied_alone_keeps_its_precise_error() {
     assert_eq!(operation.item_states(), [ItemOutcome::Failed]);
 }
 
-/// Nothing goes on for a file of this computer: its disk is failing.
+/// A file of this computer is asked about, and stops the transfer when nobody answers.
 #[test]
 fn a_copy_from_a_folder_of_this_computer_still_stops() {
     let phone = Phone::plug(&["IMG_1.HEIC"]);

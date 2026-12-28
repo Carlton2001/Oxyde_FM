@@ -43,6 +43,7 @@ Real owned windows, fixed width, fitted height.
 
 - Windows: `configure_fixed_dialog` disables the owner and centers without move or resize; `follow_fixed_dialog_owner` recenters. Closing goes through `request_fixed_close`.
 - Linux: `WindowKind::Dialog` with `xdg_dialog_v1`; GPUI ignores the parent's input while the prompt exists.
+- The question about [an item that fails](../files/operations.md#items-that-fail) has the same look but leaves its owner usable (`locks_owner`), as the conflicts do: the item may have to be freed there.
 
 ## Focus and closing
 

@@ -1,0 +1,83 @@
+//! What a transfer planned, and what leaves the plan with an item it goes on without.
+use super::super::failures::{Failure, Failures, Next, Refusal};
+use super::super::questions::FailedStep;
+use super::super::{FileOpType, FileOperation};
+use crate::systems::source_directories::SourceDirectories;
+use crate::systems::source_selection::{SelectedFile, SelectedLink};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+#[derive(Default)]
+pub(super) struct Planned {
+    /// The folders to create, each after the one holding it, with their sources.
+    pub(super) directories: Vec<(PathBuf, PathBuf)>,
+    /// Each with its destination and whether it replaces one.
+    pub(super) links: Vec<(SelectedLink, PathBuf, bool)>,
+    pub(super) files: Vec<(SelectedFile, PathBuf, bool)>,
+}
+
+impl Planned {
+    pub(super) fn len(&self) -> usize {
+        self.directories.len() + self.links.len() + self.files.len()
+    }
+
+    /// Asks about the folder `source`, whose destination was refused. Left out, it takes with
+    /// it all it was to hold, and its source keeps everything.
+    pub(super) fn directory_refused(
+        &mut self,
+        op: &Arc<Mutex<FileOperation>>,
+        failures: &Failures,
+        directories: &[(PathBuf, PathBuf)],
+        (source, destination): (&Path, &Path),
+        refusal: Refusal,
+        source_directories: &mut SourceDirectories,
+    ) -> Result<Next, String> {
+        let apart = |path: &Path| !path.starts_with(source);
+        let others = op.lock().unwrap().sources.len() > 1
+            || self.files.iter().any(|(file, ..)| apart(file.path()))
+            || self.links.iter().any(|(link, ..)| apart(link.path()))
+            || directories
+                .iter()
+                .any(|(folder, _)| apart(folder) && !source.starts_with(folder));
+        let cause = refusal.message.clone();
+        let next = failures.decide(
+            Failure {
+                step: step(op),
+                source,
+                destination,
+                reading: false,
+                size: 0,
+                others,
+                refusal,
+            },
+            &|| false,
+        )?;
+        if next == Next::Again {
+            return Ok(next);
+        }
+        source_directories.forget(source);
+        let (files, links, bytes) = (
+            self.files.len(),
+            self.links.len(),
+            self.files.iter().map(|(file, ..)| file.size).sum::<u64>(),
+        );
+        self.files.retain(|(file, ..)| apart(file.path()));
+        self.links.retain(|(link, ..)| apart(link.path()));
+        let bytes = bytes - self.files.iter().map(|(file, ..)| file.size).sum::<u64>();
+        let mut operation = op.lock().unwrap();
+        let listed = operation.left_out_with(source, &cause);
+        let gone = files - self.files.len() + links - self.links.len() + listed;
+        // Counted as one, instead of all it was to hold.
+        operation.total_files = operation.total_files + 1 - gone;
+        operation.discount(bytes);
+        Ok(next)
+    }
+}
+
+/// What the transfer does to its items.
+pub(super) fn step(op: &Arc<Mutex<FileOperation>>) -> FailedStep {
+    match op.lock().unwrap().op_type {
+        FileOpType::Move => FailedStep::Move,
+        _ => FailedStep::Copy,
+    }
+}

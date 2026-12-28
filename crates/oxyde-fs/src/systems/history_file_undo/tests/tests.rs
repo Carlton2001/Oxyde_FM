@@ -122,15 +122,15 @@ fn trash_sidecars_require_durable_identity_before_undo_and_redo() {
         Some(vec![fixture.destination.to_string_lossy().into_owned()]);
     let proof = fixture.details.moved_file_identities.take().unwrap();
     assert!(
-        matches!(undo(&fixture.details), Err(CommandError::HistoryMove(failure))
+        matches!(undo(&mut fixture.details), Err(CommandError::HistoryMove(failure))
             if failure.issue == crate::models::error::HistoryMoveIssue::Unverified)
     );
     fixture.unchanged();
     fixture.details.moved_file_identities = Some(proof);
-    undo(&fixture.details).unwrap();
+    undo(&mut fixture.details).unwrap();
     fixture.details.moved_file_identities = None;
     assert!(
-        matches!(super::super::history_move_redo::redo(&fixture.details), Err(CommandError::HistoryMove(failure))
+        matches!(super::super::history_move_redo::redo(&mut fixture.details), Err(CommandError::HistoryMove(failure))
             if failure.issue == crate::models::error::HistoryMoveIssue::Unverified)
     );
     assert_eq!(fs::read(&fixture.original).unwrap(), b"moved content");
@@ -171,13 +171,13 @@ fn empty_directory_move() -> Fixture {
 
 #[test]
 fn move_directory_replacement_before_undo_is_preserved_and_original_can_retry() {
-    let fixture = empty_directory_move();
+    let mut fixture = empty_directory_move();
     let selected = fixture.destination.parent().unwrap();
     let saved = fixture.root.path().join("original-directory");
     fs::rename(selected, &saved).unwrap();
     fs::create_dir(selected).unwrap();
     assert!(
-        matches!(undo(&fixture.details), Err(CommandError::HistoryMove(failure))
+        matches!(undo(&mut fixture.details), Err(CommandError::HistoryMove(failure))
             if failure.issue == crate::models::error::HistoryMoveIssue::Changed)
     );
     assert!(selected.is_dir());
@@ -186,10 +186,10 @@ fn move_directory_replacement_before_undo_is_preserved_and_original_can_retry() 
     fs::remove_dir(selected).unwrap();
     fs::rename(&saved, selected).unwrap();
     for _ in 0..2 {
-        undo(&fixture.details).unwrap();
+        undo(&mut fixture.details).unwrap();
         assert!(fixture.original.parent().unwrap().join("child").is_dir());
         assert!(!selected.parent().unwrap().exists());
-        super::super::history_move_redo::redo(&fixture.details).unwrap();
+        super::super::history_move_redo::redo(&mut fixture.details).unwrap();
         assert!(selected.is_dir());
         assert!(!fixture.original.parent().unwrap().exists());
     }
@@ -205,7 +205,7 @@ fn move_directory_missing_proof_is_refused_before_any_effect() {
             fixture.details.copied_directory_identities = None;
         }
         assert!(
-            matches!(undo(&fixture.details), Err(CommandError::HistoryMove(failure))
+            matches!(undo(&mut fixture.details), Err(CommandError::HistoryMove(failure))
                 if failure.issue == crate::models::error::HistoryMoveIssue::Unverified)
         );
         assert!(fixture.destination.parent().unwrap().is_dir());
@@ -258,14 +258,14 @@ fn move_directory_replacement_after_planning_is_preserved_before_undo() {
 
 #[test]
 fn move_directory_restored_source_replacement_is_preserved_before_redo() {
-    let fixture = empty_directory_move();
-    undo(&fixture.details).unwrap();
+    let mut fixture = empty_directory_move();
+    undo(&mut fixture.details).unwrap();
     let source = fixture.original.parent().unwrap();
     let saved = fixture.root.path().join("original-source");
     fs::rename(source, &saved).unwrap();
     fs::create_dir(source).unwrap();
     assert!(
-        matches!(super::super::history_move_redo::redo(&fixture.details),
+        matches!(super::super::history_move_redo::redo(&mut fixture.details),
             Err(CommandError::HistoryMove(failure)) if failure.issue == crate::models::error::HistoryMoveIssue::Changed)
     );
     assert!(source.is_dir());
@@ -279,13 +279,13 @@ fn move_directory_restored_source_replacement_is_preserved_before_redo() {
         .exists());
     fs::remove_dir(source).unwrap();
     fs::rename(saved, source).unwrap();
-    super::super::history_move_redo::redo(&fixture.details).unwrap();
-    undo(&fixture.details).unwrap();
+    super::super::history_move_redo::redo(&mut fixture.details).unwrap();
+    undo(&mut fixture.details).unwrap();
 }
 
 #[test]
 fn move_directory_undo_rollback_refreshes_proofs_for_retry() {
-    let fixture = empty_directory_move();
+    let mut fixture = empty_directory_move();
     let child = fixture.destination.parent().unwrap();
     let parent = child.parent().unwrap();
     let ops = FaultIo {
@@ -300,9 +300,9 @@ fn move_directory_undo_rollback_refreshes_proofs_for_retry() {
     assert!(undo_with(&ops, &fixture.details).is_err());
     assert!(child.is_dir());
     assert!(!fixture.original.parent().unwrap().exists());
-    undo(&fixture.details).unwrap();
-    super::super::history_move_redo::redo(&fixture.details).unwrap();
-    undo(&fixture.details).unwrap();
+    undo(&mut fixture.details).unwrap();
+    super::super::history_move_redo::redo(&mut fixture.details).unwrap();
+    undo(&mut fixture.details).unwrap();
 }
 
 struct Fixture {
@@ -324,7 +324,7 @@ fn move_partial_output_identity_is_required_before_any_undo_effect() {
         } else {
             fixture.details.copied_file_identities = None;
         }
-        let error = undo(&fixture.details).unwrap_err();
+        let error = undo(&mut fixture.details).unwrap_err();
         let issue = if replace {
             crate::models::error::HistoryMoveIssue::Changed
         } else {

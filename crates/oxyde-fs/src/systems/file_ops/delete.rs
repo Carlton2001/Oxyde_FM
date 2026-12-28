@@ -2,10 +2,12 @@ use super::archives::archive_operations;
 use super::{FileOperation, FileOperationManager, OpStatus, RestoreNormalPriority};
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 #[cfg(target_os = "windows")]
 mod trash_batch;
+pub(super) mod undeleted;
+use undeleted::Undeleted;
 
 impl FileOperationManager {
     #[doc(hidden)]
@@ -58,7 +60,7 @@ impl FileOperationManager {
         let real_sources_arc = Arc::new(real_sources);
         let processed_files_atomic = Arc::new(AtomicUsize::new(0));
         let error_captured = Arc::new(Mutex::new(None));
-        let failures_captured: Arc<Mutex<Vec<(usize, String)>>> = Arc::new(Mutex::new(Vec::new()));
+        let undeleted = Arc::new(Undeleted::default());
 
         {
             let mut locked = op.lock().unwrap();
@@ -83,7 +85,7 @@ impl FileOperationManager {
             let turbo = turbo_flag.clone();
             let idx = current_index.clone();
             let idle = idle.clone();
-            let failures = failures_captured.clone();
+            let undeleted = undeleted.clone();
             let operation = op.clone();
 
             let handle = std::thread::spawn(move || {
@@ -128,7 +130,7 @@ impl FileOperationManager {
                     } else {
                         1
                     };
-                    let res = crate::systems::path_parents::remove(src, workers, &|| {
+                    let checkpoint = || {
                         while pause.load(Ordering::Relaxed) {
                             if cancel.load(Ordering::Relaxed) {
                                 return Err(std::io::Error::new(
@@ -146,7 +148,19 @@ impl FileOperationManager {
                         }
                         follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::High);
                         Ok(())
-                    });
+                    };
+                    let alone = total_items == 1;
+                    // One refused item must not leave the rest undeleted, in a folder too.
+                    let emptied = AtomicBool::new(true);
+                    let res = crate::systems::path_parents::remove(
+                        src,
+                        workers,
+                        &checkpoint,
+                        &|path, error| {
+                            emptied.store(false, Ordering::Relaxed);
+                            undeleted.keep(i, src, path, error, alone)
+                        },
+                    );
 
                     let res = match res {
                         Err(error)
@@ -159,42 +173,29 @@ impl FileOperationManager {
                         }
                         res => res,
                     };
-                    // An item already gone is deleted too: it counts as done, not left unprocessed.
-                    let succeeded = res.as_ref().map_or_else(
-                        |error| error.kind() == std::io::ErrorKind::NotFound,
-                        |_| true,
-                    );
-                    if let Err(e) = res {
-                        if e.kind() == std::io::ErrorKind::Interrupted
-                            && cancel.load(Ordering::Relaxed)
+                    let gone = match res {
+                        Ok(()) => emptied.into_inner(),
+                        // An item already gone is deleted too: it counts as done, not left unprocessed.
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::Interrupted
+                                && cancel.load(Ordering::Relaxed) =>
                         {
                             return Ok(());
                         }
-                        if e.kind() != std::io::ErrorKind::NotFound {
-                            // Keep going: one refused item must not leave the rest undeleted.
-                            log::warn!(target: super::FILE_OPS_LOG_TARGET, "delete_item_failed path={src:?} error={e}");
-                            let failure = match e.kind() {
-                                std::io::ErrorKind::PermissionDenied => {
-                                    crate::models::error::DeleteAccessDenied {
-                                        path: src.to_string_lossy().into_owned(),
-                                    }
-                                    .to_string()
-                                }
-                                std::io::ErrorKind::StorageFull if total_items == 1 => {
-                                    "error_disk_full".to_string()
-                                }
-                                _ => format!("Failed to delete {:?}: {}", src, e),
-                            };
-                            failures.lock().unwrap().push((i, failure));
-                            operation.lock().unwrap().item_failed(src);
-                            processed_files.fetch_add(1, Ordering::Relaxed);
-                            continue;
+                        Err(error) => {
+                            // Keep going with the rest of the selection.
+                            let _ = undeleted.keep(i, src, src, error, alone);
+                            false
                         }
+                    };
+                    let mut operation = operation.lock().unwrap();
+                    if gone {
+                        operation.item_complete(src);
+                    } else {
+                        operation.item_failed(src);
                     }
-
-                    if succeeded {
-                        operation.lock().unwrap().item_complete(src);
-                    }
+                    drop(operation);
                     processed_files.fetch_add(1, Ordering::Relaxed);
                 }
 
@@ -243,14 +244,7 @@ impl FileOperationManager {
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(());
         }
-        // Report failures in selection order, whichever worker hit them first.
-        let mut failures = std::mem::take(&mut *failures_captured.lock().unwrap());
-        failures.sort_by_key(|(index, _)| *index);
-        crate::models::error::DeleteBatchFailure::summarize(
-            total_items,
-            failures.into_iter().map(|(_, failure)| failure).collect(),
-        )
-        .and(portable)
+        undeleted.outcome(total_items).and(portable)
     }
 
     pub(super) fn perform_trash(
@@ -308,7 +302,7 @@ impl FileOperationManager {
                         let mut locked = op.lock().unwrap();
                         locked.item_failed(path);
                         locked.processed_files += 1;
-                        refused.push(error.to_string());
+                        refused.push((path.clone(), error.to_string()));
                     }
                 }
             }
@@ -398,7 +392,7 @@ impl FileOperationManager {
                         log::warn!(target: super::FILE_OPS_LOG_TARGET, "trash_item_failed path={source:?} error={failure}");
                         let mut locked = op.lock().unwrap();
                         locked.item_failed(source);
-                        failures.push(failure);
+                        failures.push((source.clone(), failure));
                         locked
                     }
                 };
