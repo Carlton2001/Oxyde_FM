@@ -74,26 +74,47 @@ pub(super) fn on_network(file: &File) -> bool {
     local(file) == Some(false)
 }
 
+/// Whether `file` is seen through the share of a WSL distribution, whose creation date is
+/// the older of the access and write dates: it moves when the file is read.
+pub(super) fn on_wsl(file: &File) -> bool {
+    on_network(file) && file_system_is(file, &["9P"])
+}
+
 /// Whether files written to the device by `write_out` only miss the flush of its
 /// cache, which one of them then asks for all: a local volume whose file system logs
 /// its metadata. Others flush each file completely: a server answers for its own
 /// device, and FAT and exFAT keep no log to replay after a power cut.
 pub(super) fn shares_device_flush(file: &File) -> bool {
-    #[repr(C)]
-    #[derive(Default)]
-    struct Attributes {
-        attributes: u32,
-        component_length: i32,
-        name_bytes: u32,
-        name: [u16; 32],
-    }
-    let mut system = Attributes::default();
+    local(file) == Some(true) && file_system_is(file, &["NTFS", "ReFS"])
+}
+
+/// Whether the volume of `file` may hold links, as far as it tells.
+pub(super) fn holds_links(file: &File) -> bool {
+    const FILE_SUPPORTS_REPARSE_POINTS: u32 = 0x80;
+    file_system(file).is_none_or(|it| it.attributes & FILE_SUPPORTS_REPARSE_POINTS != 0)
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct FileSystem {
+    attributes: u32,
+    component_length: i32,
+    name_bytes: u32,
+    name: [u16; 32],
+}
+
+fn file_system(file: &File) -> Option<FileSystem> {
+    let mut system = FileSystem::default();
     // FileFsAttributeInformation.
-    if local(file) != Some(true) || !volume_information(file, &mut system, 5) {
+    volume_information(file, &mut system, 5).then_some(system)
+}
+
+fn file_system_is(file: &File, known: &[&str]) -> bool {
+    let Some(system) = file_system(file) else {
         return false;
-    }
+    };
     let name = system.name.get(..system.name_bytes as usize / 2);
-    ["NTFS", "ReFS"]
+    known
         .iter()
         .any(|known| name.is_some_and(|name| known.encode_utf16().eq(name.iter().copied())))
 }

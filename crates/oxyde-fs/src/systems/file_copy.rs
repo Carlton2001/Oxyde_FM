@@ -296,7 +296,7 @@ fn copy_with_parents_checked(
     let checks_timer = Timer::start(Phase::Checks);
     progress(0)?;
     if replace {
-        check_replacement(&destination)?;
+        check_replacement(destination_parents.directory(), &destination)?;
     }
     drop(checks_timer);
     let reading = Reading::start(held_source, compare)?;
@@ -409,7 +409,7 @@ fn copy_with_parents_checked(
         false
     };
     if replace && !exclusive {
-        check_replacement(&destination)?;
+        check_replacement(destination_parents.directory(), &destination)?;
     }
     drop(checks_timer);
     let publish_timer =
@@ -479,10 +479,7 @@ pub(super) fn remove_verified_output_checked(
         }
     }
     let metadata = file.metadata()?;
-    if !metadata.is_file()
-        || platform().file_attributes(&metadata, "").2
-        || !expected.holds(&mut file)?
-    {
+    if !platform().is_ordinary_file(&file, &metadata) || !expected.holds(&mut file)? {
         return Err(io::Error::other(format!(
             "Copied output changed: {}",
             path.display()
@@ -491,26 +488,23 @@ pub(super) fn remove_verified_output_checked(
     platform().remove_copied_file(&file, &resolved)
 }
 
-pub(super) fn check_replacement(path: &Path) -> io::Result<()> {
+/// Whether `path`, in the held folder `parent`, may be replaced. A read-only file is as any
+/// other: the user agreed, as Explorer and Nautilus take it.
+pub(super) fn check_replacement(parent: &std::fs::File, path: &Path) -> io::Result<()> {
     let metadata = match std::fs::symlink_metadata(path) {
         // Removed since the conflict was answered: there is nothing left to replace, and
         // the publication creates the file instead of ending the whole operation.
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         result => result?,
     };
-    if !metadata.is_file()
-        || metadata.file_type().is_symlink()
-        || platform().file_attributes(&metadata, "").2
-    {
+    let served = || -> io::Result<bool> {
+        let file = platform().track_source_item(parent, path)?;
+        Ok(platform().is_ordinary_file(&file, &file.metadata()?))
+    };
+    if !metadata.is_file() || (platform().file_attributes(&metadata, "").2 && !served()?) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             crate::models::error::COPY_TARGET_NOT_REPLACEABLE,
-        ));
-    }
-    if metadata.permissions().readonly() {
-        return Err(io::Error::new(
-            io::ErrorKind::PermissionDenied,
-            "Copy target is readonly",
         ));
     }
     Ok(())

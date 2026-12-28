@@ -9,7 +9,9 @@ use crate::platform::{NewPortableFile, PortableSession, TrashTransferEntry};
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::source_directories::SourceDirectories;
-use crate::systems::source_selection::{SelectedEntry, SelectedFile, SelectionParents, SourceWalk};
+use crate::systems::source_selection::{
+    FoundLink, SelectedEntry, SelectedFile, SelectedLink, SelectionParents, SourceWalk,
+};
 use crate::utils::portable_path;
 use std::collections::HashSet;
 use std::fs::File;
@@ -28,6 +30,8 @@ struct Plan {
     /// Parents first.
     folders: Vec<String>,
     files: Vec<Outgoing>,
+    /// The links a move takes nowhere, which leave with their folder.
+    quiet: Vec<FoundLink>,
     bytes: u64,
     /// Destinations given so far, whose case a device does not tell apart.
     names: HashSet<String>,
@@ -68,6 +72,14 @@ impl Plan {
         let mut skipped = false;
         let mut walk = SourceWalk::new(selected);
         while let Some(entry) = walk.next(&mut || run.checkpoint())? {
+            let quiet = |link: &&SelectedLink| link.goes_quietly(&run.op.lock().unwrap().sources);
+            if let Some(link) = entry.link().filter(quiet) {
+                if moved.is_some() {
+                    self.quiet.push(link.clone().found());
+                }
+                skipped |= entry.path() == root;
+                continue;
+            }
             if entry.is_link() {
                 return Err(io::Error::other(format!(
                     "{PORTABLE_HOLDS_NO_LINK}: {:?}",
@@ -182,6 +194,7 @@ pub(super) fn run(
     }
     if is_move {
         let _removing = run.stages.enter(CopyStage::RemovingSource);
+        directories.leave_with(plan.quiet);
         directories
             .remove_empty(&mut || run.checkpoint(), &mut |directory, _| {
                 run.op.lock().unwrap().item_directory_removed(directory)

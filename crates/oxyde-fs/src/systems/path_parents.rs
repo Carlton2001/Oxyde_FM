@@ -81,10 +81,8 @@ fn move_opened_file(
         return Err(io::Error::other("Move source is not an ordinary file"));
     }
     if replace {
-        let target = std::fs::symlink_metadata(destination_parents.resolved_path(destination)?)?;
-        if !target.is_file() || platform().file_attributes(&target, "").2 {
-            return Err(io::Error::other("Move destination is not an ordinary file"));
-        }
+        let target = destination_parents.resolved_path(destination)?;
+        super::file_copy::check_replacement(destination_parents.directory(), &target)?;
     }
     checkpoint()?;
     destination_parents.rename(
@@ -276,23 +274,27 @@ mod tests {
     }
 
     #[test]
-    fn recursive_delete_reports_readonly_children_and_preserves_their_contents() {
+    fn recursive_delete_takes_readonly_items_and_leaves_their_attribute_to_other_names() {
         for workers in [1, 4] {
             let root = tempfile::tempdir().unwrap();
             let selected = root.path().join("selected");
-            std::fs::create_dir(&selected).unwrap();
-            let protected = selected.join("readonly");
+            let protected = selected.join("sub").join("readonly");
+            std::fs::create_dir_all(protected.parent().unwrap()).unwrap();
             std::fs::write(&protected, b"protected data").unwrap();
-            let mut permissions = std::fs::metadata(&protected).unwrap().permissions();
-            permissions.set_readonly(true);
-            std::fs::set_permissions(&protected, permissions).unwrap();
-            let error = remove(&selected, workers, &|| Ok(())).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
-            assert_eq!(std::fs::read(&protected).unwrap(), b"protected data");
-            let mut permissions = std::fs::metadata(&protected).unwrap().permissions();
-            permissions.set_readonly(false);
-            std::fs::set_permissions(protected, permissions).unwrap();
-            std::fs::rename(selected, root.path().join("released")).unwrap();
+            let outside = root.path().join("outside");
+            std::fs::hard_link(&protected, &outside).unwrap();
+            for path in [&protected, protected.parent().unwrap(), &selected] {
+                let mut permissions = std::fs::metadata(path).unwrap().permissions();
+                permissions.set_readonly(true);
+                std::fs::set_permissions(path, permissions).unwrap();
+            }
+            remove(&selected, workers, &|| Ok(())).unwrap();
+            assert!(!selected.exists());
+            assert_eq!(std::fs::read(&outside).unwrap(), b"protected data");
+            assert!(std::fs::metadata(&outside)
+                .unwrap()
+                .permissions()
+                .readonly());
         }
     }
     #[test]

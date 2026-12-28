@@ -46,4 +46,6 @@ mod unread_access;
 #[cfg(target_os = "linux")]
 mod whole_moves;
 #[cfg(target_os = "windows")]
+mod windows_links;
+#[cfg(target_os = "windows")]
 mod windows_whole_moves;

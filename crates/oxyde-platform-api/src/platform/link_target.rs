@@ -1,0 +1,46 @@
+//! What a link is, as transfers and the history keep it: its target is never followed.
+
+/// A link as its file system records it: the text of a Linux symbolic link, the reparse data
+/// of a Windows one (symbolic link, junction, mounted volume, link of WSL or of an
+/// application).
+#[derive(Clone, Debug)]
+pub struct LinkTarget {
+    data: Vec<u8>,
+    /// The Windows attributes a new link takes, zero elsewhere.
+    attributes: u32,
+}
+
+const HIDDEN: u32 = 0x2;
+const SYSTEM: u32 = 0x4;
+const DIRECTORY: u32 = 0x10;
+
+impl LinkTarget {
+    pub fn new(data: Vec<u8>, attributes: u32) -> Self {
+        Self { data, attributes }
+    }
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+    pub fn attributes(&self) -> u32 {
+        self.attributes
+    }
+    /// Whether Windows takes the link itself for a folder.
+    pub fn is_directory(&self) -> bool {
+        self.attributes & DIRECTORY != 0
+    }
+    /// A hidden system link to a folder, such as `My Music` in Documents: Windows keeps
+    /// those for the programs written before the folders had their present names, and
+    /// Explorer leaves them out of the copies.
+    pub fn is_compatibility(&self) -> bool {
+        const ALL: u32 = HIDDEN | SYSTEM | DIRECTORY;
+        self.attributes & ALL == ALL
+    }
+}
+
+/// The same kind of link to the same place. The other attributes may change.
+impl PartialEq for LinkTarget {
+    fn eq(&self, other: &Self) -> bool {
+        self.data == other.data && self.is_directory() == other.is_directory()
+    }
+}
+impl Eq for LinkTarget {}

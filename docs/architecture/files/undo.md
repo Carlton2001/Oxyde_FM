@@ -39,9 +39,9 @@ The journal records what each operation did (items created, moved or copied, wit
 - A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. Redo copies it again and leaves the source.
 - A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
-- Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low.
+- Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low. FAT and exFAT give a renamed file another identity: Undo then follows the new one.
 - One Undo or Redo runs at a time; further presses are ignored.
-- A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`, Linux only).
+- A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`).
 
 ### Proof of a copy
 

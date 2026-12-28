@@ -207,7 +207,8 @@ pub async fn rename_item_controlled_with_identity(
     if let Some((archive, internal)) = crate::systems::archive_workspace::virtual_source(&old_pb) {
         return crate::systems::archive_recovery::scope(|| {
             use crate::systems::archive_workspace::{
-                mutation_locks, mutation_operation, virtual_source, writable, ArchiveWorkspace,
+                check_writable, mutation_locks, mutation_operation, virtual_source,
+                ArchiveWorkspace,
             };
             use crate::systems::output_durability::Durability;
             let Some((target_archive, target_internal)) = virtual_source(&new_pb) else {
@@ -215,11 +216,12 @@ pub async fn rename_item_controlled_with_identity(
                     "Rename must stay inside the archive".into(),
                 ));
             };
-            if archive != target_archive || !writable(&archive) {
-                return Err(CommandError::ArchiveError(
-                    "This archive format is read-only".into(),
+            if archive != target_archive {
+                return Err(CommandError::PathError(
+                    "Rename must stay inside the archive".into(),
                 ));
             }
+            check_writable(&archive).map_err(CommandError::ArchiveError)?;
             let locks = mutation_locks([archive.clone()]).map_err(CommandError::ArchiveError)?;
             let operation = mutation_operation(&quality);
             operation.lock().unwrap().cancel_flag = cancel;

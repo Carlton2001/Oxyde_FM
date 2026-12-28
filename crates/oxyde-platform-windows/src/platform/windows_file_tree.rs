@@ -47,16 +47,19 @@ struct Directory {
     path: PathBuf,
     /// Some of what it holds stays, already reported, and so does the folder.
     holds: bool,
+    /// The folder holding it, where its removal has to be confirmed.
+    parent: Option<File>,
 }
 
 impl Directory {
-    fn new(object: File, reader: File, path: PathBuf) -> Self {
+    fn new(object: File, reader: File, path: PathBuf, parent: Option<File>) -> Self {
         Self {
             object,
             reader,
             names: Names::new(WALK_BUFFER),
             path,
             holds: false,
+            parent,
         }
     }
 
@@ -67,7 +70,11 @@ impl Directory {
         }
         drop(self.reader);
         checkpoint()?;
-        match super::windows_file_moves::remove(&self.object) {
+        let removed = match &self.parent {
+            Some(parent) => remove_confirmed(parent, &self.path, self.object),
+            None => super::windows_file_moves::remove(&self.object),
+        };
+        match removed {
             Ok(()) => Ok(true),
             Err(error) => refused(&self.path, error).map(|()| false),
         }
@@ -235,13 +242,15 @@ pub(super) fn remove(
         .ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
     let selected = open_for_delete(parent, leaf)?;
     let metadata = selected.metadata()?;
+    let unsure = super::windows_copy_flush::on_wsl(parent);
     // Do not enumerate a selected junction or symlink, even when it is a directory.
     if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
         checkpoint()?;
-        return super::windows_file_moves::remove(&selected);
+        return remove_leaf(parent, leaf, selected, unsure);
     }
     let reader = directory_reader(parent, leaf)?;
-    let root = Directory::new(selected, reader, path.to_path_buf());
+    let above = unsure.then(|| parent.try_clone()).transpose()?;
+    let root = Directory::new(selected, reader, path.to_path_buf(), above);
     if workers <= 1 {
         return traverse(root, checkpoint, refused).map(|_| ());
     }
@@ -329,6 +338,22 @@ fn remove_parallel(
     root.finish(checkpoint, refused).map(|_| ())
 }
 
+/// Removes a file or a link opened as `name` in its retained parent, whose server may be
+/// `unsure`.
+fn remove_leaf(parent: &File, name: &std::ffi::OsStr, file: File, unsure: bool) -> io::Result<()> {
+    if unsure {
+        return remove_confirmed(parent, Path::new(name), file);
+    }
+    super::windows_file_moves::remove(&file)
+}
+
+fn remove_confirmed(parent: &File, path: &Path, object: File) -> io::Result<()> {
+    let identity = super::windows_archive_source::identity(&object)?;
+    super::windows_file_moves::remove(&object)?;
+    drop(object);
+    super::windows_archive_source::confirm_removal(parent, path, identity)
+}
+
 fn open_for_delete(parent: &File, leaf: &std::ffi::OsStr) -> io::Result<File> {
     super::windows_no_reparse::open_entry(
         parent,
@@ -373,14 +398,17 @@ fn next_child(
                 match directory_reader(&directory.object, &name) {
                     Ok(reader) => {
                         let path = directory.path.join(&name);
-                        return Ok(Step::Enter(Directory::new(child, reader, path)));
+                        let above = &directory.parent;
+                        let above = above.is_some().then(|| directory.object.try_clone());
+                        let child = Directory::new(child, reader, path, above.transpose()?);
+                        return Ok(Step::Enter(child));
                     }
                     Err(error) => Err(error),
                 }
             }
             Ok(_) => {
                 checkpoint()?;
-                super::windows_file_moves::remove(&child)
+                remove_leaf(&directory.object, &name, child, directory.parent.is_some())
             }
         },
     };

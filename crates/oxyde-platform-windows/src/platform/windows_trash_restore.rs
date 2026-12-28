@@ -573,6 +573,17 @@ mod tests {
     #[test]
     fn native_restore_reports_success_when_only_metadata_cleanup_is_refused() {
         let fixture = Fixture::new("selected.txt", 2);
+        let mut selection = Selection::new(&fixture.item).unwrap();
+        // Without the right to delete.
+        selection.metadata = fs::File::open(&fixture.sidecar).unwrap();
+        selection.restore(&mut || Ok(())).unwrap();
+        assert!(!fixture.source.exists());
+        assert!(fixture.sidecar.exists());
+        assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
+    }
+    #[test]
+    fn native_restore_takes_read_only_metadata_and_leaves_its_other_name() {
+        let fixture = Fixture::new("selected.txt", 2);
         let linked = fixture._root.path().join("independent-metadata-link");
         fs::hard_link(&fixture.sidecar, &linked).unwrap();
         let original_bytes = fs::read(&linked).unwrap();
@@ -586,7 +597,7 @@ mod tests {
         result.unwrap();
         assert!(readonly);
         assert!(!fixture.source.exists());
-        assert!(fixture.sidecar.exists());
+        assert!(!fixture.sidecar.exists());
         assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
         assert_eq!(fs::read(linked).unwrap(), original_bytes);
     }

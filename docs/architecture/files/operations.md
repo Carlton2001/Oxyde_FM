@@ -98,14 +98,25 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 - One mechanism serves planning, folders, links, renames, copy workers and the removal of the sources: `file_ops/failures.rs` decides, `file_ops/questions.rs` holds the question. The interface polls `failed_item` and answers with `answer_failure` (`app/failed_items.rs`, `components/failed_item_dialog.rs`).
 - One question shows at a time, all operations included. The other workers of a Turbo copy go on meanwhile. The duration leaves the wait out, and the operation shows "Waiting for an answer".
 - Asked only when the interface queued the transfer (`FileOperation::asking_about_failures`), its retries included. Nobody answers a Redo, a history check or a benchmark: a failure stops them. So does one in a transfer to or from an archive, complete or refused.
-- Never asked, the operation stops at once: a full disk or quota, a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities. Links and special files inside a selected folder are still refused as a whole (`concerns_all`).
+- Never asked, the operation stops at once: a full disk or quota, a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities.
+- Asked without Retry, which could not succeed: a special file, a kind of [link](links.md) that cannot be made again, a link going to a volume that holds none. Alone, such an item is refused at once.
 - A file over 4 GiB on FAT is answered as a full disk by the system: `Platform::largest_file` tells it apart, and only that file is asked about. A name the target refuses, such as `a:b` on FAT, is an invalid argument for Linux: `failures.rs::refused_name` words it.
 - A folder that cannot be listed or created counts as one item, with what it holds. A selected item alone is retried or cancelled, not skipped.
 - Retry selects the item again through its held parent: a program may have saved it meanwhile by replacing the file, as Office does. A folder left out takes with it what was already left out below: Retry then takes it whole.
-- A move between volumes checks that a source can be removed before copying it (`CopiedSource::stays`). If the removal is refused later, skipping keeps the verified copy and the source. Retry is not offered for a source written or replaced since its copy (`MOVED_SOURCE_CHANGED`): it would be refused each time.
+- A move between volumes checks that a source can be removed before copying it (`CopiedSource::stays`). If the removal is refused later, skipping keeps the verified copy and the source. The server of a WSL distribution refuses without telling: the name is read again after each removal of a file or folder, by Undo too, once its handles are closed (`Platform::confirm_removal`). Only an answer that shows the item gone or replaced counts as a removal. Retry is not offered for a source written or replaced since its copy (`MOVED_SOURCE_CHANGED`): it would be refused each time.
 - A worker finishes its batch of [flushed copies](#durability) before it asks: only the item in question waits, on both sides. A source is removed only if its copy still has its name at the destination (`Platform::leads_to`), checked after any pause; otherwise the source stays and is listed as left out.
 - On Windows, the handle kept on the copy fixes its name, except on a server: a program inside a WSL distribution can delete it. One replaced there goes unnoticed, as WSL finds what a handle holds by its name.
 - What was skipped leaves no partial file; in a move, its source and the folders holding it stay. Undo and Redo cover what was done.
+
+## Read-only files on Windows
+
+As in Explorer, the attribute protects from changes, not from the user's own decisions: a permanent deletion, a move to another volume and a replacement agreed to take read-only files without a further question. A Git repository holds hundreds.
+
+- Hard links share their attributes. `windows_file_moves::remove` therefore asks Windows to ignore the attribute (`FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`), so that the other names keep it. Where the file system does not know that request, as FAT, exFAT and some servers, the attribute is cleared on the held file just before its removal, and put back if it is refused or on the names left. Replacements do the same.
+- An archive marked read-only is the exception: nothing is added to it nor taken from it, as in Explorer and File Roller (`check_writable`, on Linux too). A rebuilt archive would be another file, without the mark.
+- Copies keep the attribute, for Undo and Redo too. A copied folder keeps read-only, hidden, system, archive and not indexed (`restore_directory_attributes`), not its dates, as in Explorer.
+
+On Linux, only the rights of the folder count, as for `rm -f` and Nautilus.
 
 ## Per-item results
 

@@ -70,3 +70,22 @@ fn operation_item_labels_select_by_numeric_count() {
         }
     }
 }
+
+#[test]
+fn the_way_back_from_the_trash_speaks_of_one_item_or_of_several() {
+    for (language, one, several) in [
+        (Language::French, "le restaurer", "les restaurer"),
+        (Language::English, "restore it", "restore them"),
+        (Language::German, "können es", "können sie"),
+        (Language::Spanish, "restaurarlo desde", "restaurarlos desde"),
+        (Language::Italian, "ripristinarlo", "ripristinarli"),
+    ] {
+        let i18n = I18n::for_language(language);
+        for (count, expected) in [(1, one), (2, several), (1000, several)] {
+            let mut args = FluentArgs::new();
+            args.set("count", count);
+            let text = i18n.text_with_args(Message::DeleteRestoreHint, &args);
+            assert!(text.contains(expected), "{language:?}, {count}: {text}");
+        }
+    }
+}

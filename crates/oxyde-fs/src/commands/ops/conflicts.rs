@@ -54,22 +54,20 @@ pub(super) fn check_conflicts_real(
 }
 
 // A broken link still takes its name: publishing there would be refused, so
-// the user is asked. Outside Windows a link is also copied as a link, and a link
-// to a folder is one item rather than a merged folder.
+// the user is asked.
 fn occupied(path: &std::path::Path) -> bool {
     path.symlink_metadata().is_ok()
 }
-#[cfg(not(target_os = "windows"))]
-fn copied_as_link(path: &std::path::Path) -> bool {
-    path.symlink_metadata()
-        .is_ok_and(|metadata| metadata.file_type().is_symlink())
-}
-#[cfg(target_os = "windows")]
-fn copied_as_link(_path: &std::path::Path) -> bool {
-    false
+
+/// Whether `target` holds the name of `source`, an item of a chosen folder. Transfers never
+/// ask about a hidden system link to a folder there (`My Music` in Documents).
+fn conflicting(source: &std::path::Path, target: &std::path::Path) -> bool {
+    let quiet =
+        |entry: crate::models::FileEntry| entry.is_junction && entry.is_hidden && entry.is_system;
+    occupied(target) && !get_file_entry_from_path(source).is_ok_and(quiet)
 }
 
-/// Folders nested deeper are not compared, which also bounds a loop through a junction.
+/// Folders nested deeper are not compared.
 const MAX_CONFLICT_DEPTH: usize = 128;
 
 fn add_conflict_recursive(
@@ -83,7 +81,8 @@ fn add_conflict_recursive(
     let mut target_entry = get_file_entry_from_path(target_path)?;
     source_entry.name = target_entry.name.clone();
 
-    if source_entry.is_dir && !copied_as_link(source_path) {
+    // A link is copied as a link: one to a folder is one item rather than a merged folder.
+    if source_entry.is_dir && !source_entry.is_symlink {
         summaries.get(source_path).apply(&mut source_entry);
         summaries.get(target_path).apply(&mut target_entry);
 
@@ -120,7 +119,7 @@ fn add_conflict_recursive(
             let entry_name = entry.file_name();
             let target_child_path = target_in(target_path, &entry_name);
 
-            if occupied(&target_child_path) {
+            if conflicting(&entry_path, &target_child_path) {
                 add_conflict_recursive(
                     &entry_path,
                     &target_child_path,

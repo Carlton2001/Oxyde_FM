@@ -713,6 +713,53 @@ fn a_completed_update_reports_a_retained_backup_instead_of_silent_success() {
 }
 
 #[test]
+#[allow(clippy::permissions_set_readonly_false)]
+fn an_archive_marked_read_only_is_never_replaced() {
+    let _slot = slot();
+    use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
+    native(|| {
+        for marked_meanwhile in [false, true] {
+            let temp = tempfile::tempdir().unwrap();
+            let archive = temp.path().join("protected.zip");
+            zip(&archive, "original", b"safe", false);
+            let before = fs::read(&archive).unwrap();
+            let mark = |archive: &Path, read_only| {
+                let mut permissions = fs::metadata(archive)?.permissions();
+                permissions.set_readonly(read_only);
+                fs::set_permissions(archive, permissions)
+            };
+            if !marked_meanwhile {
+                mark(&archive, true).unwrap();
+            }
+            let result = with_hook_for_tests(
+                move |stage, _, archive| {
+                    if marked_meanwhile && stage == Stage::BeforeOriginalCheck {
+                        mark(archive, true)?;
+                    }
+                    Ok(())
+                },
+                || {
+                    oxyde_archive::commands::archive::create_archive_directory_with_quality(
+                        &archive.join("new"),
+                        "fast",
+                    )
+                },
+            );
+            let error = result.unwrap_err().to_string();
+            assert!(
+                error.contains(oxyde_core::models::error::ARCHIVE_READ_ONLY),
+                "{error}"
+            );
+            assert_eq!(fs::read(&archive).unwrap(), before);
+            assert!(fs::metadata(&archive).unwrap().permissions().readonly());
+            // Neither a rebuild nor a backup is left beside it.
+            assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+            mark(&archive, false).unwrap();
+        }
+    });
+}
+
+#[test]
 fn interrupted_preparation_leaves_every_original_archive_unchanged() {
     let _slot = slot();
     use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};

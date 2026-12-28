@@ -85,7 +85,7 @@ fn copy_identity_is_rechecked_after_planning_before_the_native_move() {
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             if from == self.selected {
@@ -351,7 +351,7 @@ fn move_partial_output_is_rechecked_after_planning_and_completed_moves_roll_back
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             if from == self.partial {
@@ -394,7 +394,7 @@ fn move_undo_rechecks_identity_after_plan_before_publication() {
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             fs::rename(from, &self.0)?;
@@ -544,7 +544,7 @@ impl<F: Fn(&Path) -> io::Result<()>> UndoIo for FaultIo<F> {
         to: &Path,
         proof: &Proof,
         parents: (&HeldParents, &HeldParents),
-        identity: Option<HistoryFileIdentity>,
+        identity: &mut Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
     ) -> io::Result<Proof> {
         NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
@@ -619,7 +619,7 @@ fn undo_keeps_a_directory_absent_from_the_initial_capture() {
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             let proof = NativeIo.move_file(from, to, proof, parents, identity, journal_identity)?;
@@ -935,7 +935,7 @@ fn undo_directory_creation_stays_in_the_initial_junction_parent() {
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             NativeIo.move_file(from, to, proof, parents, identity, journal_identity)
@@ -1074,7 +1074,7 @@ fn source_directory_error_removes_only_parents_created_by_undo() {
             to: &Path,
             proof: &Proof,
             parents: (&HeldParents, &HeldParents),
-            identity: Option<HistoryFileIdentity>,
+            identity: &mut Option<HistoryFileIdentity>,
             journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
         ) -> io::Result<Proof> {
             NativeIo.move_file(from, to, proof, parents, identity, journal_identity)

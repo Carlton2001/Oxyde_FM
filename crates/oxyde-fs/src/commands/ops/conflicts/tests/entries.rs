@@ -76,6 +76,48 @@ fn links_conflict_as_single_items_including_broken_targets() {
 
 #[cfg(windows)]
 #[test]
+fn a_link_to_a_folder_is_one_item_and_those_kept_for_old_programs_are_not_asked_about() {
+    use crate::platform::{platform, windows_reparse_tests::junction, LinkTarget};
+    use std::path::Path;
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let target = root.path().join("target");
+    std::fs::create_dir_all(target.join("source/link/child")).unwrap();
+    std::fs::create_dir_all(source.join("child")).unwrap();
+    // Entered, each would lead back here.
+    junction(&source.join("link"), &source);
+    let held = crate::systems::path_parents::HeldParents::new(&source.join("link")).unwrap();
+    let link = platform()
+        .track_source_item(held.directory(), &source.join("link"))
+        .unwrap();
+    let data = platform()
+        .source_link_target(&link, &link.metadata().unwrap())
+        .unwrap()
+        .unwrap();
+    // Hidden, system and directory.
+    let hidden = LinkTarget::new(data.data().to_vec(), 0x16);
+    for folder in [&source, &target.join("source")] {
+        let music = folder.join("My Music");
+        let held = crate::systems::path_parents::HeldParents::new(&music).unwrap();
+        platform()
+            .create_link(held.directory(), &music, &hidden, false)
+            .unwrap();
+    }
+    let names = |paths: &[&Path], target: &Path| -> Vec<String> {
+        let paths = paths.iter().map(|path| path.to_string_lossy().into());
+        let target = target.to_string_lossy().into_owned();
+        let conflicts = check_conflicts_real(paths.collect(), target).unwrap();
+        conflicts.into_iter().map(|it| it.name).collect()
+    };
+    assert_eq!(names(&[&source], &target), ["source", "link"]);
+    let (music, link) = (source.join("My Music"), source.join("link"));
+    let folder = target.join("source");
+    assert_eq!(names(&[&music, &link], &folder), ["My Music", "link"]);
+    assert_eq!(names(&[&music], &folder), ["My Music"]);
+}
+
+#[cfg(windows)]
+#[test]
 fn a_broken_link_at_the_destination_is_a_conflict_on_windows_too() {
     let root = tempfile::tempdir().unwrap();
     let (source, target) = (root.path().join("source"), root.path().join("target"));

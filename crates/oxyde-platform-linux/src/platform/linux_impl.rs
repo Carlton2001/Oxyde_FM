@@ -276,7 +276,7 @@ impl Platform for LinuxPlatform {
         &self,
         captured: &std::fs::File,
         metadata: &std::fs::Metadata,
-    ) -> Option<std::io::Result<std::path::PathBuf>> {
+    ) -> Option<std::io::Result<super::LinkTarget>> {
         metadata
             .file_type()
             .is_symlink()
@@ -286,7 +286,7 @@ impl Platform for LinuxPlatform {
         &self,
         parent: &std::fs::File,
         path: &std::path::Path,
-        target: &std::path::Path,
+        target: &super::LinkTarget,
         replace: bool,
     ) -> std::io::Result<std::fs::File> {
         super::linux_links::create(parent, path, target, replace)

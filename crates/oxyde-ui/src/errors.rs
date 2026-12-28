@@ -135,6 +135,12 @@ pub fn rename_message(error: &CommandError) -> Message {
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
         return Message::ArchiveSourceChanged;
     }
+    if error
+        .to_string()
+        .contains(oxyde_core::models::error::ARCHIVE_READ_ONLY)
+    {
+        return Message::ArchiveReadOnly;
+    }
     match oxyde_core::models::error::ArchivePasswordFailure::from_message(&error.to_string()) {
         Some(oxyde_core::models::error::ArchivePasswordFailure::Required) => {
             return Message::ArchivePasswordRequired

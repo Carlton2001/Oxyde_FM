@@ -27,7 +27,7 @@ pub(in crate::systems) fn transfer_with(
     after_copy: &mut dyn FnMut() -> Result<(), String>,
 ) -> Result<(), String> {
     use crate::systems::archive_workspace::{
-        lock_for_operation, mutation_locks, virtual_destination, virtual_source, writable,
+        check_writable, lock_for_operation, mutation_locks, virtual_destination, virtual_source,
         ArchiveWorkspace, ArchiveWorkspaces, Rebuild,
     };
 
@@ -36,14 +36,10 @@ pub(in crate::systems) fn transfer_with(
     let target_archive = virtual_destination(&target)
         .map(|(archive, _)| std::fs::canonicalize(archive).map_err(|e| e.to_string()))
         .transpose()?;
-    if target_archive.as_ref().is_some_and(|p| !writable(p))
-        || (is_move
-            && sources
-                .iter()
-                .filter_map(|p| virtual_source(p))
-                .any(|(archive, _)| !writable(&archive)))
-    {
-        return Err("This archive format is read-only".into());
+    target_archive.as_deref().map_or(Ok(()), check_writable)?;
+    if is_move {
+        let mut archives = sources.iter().filter_map(|path| virtual_source(path));
+        archives.try_for_each(|(archive, _)| check_writable(&archive))?;
     }
     if target_archive.as_ref().is_some_and(|archive| {
         sources
@@ -297,13 +293,11 @@ fn remove_archive_entries(
     entries: &[(PathBuf, String)],
 ) -> Result<(), String> {
     use crate::systems::archive_workspace::{
-        lock_for_operation, mutation_locks, writable, ArchiveWorkspace,
+        check_writable, lock_for_operation, mutation_locks, ArchiveWorkspace,
     };
     let locks = mutation_locks([archive.clone()])?;
     let _lock = lock_for_operation(&locks[0], op)?;
-    if !writable(&archive) {
-        return Err("This archive format is read-only".into());
-    }
+    check_writable(&archive)?;
     FileOperationManager::archive_checkpoint(op)?;
     let workspace = ArchiveWorkspace::open_for_operation(archive, op, Durability::View)?;
     {

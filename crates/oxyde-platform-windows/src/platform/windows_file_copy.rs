@@ -360,7 +360,7 @@ pub(super) fn copy(
         .or(source_guard.as_ref())
         .expect("copy source is held");
     let metadata = source_file.metadata()?;
-    if !metadata.is_file() || super::platform().file_attributes(&metadata, "").2 {
+    if !super::platform().is_ordinary_file(source_file, &metadata) {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
             "Copy source is not an ordinary file",

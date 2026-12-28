@@ -100,3 +100,76 @@ fn malformed_entries_are_refused() {
     truncated.extend_from_slice(&[0, 0, 1, 0]);
     assert!(read(truncated).is_err());
 }
+
+/// A folder of a distribution without the right to write until dropped, even by a failure:
+/// cleaning up would otherwise never end.
+struct Protected<'a> {
+    distribution: &'a str,
+    folder: String,
+}
+
+impl<'a> Protected<'a> {
+    fn new(distribution: &'a str, folder: String) -> Self {
+        let protected = Self {
+            distribution,
+            folder,
+        };
+        assert!(protected.allow("555"));
+        protected
+    }
+    fn allow(&self, mode: &str) -> bool {
+        let done = std::process::Command::new("wsl.exe")
+            .args(["-d", self.distribution, "--exec", "chmod", mode])
+            .arg(&self.folder)
+            .status();
+        done.is_ok_and(|status| status.success())
+    }
+}
+
+impl Drop for Protected<'_> {
+    fn drop(&mut self) {
+        self.allow("755");
+    }
+}
+
+/// Its server accepts to remove what the distribution then keeps.
+#[test]
+#[ignore = "requires OXYDE_TEST_WSL, the name of a WSL distribution"]
+fn native_folders_wsl_keeps_are_reported() {
+    let distribution = std::env::var("OXYDE_TEST_WSL").expect("set OXYDE_TEST_WSL");
+    let shared = format!(r"\\wsl.localhost\{distribution}\var\tmp");
+    for workers in [1, 4] {
+        let root = tempfile::tempdir_in(&shared).unwrap();
+        let tree = root.path().join("tree");
+        std::fs::create_dir_all(tree.join("kept/empty")).unwrap();
+        std::fs::create_dir_all(tree.join("gone/empty")).unwrap();
+        let name = root.path().file_name().unwrap().to_str().unwrap();
+        let _kept = Protected::new(&distribution, format!("/var/tmp/{name}/tree/kept"));
+        let parent = open_directory(root.path());
+        let reported = Mutex::new(Vec::new());
+        remove(&parent, &tree, workers, &|| Ok(()), &|path, error| {
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+            reported.lock().unwrap().push(path.to_path_buf());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(reported.into_inner().unwrap(), [tree.join("kept/empty")]);
+        assert!(tree.join("kept/empty").is_dir());
+        assert!(!tree.join("gone").exists());
+        // A folder selected itself.
+        let kept = open_directory(&tree.join("kept"));
+        let reported = Mutex::new(Vec::new());
+        remove(
+            &kept,
+            &tree.join("kept/empty"),
+            workers,
+            &|| Ok(()),
+            &|path, _| {
+                reported.lock().unwrap().push(path.to_path_buf());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(reported.into_inner().unwrap().len(), 1);
+    }
+}

@@ -361,9 +361,9 @@ fn verified_copy_cleanup_preserves_readonly_foreign_hardlink_attributes() {
         preserved,
         "verified copy cleanup changed the foreign hardlink attributes"
     );
-    assert!(result.is_err());
+    result.unwrap();
     assert_eq!(fs::read(&witness).unwrap(), b"same verified data");
-    assert_eq!(fs::read(&output).unwrap(), b"same verified data");
+    assert!(!output.exists());
 }
 
 #[test]

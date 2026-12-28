@@ -509,6 +509,44 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<usize> {
         super::windows_file_copy::read_at(file, buffer, offset)
     }
+    fn source_link_target(
+        &self,
+        captured: &std::fs::File,
+        metadata: &std::fs::Metadata,
+    ) -> Option<std::io::Result<super::LinkTarget>> {
+        super::windows_links::target(captured, metadata)
+    }
+    fn is_ordinary_file(&self, file: &std::fs::File, metadata: &std::fs::Metadata) -> bool {
+        metadata.is_file()
+            && (!self.file_attributes(metadata, "").2 || super::windows_links::is_served(file))
+    }
+    fn create_link(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        target: &super::LinkTarget,
+        replace: bool,
+    ) -> std::io::Result<std::fs::File> {
+        super::windows_links::create(parent, path, target, replace)
+    }
+    fn rename_link(
+        &self,
+        source_parent: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        destination: &std::path::Path,
+        replace: bool,
+    ) -> std::io::Result<std::fs::File> {
+        super::windows_links::rename(source_parent, source, parent, destination, replace)
+    }
+    fn remove_link(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        verify: &mut dyn FnMut(&std::fs::File) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
+        super::windows_links::remove(parent, path, verify)
+    }
     fn open_rename_item(
         &self,
         parent: &std::fs::File,
@@ -531,7 +569,7 @@ impl Platform for WindowsPlatform {
         file: &std::fs::File,
         _path: &std::path::Path,
     ) -> std::io::Result<()> {
-        super::windows_copy_staging::remove_output(file)
+        super::windows_file_moves::remove(file)
     }
     fn rename_operation_file(
         &self,
@@ -666,6 +704,21 @@ impl Platform for WindowsPlatform {
         _path: &std::path::Path,
     ) -> std::io::Result<()> {
         super::windows_file_moves::remove(file)
+    }
+    fn restore_directory_attributes(
+        &self,
+        directory: &std::fs::File,
+        source: &super::DirectoryAttributes,
+    ) -> std::io::Result<()> {
+        super::windows_file_moves::restore_directory(directory, &source.metadata)
+    }
+    fn confirm_removal(
+        &self,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+        removed: super::FileIdentity,
+    ) -> std::io::Result<()> {
+        super::windows_archive_source::confirm_removal(parent, path, removed)
     }
     fn remove_open_empty_directory(
         &self,

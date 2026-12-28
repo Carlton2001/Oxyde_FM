@@ -15,12 +15,14 @@ pub use viewer_media::{
 };
 mod clipboard_image;
 mod file_clipboard;
+mod link_target;
 mod portable;
 mod quick_access;
 mod remote;
 mod volumes;
 pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
+pub use link_target::LinkTarget;
 pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
@@ -90,8 +92,9 @@ pub enum SystemExecutable {
 /// Opaque identity of an opened file or directory. Keep a handle alive while comparing it
 /// across an operation so a deleted file's identifier cannot be reused. On Windows, `kind`
 /// gives the source: 1 the 128-bit file ID, 2 the 64-bit index, 3 a volume root without ID,
-/// 4 the path, on a network volume that provides no ID (WebDAV). On Linux, 3 is the inode
-/// and 5 the inode of a folder whose creation time renames inside it reset (exFAT).
+/// 4 the path, on a network volume that provides no ID (WebDAV), 5 the ID of a file of WSL,
+/// whose creation date moves when it is read. On Linux, 3 is the inode and 5 the inode of a
+/// folder whose creation time renames inside it reset (exFAT).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct FileIdentity {
     volume: u64,
@@ -1036,22 +1039,28 @@ pub trait Platform: Send + Sync {
         directory: &std::fs::File,
         visitor: &mut dyn FnMut(std::ffi::OsString) -> std::io::Result<()>,
     ) -> std::io::Result<()>;
-    /// Target of a captured symbolic link that transfers copy as a link. `None`
-    /// keeps the entry refused, as Windows does for every reparse point.
+    /// The captured link, when transfers copy it as a link. `None` for any other item,
+    /// and for the reparse points Windows gives another meaning, which stay refused.
     fn source_link_target(
         &self,
         _captured: &std::fs::File,
         _metadata: &std::fs::Metadata,
-    ) -> Option<std::io::Result<std::path::PathBuf>> {
+    ) -> Option<std::io::Result<LinkTarget>> {
         None
     }
-    /// Create a symbolic link in the held parent and return the link itself.
-    /// `replace` swaps it in over an existing non-directory in one rename.
+    /// Whether an open file holds content of its own: a link, a socket or a device does not.
+    /// On Windows, a deduplicated file or one kept elsewhere does, given by its driver.
+    fn is_ordinary_file(&self, _file: &std::fs::File, metadata: &std::fs::Metadata) -> bool {
+        metadata.is_file()
+    }
+    /// Create a link in the held parent and return the link itself. `replace` swaps it
+    /// in over an existing file or link in one rename. Fails with `LINKS_NOT_HELD` or
+    /// `LINK_RIGHT_MISSING` where the volume or the system allows none.
     fn create_link(
         &self,
         _parent: &std::fs::File,
         _path: &std::path::Path,
-        _target: &std::path::Path,
+        _target: &LinkTarget,
         _replace: bool,
     ) -> std::io::Result<std::fs::File> {
         Err(std::io::ErrorKind::Unsupported.into())
@@ -1189,7 +1198,7 @@ pub trait Platform: Send + Sync {
     ) -> std::io::Result<()> {
         Ok(())
     }
-    /// Delete the held copy, clearing readonly only by handle and for a single link on Windows.
+    /// Delete the held copy, read-only or not.
     fn remove_copied_file(
         &self,
         file: &std::fs::File,
@@ -1306,7 +1315,7 @@ pub trait Platform: Send + Sync {
         Ok(ExtendedAttributes::default())
     }
     /// Give a directory created by a copy the attributes of its source, once its
-    /// content is in place. Its owner keeps full access. Windows keeps its own.
+    /// content is in place. Its owner keeps full access. No date on Windows, as Explorer.
     fn restore_directory_attributes(
         &self,
         _directory: &std::fs::File,
@@ -1387,6 +1396,17 @@ pub trait Platform: Send + Sync {
     /// Removes the opened source after a verified copy has been published.
     fn remove_open_file(&self, file: &std::fs::File, path: &std::path::Path)
         -> std::io::Result<()>;
+    /// Makes sure that the name of an object just removed, all its handles closed, is free in
+    /// the held `parent`: some servers refuse without telling. A failure does not prove that
+    /// the object is still there.
+    fn confirm_removal(
+        &self,
+        _parent: &std::fs::File,
+        _path: &std::path::Path,
+        _removed: FileIdentity,
+    ) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Remove an opened ordinary directory only when the kernel finds it empty.
     /// Windows deletes that held object, without a path reopen or recursive removal.
     fn remove_open_empty_directory(

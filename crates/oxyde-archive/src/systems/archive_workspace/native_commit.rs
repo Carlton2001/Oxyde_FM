@@ -38,9 +38,7 @@ impl ArchiveWorkspace {
         let _io_cancellation =
             crate::systems::archive_io::watch_io(Some(op), ArchiveLimits::WORKSPACE.max_duration)
                 .map_err(|error| error.to_string())?;
-        if !writable(&self.archive) {
-            return Err("This archive format is read-only".into());
-        }
+        check_writable(&self.archive)?;
         hook(Stage::BeforeRebuild, self.root(), &self.archive).map_err(|e| e.to_string())?;
         let archive = self
             ._parents
@@ -139,8 +137,8 @@ impl ArchiveWorkspace {
             .open_file(&archive)
             .map_err(|e| e.to_string())?;
         let metadata = original.metadata().map_err(|e| e.to_string())?;
-        if !metadata.is_file()
-            || platform().file_attributes(&metadata, "").2
+        check_mark(&metadata)?;
+        if !platform().is_ordinary_file(&original, &metadata)
             || metadata.len() != self.length
             || metadata.modified().ok() != self.modified
             || platform()

@@ -8,12 +8,13 @@ use std::os::windows::{
 };
 use std::path::Path;
 use std::time::{Duration, SystemTime};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::Storage::FileSystem::{
     FileBasicInfo, FileIdInfo, GetFileInformationByHandle, GetFileInformationByHandleEx,
-    GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, GETFINALPATHNAMEBYHANDLE_FLAGS,
+    GetVolumeInformationByHandleW, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT,
+    FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_INFO,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    GETFINALPATHNAMEBYHANDLE_FLAGS,
 };
 use windows::Win32::System::{
     Ioctl::{FSCTL_READ_FILE_USN_DATA, READ_FILE_USN_DATA},
@@ -30,16 +31,26 @@ pub(super) fn open(path: &Path, allow_changes: bool) -> io::Result<File> {
     } else {
         FILE_SHARE_READ.0
     };
-    let file = OpenOptions::new()
-        .read(true)
-        .share_mode(share)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
-        .open(path)?;
+    let open = |flags| {
+        let mut options = OpenOptions::new();
+        options.read(true).share_mode(share).custom_flags(flags);
+        options.open(path)
+    };
+    let refused = || io::Error::other("Archive source is not an ordinary file");
+    let file = open(FILE_FLAG_OPEN_REPARSE_POINT.0)?;
     let metadata = file.metadata()?;
-    if !metadata.is_file() || super::platform().file_attributes(&metadata, "").2 {
-        return Err(io::Error::other("Archive source is not an ordinary file"));
+    if !super::platform().is_ordinary_file(&file, &metadata) {
+        return Err(refused());
     }
-    Ok(file)
+    if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
+        return Ok(file);
+    }
+    // Its driver gives the content, which the object itself does not hold.
+    let served = open(0)?;
+    if identity(&served)? != identity(&file)? {
+        return Err(refused());
+    }
+    Ok(served)
 }
 
 /// FAT32 and exFAT give their root directory the ID 0. A volume's root cannot
@@ -106,6 +117,11 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
             std::mem::size_of_val(&extended) as u32,
         )
     };
+    // Kind 5: the creation date proves nothing there.
+    let kind = |kind| match super::windows_copy_flush::on_wsl(file) {
+        true => 5,
+        false => kind,
+    };
     match result.map_err(io_error) {
         Ok(()) if extended.FileId.Identifier == [0; 16] => {
             zero_identity(file, extended.VolumeSerialNumber)
@@ -113,7 +129,7 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
         Ok(()) => Ok(FileIdentity::from_native(
             extended.VolumeSerialNumber,
             extended.FileId.Identifier,
-            1,
+            kind(1),
         )),
         // Older filesystem drivers may provide only the legacy 64-bit identity.
         Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => {
@@ -128,7 +144,7 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
             Ok(FileIdentity::from_native(
                 u64::from(basic.dwVolumeSerialNumber),
                 value,
-                2,
+                kind(2),
             ))
         }
         Err(error) => Err(error),
@@ -136,11 +152,35 @@ pub(super) fn identity(file: &File) -> io::Result<FileIdentity> {
 }
 
 /// Whether `path` still leads to the held `file`. Nothing is asked of a local volume: the
-/// handle, which shares no deletion, fixes the name. The programs of a server may not respect
-/// it, as inside a WSL distribution. What cannot be told apart is taken for the same file: WSL
-/// finds what a handle holds by its name, so that a replacement goes unnoticed there.
+/// handle, which shares no deletion, fixes the name, but that of a link, which shares it. The
+/// programs of a server may not respect it, as inside a WSL distribution. What cannot be told
+/// apart is taken for the same file: WSL finds what a handle holds by its name, so that a
+/// replacement goes unnoticed there.
 pub(super) fn leads_to(path: &Path, file: &File) -> bool {
-    !super::windows_copy_flush::on_network(file) || names(path, file)
+    let link = file
+        .metadata()
+        .is_ok_and(|it| it.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0);
+    (!link && !super::windows_copy_flush::on_network(file)) || names(path, file)
+}
+
+/// Refuses when an object just removed stays under its name: the server of WSL only removes it
+/// once its handles are closed, and does not tell when the distribution refuses (a folder
+/// without the right to write). Other servers do tell.
+pub(super) fn confirm_removal(parent: &File, path: &Path, removed: FileIdentity) -> io::Result<()> {
+    if !super::windows_copy_flush::on_wsl(parent) {
+        return Ok(());
+    }
+    let named = super::windows_source_selection::track(parent, path);
+    match named.and_then(|named| identity(&named)) {
+        Ok(named) if named == removed => Err(io_error(ERROR_ACCESS_DENIED.into())),
+        // Another program took the name since.
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        // Another program still holds it: it goes with the last handle.
+        Err(_) if super::windows_no_reparse::awaits_removal(parent, path) => Ok(()),
+        // The distribution or its folder no longer answers.
+        Err(error) => Err(error),
+    }
 }
 
 fn names(path: &Path, file: &File) -> bool {

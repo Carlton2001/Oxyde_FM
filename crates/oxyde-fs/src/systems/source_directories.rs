@@ -1,6 +1,7 @@
 //! Capture source directories before moving contents; never rediscover cleanup by name.
 use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
+use super::source_selection::FoundLink;
 use crate::platform::{platform, FileIdentity};
 use std::{
     collections::{HashMap, HashSet},
@@ -18,8 +19,62 @@ struct Entry {
     destination: PathBuf,
     parent: Arc<KeptFile>,
     // Retain the object until removal so its ID cannot be reused after deletion.
-    _directory: Arc<KeptFile>,
+    directory: Arc<KeptFile>,
     identity: FileIdentity,
+}
+
+/// Removes a folder that holds nothing, or only `links`, which then leave with it.
+fn remove_folder(
+    parent: &File,
+    path: &Path,
+    identity: FileIdentity,
+    links: &[FoundLink],
+) -> io::Result<()> {
+    let remove = || platform().remove_empty_operation_directory(parent, path, identity);
+    let error = match remove() {
+        Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty && !links.is_empty() => {
+            error
+        }
+        result => return result,
+    };
+    let folder = platform().open_source_directory(parent, path)?;
+    if platform().file_identity(&folder)? != identity {
+        return Err(error);
+    }
+    let mut others = false;
+    platform().enumerate_source_directory(&folder, &mut |name| {
+        others |= !links
+            .iter()
+            .any(|link| link.path().file_name() == Some(&name));
+        Ok(())
+    })?;
+    if others {
+        return Err(error);
+    }
+    for (index, link) in links.iter().enumerate() {
+        match link.remove_from(&folder) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                put_back(&links[..index], &folder);
+                return Err(error);
+            }
+            _ => {}
+        }
+    }
+    // It would keep the folder from being removed.
+    drop(folder);
+    remove().inspect_err(|_| match platform().open_source_directory(parent, path) {
+        Ok(folder) => put_back(links, &folder),
+        Err(error) => log::warn!("Links of {path:?} not put back: {error}"),
+    })
+}
+
+/// The folder stays after all, and so do its links.
+fn put_back(links: &[FoundLink], folder: &File) {
+    for link in links {
+        if let Err(error) = link.put_back(folder) {
+            log::warn!("Link {:?} not put back: {error}", link.path());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -28,6 +83,8 @@ pub(super) struct SourceDirectories {
     directories: HashMap<PathBuf, Arc<KeptFile>>,
     roots: Vec<HeldParents>,
     room: Arc<HandleRoom>,
+    /// Those that go nowhere, by folder.
+    links: HashMap<PathBuf, Vec<FoundLink>>,
 }
 
 impl SourceDirectories {
@@ -64,7 +121,7 @@ impl SourceDirectories {
             path: path.to_path_buf(),
             destination: destination.to_path_buf(),
             parent,
-            _directory: Arc::clone(&directory),
+            directory: Arc::clone(&directory),
             identity,
         });
         self.directories.insert(path.to_path_buf(), directory);
@@ -103,11 +160,21 @@ impl SourceDirectories {
             path: path.into(),
             destination: destination.into(),
             parent,
-            _directory: Arc::clone(&directory),
+            directory: Arc::clone(&directory),
             identity,
         });
         self.directories.insert(path.into(), directory);
         Ok(())
+    }
+
+    /// `links` go nowhere: each leaves with its folder, once nothing else is in it.
+    pub fn leave_with(&mut self, links: Vec<FoundLink>) {
+        for link in links {
+            if let Some(folder) = link.path().parent() {
+                let folder = folder.to_path_buf();
+                self.links.entry(folder).or_default().push(link);
+            }
+        }
     }
 
     /// Leaves `folder` and those it holds in place: they are not moved after all.
@@ -219,12 +286,16 @@ impl SourceDirectories {
                     ),
                 )
             })?;
+            let links = self.links.remove(&entry.path).unwrap_or_default();
+            // Dropped before the removal is confirmed: a server only removes what nobody holds.
+            let mut directory = Some(entry.directory);
             loop {
-                match platform().remove_empty_operation_directory(
-                    &entry.parent,
-                    &entry.path,
-                    entry.identity,
-                ) {
+                let gone = remove_folder(&entry.parent, &entry.path, entry.identity, &links)
+                    .and_then(|()| {
+                        directory = None;
+                        platform().confirm_removal(&entry.parent, &entry.path, entry.identity)
+                    });
+                match gone {
                     Ok(()) => removed(&entry.path, &entry.destination, entry.identity)?,
                     Err(error)
                         if matches!(
@@ -415,6 +486,43 @@ mod tests {
             .unwrap();
         assert_eq!(std::fs::read(selected.join("new")).unwrap(), b"arrived");
         assert!(journal.is_empty());
+    }
+
+    #[test]
+    fn source_directory_cleanup_takes_the_links_left_only_with_their_folder() {
+        use crate::systems::source_selection::SelectedEntry;
+        let root = tempfile::tempdir().unwrap();
+        for arrives in [false, true] {
+            let selected = root.path().join("selected");
+            std::fs::create_dir(&selected).unwrap();
+            let links = ["first", "second"].map(|name| selected.join(name));
+            for link in &links {
+                junction(link, root.path());
+            }
+            let mut directories = SourceDirectories::default();
+            directories
+                .capture(&selected, &root.path().join("destination"))
+                .unwrap();
+            let found = |link: &PathBuf| {
+                let entry = SelectedEntry::select(link).unwrap();
+                entry.link().unwrap().clone().found()
+            };
+            directories.leave_with(links.iter().map(found).collect());
+            let mut journal = Vec::new();
+            directories
+                .remove_empty(
+                    &mut || match arrives {
+                        true => std::fs::write(selected.join("new"), b"arrived"),
+                        false => Ok(()),
+                    },
+                    &mut |source, _| journal.push(source.to_path_buf()),
+                )
+                .unwrap();
+            assert_eq!(selected.is_dir(), arrives);
+            assert_eq!(journal.is_empty(), arrives);
+            let kept = |link: &PathBuf| link.symlink_metadata().is_ok();
+            assert!(links.iter().all(|link| kept(link) == arrives));
+        }
     }
 
     #[test]

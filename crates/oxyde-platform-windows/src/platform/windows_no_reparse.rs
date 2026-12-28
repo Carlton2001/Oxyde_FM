@@ -1,4 +1,5 @@
-//! Atomic native namespace lookup: refuse reparse points in every component.
+//! Atomic native namespace lookup: refuse reparse points in every component, but for a file
+//! whose content a driver or its server gives.
 use std::{
     ffi::{c_void, OsStr},
     fs::File,
@@ -108,6 +109,17 @@ fn open_absolute(
     }
 }
 
+/// What a native lookup makes of a reparse point.
+#[derive(Clone, Copy, PartialEq)]
+enum Lookup {
+    /// Refused in every component; opened itself when last.
+    NoReparse,
+    /// Opened itself.
+    Object,
+    /// Left to its driver, which gives the content.
+    Served,
+}
+
 const ERROR_REPARSE_POINT_ENCOUNTERED: i32 = 4395;
 const ERROR_INVALID_PARAMETER: i32 = 87;
 
@@ -139,7 +151,7 @@ fn kernel() -> Kernel {
             0x80,
             7,
             1,
-            true,
+            Lookup::NoReparse,
             0x80,
         ) {
             Ok(_) => Kernel::DriveLinksAccepted,
@@ -291,15 +303,45 @@ pub(super) fn open_relative(
     sharing: u32,
     disposition: u32,
 ) -> io::Result<File> {
-    open_name(
-        leaf_name(leaf)?,
+    let name = leaf_name(leaf)?;
+    let opened = open_name(
+        name.clone(),
         parent.as_raw_handle(),
         Some(directory),
         access,
         sharing,
         disposition,
         true,
-    )
+    );
+    match opened {
+        // FILE_OPEN.
+        Err(error) if !directory && disposition == 1 && refuses_reparse(&error) => {
+            open_served(parent, name, access, sharing)?.ok_or(error)
+        }
+        result => result,
+    }
+}
+
+/// A file whose content a driver or its server gives (deduplicated, kept elsewhere) leads
+/// nowhere: it is opened through that driver, which its bare object would not ask. None for any
+/// other reparse point. Without the driver, the system answers `ERROR_CANT_ACCESS_FILE`.
+fn open_served(
+    parent: &File,
+    name: Vec<u16>,
+    access: u32,
+    sharing: u32,
+) -> io::Result<Option<File>> {
+    let root = parent.as_raw_handle();
+    // FILE_READ_ATTRIBUTES, all sharing, FILE_OPEN.
+    let found = open_name(name.clone(), root, None, 0x80, 7, 1, false)?;
+    if !super::windows_links::is_served(&found) {
+        return Ok(None);
+    }
+    let lookup = Lookup::Served;
+    let (file, _) = create_file(name, root, Some(false), access, sharing, 1, lookup, 0x80)?;
+    // Another object may have taken the name meanwhile, a link too, which was then followed.
+    let identity = super::windows_archive_source::identity;
+    Ok((identity(&file)? == identity(&found)?).then_some(file))
 }
 
 /// The sole allowed alternate-stream name is supplied by the parent, never IPC.
@@ -383,6 +425,19 @@ pub(super) fn open_entry(
     )
 }
 
+/// Another handle to the object `file` holds, whatever its name is now.
+pub(super) fn reopen(file: &File, access: u32, sharing: u32) -> io::Result<File> {
+    open_name(
+        Vec::new(),
+        file.as_raw_handle(),
+        None,
+        access,
+        sharing,
+        1,
+        false,
+    )
+}
+
 fn open_name(
     name: Vec<u16>,
     root: *mut c_void,
@@ -419,17 +474,29 @@ fn open_name_with_attributes(
     // Without OBJ_DONT_REPARSE, `open` only looks up single components below
     // a retained parent: OPEN_REPARSE_POINT and the check below then refuse
     // the same objects.
-    let dont_reparse = reject_reparse && kernel() != Kernel::NoDontReparse;
-    let (file, created) = create_file(
-        name,
-        root,
-        directory,
-        access,
-        sharing,
-        disposition,
-        dont_reparse,
-        file_attributes,
-    )?;
+    let lookup = match reject_reparse && kernel() != Kernel::NoDontReparse {
+        true => Lookup::NoReparse,
+        false => Lookup::Object,
+    };
+    let open = |disposition| {
+        create_file(
+            name.clone(),
+            root,
+            directory,
+            access,
+            sharing,
+            disposition,
+            lookup,
+            file_attributes,
+        )
+    };
+    let (mut file, created) = open(disposition)?;
+    if created && directory == Some(true) && super::windows_copy_flush::on_wsl(&file) {
+        // The handle that makes a folder in WSL stands for its parent: the identity recorded
+        // for Undo would be the parent's, and a removal answers "not empty".
+        drop(file);
+        file = open(1)?.0; // FILE_OPEN
+    }
     // OPEN_REPARSE_POINT can return a final reparse object without following it.
     // Refuse that object too, including directories opened with FILE_OPEN_IF.
     if reject_reparse && file.metadata()?.file_attributes() & 0x400 != 0 {
@@ -438,17 +505,54 @@ fn open_name_with_attributes(
     Ok((file, created))
 }
 
+/// Whether the object of this name is removed, but still held by a program.
+pub(super) fn awaits_removal(parent: &File, path: &Path) -> bool {
+    const STATUS_DELETE_PENDING: u32 = 0xC000_0056;
+    let Some(Ok(name)) = path.file_name().map(leaf_name) else {
+        return false;
+    };
+    // FILE_READ_ATTRIBUTES, all sharing, FILE_OPEN.
+    let root = parent.as_raw_handle();
+    let opened = native_create(name, root, None, 0x80, 7, 1, Lookup::Object, 0x80);
+    matches!(opened, Ok(Err(status)) if status as u32 == STATUS_DELETE_PENDING)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn create_file(
+    name: Vec<u16>,
+    root: *mut c_void,
+    directory: Option<bool>,
+    access: u32,
+    sharing: u32,
+    disposition: u32,
+    lookup: Lookup,
+    file_attributes: u32,
+) -> io::Result<(File, bool)> {
+    native_create(
+        name,
+        root,
+        directory,
+        access,
+        sharing,
+        disposition,
+        lookup,
+        file_attributes,
+    )?
+    .map_err(|status| io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(status) } as i32))
+}
+
+/// The status when the system refuses, more precise than the error it stands for.
+#[allow(clippy::too_many_arguments)]
+fn native_create(
     mut name: Vec<u16>,
     root: *mut c_void,
     directory: Option<bool>,
     access: u32,
     sharing: u32,
     disposition: u32,
-    dont_reparse: bool,
+    lookup: Lookup,
     file_attributes: u32,
-) -> io::Result<(File, bool)> {
+) -> io::Result<Result<(File, bool), i32>> {
     if name.contains(&0) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -471,7 +575,10 @@ fn create_file(
         root,
         name: &mut unicode,
         // OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE, checked during native lookup.
-        attributes: 0x40 | if dont_reparse { 0x1000 } else { 0 },
+        attributes: match lookup {
+            Lookup::NoReparse => 0x40 | 0x1000,
+            Lookup::Object | Lookup::Served => 0x40,
+        },
         security: std::ptr::null_mut(),
         qos: std::ptr::null_mut(),
     };
@@ -482,9 +589,11 @@ fn create_file(
     let mut handle = std::ptr::null_mut();
     // FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT |
     // FILE_OPEN_REPARSE_POINT | FILE_DIRECTORY_FILE / FILE_NON_DIRECTORY_FILE.
-    let options = 0x20
-        | 0x200000
-        | match directory {
+    let options =
+        0x20 | match lookup {
+            Lookup::NoReparse | Lookup::Object => 0x200000,
+            Lookup::Served => 0,
+        } | match directory {
             Some(true) => 0x4000 | 1,
             Some(false) => 0x40,
             None => 0x4000,
@@ -507,12 +616,10 @@ fn create_file(
         )
     };
     if result < 0 {
-        return Err(io::Error::from_raw_os_error(
-            unsafe { RtlNtStatusToDosError(result) } as i32,
-        ));
+        return Ok(Err(result));
     }
     let file = unsafe { File::from_raw_handle(handle) };
-    Ok((file, status.information == 2)) // FILE_CREATED, from this native call.
+    Ok(Ok((file, status.information == 2))) // FILE_CREATED, from this native call.
 }
 
 #[cfg(test)]

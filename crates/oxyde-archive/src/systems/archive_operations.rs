@@ -3,7 +3,7 @@
 //! before any operation.
 use crate::models::{CommandError, ConflictAction, ConflictEntry};
 use crate::systems::archive_workspace::{
-    lock_for_operation, mutation_locks, virtual_destination, virtual_source, writable,
+    check_writable, lock_for_operation, mutation_locks, virtual_destination, virtual_source,
     ArchiveWorkspace,
 };
 use crate::systems::file_ops::archives::{ArchiveOperations, ArchiveViewBudget};
@@ -162,9 +162,7 @@ fn create_folder(
 ) -> Result<PathBuf, String> {
     let (archive, internal) =
         virtual_destination(parent).ok_or("The folder is not inside an archive")?;
-    if !writable(&archive) {
-        return Err("This archive format is read-only".into());
-    }
+    check_writable(&archive)?;
     let locks = mutation_locks([archive.clone()])?;
     // Waiting for another edit of the same archive can be cancelled too.
     let _lock = lock_for_operation(&locks[0], op)?;

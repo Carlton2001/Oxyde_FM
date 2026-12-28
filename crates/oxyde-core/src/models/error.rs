@@ -231,6 +231,13 @@ pub const PORTABLE_ARCHIVE_TRANSFER: &str =
     "No direct transfer between an archive and a portable device";
 /// A symbolic link sent to a portable device, refused before any write.
 pub const PORTABLE_HOLDS_NO_LINK: &str = "A portable device holds no link";
+/// An archive marked read-only, refused before anything is rebuilt: a rebuilt archive is a
+/// new file, which would replace it without its mark.
+pub const ARCHIVE_READ_ONLY: &str = "The archive file is marked read-only";
+/// A destination whose volume records no link, such as FAT.
+pub const LINKS_NOT_HELD: &str = "The destination volume holds no link";
+/// Windows keeps the creation of symbolic links for administrators and the developer mode.
+pub const LINK_RIGHT_MISSING: &str = "Windows refuses to create symbolic links";
 /// An item its folder lists but that cannot be opened by its name, so not deleted: seen
 /// from Windows, a WSL link whose target is missing.
 pub const ITEM_LISTED_BUT_UNREACHABLE: &str = "the item is still listed but cannot be opened";
@@ -428,8 +435,8 @@ impl TrashSelectionUnavailable {
 #[derive(Clone, Debug)]
 pub struct SourceSelectionFailure {
     pub changed: bool,
-    /// A link or special file (FIFO, socket, device) met as it is, not replaced:
-    /// transfers do not reproduce those on Windows. Implies `changed`.
+    /// A special item met as it is, not replaced (FIFO, socket, device, unknown kind of
+    /// link on Windows): transfers do not reproduce those. Implies `changed`.
     pub special: bool,
     pub path: String,
 }
@@ -471,7 +478,7 @@ impl SourceSelectionFailure {
             path: path.to_string_lossy().into_owned(),
         })
     }
-    /// The path of a link or special file refused as a source.
+    /// The path of a special item refused as a source.
     pub fn special_path(message: &str) -> Option<&str> {
         message
             .split_once("Source selection [special]: ")

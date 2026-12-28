@@ -5,6 +5,7 @@ use super::{FileOpType, FileOperation};
 use crate::models::error::{
     FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE,
 };
+use crate::systems::source_selection::FoundLink;
 use std::collections::HashSet;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -102,9 +103,12 @@ pub(super) struct LeftOut {
     first: String,
     /// The user skipped some of them.
     pub(super) skipped: bool,
-    /// Those whose copy is done and whose source could not be removed: nothing is left to
-    /// transfer.
-    pub(super) copied: Vec<PathBuf>,
+    /// Those a retry has nothing to do for: their copy is done and their source could not be
+    /// removed, or they cannot be copied at all.
+    pub(super) settled: Vec<PathBuf>,
+    /// The links a move takes nowhere without a word: they leave with their folder, or stay
+    /// in it.
+    pub(super) links: Vec<FoundLink>,
     /// Whether the device left before the end: `files` then holds all it did not give.
     pub(super) gone: bool,
 }

@@ -221,7 +221,8 @@ fn receive(
         },
     )?;
     let destination = parents.resolved_path(&file.destination)?;
-    let replaceable = || crate::systems::file_copy::check_replacement(&destination);
+    let replaceable =
+        || crate::systems::file_copy::check_replacement(parents.directory(), &destination);
     if file.replace {
         replaceable()?;
     }

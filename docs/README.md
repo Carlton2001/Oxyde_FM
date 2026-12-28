@@ -37,6 +37,7 @@ Code paths in backticks start at `crates/oxyde-ui/src/` for the interface, at `c
 - [Operations and Turbo](architecture/files/operations.md)
 - [Undo and Redo](architecture/files/undo.md)
 - [Batch rename](architecture/files/batch-rename.md)
+- [Links](architecture/files/links.md)
 - [Trash](architecture/files/trash.md)
 - [File clipboard](architecture/files/clipboard.md)
 - [Folder watching](architecture/files/watchers.md)
@@ -45,7 +46,6 @@ Linux:
 
 - [Copies](architecture/files/copies.md)
 - [Moves](architecture/files/moves.md)
-- [Symbolic links](architecture/files/links.md)
 - [Held-directory effects](architecture/files/held-effects.md)
 - [Access and deletion](architecture/files/access.md)
 - [Names and paths](architecture/files/names.md)

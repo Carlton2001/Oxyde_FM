@@ -1301,6 +1301,7 @@ archive-limit-time = Processing stopped: the maximum active processing time of {
 archive-limit-decoded = Processing stopped: decompressed data, including headers, exceeds { $limit }.
 archive-limit-open-files = Processing stopped: too many files and folders would have to stay open at once for archives (limit: { $limit }). Try again once the other operations have finished, or with fewer items.
 archive-source-changed = The archive changed during the operation. Oxyde stopped the operation and preserved the current archive. Retry the operation using this version.
+archive-read-only = This archive is read-only: it was not changed. Turn off Read-only in its properties, then try again.
 
 quick-search-archives-skipped =
     { $count ->
@@ -1340,9 +1341,11 @@ undo-rename-unverified = Cannot safely undo this rename: the file or folder’s 
 redo-rename-changed = Cannot redo this rename: the file or folder was replaced. It was preserved at its current location. { $detail }
 redo-rename-unverified = Cannot safely redo this rename: the file or folder’s identity could not be verified. It was preserved. { $detail }
 
-transfer-source-changed = The source was replaced or is no longer a regular file or folder. The operation stopped; items already transferred were kept. Check the source and try again.
-transfer-source-special = { $path } is a link or a special file that Oxyde cannot copy or move here (such as a pipe, or a Linux link seen from Windows). The operation stopped; items already transferred were kept. Leave this item out and try again.
-transfer-source-unverified = The source identity cannot be verified at this location. The operation stopped; items already transferred were kept. Try from a compatible local folder.
+transfer-source-changed = The source was replaced or is no longer a regular file or folder. Check it and try again.
+transfer-source-special = { $path } is a special item that Oxyde can neither copy nor move, such as a pipe, a socket, a device, a Linux link seen from Windows, or a file whose driver is missing. It stays where it is.
+transfer-links-not-held = The destination disk cannot hold links: this is the case with FAT32 and exFAT, and on some network shares.
+transfer-link-right-missing = Windows only lets administrators create symbolic links, unless Developer Mode is turned on in Windows Settings. Turn it on and try again, or skip this link.
+transfer-source-unverified = The source identity cannot be verified at this location. Try from a compatible local folder.
 transfer-target-not-replaceable = The existing item cannot be replaced because it is not a regular file (for example a link). It was kept; rename or move it and try again.
 transfer-copy-differs = The copy of { $path } does not match the original, which nothing changed meanwhile. Oxyde removed the copy and kept the original. The cause is often a faulty disk, USB drive, cable or memory module: check them before trying again.
 transfer-moved-copy-gone = The copy is no longer at its destination: it was renamed, moved or deleted before the move ended. The original stayed where it was.
@@ -1511,7 +1514,7 @@ settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
 transfer-destination-collision = Several selected items would use the same destination: { $path }. Rename them or transfer them separately. No files have been transferred.
 delete-mount-not-entered = Another volume or a mounted folder is at { $path }: Oxyde does not enter it to delete. Unmount it first.
-archive-link-refused = An archive cannot contain a symbolic link: { $path }. Oxyde refuses links when opening and extracting archives, so that no extraction can write outside its destination. Nothing has been changed.
+archive-link-refused = An archive cannot contain a link: { $path }. Oxyde refuses links when opening and extracting archives, so that no extraction can write outside its destination. Nothing has been changed.
 
 grouping = Group by
 group-none = None
@@ -1658,7 +1661,10 @@ delete-more = { $count ->
     [one] and { $number } other
    *[other] and { $number } others
     }
-delete-restore-hint = You can restore them from the { -trash }.
+delete-restore-hint = { $count ->
+    [one] You can restore it from the { -trash }.
+   *[other] You can restore them from the { -trash }.
+    }
 delete-irreversible = This cannot be undone.
 rename-extension-changed = The extension changes from .{ $from } to .{ $to }.
 rename-extension-removed = The name loses its .{ $from } extension.

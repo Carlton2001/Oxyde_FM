@@ -178,13 +178,14 @@ impl FileOperation {
         };
         let missing: Vec<_> = missing
             .into_iter()
-            .filter(|(source, _)| !self.left_out.copied.contains(source))
+            .filter(|(source, _)| !self.left_out.settled.contains(source))
             .collect();
         if missing.is_empty() || !matches!(self.op_type, FileOpType::Copy | FileOpType::Move) {
             return None;
         }
         let mut retry = self.again(missing.iter().map(|(source, _)| source.clone()).collect());
         retry.folders = missing.into_iter().collect();
+        retry.left_out.links = self.left_out.links.clone();
         Some(retry)
     }
 

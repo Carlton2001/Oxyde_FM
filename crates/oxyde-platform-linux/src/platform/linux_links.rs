@@ -1,12 +1,13 @@
 //! Symbolic links transferred as links: always named relative to a held parent
 //! and never followed.
-use rustix::fs::AtFlags;
+use super::LinkTarget;
+use rustix::{fs::AtFlags, io::Errno};
 use std::{
-    ffi::{OsStr, OsString},
+    ffi::OsStr,
     fs::File,
     io,
-    os::unix::ffi::OsStringExt,
-    path::{Path, PathBuf},
+    os::{fd::AsFd, unix::ffi::OsStrExt},
+    path::Path,
 };
 
 fn leaf(path: &Path) -> io::Result<&OsStr> {
@@ -20,9 +21,22 @@ fn staging_name() -> String {
 
 /// Reads the target of the captured link itself: an `O_PATH` descriptor names
 /// that object, so a link installed later under the same name is never read.
-pub(super) fn target(link: &File) -> io::Result<PathBuf> {
+pub(super) fn target(link: &File) -> io::Result<LinkTarget> {
     let target = rustix::fs::readlinkat(link, "", Vec::new())?;
-    Ok(PathBuf::from(OsString::from_vec(target.into_bytes())))
+    Ok(LinkTarget::new(target.into_bytes(), 0))
+}
+
+fn make(parent: &File, name: impl rustix::path::Arg, target: &LinkTarget) -> io::Result<()> {
+    rustix::fs::symlinkat(OsStr::from_bytes(target.data()), parent, name).map_err(|error| {
+        match error {
+            // FAT and exFAT, then the servers that know no link.
+            Errno::PERM | Errno::OPNOTSUPP => io::Error::new(
+                io::ErrorKind::Unsupported,
+                crate::models::error::LINKS_NOT_HELD,
+            ),
+            _ => error.into(),
+        }
+    })
 }
 
 /// Opens the link itself in its held parent, never its target.
@@ -32,7 +46,6 @@ fn open(parent: &File, name: &OsStr) -> io::Result<File> {
 
 /// Renames between held parents without replacing anything.
 fn rename_exclusive(from_parent: &File, from: &OsStr, parent: &File, to: &OsStr) -> io::Result<()> {
-    use std::os::fd::AsFd;
     // No phone holds links: the object renamed is always the one held.
     super::linux_rename::exclusive(
         from_parent.as_fd(),
@@ -64,17 +77,22 @@ pub(super) fn rename(
 
 /// Creates the link exclusively, or swaps it in over an existing non-directory
 /// destination in one rename. Returns the created link itself.
-pub(super) fn create(parent: &File, path: &Path, target: &Path, replace: bool) -> io::Result<File> {
+pub(super) fn create(
+    parent: &File,
+    path: &Path,
+    target: &LinkTarget,
+    replace: bool,
+) -> io::Result<File> {
     let name = leaf(path)?;
     if replace {
         let staged = staging_name();
-        rustix::fs::symlinkat(target, parent, &staged)?;
+        make(parent, &staged, target)?;
         if let Err(error) = rustix::fs::renameat(parent, &staged, parent, name) {
             let _ = rustix::fs::unlinkat(parent, &staged, AtFlags::empty());
             return Err(error.into());
         }
     } else {
-        rustix::fs::symlinkat(target, parent, name)?;
+        make(parent, name, target)?;
     }
     open(parent, name)
 }

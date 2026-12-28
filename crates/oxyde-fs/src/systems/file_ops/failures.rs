@@ -5,7 +5,7 @@ use super::questions::{FailedItem, FailedStep, FailureAnswer, Questions};
 use super::{left_out, FileOperation};
 use crate::models::error::{
     SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
-    MOVED_SOURCE_CHANGED,
+    LINKS_NOT_HELD, MOVED_SOURCE_CHANGED,
 };
 use crate::platform::platform;
 use std::io::{self, ErrorKind};
@@ -126,6 +126,10 @@ impl Failures {
         } else {
             refused_name(&error, destination, reading)
         };
+        // Tried again, it would fail as surely.
+        let text = error.to_string();
+        let hopeless =
+            SourceSelectionFailure::special_path(&text).is_some() || text.contains(LINKS_NOT_HELD);
         let changed = step == FailedStep::Removal && changed_since(&error);
         if changed {
             error = io::Error::other(MOVED_SOURCE_CHANGED);
@@ -133,7 +137,7 @@ impl Failures {
         } else if let Some(code) = precise {
             error = io::Error::from_raw_os_error(code);
             message = format!("Cannot copy {source:?} to {destination:?}: {error}");
-        } else if self.concerns_all(&error, source, reading) {
+        } else if (hopeless && !others) || self.concerns_all(&error, source, reading) {
             return Err(message);
         }
         log::warn!("Waiting for an answer: {message}");
@@ -146,7 +150,7 @@ impl Failures {
             destination: destination.to_path_buf(),
             cause: cause(&error, &message),
             others,
-            retry: !changed,
+            retry: !hopeless && !changed,
         };
         let answer = self.questions.ask(item, &stopped);
         let mut operation = self.operation.lock().unwrap();
@@ -158,6 +162,9 @@ impl Failures {
                 let folder = left_out::folder_in(&self.target, destination);
                 operation.leave_out(source, folder, size, message);
                 operation.left_out.skipped = true;
+                if hopeless {
+                    operation.left_out.settled.push(source.to_path_buf());
+                }
                 Ok(Next::LeftOut)
             }
         }
@@ -171,9 +178,7 @@ impl Failures {
     /// Whether the other items would fail as this one did.
     fn concerns_all(&self, error: &io::Error, source: &Path, reading: bool) -> bool {
         let text = error.to_string();
-        // Links and special files are refused as a whole, not item by item.
-        if SourceSelectionFailure::special_path(&text).is_some()
-            || text.contains(FILE_IDENTITY_UNAVAILABLE)
+        if text.contains(FILE_IDENTITY_UNAVAILABLE)
             || ends_transfer(error.kind(), code(error, &text))
         {
             return true;

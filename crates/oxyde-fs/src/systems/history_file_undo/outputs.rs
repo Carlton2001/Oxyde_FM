@@ -42,11 +42,7 @@ pub(super) fn verified_outputs(
 }
 
 fn ordinary_file(path: &Path) -> io::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file()
-        || metadata.file_type().is_symlink()
-        || platform().file_attributes(&metadata, "").2
-    {
+    if !fs::symlink_metadata(path)?.is_file() {
         return Err(io::Error::other(format!(
             "Not an ordinary journal file: {}",
             path.display()

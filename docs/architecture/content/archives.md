@@ -74,6 +74,7 @@ Listing one folder parses the whole archive, so [`archive_index.rs`](../../../cr
 
 ## Mutations
 
+- An archive marked read-only is refused before anything is rebuilt (`ARCHIVE_READ_ONLY`), and again before publication.
 - A mutation rebuilds in the original's folder. Identity, size, date, BLAKE3 and provenance are checked before replacing; an external change aborts.
 - Creating a folder in an archive is a panel operation (`file_ops/new_folder.rs`), taking one of the two scheduler slots.
 - For a group, all archives are prepared, then published keeping originals until all succeed, restored on failure. **This is neither atomic nor a durable transaction after a crash.** Unrestorable backups are kept and reported.

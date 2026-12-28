@@ -670,7 +670,7 @@ impl FileOperationManager {
                     let mut journal = operation.lock().unwrap();
                     if there {
                         // Its copy is complete: transferring it again would not remove it.
-                        journal.left_out.copied.push(waiting.source);
+                        journal.left_out.settled.push(waiting.source);
                     } else {
                         journal.forget_copy(&waiting.destination);
                     }

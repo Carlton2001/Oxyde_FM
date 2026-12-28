@@ -417,30 +417,28 @@ fn redo_move_reports_incomplete_rollback_and_keeps_new_content() {
 }
 
 #[test]
-fn redo_move_readonly_source_is_preserved_without_clearing_permissions() {
+fn redo_move_takes_a_read_only_file_and_its_read_only_folder() {
     let root = tempfile::tempdir().unwrap();
     let parent = root.path().join("source");
     fs::create_dir(&parent).unwrap();
     let source = parent.join("file.txt");
     fs::write(&source, b"moving file").unwrap();
     let destination = root.path().join("destination/file.txt");
-    let mut permissions = fs::metadata(&parent).unwrap().permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&parent, permissions).unwrap();
+    for path in [&source, &parent] {
+        let mut permissions = fs::metadata(path).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(path, permissions).unwrap();
+    }
     let mut tx = details(&source, &destination);
     tx.moved_dirs = Some(vec![(
         parent.to_string_lossy().into_owned(),
         destination.parent().unwrap().to_string_lossy().into_owned(),
     )]);
     directory_proofs(&mut tx);
-    let result = redo_with(&tx, &mut Native);
-    assert!(result.is_err());
-    assert_eq!(fs::read(&source).unwrap(), b"moving file");
-    assert!(fs::metadata(&parent).unwrap().permissions().readonly());
-    assert!(!destination.parent().unwrap().exists());
-    let mut permissions = fs::metadata(&parent).unwrap().permissions();
-    permissions.set_readonly(false);
-    fs::set_permissions(&parent, permissions).unwrap();
+    redo_with(&tx, &mut Native).unwrap();
+    assert!(!parent.exists());
+    assert_eq!(fs::read(&destination).unwrap(), b"moving file");
+    assert!(fs::metadata(&destination).unwrap().permissions().readonly());
 }
 
 #[test]

@@ -145,7 +145,7 @@ fn delete_body(pending: &PendingDelete, tone: confirmation::Tone, cx: &App) -> D
             div()
                 .mt(rems(0.25))
                 .child(confirmation::detail(
-                    cx.i18n().text(Message::DeleteRestoreHint),
+                    cx.i18n().text_with_args(Message::DeleteRestoreHint, &args),
                     theme,
                 ))
                 .into_any_element(),

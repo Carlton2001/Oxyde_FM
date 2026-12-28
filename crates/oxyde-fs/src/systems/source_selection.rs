@@ -3,7 +3,7 @@ use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use crate::{
     models::{error::SourceSelectionFailure, transaction::HistoryFileIdentity},
-    platform::platform,
+    platform::{platform, LinkTarget},
 };
 use std::{
     fs::{File, Metadata},
@@ -70,7 +70,7 @@ impl SelectedFile {
     }
     pub fn verify(&self, file: &File) -> io::Result<()> {
         let metadata = file.metadata()?;
-        if !metadata.is_file() || platform().file_attributes(&metadata, "").2 {
+        if !platform().is_ordinary_file(file, &metadata) {
             return Err(SourceSelectionFailure::changed(&self.path));
         }
         match self.identity.matches(file) {
@@ -88,8 +88,12 @@ impl SelectedFile {
         Ok((parents, file))
     }
     pub fn open_error(&self, error: io::Error) -> io::Error {
+        /// Windows, without the driver that gives the content of the file.
+        const CANT_ACCESS_FILE: i32 = 1920;
         if error.kind() == io::ErrorKind::NotFound {
             SourceSelectionFailure::changed(&self.path)
+        } else if error.raw_os_error() == Some(CANT_ACCESS_FILE) {
+            SourceSelectionFailure::special(&self.path)
         } else {
             // Native no-follow opening can reject a newly installed directory or
             // link before returning a handle. Classify only a verified replacement;
@@ -104,44 +108,92 @@ impl SelectedFile {
     }
 }
 
-/// A symbolic link transferred as a link: its own identity and target text,
-/// captured without following it.
+/// A link transferred as a link, in its held folder.
 #[derive(Clone)]
 pub(super) struct SelectedLink {
-    path: PathBuf,
     parent: Arc<BoundDirectory>,
+    link: FoundLink,
+}
+
+/// A link as it was found, without its folder: its own identity and what it leads to, captured
+/// without following it.
+#[derive(Clone, Debug)]
+pub(super) struct FoundLink {
+    path: PathBuf,
     identity: HistoryFileIdentity,
-    target: PathBuf,
+    target: LinkTarget,
 }
 impl SelectedLink {
     pub fn path(&self) -> &Path {
-        &self.path
+        &self.link.path
     }
-    pub fn target(&self) -> &Path {
-        &self.target
+    pub fn target(&self) -> &LinkTarget {
+        &self.link.target
+    }
+    /// Whether it never asks nor fails: a link Windows keeps for old programs (`My Music` in
+    /// Documents), unless the user chose it itself. As in Explorer, a copy leaves it out, and a
+    /// move takes it along if it can.
+    pub fn goes_quietly(&self, sources: &[PathBuf]) -> bool {
+        self.link.target.is_compatibility() && !sources.contains(&self.link.path)
+    }
+    /// The link alone, its folder no longer held.
+    pub fn found(self) -> FoundLink {
+        self.link
     }
     /// The link its name leads to now, as for a file.
     pub fn again(&self) -> Self {
-        SelectedEntry::child(self.path.clone(), Arc::clone(&self.parent))
+        SelectedEntry::child(self.link.path.clone(), Arc::clone(&self.parent))
             .ok()
             .and_then(|entry| entry.link)
             .unwrap_or_else(|| self.clone())
     }
     /// Remove this same link, once its copy is in place.
     pub fn remove(&self) -> io::Result<()> {
-        platform().remove_link(&self.parent.file, &self.path, &mut |current| {
-            self.matches(current)
-        })
+        self.link.remove_from(&self.parent.file)
     }
     /// Confirm through the held parent that the same link still has the same target.
     pub fn verify(&self) -> io::Result<()> {
         let current = platform()
-            .track_source_item(&self.parent.file, &self.path)
+            .track_source_item(&self.parent.file, self.path())
             .map_err(|error| match error.kind() {
-                io::ErrorKind::NotFound => SourceSelectionFailure::changed(&self.path),
+                io::ErrorKind::NotFound => SourceSelectionFailure::changed(self.path()),
                 _ => error,
             })?;
-        self.matches(&current)
+        self.link.matches(&current)
+    }
+    /// Move this same link into the held destination parent and return it.
+    pub fn move_to(&self, parent: &File, destination: &Path, replace: bool) -> io::Result<File> {
+        super::link_moves::move_link(
+            &self.parent.file,
+            self.path(),
+            parent,
+            destination,
+            self.target(),
+            replace,
+            &mut |current| self.link.matches(current),
+        )
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::NotFound if !super::link_moves::source_kept(&error) => {
+                SourceSelectionFailure::changed(self.path())
+            }
+            _ => error,
+        })
+    }
+}
+
+impl FoundLink {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+    /// Remove this same link from its held folder.
+    pub fn remove_from(&self, folder: &File) -> io::Result<()> {
+        platform().remove_link(folder, &self.path, &mut |current| self.matches(current))
+    }
+    /// Make it again in its held folder.
+    pub fn put_back(&self, folder: &File) -> io::Result<()> {
+        platform()
+            .create_link(folder, &self.path, &self.target, false)
+            .map(|_| ())
     }
     fn matches(&self, current: &File) -> io::Result<()> {
         let metadata = current.metadata()?;
@@ -151,24 +203,6 @@ impl SelectedLink {
             (Ok(_), Some(Ok(_)) | None) => Err(SourceSelectionFailure::changed(&self.path)),
             _ => Err(SourceSelectionFailure::unverified(&self.path)),
         }
-    }
-    /// Move this same link into the held destination parent and return it.
-    pub fn move_to(&self, parent: &File, destination: &Path, replace: bool) -> io::Result<File> {
-        super::link_moves::move_link(
-            &self.parent.file,
-            &self.path,
-            parent,
-            destination,
-            &self.target,
-            replace,
-            &mut |current| self.matches(current),
-        )
-        .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound if !super::link_moves::source_kept(&error) => {
-                SourceSelectionFailure::changed(&self.path)
-            }
-            _ => error,
-        })
     }
 }
 
@@ -234,11 +268,13 @@ impl SelectedEntry {
         let metadata: Metadata = captured.metadata()?;
         if let Some(target) = platform().source_link_target(&captured, &metadata) {
             let link = SelectedLink {
-                path: path.clone(),
                 parent: Arc::clone(&parent),
-                identity: HistoryFileIdentity::from_file(&captured)
-                    .map_err(|_| SourceSelectionFailure::unverified(&path))?,
-                target: target?,
+                link: FoundLink {
+                    path: path.clone(),
+                    identity: HistoryFileIdentity::from_file(&captured)
+                        .map_err(|_| SourceSelectionFailure::unverified(&path))?,
+                    target: target?,
+                },
             };
             return Ok(Self {
                 path,
@@ -248,9 +284,11 @@ impl SelectedEntry {
                 link: Some(link),
             });
         }
-        if platform().file_attributes(&metadata, "").2
-            || (!metadata.is_dir() && !metadata.is_file())
-        {
+        let ordinary = match metadata.is_dir() {
+            true => !platform().file_attributes(&metadata, "").2,
+            false => platform().is_ordinary_file(&captured, &metadata),
+        };
+        if !ordinary {
             return Err(SourceSelectionFailure::special(&path));
         }
         let identity = HistoryFileIdentity::from_file(&captured)
@@ -301,6 +339,10 @@ impl SelectedEntry {
     }
     pub fn is_link(&self) -> bool {
         self.link().is_some()
+    }
+    /// Whether it is a link that leaves without a word, as `SelectedLink::goes_quietly`.
+    pub fn goes_quietly(&self, sources: &[PathBuf]) -> bool {
+        self.link().is_some_and(|link| link.goes_quietly(sources))
     }
     pub(super) fn link(&self) -> Option<&SelectedLink> {
         self.link.as_ref()

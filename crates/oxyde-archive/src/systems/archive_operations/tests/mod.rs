@@ -41,9 +41,12 @@ mod archive_moves;
 mod archive_names;
 mod archive_preparation;
 mod archives;
+#[cfg(windows)]
+mod junctions;
 #[cfg(target_os = "linux")]
 mod link_copy;
 mod new_folder;
+mod read_only;
 mod real_archive_directories;
 mod retry;
 #[cfg(windows)]

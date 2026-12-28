@@ -75,7 +75,7 @@ impl FileOperationManager {
     /// Removes the source folders a move emptied. Those that hold an item left out stay.
     pub(super) fn remove_source_directories(
         op: &Arc<Mutex<FileOperation>>,
-        source_directories: SourceDirectories,
+        mut source_directories: SourceDirectories,
         failures: &Failures,
     ) -> Result<(), String> {
         let (cancel, kept) = {
@@ -85,6 +85,7 @@ impl FileOperationManager {
                 .flat_map(|(source, _)| source.ancestors())
                 .map(Path::to_path_buf)
                 .collect();
+            source_directories.leave_with(operation.left_out.links.clone());
             (operation.cancel_flag.clone(), kept)
         };
         source_directories

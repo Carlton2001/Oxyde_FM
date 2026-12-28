@@ -1,9 +1,10 @@
-//! Copy or move symbolic links as links: never followed, kept with the same target.
+//! Copy or move links as links: never followed, kept with the same target.
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::left_out;
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
 use super::planned::step;
+use crate::models::error::LINKS_NOT_HELD;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
 use crate::platform::platform;
 use crate::systems::{
@@ -34,6 +35,12 @@ enum Refused {
     Source(File, io::Error),
 }
 
+/// Whether the destination has no place for a link: its volume holds none, or the name is
+/// taken.
+fn nowhere(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::AlreadyExists || error.to_string().contains(LINKS_NOT_HELD)
+}
+
 impl FileOperationManager {
     /// Each link with its destination and whether it replaces one.
     pub(super) fn transfer_links(
@@ -44,6 +51,7 @@ impl FileOperationManager {
         processed_files: &AtomicUsize,
         is_move: bool,
     ) -> Result<(), String> {
+        let sources = op.lock().unwrap().sources.clone();
         for (mut link, destination, replace) in links {
             Self::archive_checkpoint(op)?;
             loop {
@@ -59,6 +67,16 @@ impl FileOperationManager {
                             transferred,
                         );
                         processed_files.fetch_add(1, Ordering::Relaxed);
+                    }
+                    Err(Refused::Whole(refusal))
+                        if link.goes_quietly(&sources) && nowhere(&refusal.error) =>
+                    {
+                        let mut journal = op.lock().unwrap();
+                        journal.item_done(link.path());
+                        journal.left_out.links.push(link.found());
+                        drop(journal);
+                        processed_files.fetch_add(1, Ordering::Relaxed);
+                        break;
                     }
                     Err(Refused::Source(created, error)) => {
                         let settled = Self::remove_moved_link(
@@ -125,7 +143,7 @@ impl FileOperationManager {
                     return Ok(Kept::Gone);
                 }
                 let mut journal = op.lock().unwrap();
-                journal.left_out.copied.push(source.to_path_buf());
+                journal.left_out.settled.push(source.to_path_buf());
                 return Ok(Kept::Beside);
             }
             if !there {
@@ -209,7 +227,7 @@ impl FileOperationManager {
         let record = HistoryLink {
             source: source.to_path_buf(),
             path: destination.to_path_buf(),
-            target: link.target().to_path_buf(),
+            target: link.target().clone(),
             identity,
         };
         let mut journal = op.lock().unwrap();

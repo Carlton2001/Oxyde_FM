@@ -13,12 +13,15 @@ pub(super) struct Planned {
     pub(super) directories: Vec<(PathBuf, PathBuf)>,
     /// Each with its destination and whether it replaces one.
     pub(super) links: Vec<(SelectedLink, PathBuf, bool)>,
+    /// Those a move takes along if it can (`SelectedLink::goes_quietly`), once all the rest
+    /// has its name.
+    pub(super) quiet: Vec<(SelectedLink, PathBuf, bool)>,
     pub(super) files: Vec<(SelectedFile, PathBuf, bool)>,
 }
 
 impl Planned {
     pub(super) fn len(&self) -> usize {
-        self.directories.len() + self.links.len() + self.files.len()
+        self.directories.len() + self.links.len() + self.quiet.len() + self.files.len()
     }
 
     /// Asks about the folder `source`, whose destination was refused. Left out, it takes with
@@ -56,17 +59,16 @@ impl Planned {
             return Ok(next);
         }
         source_directories.forget(source);
-        let (files, links, bytes) = (
-            self.files.len(),
-            self.links.len(),
-            self.files.iter().map(|(file, ..)| file.size).sum::<u64>(),
-        );
+        let items = self.files.len() + self.links.len() + self.quiet.len();
+        let bytes = self.files.iter().map(|(file, ..)| file.size).sum::<u64>();
         self.files.retain(|(file, ..)| apart(file.path()));
         self.links.retain(|(link, ..)| apart(link.path()));
+        self.quiet.retain(|(link, ..)| apart(link.path()));
         let bytes = bytes - self.files.iter().map(|(file, ..)| file.size).sum::<u64>();
         let mut operation = op.lock().unwrap();
         let listed = operation.left_out_with(source, &cause);
-        let gone = files - self.files.len() + links - self.links.len() + listed;
+        let left = self.files.len() + self.links.len() + self.quiet.len();
+        let gone = items - left + listed;
         // Counted as one, instead of all it was to hold.
         operation.total_files = operation.total_files + 1 - gone;
         operation.discount(bytes);

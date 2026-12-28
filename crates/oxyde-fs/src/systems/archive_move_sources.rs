@@ -136,7 +136,7 @@ impl ArchiveMoveSources {
             ));
         }
         let entries = std::mem::take(&mut self.entries);
-        for entry in entries {
+        for mut entry in entries {
             if !matches(&entry.path) {
                 self.entries.push(entry);
                 continue;

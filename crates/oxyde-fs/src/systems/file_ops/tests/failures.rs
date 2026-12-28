@@ -4,6 +4,8 @@ use crate::models::error::FilesNotGiven;
 use crate::models::HistoryManager;
 use crate::systems::file_ops::{FileOpType, FileOperationManager, ItemOutcome, OpStatus};
 use std::collections::BTreeMap;
+#[cfg(windows)]
+use std::collections::HashMap;
 use std::fs;
 use std::time::Duration;
 
@@ -233,6 +235,155 @@ fn a_file_skipped_leaves_the_rest_of_the_copy() {
     assert_eq!(fs::read(album.copied("4.jpg")).unwrap(), [4; 5000]);
 }
 
+/// Something that is neither a file, a folder nor a link.
+#[cfg(unix)]
+fn special_item(path: &Path) {
+    let made = std::process::Command::new("mkfifo").arg(path).status();
+    assert!(made.unwrap().success());
+}
+
+/// A socket.
+#[cfg(windows)]
+fn special_item(path: &Path) {
+    let parents = crate::systems::path_parents::HeldParents::new(path).unwrap();
+    let socket = crate::platform::LinkTarget::new(vec![0x23, 0, 0, 0x80, 0, 0, 0, 0], 0);
+    platform()
+        .create_link(parents.directory(), path, &socket, false)
+        .unwrap();
+}
+
+#[test]
+fn a_special_item_is_skipped_and_stays_with_its_folder() {
+    let Some(target) = elsewhere() else {
+        return;
+    };
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let album = Album::here();
+        let target = tempfile::tempdir_in(target.path()).unwrap();
+        // Item by item, even on the same volume.
+        fs::create_dir(target.path().join("album")).unwrap();
+        let before = content(&album.root.path().join("album"));
+        let special = album.path("sub/special");
+        special_item(&special);
+        let sources = vec![album.root.path().join("album")];
+        let answers = [(
+            sources[0].to_string_lossy().into(),
+            crate::models::ConflictAction::Replace,
+        )];
+        let operation = FileOperation::new(
+            kind.clone(),
+            sources,
+            Some(target.path().into()),
+            Some(answers.into()),
+        );
+        let run = run(operation, |_| Some(FailureAnswer::Skip));
+        assert_eq!(run.names(), ["special"], "{kind:?}");
+        let asked = &run.asked[0];
+        assert_eq!((asked.others, asked.retry), (true, false));
+        assert!(SourceSelectionFailure::special_path(&asked.cause).is_some());
+        assert_eq!((run.left().failed, run.left().total), (1, 13));
+        assert_eq!(content(&target.path().join("album")), before);
+        assert!(special.symlink_metadata().is_ok());
+        assert!(run.operation.left_out_retry().is_none());
+        if kind == FileOpType::Move {
+            let kept: Vec<_> = content(album.root.path()).into_keys().collect();
+            let sub = Path::new("album").join("sub");
+            assert_eq!(kept, [sub.parent().unwrap(), &sub, &sub.join("special")]);
+        }
+        undo(&run);
+        assert!(content(&target.path().join("album")).is_empty());
+        let mut whole = content(&album.root.path().join("album"));
+        whole.remove(Path::new("sub/special"));
+        assert_eq!(whole, before);
+    }
+}
+
+#[test]
+fn a_file_never_takes_the_place_of_a_folder_nor_of_a_link() {
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let album = Album::here();
+        let target = album.target.path();
+        fs::create_dir(target.join("0.jpg")).unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        #[cfg(windows)]
+        crate::platform::windows_reparse_tests::junction(&target.join("1.jpg"), elsewhere.path());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(elsewhere.path(), target.join("1.jpg")).unwrap();
+        let sources = ["0.jpg", "1.jpg", "2.jpg"].map(|name| album.path(name));
+        let answers = sources
+            .iter()
+            .map(|source| {
+                (
+                    source.to_string_lossy().into(),
+                    crate::models::ConflictAction::Replace,
+                )
+            })
+            .collect();
+        let operation = FileOperation::new(
+            kind.clone(),
+            sources.to_vec(),
+            Some(target.into()),
+            Some(answers),
+        );
+        let run = run(operation, |_| Some(FailureAnswer::Skip));
+        assert_eq!(run.names(), ["0.jpg", "1.jpg"], "{kind:?}");
+        for asked in &run.asked {
+            let expected = crate::models::error::COPY_TARGET_NOT_REPLACEABLE;
+            assert!(asked.cause.contains(expected), "{kind:?}: {}", asked.cause);
+        }
+        assert!(target.join("0.jpg").is_dir() && sources[0].exists());
+        assert!(fs::read_link(target.join("1.jpg")).is_ok() && sources[1].exists());
+        assert_eq!(fs::read(target.join("2.jpg")).unwrap(), [2; 5000]);
+    }
+}
+
+/// Without the driver that gives its content, nothing can be read of such a file.
+#[cfg(windows)]
+#[test]
+fn a_file_whose_driver_is_missing_is_skipped_and_stays() {
+    for kind in [FileOpType::Copy, FileOpType::Move] {
+        let album = Album::here();
+        fs::create_dir(album.target.path().join("album")).unwrap();
+        let file = album.path("sub/kept elsewhere");
+        let parents = crate::systems::path_parents::HeldParents::new(&file).unwrap();
+        // Hierarchical storage, which no Windows still installs.
+        let tag = crate::platform::LinkTarget::new(vec![6, 0, 0, 0x80, 0, 0, 0, 0], 0);
+        platform()
+            .create_link(parents.directory(), &file, &tag, false)
+            .unwrap();
+        drop(parents);
+        let sources = vec![album.root.path().join("album")];
+        let answers = [(
+            sources[0].to_string_lossy().into(),
+            crate::models::ConflictAction::Replace,
+        )];
+        let target = Some(album.target.path().into());
+        let operation = FileOperation::new(kind.clone(), sources, target, Some(answers.into()));
+        let run = run(operation, |_| Some(FailureAnswer::Skip));
+        assert_eq!(run.names(), ["kept elsewhere"], "{kind:?}");
+        let asked = &run.asked[0];
+        assert!(!asked.retry && SourceSelectionFailure::special_path(&asked.cause).is_some());
+        assert!(file.symlink_metadata().is_ok());
+        assert!(!album.copied("sub/kept elsewhere").exists());
+        assert_eq!(fs::read(album.copied("sub/a.jpg")).unwrap(), b"a");
+    }
+}
+
+#[test]
+fn a_special_item_alone_is_refused_without_a_question() {
+    let album = Album::here();
+    special_item(&album.path("special"));
+    let sources = vec![album.path("special")];
+    let target = Some(album.target.path().to_path_buf());
+    let operation = FileOperation::new(FileOpType::Copy, sources, target, None);
+    let run = run(operation, |_| panic!("nothing else to go on with"));
+    let OpStatus::Error(message) = &run.operation.status else {
+        panic!("{:?}", run.operation.status);
+    };
+    assert!(SourceSelectionFailure::special_path(message).is_some());
+    assert!(content(album.target.path()).is_empty());
+}
+
 #[test]
 fn skipping_all_asks_once_and_a_retry_brings_the_file() {
     if reads_all() {
@@ -352,6 +503,52 @@ fn a_file_skipped_by_a_move_stays_with_its_folders() {
     assert_eq!(retry.operation.status, OpStatus::Completed);
     assert_eq!(content(&album.target.path().join("album")), before);
     assert!(content(album.root.path()).is_empty());
+}
+
+/// Hidden system links to folders, as `My Music` in Documents.
+#[cfg(windows)]
+#[test]
+fn a_retry_ends_the_folder_that_only_kept_such_links() {
+    use crate::models::ConflictAction;
+    use crate::platform::{platform, windows_reparse_tests::junction, LinkTarget};
+    let root = tempfile::tempdir().unwrap();
+    let (source, target) = (root.path().join("album"), root.path().join("target"));
+    fs::create_dir_all(target.join("album")).unwrap();
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("a.jpg"), "a").unwrap();
+    fs::write(target.join("album/My Music"), "there before").unwrap();
+    junction(&source.join("plain"), root.path());
+    let held = crate::systems::path_parents::HeldParents::new(&source.join("plain")).unwrap();
+    let folder = held.directory();
+    let plain = platform().track_source_item(folder, &source.join("plain"));
+    let plain = plain.unwrap();
+    let data = platform().source_link_target(&plain, &plain.metadata().unwrap());
+    let hidden = LinkTarget::new(data.unwrap().unwrap().data().to_vec(), 0x16);
+    let created = platform().create_link(folder, &source.join("My Music"), &hidden, false);
+    drop((created.unwrap(), plain, held));
+    fs::remove_dir(source.join("plain")).unwrap();
+
+    let refused = Refused::file(&source.join("a.jpg"));
+    let merged = HashMap::from([(source.to_string_lossy().into(), ConflictAction::Replace)]);
+    let sources = vec![source.clone()];
+    let operation = FileOperation::new(
+        FileOpType::Move,
+        sources,
+        Some(target.clone()),
+        Some(merged),
+    );
+    let alone = run(operation, |_| Some(FailureAnswer::Skip));
+    drop(refused);
+    assert_eq!(alone.left().failed, 1);
+    assert!(source.join("My Music").symlink_metadata().is_ok());
+    let retry = super::tests::run(alone.operation.left_out_retry().unwrap(), |_| None);
+    assert_eq!(retry.operation.status, OpStatus::Completed);
+    assert!(!source.exists());
+    assert_eq!(
+        fs::read(target.join("album/My Music")).unwrap(),
+        b"there before"
+    );
+    assert_eq!(fs::read(target.join("album/a.jpg")).unwrap(), b"a");
 }
 
 #[test]

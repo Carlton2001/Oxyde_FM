@@ -191,6 +191,7 @@ The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the
 ## WSL and other servers (Windows)
 
 - A Linux sidebar row lists distributions from the `Lxss` registry. Reaching `\\wsl.localhost\<name>` starts a distribution, so nothing touches it before a user action.
+- The share of a distribution gives as creation date the older of the access and write dates: identities leave it out (`on_wsl`). It answers for the parent folder when asked about a folder through the handle that made it, until the folder is opened again.
 - `\\server` shares come from WNet, uncancellable: the tab gives up after 30 s (`listing_limit`).
 - Expand all skips `/proc`, `/sys`, `/dev`, `/run`, network, FUSE and 9p mounts, and file systems already seen higher up.
 

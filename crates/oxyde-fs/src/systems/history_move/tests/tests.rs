@@ -109,7 +109,7 @@ fn identity_bound_copy_undo_refuses_a_cross_volume_fallback() {
     let source = root.path().join("source");
     let destination = root.path().join("staged");
     fs::write(&source, b"selected data").unwrap();
-    let identity =
+    let mut identity =
         crate::models::transaction::HistoryFileIdentity::from_file(&File::open(&source).unwrap())
             .unwrap();
     let source_parents = super::super::path_parents::HeldParents::new(&source).unwrap();
@@ -126,7 +126,7 @@ fn identity_bound_copy_undo_refuses_a_cross_volume_fallback() {
         &source,
         &destination,
         Some(&expected),
-        Some(identity),
+        Some(&mut identity),
         &source_parents,
         &destination_parents,
     )
@@ -148,7 +148,7 @@ fn move_journal_refreshes_identity_on_verified_cross_volume_publication() {
             &File::open(&ops.source).unwrap(),
         )
         .unwrap();
-        let before = proof.snapshot().unwrap();
+        let mut before = proof.snapshot().unwrap();
         let source = super::super::path_parents::HeldParents::new(&ops.source).unwrap();
         let destination = super::super::path_parents::HeldParents::new(&ops.destination).unwrap();
         let expected = blake3::hash(b"original bytes").to_hex().to_string();
@@ -157,7 +157,7 @@ fn move_journal_refreshes_identity_on_verified_cross_volume_publication() {
             &ops.source,
             &ops.destination,
             Some(&expected),
-            Some(before),
+            Some(&mut before),
             Some(&proof),
             &source,
             &destination,

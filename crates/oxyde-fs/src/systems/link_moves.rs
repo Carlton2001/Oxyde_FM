@@ -1,5 +1,5 @@
-//! Move one symbolic link between held parents, for a Move and its Undo/Redo.
-use crate::platform::platform;
+//! Move one link between held parents, for a Move and its Undo/Redo.
+use crate::platform::{platform, LinkTarget};
 use std::{fmt, fs::File, io, path::Path};
 
 /// The link is at its destination, and its source could not be removed.
@@ -31,7 +31,7 @@ pub(crate) fn move_link(
     source: &Path,
     destination_parent: &File,
     destination: &Path,
-    target: &Path,
+    target: &LinkTarget,
     replace: bool,
     verify: &mut dyn FnMut(&File) -> io::Result<()>,
 ) -> io::Result<File> {

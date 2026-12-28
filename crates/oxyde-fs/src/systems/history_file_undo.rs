@@ -14,14 +14,14 @@ mod outputs;
 use outputs::{verified_file, verified_outputs};
 
 trait UndoIo {
-    /// Returns the proof the file has at `to`.
+    /// Returns the proof the file has at `to`, where `identity` follows it.
     fn move_file(
         &self,
         from: &Path,
         to: &Path,
         proof: &Proof,
         parents: (&HeldParents, &HeldParents),
-        identity: Option<HistoryFileIdentity>,
+        identity: &mut Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
     ) -> io::Result<Proof>;
     fn before_create_dir(&self, _path: &Path) -> io::Result<()> {
@@ -39,7 +39,7 @@ impl UndoIo for NativeIo {
         to: &Path,
         proof: &Proof,
         parents: (&HeldParents, &HeldParents),
-        identity: Option<HistoryFileIdentity>,
+        identity: &mut Option<HistoryFileIdentity>,
         journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
     ) -> io::Result<Proof> {
         if let Some(identity) = journal_identity {
@@ -483,20 +483,25 @@ impl Journal {
         }
         Ok(())
     }
-    fn transfer(&mut self, ops: &impl UndoIo, mut effect: FileMove) -> io::Result<Proof> {
+    /// Returns the proof and the identity the file has at its destination.
+    fn transfer(
+        &mut self,
+        ops: &impl UndoIo,
+        mut effect: FileMove,
+    ) -> io::Result<(Proof, Option<HistoryFileIdentity>)> {
         let source = self.directories.file_parents(&effect.from)?;
         let destination = self.directories.file_parents(&effect.to)?;
-        let proof = ops.move_file(
+        effect.proof = ops.move_file(
             &effect.from,
             &effect.to,
             &effect.proof,
             (&source, &destination),
-            effect.identity,
+            &mut effect.identity,
             effect.journal_identity.as_ref(),
         )?;
-        effect.proof = proof.clone();
+        let moved = (effect.proof.clone(), effect.identity);
         self.effects.push(Effect::Move(effect));
-        Ok(proof)
+        Ok(moved)
     }
     fn stage(
         &mut self,
@@ -525,7 +530,7 @@ impl Journal {
                 saved
             }
         };
-        let proof = self.transfer(
+        let (proof, identity) = self.transfer(
             ops,
             FileMove {
                 identity,
@@ -609,7 +614,7 @@ impl Journal {
         let mut blocked_parents: Vec<PathBuf> = Vec::new();
         while let Some(effect) = self.effects.pop() {
             let (path, result) = match effect {
-                Effect::Move(effect) => {
+                Effect::Move(mut effect) => {
                     let result = (|| {
                         if blocked_parents
                             .iter()
@@ -627,7 +632,7 @@ impl Journal {
                                 &effect.from,
                                 &effect.proof,
                                 (&source, &destination),
-                                effect.identity,
+                                &mut effect.identity,
                                 effect.journal_identity.as_ref(),
                             )
                             .map(|_| ())

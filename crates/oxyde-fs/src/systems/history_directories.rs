@@ -306,6 +306,7 @@ impl Directories {
             Ok(()) => {
                 // Close this object before deleting its containing directory.
                 self.nodes.remove(path);
+                platform().confirm_removal(self.directory(parent)?, path, identity)?;
                 Ok(Removal::Deleted)
             }
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

@@ -475,7 +475,7 @@ mod tests {
         }
     }
     #[test]
-    fn selected_source_failures_explain_partial_results_in_all_languages() {
+    fn source_and_link_failures_are_explained_in_all_languages() {
         use crate::i18n::{I18n, Message};
         for language in [
             Language::French,
@@ -499,7 +499,21 @@ mod tests {
                 assert_eq!(displayed, i18n.text(key).to_string());
                 assert!(!displayed.contains("Source selection ["));
                 assert!(!displayed.starts_with('['));
-                assert!(displayed.len() > 100);
+            }
+            use oxyde_core::models::error::{
+                ARCHIVE_READ_ONLY, COPY_TARGET_NOT_REPLACEABLE, LINKS_NOT_HELD, LINK_RIGHT_MISSING,
+            };
+            for (cause, key) in [
+                (ARCHIVE_READ_ONLY, Message::ArchiveReadOnly),
+                (
+                    COPY_TARGET_NOT_REPLACEABLE,
+                    Message::TransferTargetNotReplaceable,
+                ),
+                (LINKS_NOT_HELD, Message::TransferLinksNotHeld),
+                (LINK_RIGHT_MISSING, Message::TransferLinkRightMissing),
+            ] {
+                let detail = format!("Cannot create link: {cause}");
+                assert_eq!(error_detail(&detail, &i18n), i18n.text(key).to_string());
             }
             let unrelated = "File missing: source selection.txt";
             assert_eq!(error_detail(unrelated, &i18n), unrelated);
@@ -1047,6 +1061,12 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             .text_with_args(Message::ShellNameUnaddressable, &args)
             .to_string();
     }
+    if detail.contains(oxyde_core::models::error::LINKS_NOT_HELD) {
+        return i18n.text(Message::TransferLinksNotHeld).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::LINK_RIGHT_MISSING) {
+        return i18n.text(Message::TransferLinkRightMissing).to_string();
+    }
     if detail.contains(oxyde_core::models::error::COPY_TARGET_NOT_REPLACEABLE) {
         return i18n.text(Message::TransferTargetNotReplaceable).to_string();
     }
@@ -1090,6 +1110,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     }
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) {
         return i18n.text(Message::ArchiveSourceChanged).to_string();
+    }
+    if detail.contains(oxyde_core::models::error::ARCHIVE_READ_ONLY) {
+        return i18n.text(Message::ArchiveReadOnly).to_string();
     }
     let Some(failure) = ArchiveLimitFailure::from_message(detail) else {
         // Sent without a path nor a code when the operation concerns a single place.

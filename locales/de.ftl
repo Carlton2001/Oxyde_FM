@@ -1639,6 +1639,7 @@ archive-limit-time = Verarbeitung angehalten: Die maximale aktive Verarbeitungsz
 archive-limit-decoded = Verarbeitung angehalten: Die entpackten Daten einschließlich Headern überschreiten { $limit }.
 archive-limit-open-files = Verarbeitung angehalten: Für Archive müssten zu viele Dateien und Ordner gleichzeitig geöffnet bleiben (Grenze: { $limit }). Versuchen Sie es erneut, sobald die anderen Vorgänge abgeschlossen sind, oder mit weniger Elementen.
 archive-source-changed = Das Archiv wurde während des Vorgangs geändert. Oxyde hat den Vorgang angehalten und das aktuelle Archiv beibehalten. Wiederholen Sie den Vorgang mit dieser Version.
+archive-read-only = Dieses Archiv ist schreibgeschützt und wurde nicht geändert. Heben Sie den Schreibschutz in seinen Eigenschaften auf und versuchen Sie es erneut.
 
 quick-search-archives-skipped =
     { $count ->
@@ -1678,9 +1679,11 @@ undo-rename-unverified = Das Umbenennen kann nicht sicher rückgängig gemacht w
 redo-rename-changed = Das Umbenennen kann nicht wiederholt werden: Die Datei oder der Ordner wurde ersetzt. Das Element bleibt an seinem aktuellen Ort erhalten. { $detail }
 redo-rename-unverified = Das Umbenennen kann nicht sicher wiederholt werden: Die Identität der Datei oder des Ordners konnte nicht überprüft werden. Das Element bleibt erhalten. { $detail }
 
-transfer-source-changed = Die Quelle wurde ersetzt oder ist keine reguläre Datei bzw. kein regulärer Ordner mehr. Der Vorgang wurde gestoppt; bereits übertragene Elemente bleiben erhalten. Prüfen Sie die Quelle und versuchen Sie es erneut.
-transfer-source-special = { $path } ist eine Verknüpfung oder eine Spezialdatei, die Oxyde hier weder kopieren noch verschieben kann (etwa eine Pipe oder eine von Windows aus gesehene Linux-Verknüpfung). Der Vorgang wurde gestoppt; bereits übertragene Elemente bleiben erhalten. Lassen Sie dieses Element weg und versuchen Sie es erneut.
-transfer-source-unverified = Die Identität der Quelle kann an diesem Speicherort nicht überprüft werden. Der Vorgang wurde gestoppt; bereits übertragene Elemente bleiben erhalten. Versuchen Sie es von einem kompatiblen lokalen Ordner aus.
+transfer-source-changed = Die Quelle wurde ersetzt oder ist keine reguläre Datei bzw. kein regulärer Ordner mehr. Prüfen Sie sie und versuchen Sie es erneut.
+transfer-source-special = { $path } ist ein Spezialelement, das Oxyde weder kopieren noch verschieben kann, etwa eine Pipe, ein Socket, ein Gerät, ein von Windows aus gesehener Linux-Link oder eine Datei, deren Treiber fehlt. Es bleibt an seinem Platz.
+transfer-links-not-held = Der Zieldatenträger kann keine Links aufnehmen: Das gilt für FAT32 und exFAT sowie für manche Netzwerkfreigaben.
+transfer-link-right-missing = Windows lässt symbolische Links nur von Administratoren erstellen, außer wenn der Entwicklermodus in den Windows-Einstellungen aktiviert ist. Aktivieren Sie ihn und versuchen Sie es erneut, oder überspringen Sie diesen Link.
+transfer-source-unverified = Die Identität der Quelle kann an diesem Speicherort nicht überprüft werden. Versuchen Sie es von einem kompatiblen lokalen Ordner aus.
 transfer-target-not-replaceable = Das vorhandene Element kann nicht ersetzt werden, da es keine reguläre Datei ist (zum Beispiel ein Link). Es wurde beibehalten; benennen Sie es um oder verschieben Sie es und versuchen Sie es erneut.
 transfer-copy-differs = Die Kopie von { $path } stimmt nicht mit dem Original überein, das in der Zwischenzeit nicht geändert wurde. Oxyde hat die Kopie entfernt und das Original beibehalten. Ursache ist oft ein defekter Datenträger, USB-Stick, ein Kabel oder ein Speichermodul: Prüfen Sie diese, bevor Sie es erneut versuchen.
 transfer-moved-copy-gone = Die Kopie befindet sich nicht mehr am Ziel: Sie wurde umbenannt, verschoben oder gelöscht, bevor das Verschieben abgeschlossen war. Das Original ist an seinem Platz geblieben.
@@ -1849,7 +1852,7 @@ settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenlei
 trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
 transfer-destination-collision = Mehrere ausgewählte Elemente würden dasselbe Ziel verwenden: { $path }. Benennen Sie sie um oder übertragen Sie sie einzeln. Es wurden keine Dateien übertragen.
 delete-mount-not-entered = Unter { $path } befindet sich ein anderer Datenträger oder ein eingehängter Ordner: Oxyde löscht nicht darin. Hängen Sie ihn zuerst aus.
-archive-link-refused = Ein Archiv kann keinen symbolischen Link enthalten: { $path }. Oxyde lehnt Links beim Öffnen und Entpacken von Archiven ab, damit keine Extraktion außerhalb ihres Ziels schreiben kann. Es wurde nichts geändert.
+archive-link-refused = Ein Archiv kann keinen Link enthalten: { $path }. Oxyde lehnt Links beim Öffnen und Entpacken von Archiven ab, damit keine Extraktion außerhalb ihres Ziels schreiben kann. Es wurde nichts geändert.
 
 grouping = Gruppieren nach
 group-none = Keine
@@ -1996,7 +1999,10 @@ delete-more = { $count ->
     [one] und { $number } weiteres
    *[other] und { $number } weitere
     }
-delete-restore-hint = Sie können sie aus dem Papierkorb wiederherstellen.
+delete-restore-hint = { $count ->
+    [one] Sie können es aus dem Papierkorb wiederherstellen.
+   *[other] Sie können sie aus dem Papierkorb wiederherstellen.
+    }
 delete-irreversible = Dies kann nicht rückgängig gemacht werden.
 rename-extension-changed = Die Endung ändert sich von .{ $from } zu .{ $to }.
 rename-extension-removed = Der Name verliert seine Endung .{ $from }.

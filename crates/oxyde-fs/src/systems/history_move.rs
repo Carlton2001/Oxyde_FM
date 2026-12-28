@@ -150,12 +150,13 @@ fn move_with(
     .map(|_| ())
 }
 
-/// Returns the proof the file has at its destination.
+/// Returns the proof the file has at its destination, where `identity` follows it: exFAT
+/// identifies a file by its entry in its folder.
 pub(super) fn move_file_with_identity(
     source: &Path,
     destination: &Path,
     proof: &Proof,
-    identity: crate::models::transaction::HistoryFileIdentity,
+    identity: &mut crate::models::transaction::HistoryFileIdentity,
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
 ) -> io::Result<Proof> {
@@ -186,12 +187,20 @@ pub(super) fn move_file_with_identity(
     .map(Proof::Hash)
 }
 
+/// `identity`, as the file still held has it under its new name.
+fn follow(identity: &mut crate::models::transaction::HistoryFileIdentity, file: &File) {
+    match crate::models::transaction::HistoryFileIdentity::from_file(file) {
+        Ok(renamed) => *identity = renamed,
+        Err(error) => log::warn!("Identity of a moved file not read again: {error}"),
+    }
+}
+
 /// Renames a file nothing wrote since `stamp`, without reading it.
 fn move_stamped(
     source: &Path,
     destination: &Path,
     stamp: &FileStamp,
-    identity: crate::models::transaction::HistoryFileIdentity,
+    identity: &mut crate::models::transaction::HistoryFileIdentity,
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
 ) -> io::Result<FileStamp> {
@@ -205,6 +214,7 @@ fn move_stamped(
         return Err(changed_since(&source));
     }
     destination_parents.rename(&original, &source, &destination, false)?;
+    follow(identity, &original);
     // Written during the rename, it keeps a stamp that proves nothing: the caller, which
     // must know the file has moved, then preserves it.
     Ok(stamp.renamed(&original).ok().flatten().unwrap_or(*stamp))
@@ -222,7 +232,7 @@ fn move_bound(
     source: &Path,
     destination: &Path,
     expected: Option<&str>,
-    identity: Option<crate::models::transaction::HistoryFileIdentity>,
+    identity: Option<&mut crate::models::transaction::HistoryFileIdentity>,
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
 ) -> io::Result<String> {
@@ -246,7 +256,7 @@ pub(super) fn move_file_with_journal_identity(
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
 ) -> io::Result<String> {
-    let captured = identity
+    let mut captured = identity
         .snapshot()
         .ok_or_else(|| move_identity_failure(source, false))?;
     move_bound_controlled(
@@ -254,7 +264,7 @@ pub(super) fn move_file_with_journal_identity(
         source,
         destination,
         expected,
-        Some(captured),
+        Some(&mut captured),
         Some(identity),
         source_parents,
         destination_parents,
@@ -267,7 +277,7 @@ fn move_bound_controlled(
     source: &Path,
     destination: &Path,
     expected: Option<&str>,
-    identity: Option<crate::models::transaction::HistoryFileIdentity>,
+    mut identity: Option<&mut crate::models::transaction::HistoryFileIdentity>,
     journal_identity: Option<&crate::models::transaction::HistoryMoveIdentity>,
     source_parents: &super::path_parents::HeldParents,
     destination_parents: &super::path_parents::HeldParents,
@@ -275,7 +285,7 @@ fn move_bound_controlled(
     let source = source_parents.resolved_path(source)?;
     let destination = destination_parents.resolved_path(destination)?;
     let mut original = source_parents.open_file(&source)?;
-    if let Some(identity) = identity {
+    if let Some(identity) = &identity {
         if !identity.matches(&original)? {
             return Err(if journal_identity.is_some() {
                 move_identity_failure(&source, true)
@@ -285,12 +295,7 @@ fn move_bound_controlled(
         }
     }
     let metadata = original.metadata()?;
-    let name = source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or_default();
-    let (_, _, reparse) = platform().file_attributes(&metadata, name);
-    if !metadata.is_file() || reparse {
+    if !platform().is_ordinary_file(&original, &metadata) {
         return Err(io::Error::other(
             "History moves require an ordinary file, not a reparse point",
         ));
@@ -302,6 +307,9 @@ fn move_bound_controlled(
     if native_attempted {
         match ops.rename(&original, &source, &destination, destination_parents) {
             Ok(()) => {
+                if let Some(identity) = &mut identity {
+                    follow(identity, &original);
+                }
                 refresh_move_identity(journal_identity, &original, &destination);
                 return Ok(String::new());
             }
@@ -316,6 +324,9 @@ fn move_bound_controlled(
     if !native_attempted {
         match ops.rename(&original, &source, &destination, destination_parents) {
             Ok(()) => {
+                if let Some(identity) = &mut identity {
+                    follow(identity, &original);
+                }
                 refresh_move_identity(journal_identity, &original, &destination);
                 return Ok(original_hash);
             }
@@ -348,7 +359,29 @@ fn move_bound_controlled(
         ));
     }
     written.keep(destination_parents, &output, false)?;
-    if let Err(error) = ops.remove(&original, &source) {
+    let folder = source_parents.directory();
+    // None on a volume that gives none, which tells itself of a refusal.
+    let moved = platform().file_identity(&original).ok();
+    let removed = ops.remove(&original, &source).and_then(|()| {
+        drop(original);
+        let Some(moved) = moved else {
+            return Ok(());
+        };
+        let Err(error) = platform().confirm_removal(folder, &source, moved) else {
+            return Ok(());
+        };
+        // The new file may be the only one left: it goes only when the first is surely there.
+        let named = platform().track_source_item(folder, &source);
+        if named
+            .and_then(|named| platform().file_identity(&named))
+            .is_ok_and(|it| it == moved)
+        {
+            return Err(error);
+        }
+        log::warn!("Removal of {} not confirmed: {error}", source.display());
+        Ok(())
+    });
+    if let Err(error) = removed {
         // The opened destination still belongs to this operation. On Windows its
         // handle prevents an external writer or path replacement until it closes,
         // just before a removal that holds it again by identity.

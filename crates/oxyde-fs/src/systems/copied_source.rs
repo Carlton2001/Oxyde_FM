@@ -11,7 +11,8 @@ use std::path::Path;
 use std::path::PathBuf;
 
 pub(super) struct CopiedSource {
-    file: File,
+    /// None once removed.
+    file: Option<File>,
     path: PathBuf,
     _parents: super::path_parents::HeldParents,
     /// The hash read beside the copy, with the state that shows the file unchanged
@@ -24,11 +25,11 @@ impl CopiedSource {
         let parents = super::path_parents::HeldParents::new(path)?;
         let file = parents.open_file(path)?;
         let metadata = file.metadata()?;
-        if !metadata.is_file() || platform().file_attributes(&metadata, "").2 {
+        if !platform().is_ordinary_file(&file, &metadata) {
             return Err(io::Error::other("Move source is not an ordinary file"));
         }
         Ok(Self {
-            file,
+            file: Some(file),
             path: path.into(),
             _parents: parents,
             early: None,
@@ -42,33 +43,24 @@ impl CopiedSource {
             .map_err(|error| selected.open_error(error))?;
         selected.verify(&file)?;
         Ok(Self {
-            file,
+            file: Some(file),
             path,
             _parents: parents,
             early: None,
         })
     }
     pub fn file(&self) -> &File {
-        &self.file
+        self.file.as_ref().expect("a source is held until removed")
     }
-    /// Why this source could not go once copied, as far as the system tells before: a
-    /// read-only file on Windows, a folder or a volume without the right to write elsewhere.
+    /// Why this source could not go once copied, as far as the system tells before: a folder
+    /// or a volume without the right to write. Windows tells nothing.
     pub fn stays(&self) -> Option<io::Error> {
-        #[cfg(target_os = "windows")]
-        {
-            let metadata = self.file.metadata().ok()?;
-            let access_denied = || io::Error::from_raw_os_error(5);
-            metadata.permissions().readonly().then(access_denied)
+        let folder = self._parents.resolved_directory();
+        // GVfs says so of the cameras that take no file, which may still delete theirs.
+        if platform().device_root(folder).is_some() {
+            return None;
         }
-        #[cfg(not(target_os = "windows"))]
-        {
-            let folder = self._parents.resolved_directory();
-            // GVfs says so of the cameras that take no file, which may still delete theirs.
-            if platform().device_root(folder).is_some() {
-                return None;
-            }
-            platform().folder_write_refusal(folder)
-        }
+        platform().folder_write_refusal(folder)
     }
     pub fn parents(&self) -> &super::path_parents::HeldParents {
         &self._parents
@@ -85,13 +77,13 @@ impl CopiedSource {
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
         if let Some(read) = &self.early {
-            if read.hash == expected && State::of(&self.file)? == read.state {
+            if read.hash == expected && State::of(self.file())? == read.state {
                 return Ok(());
             }
         }
         let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
         // Read like the copy, by position on a helper thread past a few MiB.
-        let (hash, _) = super::copy_hash::hash(&self.file, checkpoint)?;
+        let (hash, _) = super::copy_hash::hash(self.file(), checkpoint)?;
         if hash != expected {
             return Err(self.changed());
         }
@@ -111,7 +103,7 @@ impl CopiedSource {
             CopiedContent::Shared(shared) => shared,
         };
         // Its blocks are the copy's as long as nothing wrote it.
-        if FileStamp::of(&self.file)? == Some(shared.source) {
+        if FileStamp::of(self.file())? == Some(shared.source) {
             super::copy_stages::verified(shared.source.length());
             return Ok(());
         }
@@ -120,12 +112,21 @@ impl CopiedSource {
     }
     /// Requires successful verification while retaining this same source handle.
     pub fn remove_verified(
-        &self,
+        &mut self,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
         checkpoint()?;
         let _removing = super::copy_stages::enter(super::copy_stages::CopyStage::RemovingSource);
-        platform().remove_open_file(&self.file, &self.path)
+        let identity = platform().file_identity(self.file())?;
+        platform().remove_open_file(self.file(), &self.path)?;
+        self.file = None;
+        let folder = self._parents.directory();
+        let Err(refused) = platform().confirm_removal(folder, &self.path, identity) else {
+            return Ok(());
+        };
+        // Held as before, to be asked about and tried again.
+        self.file = Some(self._parents.open_file(&self.path)?);
+        Err(refused)
     }
     #[cfg(all(test, target_os = "windows"))]
     pub fn finish(
@@ -142,6 +143,10 @@ impl CopiedSource {
         output: &CopiedFile,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
+        // A removal refused without a word left another file, or none, under the name.
+        if self.file.is_none() {
+            return Err(self.changed());
+        }
         // The copied file remains held throughout verification/deletion; it
         // cannot be replaced or written through an incompatible Windows handle.
         self.verify_copy(output, checkpoint)?;
@@ -152,9 +157,10 @@ impl CopiedSource {
         }
         self.remove_verified(&mut || Ok(())).map_err(|error| {
             // Many editors save by putting another file under the name.
-            let replaced = platform()
-                .leads_to(&self.path, &self.file)
-                .is_ok_and(|it| !it)
+            let replaced = self
+                .file
+                .as_ref()
+                .is_some_and(|file| platform().leads_to(&self.path, file).is_ok_and(|it| !it))
                 && self.path.symlink_metadata().is_ok();
             if replaced {
                 self.changed()
@@ -289,10 +295,14 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         let destination = root.path().join("destination");
-        fs::write(&source, b"readonly contents").unwrap();
-        let mut permissions = fs::metadata(&source).unwrap().permissions();
-        permissions.set_readonly(true);
-        fs::set_permissions(&source, permissions).unwrap();
+        // Windows keeps the file of a program that runs.
+        let shell = std::env::var_os("ComSpec").unwrap();
+        fs::copy(shell, &source).unwrap();
+        let mut running = std::process::Command::new(&source)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
         let held = CopiedSource::open(&source).unwrap();
         let output = super::super::file_copy::copy_with_source(
             &source,
@@ -302,17 +312,14 @@ mod tests {
             &mut |_| Ok(()),
         )
         .unwrap();
-        let error = held.finish(output, &mut || Ok(())).unwrap_err();
+        let result = held.finish(output, &mut || Ok(()));
+        running.kill().unwrap();
+        running.wait().unwrap();
+        assert_eq!(result.unwrap_err().kind(), ErrorKind::PermissionDenied);
         for path in [&source, &destination] {
-            let mut permissions = fs::metadata(path).unwrap().permissions();
-            assert!(permissions.readonly());
-            permissions.set_readonly(false);
-            fs::set_permissions(path, permissions).unwrap();
             assert!(fs::File::options().write(true).open(path).is_ok());
         }
-        assert_eq!(error.kind(), ErrorKind::PermissionDenied);
-        assert_eq!(fs::read(source).unwrap(), b"readonly contents");
-        assert_eq!(fs::read(destination).unwrap(), b"readonly contents");
+        assert_eq!(fs::read(source).unwrap(), fs::read(destination).unwrap());
     }
 }
 

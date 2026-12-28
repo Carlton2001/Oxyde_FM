@@ -661,7 +661,17 @@ impl FileOperationManager {
                     continue;
                 }
                 if let Some(link) = entry.link() {
-                    if deferred_moves.is_some() || archive_destination {
+                    let archived = deferred_moves.is_some() || archive_destination;
+                    if link.goes_quietly(&sources) {
+                        if is_move && !archived {
+                            total_files += 1;
+                            planned.quiet.push((link.clone(), dest_path, false));
+                        } else {
+                            skipped |= entry.path() == src;
+                        }
+                        continue;
+                    }
+                    if archived {
                         return Err(
                             crate::models::error::ArchiveLinkRefusal::error(entry.path())
                                 .to_string(),
@@ -1023,6 +1033,14 @@ impl FileOperationManager {
         if cancel_flag.load(Ordering::Relaxed) {
             return Err("Operation cancelled".to_string());
         }
+        Self::transfer_links(
+            op,
+            &destination_tree,
+            planned.quiet,
+            &failures,
+            &processed_files_atomic,
+            is_move,
+        )?;
         Self::restore_created_directories(op, &destination_tree, &directory_sources);
         {
             let _writing = copy_stages.enter(crate::systems::copy_stages::CopyStage::Writing);

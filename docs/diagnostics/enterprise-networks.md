@@ -52,7 +52,7 @@ Source selection skips refused ancestors and resumes the no-reparse walk below t
 
 ### N2 DFS
 
-Risk: the canonical path differs from the typed one, so "destination inside source" or copy onto itself go undetected, and DFS links, being reparse points, may be refused. A file behind a server junction copies; the junction itself is refused like any [reparse point](../architecture/files/links.md). Real DFS needs Windows Server.
+Risk: the canonical path differs from the typed one, so "destination inside source" or copy onto itself go undetected, and DFS links, being reparse points of their own kind, may be left out. A file behind a server junction copies; the junction itself copies [as a link](../architecture/files/links.md#windows). Real DFS needs Windows Server.
 
 ### N3 Access-based enumeration
 
@@ -68,7 +68,7 @@ New files are written directly under their name and re-read with read access onl
 
 ### N6 Samba, NAS, WSL
 
-Tested on WSL (Fedora): browsing, previews, case variants, copy, rename, move, Undo, read-only files. Linux links and FIFOs are reparse points: transfers refuse them with their own message, and a broken link cannot be deleted from Windows, which is reported. `:` shows as a substitute character.
+Tested on WSL (Fedora): browsing, previews, case variants, copy, rename, move, Undo, read-only files. Linux links and FIFOs are reparse points without content: transfers [ask about them](../architecture/files/links.md#windows), and a broken link cannot be deleted from Windows, which is reported. `:` shows as a substitute character.
 
 ### N9 Online-only files
 

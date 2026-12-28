@@ -199,6 +199,23 @@ pub(crate) fn writable(path: &Path) -> bool {
     ArchiveFormat::from_path(path).is_some_and(ArchiveFormat::writable)
 }
 
+/// Refuses to change an archive that Oxyde cannot rewrite, or that its user protects: as
+/// Explorer and File Roller, it does not write into one marked read-only.
+pub(crate) fn check_writable(path: &Path) -> Result<(), String> {
+    if !writable(path) {
+        return Err("This archive format is read-only".into());
+    }
+    let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
+    check_mark(&metadata)
+}
+
+fn check_mark(metadata: &std::fs::Metadata) -> Result<(), String> {
+    if metadata.permissions().readonly() {
+        return Err(crate::models::error::ARCHIVE_READ_ONLY.into());
+    }
+    Ok(())
+}
+
 pub(crate) struct ArchiveWorkspace {
     pub archive: PathBuf,
     directory: WorkspaceDirectory,
@@ -538,9 +555,7 @@ impl ArchiveWorkspace {
         }
         #[cfg(any(not(target_os = "windows"), test))]
         {
-            if !writable(&self.archive) {
-                return Err("This archive format is read-only".into());
-            }
+            check_writable(&self.archive)?;
             let parent = self.archive.parent().ok_or("Invalid archive path")?;
             let output = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
             let destination = output
@@ -589,8 +604,8 @@ impl ArchiveWorkspace {
                 .open_file_for_move(&self.archive)
                 .map_err(|e| e.to_string())?;
             let metadata = original.metadata().map_err(|e| e.to_string())?;
-            if !metadata.is_file()
-                || crate::platform::platform().file_attributes(&metadata, "").2
+            check_mark(&metadata)?;
+            if !crate::platform::platform().is_ordinary_file(&original, &metadata)
                 || metadata.len() != self.length
                 || metadata.modified().ok() != self.modified
                 || crate::platform::platform()
@@ -768,9 +783,7 @@ fn create_directory_inner(path: &Path, quality: &str) -> Result<(), std::io::Err
     let _lock = locks[0]
         .lock()
         .map_err(|e| std::io::Error::other(e.to_string()))?;
-    if !writable(&archive) {
-        return Err(std::io::Error::other("This archive format is read-only"));
-    }
+    check_writable(&archive).map_err(std::io::Error::other)?;
     let workspace =
         ArchiveWorkspace::open_view(archive, Durability::View).map_err(std::io::Error::other)?;
     workspace.create_directory(&internal)?;

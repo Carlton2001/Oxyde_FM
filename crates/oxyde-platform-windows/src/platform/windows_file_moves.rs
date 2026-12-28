@@ -4,11 +4,12 @@ use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows::Win32::Foundation::{GENERIC_READ, HANDLE};
 use windows::Win32::Storage::FileSystem::{
-    FileBasicInfo, FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle, DELETE,
-    FILE_BASIC_INFO, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
-    FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
-    FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    FILE_WRITE_ATTRIBUTES,
+    FileBasicInfo, FileDispositionInfo, FileDispositionInfoEx, GetFileInformationByHandle,
+    SetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, DELETE, FILE_BASIC_INFO,
+    FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+    FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX,
+    FILE_DISPOSITION_INFO_EX_FLAGS, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_ATTRIBUTES,
 };
 
 #[repr(C)]
@@ -113,31 +114,46 @@ pub(super) fn restore_journal_directory(
     if hidden {
         attributes |= 2;
     }
-    let info = FILE_BASIC_INFO {
-        FileAttributes: attributes,
-        ..Default::default()
-    };
-    unsafe {
-        SetFileInformationByHandle(
-            HANDLE(directory.as_raw_handle()),
-            FileBasicInfo,
-            (&info as *const FILE_BASIC_INFO).cast(),
-            std::mem::size_of_val(&info) as u32,
-        )
-        .map_err(io_error)
-    }
+    set_attributes(directory, attributes)
 }
 
-/// Clears the read-only attribute of an open file. Written as attributes, with
+const READONLY: u32 = 0x1;
+
+/// Whether the object itself is read-only: a link never tells for its target.
+fn is_readonly(file: &File) -> Result<bool> {
+    use std::os::windows::fs::MetadataExt;
+    Ok(file.metadata()?.file_attributes() & READONLY != 0)
+}
+
+/// Adds or clears the read-only attribute of an open object. Written as attributes, with
 /// NORMAL when nothing else is set: zero means "unchanged" to the system, and
 /// `Permissions::set_readonly(false)` then silently leaves a read-only-only file as it is.
-pub(super) fn clear_readonly(file: &File) -> Result<()> {
+pub(super) fn set_readonly(file: &File, readonly: bool) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
-    let mut attributes =
-        file.metadata()?.file_attributes() & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
-    if attributes == 0 {
-        attributes = 0x80;
+    let others = file.metadata()?.file_attributes() & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
+    let attributes = others | if readonly { READONLY } else { 0 };
+    set_attributes(file, if attributes == 0 { 0x80 } else { attributes })
+}
+
+/// Gives a folder made by a copy what Explorer keeps of its source: read-only, which shows
+/// its own icon, hidden, system, archive and not indexed.
+pub(super) fn restore_directory(directory: &File, source: &std::fs::Metadata) -> Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    const KEPT: u32 = READONLY | 0x2 | 0x4 | 0x20 | 0x2000;
+    let current = directory.metadata()?.file_attributes();
+    if (current ^ source.file_attributes()) & KEPT == 0 {
+        return Ok(());
     }
+    let attributes = source.file_attributes() & KEPT;
+    let directory = super::windows_no_reparse::reopen(
+        directory,
+        FILE_READ_ATTRIBUTES.0 | FILE_WRITE_ATTRIBUTES.0,
+        FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0,
+    )?;
+    set_attributes(&directory, if attributes == 0 { 0x80 } else { attributes })
+}
+
+fn set_attributes(file: &File, attributes: u32) -> Result<()> {
     let info = FILE_BASIC_INFO {
         FileAttributes: attributes,
         ..Default::default()
@@ -258,12 +274,95 @@ fn rename_with(file: &File, destination: &Path, replace: bool) -> Result<()> {
     rename_relative(file, parents.directory(), destination, replace)
 }
 
+/// `replace` allows an ordinary file under the destination name, read-only or not.
 pub(super) fn rename_relative(
     file: &File,
     parent: &File,
     destination: &Path,
     replace: bool,
 ) -> Result<()> {
+    match set_name(file, parent, destination, FILE_RENAME, replace as u32) {
+        // exFAT answers that a read-only file already exists.
+        Err(error)
+            if replace
+                && matches!(
+                    error.kind(),
+                    ErrorKind::PermissionDenied | ErrorKind::AlreadyExists
+                ) =>
+        {
+            replace_readonly(file, parent, destination).unwrap_or(Err(error))
+        }
+        result => result,
+    }
+}
+
+/// Takes the place of a file or a link of any kind, never of a folder.
+pub(super) fn replace_relative(file: &File, parent: &File, destination: &Path) -> Result<()> {
+    match set_name(file, parent, destination, FILE_RENAME_EX, OVER_ALL) {
+        Err(error) if unknown_request(&error) => rename_relative(file, parent, destination, true),
+        result => result,
+    }
+}
+
+/// Windows renames over no read-only file without being told to, as Explorer tells it once
+/// the user agreed. None when the destination is not one.
+fn replace_readonly(file: &File, parent: &File, destination: &Path) -> Option<Result<()>> {
+    let open = |access| {
+        super::windows_no_reparse::open_entry(
+            parent,
+            destination.file_name()?,
+            access,
+            FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0,
+        )
+        .ok()
+    };
+    let ordinary = |file: &File| {
+        file.metadata()
+            .is_ok_and(|it| it.is_file() && !super::platform().file_attributes(&it, "").2)
+    };
+    let target = open(FILE_READ_ATTRIBUTES.0)?;
+    if !ordinary(&target) || !is_readonly(&target).ok()? {
+        return None;
+    }
+    drop(target);
+    match set_name(file, parent, destination, FILE_RENAME_EX, OVER_ALL) {
+        Err(error) if unknown_request(&error) => {}
+        result => return Some(result),
+    }
+    // FAT, a server or an older Windows: the attribute goes first, unless other names share it.
+    let access = FILE_READ_ATTRIBUTES.0 | FILE_WRITE_ATTRIBUTES.0;
+    let target = open(access)?;
+    if !ordinary(&target) || name_count(&target).ok()? > 1 {
+        return None;
+    }
+    set_readonly(&target, false).ok()?;
+    // Kept open, it would refuse the rename.
+    drop(target);
+    let renamed = set_name(file, parent, destination, FILE_RENAME, 1);
+    if renamed.is_err() {
+        if let Some(target) = open(access) {
+            if let Err(error) = set_readonly(&target, true) {
+                log::warn!("{} is no longer read-only: {error}", destination.display());
+            }
+        }
+    }
+    Some(renamed)
+}
+
+/// FileRenameInformation, whose only flag replaces the destination.
+const FILE_RENAME: u32 = 10;
+/// FileRenameInformationEx, since Windows 10 1709.
+const FILE_RENAME_EX: u32 = 65;
+/// Replaces the destination, even read-only or held open by a reader that shares deletion.
+const OVER_ALL: u32 = 0x1 | 0x2 | 0x40;
+
+/// Older systems and other file systems (FAT, exFAT, network shares) only know the first
+/// form of a request.
+fn unknown_request(error: &Error) -> bool {
+    matches!(error.raw_os_error(), Some(1 | 50 | 87))
+}
+
+fn set_name(file: &File, parent: &File, destination: &Path, class: u32, flags: u32) -> Result<()> {
     let leaf = destination
         .file_name()
         .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "Move destination has no file name"))?;
@@ -282,7 +381,7 @@ pub(super) fn rename_relative(
     let mut storage = vec![0usize; size.div_ceil(std::mem::size_of::<usize>())];
     unsafe {
         let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
-        (*info).Anonymous.ReplaceIfExists = replace;
+        (*info).Anonymous.Flags = flags;
         (*info).RootDirectory = HANDLE(parent.as_raw_handle());
         (*info).FileNameLength = name_bytes;
         std::ptr::copy_nonoverlapping(
@@ -297,8 +396,13 @@ pub(super) fn rename_relative(
             status: 0,
             information: 0,
         };
-        let result =
-            NtSetInformationFile(file.as_raw_handle(), &mut status, info.cast(), size_u32, 10);
+        let result = NtSetInformationFile(
+            file.as_raw_handle(),
+            &mut status,
+            info.cast(),
+            size_u32,
+            class,
+        );
         if result < 0 {
             Err(Error::from_raw_os_error(
                 RtlNtStatusToDosError(result) as i32
@@ -309,30 +413,81 @@ pub(super) fn rename_relative(
     }
 }
 
+/// Removes an object by its handle, read-only or not, as Explorer does once the user agreed.
 pub(super) fn remove(file: &File) -> Result<()> {
     // POSIX semantics take the name away at once, even while Defender, the
     // indexer or a thumbnailer still holds the object, so its parent can be
-    // emptied (NTFS since Windows 10 1607). Read-only files stay refused.
-    let posix = FILE_DISPOSITION_INFO_EX {
-        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(
-            FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0,
-        ),
+    // emptied (NTFS since Windows 10 1607).
+    let posix = FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0;
+    // The names a file has elsewhere keep the attribute they share (Windows 10 1809).
+    match dispose(
+        file,
+        posix | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0,
+    ) {
+        Err(error) if unknown_request(&error) => {}
+        result => return result,
+    }
+    let plain = || match dispose(file, posix) {
+        Err(error) if unknown_request(&error) => dispose_legacy(file),
+        result => result,
     };
-    let result = unsafe {
+    match plain() {
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+            without_readonly(file, &plain).unwrap_or(Err(error))
+        }
+        result => result,
+    }
+}
+
+/// Runs `remove` with the read-only attribute of `file` cleared, then puts it back on what
+/// stays: the file itself when refused, its other names otherwise. None for a file without
+/// that attribute, or whose attributes cannot be written.
+fn without_readonly(file: &File, remove: &dyn Fn() -> Result<()>) -> Option<Result<()>> {
+    if !is_readonly(file).ok()? {
+        return None;
+    }
+    // The handle that deletes may not write attributes.
+    let writer = super::windows_no_reparse::reopen(
+        file,
+        FILE_READ_ATTRIBUTES.0 | FILE_WRITE_ATTRIBUTES.0,
+        FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0,
+    )
+    .ok()?;
+    let shared = name_count(&writer).ok()? > 1;
+    set_readonly(&writer, false).ok()?;
+    let removed = remove();
+    if shared || removed.is_err() {
+        if let Err(error) = set_readonly(&writer, true) {
+            log::warn!("A file that stays is no longer read-only: {error}");
+        }
+    }
+    Some(removed)
+}
+
+/// How many names the object has in its volume.
+fn name_count(file: &File) -> Result<u32> {
+    let mut information = BY_HANDLE_FILE_INFORMATION::default();
+    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut information) }
+        .map_err(io_error)?;
+    Ok(information.nNumberOfLinks)
+}
+
+fn dispose(file: &File, flags: u32) -> Result<()> {
+    let info = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(flags),
+    };
+    unsafe {
         SetFileInformationByHandle(
             HANDLE(file.as_raw_handle()),
             FileDispositionInfoEx,
-            (&posix as *const FILE_DISPOSITION_INFO_EX).cast(),
-            std::mem::size_of_val(&posix) as u32,
+            (&info as *const FILE_DISPOSITION_INFO_EX).cast(),
+            std::mem::size_of_val(&info) as u32,
         )
         .map_err(io_error)
-    };
-    match result {
-        // Older systems and other file systems (FAT, exFAT, network shares)
-        // only know the legacy disposition.
-        Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => {}
-        result => return result,
     }
+}
+
+fn dispose_legacy(file: &File) -> Result<()> {
     let info = FILE_DISPOSITION_INFO { DeleteFile: true };
     unsafe {
         SetFileInformationByHandle(

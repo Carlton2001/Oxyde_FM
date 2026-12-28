@@ -86,7 +86,7 @@ fn single_components_refuse_junctions_without_dont_reparse() {
         0x80,
         7,
         1,
-        false,
+        Lookup::Object,
         0x80,
     )
     .unwrap();

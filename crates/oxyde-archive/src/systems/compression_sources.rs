@@ -115,6 +115,9 @@ pub(super) fn plan_controlled(
             let Some(source_entry) = walk.next(&mut check)? else {
                 break;
             };
+            if source_entry.goes_quietly(sources) {
+                continue;
+            }
             if source_entry.is_link() {
                 return Err(crate::models::error::ArchiveLinkRefusal::error(
                     source_entry.path(),

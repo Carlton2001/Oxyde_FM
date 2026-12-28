@@ -437,6 +437,43 @@ fn a_move_to_a_phone_removes_the_files_only_once_read_back() {
     assert_eq!(tree(disk.path()), [""; 0]);
 }
 
+/// A phone holds no link. Those Windows keeps in Documents for old programs leave with their
+/// folder, and only with it.
+#[cfg(windows)]
+#[test]
+fn a_move_to_a_phone_leaves_the_links_of_a_folder_that_stays() {
+    use crate::platform::{platform, windows_reparse_tests::junction, LinkTarget};
+    let disk = tempfile::tempdir().unwrap();
+    let folder = disk.path().join("Dossier");
+    fs::create_dir(&folder).unwrap();
+    for name in ["a.bin", "b.bin"] {
+        fs::write(folder.join(name), long()).unwrap();
+    }
+    let plain = disk.path().join("plain");
+    junction(&plain, disk.path());
+    let music = folder.join("Ma musique");
+    let parents =
+        [&plain, &music].map(|path| crate::systems::path_parents::HeldParents::new(path).unwrap());
+    let link = platform()
+        .track_source_item(parents[0].directory(), &plain)
+        .unwrap();
+    let data = platform().source_link_target(&link, &link.metadata().unwrap());
+    let hidden = LinkTarget::new(data.unwrap().unwrap().data().to_vec(), 0x16);
+    let created = platform().create_link(parents[1].directory(), &music, &hidden, false);
+    drop((created.unwrap(), link, parents));
+
+    let phone = Phone::plug();
+    phone.folder("Dossier");
+    phone.file("Dossier/a.bin", b"there before");
+    // `a.bin` is skipped.
+    moved(&[folder.to_str().unwrap()], STORAGE).done();
+    assert!(music.symlink_metadata().is_ok());
+    assert!(folder.join("a.bin").exists() && !folder.join("b.bin").exists());
+    phone.without("Dossier/a.bin");
+    moved(&[folder.to_str().unwrap()], STORAGE).done();
+    assert!(!folder.exists());
+}
+
 #[test]
 fn a_file_of_a_phone_is_replaced_without_ever_losing_both() {
     let disk = tempfile::tempdir().unwrap();
