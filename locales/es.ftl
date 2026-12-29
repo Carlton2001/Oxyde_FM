@@ -2117,3 +2117,36 @@ delete-irreversible = Esta acción no se puede deshacer.
 rename-extension-changed = La extensión cambia de .{ $from } a .{ $to }.
 rename-extension-removed = El nombre pierde su extensión .{ $from }.
 compression-protection = Protección
+menu-run-as-program = Ejecutar como un programa
+run-program-title = ¿Ejecutar este programa?
+run-program-blocked-title = No se puede ejecutar
+run-program-binary = «{ $name }» es un programa.
+run-program-appimage = «{ $name }» es una aplicación (AppImage).
+run-program-script = «{ $name }» es un script.
+run-program-launcher = «{ $name }» es un lanzador de aplicación.
+run-program-command = Orden que ejecuta
+run-program-name = Nombre: { $value }
+run-program-folder = Carpeta de trabajo: { $value }
+run-program-permission = Todavía no tiene permiso para ejecutarse como programa. Al ejecutarlo se le concede primero, solo para su cuenta.
+run-program-noexec = No se puede ejecutar: el disco en el que está no permite ejecutar programas.
+run-program-read-only = No se puede ejecutar: no tiene permiso para ejecutarse como programa y su disco es de solo lectura.
+run-program-not-allowed = No tiene permiso para ejecutarlo.
+run-program-run = Ejecutar
+run-program-allow-run = Permitir y ejecutar
+run-program-terminal = Ejecutar en un terminal
+run-program-display = Mostrar
+run-program-press-enter = Pulse Intro para cerrar.
+run-program-failed = No se pudo ejecutar este programa. { $detail }
+run-program-changed = El archivo ha cambiado desde la pregunta. Ábralo de nuevo.
+run-program-permission-lost = Su disco no conserva el permiso de ejecución.
+run-program-interpreter = Necesita «{ $value }», que no está instalado.
+run-program-line-endings = Sus líneas terminan como en Windows, y Linux no puede ejecutarlo. Guárdelo con finales de línea de Unix.
+run-program-format = Este equipo no puede ejecutar este programa.
+run-program-fuse = Esta AppImage necesita FUSE, que no está instalado (suele ser el paquete libfuse2).
+run-program-no-terminal = No se ha encontrado ningún terminal.
+run-program-missing = No se ha encontrado «{ $value }».
+run-program-no-viewer = Ninguna aplicación puede mostrarlo.
+programs-not-run = { $count ->
+    [one] No se ha ejecutado un programa: los programas se ejecutan de uno en uno.
+   *[other] No se han ejecutado { $number } programas: los programas se ejecutan de uno en uno.
+}

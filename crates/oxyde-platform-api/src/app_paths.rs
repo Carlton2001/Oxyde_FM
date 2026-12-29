@@ -1,5 +1,6 @@
 //! Storage is selected once from the executable location, never the working directory.
 use std::{
+    ffi::OsString,
     io,
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -119,16 +120,26 @@ impl StoragePaths {
     }
 }
 
+/// The variables `initialize` replaced, with the values received.
+static REPLACED: OnceLock<Vec<(&str, Option<OsString>)>> = OnceLock::new();
+
 /// Call before starting any runtime or background thread. Children inherit the local temp path.
 pub fn initialize() -> io::Result<()> {
     let paths = paths()?;
     paths.prepare()?;
     if paths.portable {
-        for name in ["TEMP", "TMP", "TMPDIR"] {
+        let names = ["TEMP", "TMP", "TMPDIR"];
+        REPLACED.get_or_init(|| names.map(|name| (name, std::env::var_os(name))).into());
+        for name in names {
             std::env::set_var(name, &paths.temporary);
         }
     }
     Ok(())
+}
+
+/// What `initialize` changed in the environment, which programs the user runs get back.
+pub fn replaced_environment() -> &'static [(&'static str, Option<OsString>)] {
+    REPLACED.get().map_or(&[], Vec::as_slice)
 }
 
 pub fn config_dir() -> Option<PathBuf> {

@@ -29,6 +29,7 @@ pub(crate) mod regex_field;
 pub(crate) mod remote_login_dialog;
 pub(crate) mod rename_dialog;
 pub(crate) mod results_bar;
+pub(crate) mod run_program_dialog;
 pub(crate) mod scroll_area;
 pub(crate) mod scrollbar;
 pub(crate) mod select_menu;

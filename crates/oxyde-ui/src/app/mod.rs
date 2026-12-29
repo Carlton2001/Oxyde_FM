@@ -91,6 +91,7 @@ pub(crate) mod password_prompt;
 mod quit;
 pub(crate) mod remote;
 pub(crate) mod results;
+pub(crate) mod run_program;
 pub(crate) mod search;
 pub(crate) mod selection;
 mod system_menus;
@@ -453,6 +454,9 @@ pub struct OxydeApp {
     pub(crate) network_force_confirmation: Option<network::NetworkForceConfirmation>,
     pub(crate) quit_confirmation: Option<quit::QuitConfirmation>,
     pub(crate) open_many: Option<open_many::OpenManyConfirmation>,
+    pub(crate) run_program: Option<run_program::RunProgramPrompt>,
+    /// Files that proved to be no program: their menus offer no run.
+    run_program_refused: std::collections::HashSet<run_program::MenuFile>,
     /// Oxyde's Format window for a removable volume (Windows).
     pub(crate) format_prompt: Option<drive_format::FormatPrompt>,
     pub(crate) format_prompt_revision: u64,
@@ -903,6 +907,8 @@ impl OxydeApp {
             network_dialog_revision: 0,
             network_force_confirmation: None,
             open_many: None,
+            run_program: None,
+            run_program_refused: Default::default(),
             format_prompt: None,
             format_prompt_revision: 0,
             quit_confirmation: None,

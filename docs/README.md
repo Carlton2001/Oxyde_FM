@@ -68,6 +68,7 @@ Linux:
 - [System integration](architecture/system/integration.md)
 - [Open and Save dialogs](architecture/system/file-dialogs.md)
 - [System menus](architecture/system/menus.md)
+- [Running programs](architecture/system/programs.md)
 - [Volumes](architecture/system/volumes.md)
 - [Format window](architecture/system/format.md)
 - [Network shares](architecture/system/network.md)

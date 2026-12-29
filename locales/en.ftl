@@ -1779,3 +1779,36 @@ delete-irreversible = This cannot be undone.
 rename-extension-changed = The extension changes from .{ $from } to .{ $to }.
 rename-extension-removed = The name loses its .{ $from } extension.
 compression-protection = Protection
+menu-run-as-program = Run as a program
+run-program-title = Run this program?
+run-program-blocked-title = This program cannot run
+run-program-binary = “{ $name }” is a program.
+run-program-appimage = “{ $name }” is an application (AppImage).
+run-program-script = “{ $name }” is a script.
+run-program-launcher = “{ $name }” is an application launcher.
+run-program-command = Command it runs
+run-program-name = Name: { $value }
+run-program-folder = Working folder: { $value }
+run-program-permission = It is not allowed to run as a program yet. Running it allows that first, for your account only.
+run-program-noexec = It cannot run: the disk it is on does not allow programs to run.
+run-program-read-only = It cannot run: it is not allowed to run as a program, and its disk is read-only.
+run-program-not-allowed = You do not have permission to run it.
+run-program-run = Run
+run-program-allow-run = Allow and run
+run-program-terminal = Run in a terminal
+run-program-display = Display
+run-program-press-enter = Press Enter to close.
+run-program-failed = Unable to run this program. { $detail }
+run-program-changed = The file has changed since the question. Open it again.
+run-program-permission-lost = Its disk does not keep the permission to run as a program.
+run-program-interpreter = It needs “{ $value }”, which is not installed.
+run-program-line-endings = Its lines end as on Windows, which Linux cannot run. Save it with Unix line endings.
+run-program-format = It is not a program this computer can run.
+run-program-fuse = This AppImage needs FUSE, which is not installed (often the libfuse2 package).
+run-program-no-terminal = No terminal was found.
+run-program-missing = “{ $value }” was not found.
+run-program-no-viewer = No application can display it.
+programs-not-run = { $count ->
+    [one] One program was not run: programs run one at a time.
+   *[other] { $number } programs were not run: programs run one at a time.
+}

@@ -45,13 +45,14 @@ pub(super) enum DialogKind {
     QuitConfirmation,
     OpenMany,
     Format,
+    RunProgram,
 }
 
 /// What has one window at most: a kind of dialog, or in each main window for a name typed there.
 pub(super) type DialogSlot = (DialogKind, Option<WindowId>);
 
 impl DialogKind {
-    pub(super) const FIXED: [Self; 14] = [
+    pub(super) const FIXED: [Self; 15] = [
         Self::Rename,
         Self::Administrator,
         Self::Network,
@@ -66,6 +67,7 @@ impl DialogKind {
         Self::QuitConfirmation,
         Self::OpenMany,
         Self::Format,
+        Self::RunProgram,
     ];
 
     fn slot(self, over: WindowId) -> DialogSlot {
@@ -87,6 +89,7 @@ impl DialogKind {
                 .as_ref()
                 .map(|dialog| dialog.request_id().as_u64()),
             Self::Administrator => app.administrator_prompts.front().map(|prompt| prompt.id),
+            Self::RunProgram => app.run_program.as_ref().map(|prompt| prompt.id),
             _ => None,
         }
     }
@@ -104,6 +107,7 @@ impl DialogKind {
             Self::QuitConfirmation | Self::FailedItem => "icons/triangle-exclamation-point.svg",
             Self::OpenMany => "icons/folder-open.svg",
             Self::Format => "icons/hard-drive.svg",
+            Self::RunProgram => crate::components::run_program_dialog::ICON,
         }
     }
 }
@@ -215,6 +219,7 @@ impl OxydeApp {
                 .administrator_prompts
                 .front()
                 .map(|prompt| prompt.window),
+            DialogKind::RunProgram => self.run_program.as_ref().map(|prompt| prompt.window),
             _ => None,
         };
         let over = match origin {

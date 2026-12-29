@@ -9,7 +9,7 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
-mod desktop_entries;
+pub(super) mod desktop_entries;
 
 /// As Nautilus: five levels of subfolders, thirty entries in each menu.
 const MAX_LEVELS: usize = 5;

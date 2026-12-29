@@ -1,0 +1,173 @@
+//! A desktop entry that starts an application, and its `Exec` line as the Desktop Entry
+//! specification reads it. Oxyde starts what it read and showed, never another reading.
+use super::super::linux_templates::desktop_entries::{languages, unescape};
+use crate::platform::Launch;
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::path::Path;
+
+/// What the entry of `text`, the file at `location`, starts and whether in a terminal.
+/// None when it starts no application.
+pub(super) fn read(text: &str, location: &Path) -> Option<(Launch, bool)> {
+    let entry = keys(text)?;
+    let value = |key: &str| {
+        entry
+            .get(key)
+            .map(|value| value.as_str())
+            .filter(|value| !value.is_empty())
+    };
+    let is_true = |key| matches!(value(key).map(str::trim_end), Some("true" | "1"));
+    if value("Type")?.trim_end() != "Application" || is_true("Hidden") {
+        return None;
+    }
+    let languages = languages(|name| std::env::var(name).ok());
+    let name = languages
+        .iter()
+        .find_map(|language| value(&format!("Name[{language}]")))
+        .or_else(|| value("Name"))
+        .unwrap_or_default();
+    let arguments = match value("Exec") {
+        Some(exec) => arguments(exec, name, value("Icon"), location)?,
+        // Only the session bus can start it: the command that asks it to is shown and run.
+        None => {
+            let stem = location.file_stem()?.to_str()?;
+            if !is_true("DBusActivatable") || !is_bus_name(stem) {
+                return None;
+            }
+            ["gapplication", "launch", stem].map(OsString::from).into()
+        }
+    };
+    let launch = Launch {
+        name: name.to_owned(),
+        arguments,
+        folder: value("Path").map(str::to_owned),
+        try_exec: value("TryExec").map(str::to_owned),
+    };
+    Some((launch, is_true("Terminal")))
+}
+
+/// The keys of the `[Desktop Entry]` group. None for what readers disagree about: a group
+/// or a key written twice, or a line that is none of these.
+fn keys(text: &str) -> Option<HashMap<&str, String>> {
+    let mut entry = HashMap::new();
+    let mut groups = HashSet::new();
+    let mut seen = HashSet::new();
+    let mut group = None;
+    for line in text.split('\n') {
+        let line = line.strip_suffix('\r').unwrap_or(line);
+        let line = line.trim_start_matches([' ', '\t']);
+        if line.is_empty() || line.starts_with('#') {
+        } else if line.starts_with('[') {
+            let name = line.trim_end().strip_prefix('[')?.strip_suffix(']')?;
+            if !groups.insert(name) {
+                return None;
+            }
+            group = Some(name);
+            seen.clear();
+        } else {
+            let (key, value) = line.split_once('=')?;
+            let key = key.trim_end();
+            let group = group?;
+            if !seen.insert(key) {
+                return None;
+            }
+            if group == "Desktop Entry" {
+                entry.insert(key, unescape(value.trim_start()));
+            }
+        }
+    }
+    Some(entry)
+}
+
+fn is_bus_name(name: &str) -> bool {
+    name.len() <= 255
+        && name.contains('.')
+        && name.split('.').all(|part| {
+            !part.is_empty()
+                && !part.starts_with(|c: char| c.is_ascii_digit())
+                && part
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        })
+}
+
+/// The program and arguments of `exec`, opening no file, for the entry of that `name` and
+/// `icon` at `location`. None when the line does not parse.
+pub(super) fn arguments(
+    exec: &str,
+    name: &str,
+    icon: Option<&str>,
+    location: &Path,
+) -> Option<Vec<OsString>> {
+    let mut arguments = Vec::new();
+    for word in split(exec)? {
+        if word == "%i" {
+            if let Some(icon) = icon {
+                arguments.push("--icon".into());
+                arguments.push(icon.into());
+            }
+            continue;
+        }
+        let mut expanded = OsString::new();
+        let mut code = false;
+        let mut chars = word.chars();
+        let mut plain = [0; 4];
+        while let Some(c) = chars.next() {
+            if c != '%' {
+                expanded.push(c.encode_utf8(&mut plain));
+                continue;
+            }
+            match chars.next()? {
+                '%' => expanded.push("%"),
+                'c' => expanded.push(name),
+                'k' => expanded.push(location),
+                // No file is given; unknown and deprecated codes are removed, as GLib does.
+                _ => code = true,
+            }
+        }
+        // An argument made of a code with nothing to stand for goes away.
+        if !(code && expanded.is_empty()) {
+            arguments.push(expanded);
+        }
+    }
+    (!arguments.is_empty()).then_some(arguments)
+}
+
+/// Splits `line` into words as GLib's shell parser does, which the specification's double
+/// quotes are part of. None for a quote left open.
+pub(super) fn split(line: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut word: Option<String> = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            ' ' | '\t' | '\n' => words.extend(word.take()),
+            '\\' => word.get_or_insert_default().push(chars.next()?),
+            '\'' => {
+                let word = word.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '\'' => break,
+                        c => word.push(c),
+                    }
+                }
+            }
+            '"' => {
+                let word = word.get_or_insert_default();
+                loop {
+                    match chars.next()? {
+                        '"' => break,
+                        '\\' => match chars.next()? {
+                            c @ ('"' | '`' | '$' | '\\') => word.push(c),
+                            c => word.extend(['\\', c]),
+                        },
+                        c => word.push(c),
+                    }
+                }
+            }
+            c => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    Some(words)
+}

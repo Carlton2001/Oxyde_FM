@@ -1159,6 +1159,10 @@ impl Platform for LinuxPlatform {
     /// desktop it may run the application itself, which is then reaped in the background.
     fn open_item(&self, path: &str) -> Result<(), String> {
         use std::process::Stdio;
+        if let Some(entry) = super::linux_programs::desktop_entry_at(path) {
+            return super::linux_programs::show_entry(&entry)
+                .map_err(|_| format!("No application can display {path}"));
+        }
         let mut command = std::process::Command::new("xdg-open");
         super::linux_gpu::leave_out_of(&mut command);
         super::linux_open_files::leave_out_of(&mut command);
@@ -1189,6 +1193,26 @@ impl Platform for LinuxPlatform {
                 }
             }
         }
+    }
+
+    fn runs_programs(&self) -> bool {
+        true
+    }
+    fn program_at(&self, path: &str) -> Option<super::Program> {
+        super::linux_programs::program_at(&crate::utils::path_text::decode(path))
+    }
+    fn run_program(
+        &self,
+        path: &str,
+        program: &super::Program,
+        terminal: bool,
+        closing_prompt: &str,
+    ) -> Result<(), super::RunError> {
+        let path = crate::utils::path_text::decode(path);
+        super::linux_programs::run(&path, program, terminal, closing_prompt)
+    }
+    fn show_program(&self, path: &str, program: &super::Program) -> Result<(), super::RunError> {
+        super::linux_programs::show(path, program)
     }
 
     fn offers_open_with(&self) -> bool {

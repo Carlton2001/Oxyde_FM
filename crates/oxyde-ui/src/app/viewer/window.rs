@@ -126,7 +126,8 @@ impl Viewer {
         cx.defer(move |cx| {
             let _ = owner.update(cx, |owner, cx| {
                 owner.enter_window_of_tab(&source_tab);
-                owner.open_external_item(path, cx);
+                // As from the list: a program is asked about.
+                owner.open_file_or_program(path, cx);
             });
         });
         close(window, cx);

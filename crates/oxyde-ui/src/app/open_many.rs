@@ -49,9 +49,7 @@ impl OxydeApp {
         };
         window.focus(&self.focus_handle, cx);
         if open {
-            for (path, is_dir) in confirmation.paths {
-                self.open_file_item(&confirmation.pane_id, path, is_dir, cx);
-            }
+            self.open_file_items(&confirmation.pane_id, confirmation.paths, cx);
         }
         cx.notify();
     }

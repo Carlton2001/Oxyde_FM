@@ -125,6 +125,7 @@ When a codec is missing, the Viewer names it.
 | Open in Oxyde menu, taskbar menu | Yes | No |
 | Shell "More options" menu | Yes | No |
 | New submenu | Windows' New menu | User and KDE templates |
+| Running programs | By opening them | [Asked first](../architecture/system/programs.md) |
 | Cloud sync status | OneDrive and registered cloud drives | No |
 | Taskbar progress | Yes | No |
 | Right-button drag menu | Yes | No |

@@ -23,6 +23,7 @@ mod clipboard_image;
 mod file_clipboard;
 mod link_target;
 mod portable;
+mod programs;
 mod quick_access;
 mod remote;
 mod volumes;
@@ -30,6 +31,9 @@ pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
 pub use link_target::LinkTarget;
 pub use portable::{NewPortableFile, PortableContent, PortableSession};
+pub use programs::{
+    undisguised, Launch, Program, ProgramKind, ProgramStamp, ProgramTerminal, RunBlock, RunError,
+};
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use volumes::{
@@ -1885,6 +1889,32 @@ pub trait Platform: Send + Sync {
 
     /// Ouvre un fichier ou dossier avec l'application par défaut de l'OS.
     fn open_item(&self, path: &str) -> Result<(), String>;
+    /// Whether opening a program asks before running it, rather than `open_item` doing it.
+    fn runs_programs(&self) -> bool {
+        false
+    }
+    /// What `path` is when the system can run it as a program; None for documents, which
+    /// `open_item` opens. Reads its first bytes: off the UI thread.
+    fn program_at(&self, _path: &str) -> Option<Program> {
+        None
+    }
+    /// Runs the program asked about, in a terminal that then waits for Enter after
+    /// `closing_prompt` when `terminal` is set. Waits a moment for one that fails at once.
+    fn run_program(
+        &self,
+        _path: &str,
+        _program: &Program,
+        _terminal: bool,
+        _closing_prompt: &str,
+    ) -> Result<(), RunError> {
+        Err(RunError::Other(
+            "Programs cannot be run on this system".into(),
+        ))
+    }
+    /// Shows a text program in an application, without running it.
+    fn show_program(&self, _path: &str, _program: &Program) -> Result<(), RunError> {
+        Err(RunError::NoViewer)
+    }
     /// Whether Oxyde offers its own « Open With » for files, rather than the system menu's.
     fn offers_open_with(&self) -> bool {
         false

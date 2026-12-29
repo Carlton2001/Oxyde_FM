@@ -2117,3 +2117,36 @@ delete-irreversible = Dies kann nicht rückgängig gemacht werden.
 rename-extension-changed = Die Endung ändert sich von .{ $from } zu .{ $to }.
 rename-extension-removed = Der Name verliert seine Endung .{ $from }.
 compression-protection = Schutz
+menu-run-as-program = Als Programm ausführen
+run-program-title = Dieses Programm ausführen?
+run-program-blocked-title = Ausführen nicht möglich
+run-program-binary = „{ $name }“ ist ein Programm.
+run-program-appimage = „{ $name }“ ist eine Anwendung (AppImage).
+run-program-script = „{ $name }“ ist ein Skript.
+run-program-launcher = „{ $name }“ ist ein Anwendungsstarter.
+run-program-command = Ausgeführter Befehl
+run-program-name = Name: { $value }
+run-program-folder = Arbeitsordner: { $value }
+run-program-permission = Es darf noch nicht als Programm ausgeführt werden. Beim Ausführen wird das zuerst erlaubt, nur für Ihr Konto.
+run-program-noexec = Es kann nicht ausgeführt werden: Der Datenträger, auf dem es liegt, erlaubt keine Programme.
+run-program-read-only = Es kann nicht ausgeführt werden: Es darf nicht als Programm ausgeführt werden, und der Datenträger ist schreibgeschützt.
+run-program-not-allowed = Sie sind nicht berechtigt, es auszuführen.
+run-program-run = Ausführen
+run-program-allow-run = Erlauben und ausführen
+run-program-terminal = Im Terminal ausführen
+run-program-display = Anzeigen
+run-program-press-enter = Zum Schließen die Eingabetaste drücken.
+run-program-failed = Dieses Programm konnte nicht ausgeführt werden. { $detail }
+run-program-changed = Die Datei hat sich seit der Frage geändert. Öffnen Sie sie erneut.
+run-program-permission-lost = Der Datenträger speichert die Berechtigung zum Ausführen nicht.
+run-program-interpreter = Es benötigt „{ $value }“, was nicht installiert ist.
+run-program-line-endings = Die Zeilenenden sind wie unter Windows, was Linux nicht ausführen kann. Speichern Sie die Datei mit Unix-Zeilenenden.
+run-program-format = Dieser Computer kann dieses Programm nicht ausführen.
+run-program-fuse = Dieses AppImage benötigt FUSE, das nicht installiert ist (oft das Paket libfuse2).
+run-program-no-terminal = Es wurde kein Terminal gefunden.
+run-program-missing = „{ $value }“ wurde nicht gefunden.
+run-program-no-viewer = Keine Anwendung kann es anzeigen.
+programs-not-run = { $count ->
+    [one] Ein Programm wurde nicht ausgeführt: Programme werden einzeln ausgeführt.
+   *[other] { $number } Programme wurden nicht ausgeführt: Programme werden einzeln ausgeführt.
+}

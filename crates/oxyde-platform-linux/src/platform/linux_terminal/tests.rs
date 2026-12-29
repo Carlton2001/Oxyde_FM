@@ -3,7 +3,7 @@ use super::*;
 fn names(desktop: &str) -> Vec<&'static str> {
     terminals(desktop)
         .into_iter()
-        .map(|(program, _)| program)
+        .map(|terminal| terminal.program)
         .collect()
 }
 
@@ -27,4 +27,23 @@ fn each_terminal_is_tried_once() {
 fn a_missing_folder_is_not_mistaken_for_a_missing_terminal() {
     let error = open(Path::new("/nonexistent/oxyde-terminal")).unwrap_err();
     assert!(error.contains("oxyde-terminal"), "{error}");
+}
+
+#[test]
+fn a_command_given_as_one_line_keeps_each_argument_whole() {
+    let line = line(&["/opt/a b/run".into(), "it's".into(), String::new().into()]);
+    assert_eq!(line.to_str().unwrap(), r#"'/opt/a b/run' 'it'\''s' ''"#);
+}
+
+#[test]
+fn a_terminal_running_a_program_has_a_session_of_its_own() {
+    // A shell stands for the terminal.
+    let shell = terminal("sh", &[], &["-c"]);
+    let environment: Vec<(OsString, OsString)> = std::env::vars_os().collect();
+    let script = "read -r pid name state parent group session rest < /proc/$$/stat; \
+                  [ \"$pid\" = \"$session\" ]";
+    let status = with_command(shell, Path::new("/"), &[script.into()], &environment)
+        .status()
+        .unwrap();
+    assert!(status.success(), "the terminal stays in Oxyde's session");
 }

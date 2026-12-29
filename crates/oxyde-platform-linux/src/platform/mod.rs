@@ -46,6 +46,7 @@ mod linux_portal;
 mod linux_preview;
 mod linux_preview_quota;
 mod linux_process;
+mod linux_programs;
 mod linux_quick_access;
 mod linux_rename;
 mod linux_sandbox;

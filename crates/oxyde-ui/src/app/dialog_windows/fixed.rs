@@ -35,6 +35,7 @@ impl DialogKind {
             Self::Format => 32.0,
             // Four buttons on one line, in German too.
             Self::FailedItem => 35.0,
+            Self::RunProgram => 41.0,
             _ => 27.5,
         }
     }
@@ -62,6 +63,7 @@ impl DialogKind {
             Self::QuitConfirmation => app.quit_confirmation.is_some(),
             Self::OpenMany => app.open_many.is_some(),
             Self::Format => app.format_prompt.is_some(),
+            Self::RunProgram => app.run_program.is_some(),
             Self::Trash | Self::Conflict | Self::FailedItem => false,
         }
     }
@@ -120,6 +122,8 @@ impl DialogKind {
                 .administrator_prompts
                 .front()
                 .map(|prompt| prompt.confirm.clone()),
+            // Cancel first: a program started by mistake cannot be taken back.
+            Self::RunProgram => app.run_program.as_ref().map(|p| p.cancel.clone()),
             // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
             Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
             // The usage first, as it sets the fields under it.
@@ -178,6 +182,9 @@ impl DialogKind {
             }
             Self::OpenMany => app.resolve_open_many(false, window, cx),
             Self::Format => app.cancel_format_prompt(cx),
+            Self::RunProgram => {
+                app.answer_run_program(crate::app::run_program::RunAnswer::Cancel, cx)
+            }
             Self::Trash | Self::Conflict => {}
         }
         cx.notify();
@@ -202,6 +209,7 @@ impl DialogKind {
             Self::QuitConfirmation => app.quit_confirmation = None,
             Self::OpenMany => app.open_many = None,
             Self::Format => app.format_prompt = None,
+            Self::RunProgram => app.run_program = None,
             Self::Trash | Self::Conflict => {}
         }
     }
@@ -256,6 +264,9 @@ impl DialogKind {
             Self::QuitConfirmation => {
                 crate::components::quit_confirmation::render(app, owner, window, cx)
                     .into_any_element()
+            }
+            Self::RunProgram => {
+                crate::components::run_program_dialog::render(app, owner, cx).into_any_element()
             }
             Self::OpenMany => {
                 crate::components::open_many_confirmation::render(app, owner, window, cx)

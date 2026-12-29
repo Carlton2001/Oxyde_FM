@@ -17,6 +17,7 @@ impl OxydeApp {
             && self.file_operation_notice.is_none()
             && self.quit_confirmation.is_none()
             && self.open_many.is_none()
+            && self.run_program.is_none()
     }
 
     /// Whether the active tab shows a quick search, which Escape ends.

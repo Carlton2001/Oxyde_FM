@@ -60,6 +60,7 @@ fn open(
             open_up: false,
         });
         this.resolve_cloud_availability_menu(path, cx);
+        this.offer_run_as_program(path, cx);
         this.show_pinned_shell_entries(this.context_action_paths(path), false, cx);
         cx.notify();
     });

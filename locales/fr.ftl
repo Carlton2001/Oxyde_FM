@@ -1786,3 +1786,36 @@ delete-irreversible = Cette action est irréversible.
 rename-extension-changed = L’extension passe de .{ $from } à .{ $to }.
 rename-extension-removed = Le nom perd son extension .{ $from }.
 compression-protection = Protection
+menu-run-as-program = Exécuter comme un programme
+run-program-title = Exécuter ce programme ?
+run-program-blocked-title = Exécution impossible
+run-program-binary = « { $name } » est un programme.
+run-program-appimage = « { $name } » est une application (AppImage).
+run-program-script = « { $name } » est un script.
+run-program-launcher = « { $name } » est un lanceur d’application.
+run-program-command = Commande exécutée
+run-program-name = Nom : { $value }
+run-program-folder = Dossier de travail : { $value }
+run-program-permission = Il n’est pas encore autorisé à s’exécuter comme un programme. L’exécuter l’y autorise d’abord, pour votre compte seulement.
+run-program-noexec = Il ne peut pas être exécuté : le disque qui le contient n’autorise pas l’exécution de programmes.
+run-program-read-only = Il ne peut pas être exécuté : il n’y est pas autorisé, et son disque est en lecture seule.
+run-program-not-allowed = Vous n’avez pas l’autorisation de l’exécuter.
+run-program-run = Exécuter
+run-program-allow-run = Autoriser et exécuter
+run-program-terminal = Exécuter dans un terminal
+run-program-display = Afficher
+run-program-press-enter = Appuyez sur Entrée pour fermer.
+run-program-failed = Impossible d’exécuter ce programme. { $detail }
+run-program-changed = Le fichier a changé depuis la question. Ouvrez-le à nouveau.
+run-program-permission-lost = Son disque ne conserve pas l’autorisation de s’exécuter comme un programme.
+run-program-interpreter = Il a besoin de « { $value } », qui n’est pas installé.
+run-program-line-endings = Ses lignes se terminent comme sous Windows, ce que Linux ne sait pas exécuter. Enregistrez-le avec des fins de ligne Unix.
+run-program-format = Ce n’est pas un programme que cet ordinateur sait exécuter.
+run-program-fuse = Cette AppImage a besoin de FUSE, qui n’est pas installé (souvent le paquet libfuse2).
+run-program-no-terminal = Aucun terminal n’a été trouvé.
+run-program-missing = « { $value } » est introuvable.
+run-program-no-viewer = Aucune application ne peut l’afficher.
+programs-not-run = { $count ->
+    [one] Un programme n’a pas été exécuté : les programmes s’exécutent un par un.
+   *[other] { $number } programmes n’ont pas été exécutés : les programmes s’exécutent un par un.
+}

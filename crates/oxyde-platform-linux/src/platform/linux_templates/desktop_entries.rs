@@ -40,7 +40,7 @@ pub(super) fn data_dirs() -> Vec<PathBuf> {
 
 /// The locales to look `Name[…]` up with, best first, as the Desktop Entry
 /// specification and GLib derive them from `LANGUAGE` and `LC_MESSAGES`.
-pub(super) fn languages(variable: impl Fn(&str) -> Option<String>) -> Vec<String> {
+pub(in crate::platform) fn languages(variable: impl Fn(&str) -> Option<String>) -> Vec<String> {
     let mut locales: Vec<String> = variable("LANGUAGE")
         .map(|list| list.split(':').map(str::to_owned).collect())
         .unwrap_or_default();
@@ -231,7 +231,7 @@ impl Entry {
     }
 }
 
-fn unescape(value: &str) -> String {
+pub(in crate::platform) fn unescape(value: &str) -> String {
     let mut text = String::with_capacity(value.len());
     let mut chars = value.chars();
     while let Some(char) = chars.next() {

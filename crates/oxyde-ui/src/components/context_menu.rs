@@ -18,6 +18,7 @@ const GROUPS: &[&[Message]] = &[
     &[
         Message::OpenFileLocation,
         Message::Open,
+        Message::RunAsProgram,
         Message::OpenWith,
         Message::OpenNewTab,
         Message::OpenTerminal,

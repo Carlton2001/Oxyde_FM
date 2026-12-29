@@ -364,6 +364,25 @@ fn start(gio: &'static Gio, app: &Owned, id: &str, paths: &[String]) -> Result<(
     Ok(())
 }
 
+/// Opens `path` in the application of `content_type`, else of plain text, remembering
+/// nothing; false when there is none.
+pub(in crate::platform) fn show(path: &str, content_type: &str) -> Result<bool, String> {
+    let gio = gio().ok_or("GIO is unavailable")?;
+    for content_type in [content_type, "text/plain"] {
+        let name = text(content_type);
+        // SAFETY: a type name; the application returned is owned.
+        let app = Owned::new(gio, unsafe {
+            (gio.g_app_info_get_default_for_type)(name.as_ptr(), 0)
+        });
+        if let Some(app) = app {
+            let id = id_of(gio, app.1);
+            start(gio, &app, &id, &[path.to_owned()])?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// `G_SPAWN_SEARCH_PATH`, the flags `g_app_info_launch_uris` spawns with.
 const SPAWN_SEARCH_PATH: std::ffi::c_uint = 1 << 2;
 

@@ -113,6 +113,35 @@ impl OxydeApp {
         is_dir: bool,
         cx: &mut Context<Self>,
     ) {
+        self.open_item_of(pane_id, path, is_dir, None, cx);
+    }
+
+    /// Opens several items at once. Programs are never run together, so files are taken
+    /// apart first ([`Self::open_files_together`]).
+    pub(super) fn open_file_items(
+        &mut self,
+        pane_id: &str,
+        items: Vec<(String, bool)>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut files = Vec::new();
+        let together = items.len() > 1;
+        for (path, is_dir) in items {
+            let files = together.then_some(&mut files);
+            self.open_item_of(pane_id, path, is_dir, files, cx);
+        }
+        self.open_files_together(files, cx);
+    }
+
+    /// Opens one item; `together` takes the files of several that could be programs.
+    fn open_item_of(
+        &mut self,
+        pane_id: &str,
+        path: String,
+        is_dir: bool,
+        together: Option<&mut Vec<String>>,
+        cx: &mut Context<Self>,
+    ) {
         self.enter_window_of_pane(pane_id);
         if !is_dir && crate::platform::platform().is_portable_path(&path) {
             // A chooser gives paths another program opens, which a phone's files lack.
@@ -138,8 +167,19 @@ impl OxydeApp {
             .is_some()
         {
             self.open_old_naming_volume(pane_id, path, cx);
-        } else {
+        } else if entry.archive_path.is_some()
+            || !crate::platform::platform().runs_programs()
+            // Nothing runs from the trash.
+            || self
+                .state
+                .find_pane(pane_id)
+                .is_some_and(|pane| pane.active_tab().path.starts_with("trash:"))
+        {
             self.open_external_item(path, cx);
+        } else if let Some(files) = together {
+            files.push(path);
+        } else {
+            self.open_file_or_program(path, cx);
         }
     }
 
@@ -191,9 +231,7 @@ impl OxydeApp {
                 self.ask_open_many(pane_id, paths, cx);
                 return;
             }
-            for (path, is_dir) in paths {
-                self.open_file_item(&pane_id, path, is_dir, cx);
-            }
+            self.open_file_items(&pane_id, paths, cx);
         }
     }
 

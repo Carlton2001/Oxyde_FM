@@ -119,6 +119,9 @@ impl OxydeApp {
         if let Some(path) = cloud_target {
             self.resolve_cloud_availability_menu(&path, cx);
         }
+        if let Some(path) = &shell_target {
+            self.offer_run_as_program(path, cx);
+        }
         match shell_target {
             Some(path) => {
                 self.show_pinned_shell_entries(self.context_action_paths(&path), false, cx)
