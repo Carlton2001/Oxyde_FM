@@ -852,6 +852,8 @@ impl OxydeApp {
     }
 
     pub fn reconcile_watchers(&mut self, cx: &mut Context<Self>) {
+        // Here as every closed tab and window comes this way.
+        self.cancel_closed_connections();
         // Followed for a file chooser alone, the drives watch nothing: only a browsing
         // Oxyde reads the changes.
         if self.ejecting_drive || !self.drive_metadata_ready || !self.browsing {

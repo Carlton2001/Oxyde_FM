@@ -51,6 +51,9 @@ work. None of it is ever transmitted.
 Archive passwords are kept in memory only and forgotten when Oxyde exits.
 They are never written to disk.
 
+Oxyde does not store the passwords of network shares. When you ask to remember one,
+the system keeps it: the Credential Manager on Windows, the keyring on Linux.
+
 ### Where the data is stored
 
 | Edition | Settings, session, logs, recovery notes | Caches |

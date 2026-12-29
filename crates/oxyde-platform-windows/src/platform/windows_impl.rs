@@ -1091,6 +1091,32 @@ impl Platform for WindowsPlatform {
     fn is_network_path(&self, path: &std::path::Path) -> bool {
         super::hardware::is_network_path(path)
     }
+    fn sign_in_may_help(&self, path: &str, code: Option<i32>, after: std::time::Duration) -> bool {
+        super::windows_share_login::may_help(path, code, after)
+    }
+    fn ask_with_system_dialog(
+        &self,
+        prompt: &super::RemotePrompt,
+        title: &str,
+        message: &str,
+        owner: Option<u64>,
+    ) -> super::RemoteAnswer {
+        super::windows_credential_dialog::ask(prompt, title, message, owner)
+    }
+    /// Only shares reach this: phones are browsed by their address, without a connection.
+    fn connect_remote(
+        &self,
+        uri: &str,
+        ask: &mut dyn FnMut(&super::RemotePrompt) -> super::RemoteAnswer,
+        cancel: &std::sync::atomic::AtomicBool,
+    ) -> Result<super::RemoteLocation, super::RemoteError> {
+        super::windows_share_login::sign_in(
+            uri,
+            ask,
+            cancel,
+            &super::windows_credential_dialog::Network,
+        )
+    }
     /// WNet lists a server's shares in one call that waits on the server and cannot be
     /// cancelled: a server listing gives up after 30 seconds, as a GVfs share does.
     fn listing_limit(&self, path: &std::path::Path) -> Option<std::time::Duration> {

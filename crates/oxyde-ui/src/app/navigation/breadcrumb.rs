@@ -350,9 +350,17 @@ fn resolved_path(typed: &str, location: &str) -> Option<String> {
 }
 
 /// A folder, or an archive or a folder in one, opened as a folder like a double click does.
+/// A share that asks to sign in is one too: its tab asks.
 fn typed_location_exists(path: &str) -> bool {
-    let path = std::path::Path::new(path);
-    path.is_dir() || oxyde_core::utils::archive::resolve_virtual_path(path).is_some()
+    let folder = match std::fs::metadata(path) {
+        Ok(metadata) => metadata.is_dir(),
+        Err(error) => crate::platform::platform().sign_in_may_help(
+            path,
+            error.raw_os_error(),
+            std::time::Duration::ZERO,
+        ),
+    };
+    folder || oxyde_core::utils::archive::resolve_virtual_path(std::path::Path::new(path)).is_some()
 }
 
 async fn validate_path_in_background(

@@ -264,6 +264,8 @@ pub(super) fn mount_device(uri: &str) -> Result<PathBuf, VolumeError> {
         (RemoteError::Other(message), None) => VolumeError::Other(message),
         (RemoteError::Cancelled, None) => VolumeError::Cancelled,
         (RemoteError::Unsupported, None) => unavailable(),
+        // Answers of a sign-in, which GVfs does not give.
+        (error, None) => VolumeError::Other(error.to_string()),
     };
     let file = file_for_uri(gio, uri).map_err(|error| failed(error, None))?;
     let mut asked = None;
@@ -400,6 +402,7 @@ unsafe extern "C" fn ask_password(
             anonymous: flags & 16 != 0,
             retry: asking.asked,
             choices: Vec::new(),
+            system_dialog: None,
         };
         asking.asked = true;
         let gio = asking.gio;

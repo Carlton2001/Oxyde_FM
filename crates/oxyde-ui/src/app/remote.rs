@@ -1,6 +1,8 @@
-//! Remote locations opened by URI, such as `smb://server/share` on Linux: the share is
-//! mounted with the credentials its server asks for, as Nautilus does, then browsed at
-//! its local path; servers and the network list stay listed by URI.
+//! Remote locations that ask for credentials. Opened by URI, such as `smb://server/share` on
+//! Linux, a share is mounted with the credentials its server asks for, as Nautilus does, then
+//! browsed at its local path; servers and the network list stay listed by URI. On Windows a
+//! `\\server\share` path that refused to be listed signs in with the system's dialog, as
+//! Explorer does, then is listed again.
 use super::*;
 use crate::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::platform::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
@@ -45,6 +47,120 @@ impl OxydeApp {
         uri: String,
         cx: &mut Context<Self>,
     ) {
+        self.run_connection(tab_id, request_id, uri, cx, Self::finish_remote_connection);
+    }
+
+    /// Signs in to the server that refused to list `path`, where the system says it may
+    /// help; true when the refusal is not to be shown. A background tab stays unlisted and
+    /// asks once shown; a list already shown is refreshed without asking.
+    pub(super) fn sign_in_after_refusal(
+        &mut self,
+        tab_id: &str,
+        path: &str,
+        failure: &oxyde_core::models::CommandError,
+        denied: bool,
+        waited: std::time::Duration,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let code = crate::errors::system_code(failure);
+        if !crate::platform::platform().sign_in_may_help(path, code, waited) {
+            return false;
+        }
+        let Some(tab) = self.tab_mut(tab_id).filter(|tab| tab.path == path) else {
+            return false;
+        };
+        if matches!(tab.load_status, crate::workspace::TabLoadStatus::Ready) {
+            return false;
+        }
+        tab.clear_files();
+        tab.load_status = crate::workspace::TabLoadStatus::Loading;
+        let mut shown = false;
+        self.state
+            .layout
+            .visit_panes(&mut |pane| shown |= pane.active_tab().id == tab_id);
+        cx.notify();
+        if !shown {
+            return true;
+        }
+        let refused = crate::errors::path_load_status(failure);
+        let failure = format!("{failure:?}");
+        self.next_file_request = self.next_file_request.wrapping_add(1);
+        let request_id = self.next_file_request;
+        self.pending_file_requests
+            .insert(tab_id.to_string(), request_id);
+        self.run_connection(
+            tab_id.to_string(),
+            request_id,
+            path.to_string(),
+            cx,
+            move |this, tab_id, path, result, cx| match result {
+                Ok(_) => this.list_signed_in_tab(tab_id, path, cx),
+                // Nothing a password changes: the listing's own refusal.
+                Err(RemoteError::NotNeeded | RemoteError::Unsupported) => {
+                    log::warn!("Cannot list {path}: {failure}");
+                    if let Some(tab) = this.tab_mut(tab_id).filter(|tab| tab.path == path) {
+                        tab.load_status = refused;
+                        tab.denied_folder = denied.then(|| path.to_string());
+                        cx.notify();
+                    }
+                }
+                Err(error) => this.finish_remote_connection(tab_id, path, Err(error), cx),
+            },
+        );
+        true
+    }
+
+    fn list_signed_in_tab(&mut self, tab_id: &str, path: &str, cx: &mut Context<Self>) {
+        // The watchers refused with the session are tried again at once.
+        self.failed_watchers.clear();
+        self.enter_window_of_tab(tab_id);
+        let mut target = None;
+        self.state.layout.visit_panes(&mut |pane| {
+            if let Some(index) = pane
+                .tabs
+                .iter()
+                .position(|tab| tab.id == tab_id && tab.path == path)
+            {
+                target = Some((pane.id.clone(), index));
+            }
+        });
+        if let Some((pane_id, index)) = target {
+            self.list_tab(&pane_id, index, path.to_string(), true, false, cx);
+        }
+    }
+
+    /// A tab or its window closed: its connection in progress gives up, its prompt with it.
+    pub(super) fn cancel_closed_connections(&mut self) {
+        let closed: Vec<String> = self
+            .remote_connections
+            .keys()
+            .filter(|id| {
+                !self.workspaces().any(|workspace| {
+                    let mut open = false;
+                    workspace.layout.visit_panes(&mut |pane| {
+                        open |= pane.tabs.iter().any(|tab| tab.id == **id)
+                    });
+                    open
+                })
+            })
+            .cloned()
+            .collect();
+        for tab_id in closed {
+            self.cancel_remote_connection(&tab_id);
+        }
+    }
+
+    /// Connects in the background for the tab's request `request_id`; `finish` takes the
+    /// outcome unless the tab asked for something else meanwhile.
+    fn run_connection(
+        &mut self,
+        tab_id: String,
+        request_id: u64,
+        uri: String,
+        cx: &mut Context<Self>,
+        finish: impl FnOnce(&mut Self, &str, &str, Result<RemoteLocation, RemoteError>, &mut Context<Self>)
+            + 'static,
+    ) {
         let Some(handle) = self.handle.clone() else {
             return;
         };
@@ -62,11 +178,20 @@ impl OxydeApp {
                 {
                     this.remote_connections.remove(&tab_id);
                 }
+                // Told even to a tab that left: the password was not kept.
+                let result = match result {
+                    Ok(RemoteLocation::Unremembered { path, reason }) => {
+                        let message = Message::RemotePasswordNotSaved;
+                        this.toast(ToastKind::Error, message, reason, 0, cx);
+                        Ok(RemoteLocation::Local(path))
+                    }
+                    result => result,
+                };
                 if this.pending_file_requests.get(&tab_id) != Some(&request_id) {
                     return;
                 }
                 this.pending_file_requests.remove(&tab_id);
-                this.finish_remote_connection(&tab_id, &uri, result, cx);
+                finish(this, &tab_id, &uri, result, cx);
             });
         })
         .detach();
@@ -94,7 +219,9 @@ impl OxydeApp {
             return;
         };
         let path = match result {
-            Ok(RemoteLocation::Local(path)) => path.to_string_lossy().into_owned(),
+            Ok(RemoteLocation::Local(path) | RemoteLocation::Unremembered { path, .. }) => {
+                path.to_string_lossy().into_owned()
+            }
             Ok(RemoteLocation::Browse(_)) => {
                 self.browsable_remotes.insert(uri.to_string());
                 uri.to_string()
@@ -110,13 +237,13 @@ impl OxydeApp {
                     tab.load_status =
                         crate::workspace::TabLoadStatus::Error(Message::RemoteConnectFailed);
                 }
-                self.toast(
-                    ToastKind::Error,
-                    Message::RemoteConnectFailedToast,
-                    error.to_string(),
-                    0,
-                    cx,
-                );
+                let (message, detail) = match error {
+                    RemoteError::CredentialConflict(server) => {
+                        (Message::RemoteCredentialConflict, server)
+                    }
+                    error => (Message::RemoteConnectFailedToast, error.to_string()),
+                };
+                self.toast(ToastKind::Error, message, detail, 0, cx);
                 cx.notify();
                 return;
             }
@@ -430,6 +557,15 @@ pub(super) async fn connect(
     });
     while let Some(progress) = receiver.recv().await {
         match progress {
+            Progress::Prompt(prompt, reply) if prompt.system_dialog.is_some() => {
+                if cancel.load(Ordering::Acquire) {
+                    let _ = reply.send(RemoteAnswer::Cancel);
+                    continue;
+                }
+                let window =
+                    over.or_else(|| handle.update(cx, |this, _| this.current_main_window()));
+                ask_with_system_dialog(cx, prompt, reply, window);
+            }
             Progress::Prompt(prompt, reply) => {
                 // A dropped reply answers Cancel.
                 let Some(window) =
@@ -450,3 +586,53 @@ pub(super) async fn connect(
     }
     Err(RemoteError::Other(format!("The connection to {uri} ended")))
 }
+
+/// The title and message of the system's dialog for `server`. The system draws them: without
+/// the isolation marks around the name, which it may show.
+fn system_dialog_texts(i18n: &crate::i18n::I18n, server: &str) -> (String, String) {
+    let mut args = fluent_bundle::FluentArgs::new();
+    args.set("detail", server);
+    let message = i18n.text_with_args(Message::RemoteSystemLoginMessage, &args);
+    (
+        i18n.text(Message::RemoteSystemLoginTitle).to_string(),
+        message.replace(['\u{2068}', '\u{2069}'], ""),
+    )
+}
+
+/// The system's own credential dialog, over `window`, on a thread of its own: it holds it
+/// until answered.
+fn ask_with_system_dialog(
+    cx: &mut AsyncApp,
+    prompt: RemotePrompt,
+    reply: oneshot::Sender<RemoteAnswer>,
+    window: Option<AnyWindowHandle>,
+) {
+    let (title, message) = cx.update(|cx| system_dialog_texts(cx.i18n(), &prompt.message));
+    let owner = window.and_then(|window| {
+        window
+            .update(cx, |_, window, _| {
+                use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+                    RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as u64),
+                    _ => None,
+                }
+            })
+            .ok()
+            .flatten()
+    });
+    // A thread that cannot start drops the reply, which answers Cancel.
+    let started = std::thread::Builder::new()
+        .name("credential-dialog".into())
+        .spawn(move || {
+            let answer = crate::platform::platform()
+                .ask_with_system_dialog(&prompt, &title, &message, owner);
+            let _ = reply.send(answer);
+        });
+    if let Err(error) = started {
+        log::warn!("Cannot show the credential dialog: {error}");
+    }
+}
+
+#[cfg(test)]
+#[path = "remote/tests/sign_in.rs"]
+mod tests;

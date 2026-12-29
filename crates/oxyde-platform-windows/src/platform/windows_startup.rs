@@ -42,14 +42,30 @@ fn named(argument: &str, current: &Path) -> Option<PathBuf> {
 }
 
 fn location(argument: &str, current: &Path) -> Option<String> {
+    // A server alone is no path to the file system, which would read `\\server` from the
+    // current drive: its tab lists its shares, and asks to sign in where needed.
+    let server = argument.trim_end_matches('"');
+    if crate::commands::io::is_network_server(server) {
+        return Some(server.trim_end_matches('\\').to_owned());
+    }
     let path = named(argument, current)?;
     // Before the first window: nothing is on screen yet that a slow share could freeze.
     let folder = match std::fs::metadata(&path) {
         Ok(metadata) if metadata.is_dir() => path.as_path(),
         Ok(_) => path.parent()?,
-        Err(error) => locked_drive(&path, &error)?,
+        Err(error) => match locked_drive(&path, &error) {
+            Some(drive) => drive,
+            // The tab opened on a share that asks to sign in asks.
+            None => return asks_to_sign_in(&path, &error),
+        },
     };
     folder.to_str().map(str::to_owned)
+}
+
+fn asks_to_sign_in(path: &Path, error: &std::io::Error) -> Option<String> {
+    let path = path.to_str()?;
+    super::windows_share_login::may_help(path, error.raw_os_error(), std::time::Duration::ZERO)
+        .then(|| path.to_owned())
 }
 
 /// The drive of a path that could not be read for being locked by BitLocker: the tab opened

@@ -130,6 +130,18 @@ pub fn path_load_message(error: &CommandError) -> Message {
     }
 }
 
+/// The system's code of a refused listing: its text is in the system's language, the code
+/// is not.
+pub fn system_code(error: &CommandError) -> Option<i32> {
+    // ERROR_ACCESS_DENIED, whose text is not kept.
+    if cfg!(windows) && matches!(error, CommandError::AccessDenied(_)) {
+        return Some(5);
+    }
+    let text = error.to_string();
+    let (_, tail) = text.rsplit_once("(os error ")?;
+    tail.split_once(')')?.0.parse().ok()
+}
+
 /// Store a message key, so an error is translated in the current UI language.
 pub fn rename_message(error: &CommandError) -> Message {
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
@@ -173,6 +185,10 @@ fn already_exists(message: &str) -> bool {
     codes.iter().any(|code| message.contains(code))
         || message.to_ascii_lowercase().contains("already exists")
 }
+
+#[cfg(test)]
+#[path = "errors/tests/system_code.rs"]
+mod system_code_tests;
 
 #[cfg(test)]
 mod tests {

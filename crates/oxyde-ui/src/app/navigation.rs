@@ -846,6 +846,20 @@ impl OxydeApp {
         reset_scroll: bool,
         cx: &mut Context<Self>,
     ) {
+        self.list_tab(pane_id, tab_idx, path, reset_scroll, true, cx);
+    }
+
+    /// `may_sign_in`: a server that refuses the session may ask for credentials, which it
+    /// does not a second time once they were given.
+    pub(super) fn list_tab(
+        &mut self,
+        pane_id: &str,
+        tab_idx: usize,
+        path: String,
+        reset_scroll: bool,
+        may_sign_in: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.enter_window_of_pane(pane_id);
         if crate::workspace::is_tool_path(&path) {
             return;
@@ -901,6 +915,7 @@ impl OxydeApp {
             self.connect_remote_tab(tab_id, request_id, path, cx);
             return;
         }
+        let started = std::time::Instant::now();
         let limit = crate::platform::platform().listing_limit(std::path::Path::new(&path));
         let deadline = limit.map(|limit| cx.background_executor().timer(limit));
         cx.spawn(move |_, cx: &mut AsyncApp| {
@@ -991,6 +1006,15 @@ impl OxydeApp {
                         return;
                     }
                     this.pending_file_requests.remove(&tab_id);
+                    if let Err(error) = &result {
+                        let waited = started.elapsed();
+                        if may_sign_in
+                            && this.sign_in_after_refusal(&tab_id, &path, error, denied, waited, cx)
+                        {
+                            this.watcher_pending_listings.remove(&tab_id);
+                            return;
+                        }
+                    }
                     // A tab can be moved to another pane while its listing is in flight.
                     // Its stable id, not the pane captured at request time, owns the result.
                     let mut listed = false;

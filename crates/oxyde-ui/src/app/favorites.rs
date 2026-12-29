@@ -40,11 +40,19 @@ pub(crate) fn changed(favorites: &[String], paths: &[String], remove: bool) -> V
     result
 }
 
-/// Whether the favorite is there to open. A folder that refuses access still is.
+/// Whether the favorite is there to open. A folder that refuses access still is, as a share
+/// that asks to sign in.
 fn present(path: &str) -> bool {
     match std::fs::metadata(path) {
         Ok(metadata) => metadata.is_dir(),
-        Err(error) => error.kind() == std::io::ErrorKind::PermissionDenied,
+        Err(error) => {
+            error.kind() == std::io::ErrorKind::PermissionDenied
+                || crate::platform::platform().sign_in_may_help(
+                    path,
+                    error.raw_os_error(),
+                    std::time::Duration::ZERO,
+                )
+        }
     }
 }
 

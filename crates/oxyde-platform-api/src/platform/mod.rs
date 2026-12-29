@@ -1631,8 +1631,29 @@ pub trait Platform: Send + Sync {
     fn portable_session(&self, _path: &str) -> std::io::Result<Box<dyn PortableSession>> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
-    /// Mounts the location when needed, asking `ask` for credentials or a choice; setting
-    /// `cancel` gives up. Blocking.
+    /// Whether `connect_remote` may lift the refusal of the system error `code`, met `after`
+    /// that long while listing `path`. No I/O.
+    fn sign_in_may_help(
+        &self,
+        _path: &str,
+        _code: Option<i32>,
+        _after: std::time::Duration,
+    ) -> bool {
+        false
+    }
+    /// The system's own credential dialog for a prompt of `connect_remote` that carries
+    /// `system_dialog`, over the window `owner` (Windows). Blocking.
+    fn ask_with_system_dialog(
+        &self,
+        _prompt: &RemotePrompt,
+        _title: &str,
+        _message: &str,
+        _owner: Option<u64>,
+    ) -> RemoteAnswer {
+        RemoteAnswer::Cancel
+    }
+    /// Mounts or signs in to the location when needed, asking `ask` for credentials or a
+    /// choice; setting `cancel` gives up. Blocking.
     fn connect_remote(
         &self,
         _uri: &str,

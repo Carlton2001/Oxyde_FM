@@ -1042,6 +1042,10 @@ network-working = Vorgang läuft…
 
 network-loading = Laufwerke werden geladen…
 remote-login-title = Legitimierung erforderlich
+remote-system-login-title = Netzwerkanmeldeinformationen eingeben
+remote-system-login-message = Geben Sie Ihre Anmeldeinformationen ein, um eine Verbindung herzustellen mit: { $detail }
+remote-credential-conflict = Windows ist bereits unter einem anderen Benutzernamen mit { $detail } verbunden. Trennen Sie die Netzlaufwerke dieses Servers oder melden Sie sich von Windows ab, und versuchen Sie es erneut.
+remote-password-not-saved = Die Verbindung wurde hergestellt, aber das Passwort konnte nicht gespeichert werden. { $detail }
 remote-question-title = Bestätigung erforderlich
 forget-recent-server = Aus zuletzt verwendeten Servern entfernen
 remote-domain = Domäne

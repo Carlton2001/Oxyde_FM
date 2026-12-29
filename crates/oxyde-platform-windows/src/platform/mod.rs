@@ -27,6 +27,7 @@ mod windows_cloud_status;
 mod windows_com;
 mod windows_copy_flush;
 mod windows_copy_staging;
+mod windows_credential_dialog;
 mod windows_dib;
 mod windows_disk_images;
 mod windows_download;
@@ -81,6 +82,7 @@ mod windows_relaunch;
 #[path = "../../../platform-native/windows_reparse_tests.rs"]
 mod windows_reparse_tests;
 mod windows_resource_pressure;
+mod windows_share_login;
 mod windows_shell;
 mod windows_shell_delete;
 mod windows_shell_delete_tracked;

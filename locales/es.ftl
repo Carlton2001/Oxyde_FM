@@ -1042,6 +1042,10 @@ network-working = Procesando…
 
 network-loading = Cargando unidades…
 remote-login-title = Se necesita autenticación
+remote-system-login-title = Especificar credenciales de red
+remote-system-login-message = Escriba sus credenciales para conectarse a: { $detail }
+remote-credential-conflict = Windows ya está conectado a { $detail } con otro nombre de usuario. Desconecte sus unidades de red o cierre la sesión de Windows e inténtelo de nuevo.
+remote-password-not-saved = La conexión está establecida, pero no se ha podido guardar la contraseña. { $detail }
 remote-question-title = Confirmación necesaria
 forget-recent-server = Quitar de los servidores recientes
 remote-domain = Dominio

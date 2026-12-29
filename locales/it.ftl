@@ -1042,6 +1042,10 @@ network-working = Operazione in corso…
 
 network-loading = Caricamento delle unità…
 remote-login-title = Autenticazione richiesta
+remote-system-login-title = Immetti credenziali di rete
+remote-system-login-message = Immetti le credenziali per connetterti a: { $detail }
+remote-credential-conflict = Windows è già connesso a { $detail } con un altro nome utente. Disconnetti le unità di rete del server o esci da Windows, quindi riprova.
+remote-password-not-saved = La connessione è stabilita, ma non è stato possibile salvare la password. { $detail }
 remote-question-title = Conferma richiesta
 forget-recent-server = Rimuovi dai server recenti
 remote-domain = Dominio

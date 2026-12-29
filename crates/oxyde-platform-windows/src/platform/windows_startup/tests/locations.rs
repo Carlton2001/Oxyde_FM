@@ -1,4 +1,4 @@
-use super::{location, locations, locked_drive, named};
+use super::{asks_to_sign_in, location, locations, locked_drive, named};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -112,4 +112,25 @@ fn a_drive_locked_by_bitlocker_opens_at_its_root() {
     );
     let missing = std::io::Error::from_raw_os_error(2);
     assert_eq!(locked_drive(Path::new(r"V:\Work"), &missing), None);
+}
+
+#[test]
+fn a_server_alone_and_a_share_that_asks_to_sign_in_are_kept() {
+    for server in [r"\\nas", r"\\nas\", "\\\\nas\""] {
+        assert_eq!(
+            location(server, current()).as_deref(),
+            Some(r"\\nas"),
+            "{server}"
+        );
+    }
+    let kept = |path: &str, code| {
+        asks_to_sign_in(Path::new(path), &std::io::Error::from_raw_os_error(code))
+    };
+    assert_eq!(
+        kept(r"\\nas\data\sub", 1326).as_deref(),
+        Some(r"\\nas\data\sub")
+    );
+    // A server that is not there names no folder.
+    assert_eq!(kept(r"\\nas\data", 53), None);
+    assert_eq!(kept(r"C:\data", 1326), None);
 }

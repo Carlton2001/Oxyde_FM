@@ -69,7 +69,7 @@ Linux:
 - [System menus](architecture/system/menus.md)
 - [Volumes](architecture/system/volumes.md)
 - [Format window](architecture/system/format.md)
-- [Linux network](architecture/system/network.md)
+- [Network shares](architecture/system/network.md)
 - [Linux desktop identity](architecture/system/desktop-identity.md)
 
 ## Diagnostics
