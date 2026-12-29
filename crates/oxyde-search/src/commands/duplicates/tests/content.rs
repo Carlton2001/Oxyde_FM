@@ -457,9 +457,19 @@ fn a_file_put_online_since_it_was_listed_is_left_out() {
 fn a_file_written_through_another_hard_link_is_compared_as_it_is() {
     let root = tempfile::tempdir().unwrap();
     let path = |name: &str| root.path().join(name);
+    let listed = |name: &str| {
+        let mut items = std::fs::read_dir(root.path()).unwrap().map(Result::unwrap);
+        let item = items.find(|item| item.file_name() == name).unwrap();
+        item.metadata().unwrap().len()
+    };
     std::fs::write(path("name"), b"old").unwrap();
     std::fs::hard_link(path("name"), path("link")).unwrap();
     std::fs::write(path("name"), b"new content").unwrap();
+    // Another program, an antivirus for one, that closed `link` while `name` was empty leaves it
+    // listed with that size, which no other file has: closing it again lists its own.
+    if listed("link") == 0 {
+        drop(std::fs::File::open(path("link")).unwrap());
+    }
     // Alike by the size listed for `link`, then copies of what it really holds.
     std::fs::write(path("decoy"), b"old").unwrap();
     std::fs::write(path("copy"), b"new content").unwrap();
