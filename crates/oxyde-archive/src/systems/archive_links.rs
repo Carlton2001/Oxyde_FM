@@ -1,20 +1,56 @@
 //! The links of an archive, once its files are written. The decoder only gives their text:
 //! which are created, and with what target, is decided here, and nothing is written through
 //! one, since they come last.
-use crate::models::error::MemberLeft;
+use super::archive_members::HeldLinks;
+use crate::models::error::{ArchiveHoldsLinks, MemberLeft};
 use std::path::Path;
+use std::sync::Arc;
 
-/// What becomes of the links and the special files of an archive decoded whole.
+/// What a view of an archive is for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ViewUse {
+    /// Members are copied from it: what it cannot hold is left out, and told.
+    Copied,
+    /// Members leave it, and its archive is rebuilt.
+    Moved,
+    /// Its archive is rebuilt: one that holds what a rebuild would lose is refused.
+    #[default]
+    Rebuilt,
+    /// Its items are compared with others, and nothing more.
+    Compared,
+}
+
+/// What becomes of the links and the special files of an archive.
+#[derive(Clone, Debug)]
+#[cfg_attr(test, allow(dead_code))]
 pub(crate) enum LinkPolicy {
     /// An extraction: the links that stay inside its folder are created.
-    #[cfg_attr(test, allow(dead_code))]
     Create,
-    /// A view that files are copied from: only files, hard links included.
-    LeaveOut,
-    /// A view its archive is rebuilt from, which would lose them.
-    #[default]
-    Refuse,
+    /// One member read alone: told, if it is one.
+    Tell,
+    /// A view, where a small file stands for each link.
+    Hold(ViewUse, Arc<HeldLinks>),
+}
+
+impl LinkPolicy {
+    /// Whether what a view cannot hold stops the decoding.
+    #[cfg_attr(test, allow(dead_code))]
+    fn refuses(&self) -> bool {
+        matches!(self, Self::Hold(ViewUse::Moved | ViewUse::Rebuilt, _))
+    }
+
+    /// Names the member of an archive to change that bears the name of another. While the
+    /// conflicts of a change are looked for too: they leave the refusal to the change.
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn repeated(&self, name: &str) -> std::io::Result<()> {
+        match self {
+            Self::Hold(ViewUse::Moved | ViewUse::Rebuilt | ViewUse::Compared, _) => {
+                let path = name.into();
+                Err(std::io::Error::other(ArchiveHoldsLinks { path }))
+            }
+            _ => Ok(()),
+        }
+    }
 }
 
 /// A member left out, `/` between names, and why.
@@ -71,21 +107,23 @@ impl LeftMembers {
 }
 
 #[cfg(not(test))]
-pub(crate) use creation::{Content, Links};
+pub(crate) use creation::{Content, Created, Links};
 
 #[cfg(not(test))]
 mod creation {
     use super::*;
-    use crate::models::error::{ArchiveHoldsLinks, LINKS_NOT_HELD, LINK_RIGHT_MISSING};
     use crate::platform::platform;
+    use crate::systems::archive_members::HeldLink;
     use crate::systems::archive_owned_tree::OwnedTree;
-    use crate::utils::archive_io_protocol::{invalid, Entry, Special};
+    use crate::utils::archive_io_protocol::{invalid, Entry, Special, Timestamp};
     use crate::utils::archive_links::{
         confined_target, hard_target, reparse_target, target_text, Node, Tree,
     };
     use crate::utils::archive_mutation_test::{checkpoint as checkpoint_for_tests, Stage};
     use crate::utils::archive_security::relative_archive_path;
-    use std::io;
+    use std::cell::OnceCell;
+    use std::collections::{HashMap, HashSet};
+    use std::io::{self, Write};
     use std::path::PathBuf;
 
     /// What a special member turns out to hold once it is read.
@@ -140,6 +178,27 @@ mod creation {
         id: u64,
         path: String,
         content: Content,
+        /// As the archive stores it.
+        kind: Special,
+        data: Vec<u8>,
+        modified: Option<Timestamp>,
+    }
+
+    /// A symbolic link to create, or to hold.
+    struct Symbolic {
+        id: u64,
+        path: String,
+        target: String,
+        /// The member that gives the link, itself unless it is another name of it.
+        of: usize,
+    }
+
+    /// What `Links::create` did.
+    #[derive(Default)]
+    pub(crate) struct Created {
+        pub left: Vec<Left>,
+        /// Each path that is another name of the file or link before it.
+        pub shared: Vec<(String, String)>,
     }
 
     /// The special members of an archive being decoded, in its order.
@@ -159,22 +218,29 @@ mod creation {
             }
         }
 
-        /// Refuses the archive at its first link when it is to be rebuilt. The data of Windows
-        /// must be read first: a file whose driver served its content bears the same mark.
+        /// Refuses at its first special file, or link without a usable target, an archive that
+        /// is to be rebuilt.
         pub fn announced(&self, entry: &Entry) -> io::Result<()> {
             match entry.special {
-                None | Some(Special::WindowsLink) => Ok(()),
-                Some(_) => self.accepted(entry),
+                Some(Special::Device | Special::UnreadableLink) => self.refused(&entry.name),
+                _ => Ok(()),
             }
         }
 
-        fn accepted(&self, entry: &Entry) -> io::Result<()> {
-            if self.policy == LinkPolicy::Refuse {
-                return Err(io::Error::other(ArchiveHoldsLinks {
-                    path: entry.name.clone(),
-                }));
+        /// Whether the archive is to be rebuilt.
+        pub fn refuses(&self) -> bool {
+            self.policy.refuses()
+        }
+
+        fn refused(&self, name: &str) -> io::Result<()> {
+            if self.refuses() {
+                return Err(io::Error::other(ArchiveHoldsLinks { path: name.into() }));
             }
             Ok(())
+        }
+
+        pub fn repeated(&self, name: &str) -> io::Result<()> {
+            self.policy.repeated(name)
         }
 
         pub fn read(&mut self, data: &[u8]) {
@@ -184,15 +250,21 @@ mod creation {
         /// The end of a special member. The data to write when it is a file after all.
         pub fn end(&mut self, entry: &Entry) -> io::Result<Option<Vec<u8>>> {
             let kind = entry.special.ok_or_else(invalid)?;
-            match Content::new(kind, std::mem::take(&mut self.data)) {
+            let data = std::mem::take(&mut self.data);
+            match Content::new(kind, data.clone()) {
                 Content::File(data) => Ok(Some(data)),
                 content => {
-                    self.accepted(entry)?;
+                    if matches!(content, Content::Unreadable | Content::Device) {
+                        self.refused(&entry.name)?;
+                    }
                     let path = relative_archive_path(&entry.name)?;
                     self.members.push(Member {
                         id: entry.id,
                         path: path.to_string_lossy().replace('\\', "/"),
                         content,
+                        kind,
+                        data,
+                        modified: entry.modified,
                     });
                     Ok(None)
                 }
@@ -204,20 +276,20 @@ mod creation {
             self.members.into_iter().next().map(|member| member.content)
         }
 
-        /// Creates the links once every file of `entries` is written, and returns those left
-        /// out. `copy` writes the content of its first path under its second one.
+        /// Creates the links once every file of `entries` is written, or the files that stand
+        /// for them. `copy` writes the content of its first path under its second one.
         pub fn create<'a>(
             self,
             tree: &mut OwnedTree,
             entries: impl Iterator<Item = &'a Entry>,
             checkpoint: &dyn Fn() -> io::Result<()>,
             copy: &mut dyn FnMut(&mut OwnedTree, &str, &str) -> io::Result<()>,
-        ) -> io::Result<Vec<Left>> {
+        ) -> io::Result<Created> {
             let Self {
                 policy, members, ..
             } = self;
             if members.is_empty() {
-                return Ok(Vec::new());
+                return Ok(Created::default());
             }
             let files = entries
                 .filter(
@@ -239,16 +311,35 @@ mod creation {
             let root = tree.path().to_path_buf();
             let on_disk = |path: &str| -> PathBuf { root.join(path) };
             let mut left: Vec<(u64, String, MemberLeft)> = Vec::new();
+            let mut shared = Vec::new();
             let mut symbolic = Vec::new();
+            let named = OnceCell::new();
+            // The file that stands for `member` at `path`; false when the name is taken.
+            let hold = |tree: &mut OwnedTree, path: &str, member: &Member, directory| {
+                let LinkPolicy::Hold(_, held) = &policy else {
+                    return Ok(false);
+                };
+                let mut file = match tree.create_file(&on_disk(path)) {
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(false),
+                    file => file?,
+                };
+                file.write_all(&held.hold(HeldLink {
+                    kind: member.kind,
+                    data: member.data.clone(),
+                    directory,
+                }))?;
+                if let Some(time) = member.modified {
+                    let times = std::fs::FileTimes::new().set_modified(time.system()?);
+                    oxyde_core::utils::file_dates::apply(&file, times)?;
+                }
+                Ok::<_, io::Error>(true)
+            };
             // The folders of the links first, so that no link takes the name of one. Those of
             // the links left out too: the archive shows them, and they can be copied.
-            for member in &members {
+            let mut blocked = HashSet::new();
+            for (at, member) in members.iter().enumerate() {
                 checkpoint()?;
-                let made = match member.content {
-                    Content::Link(_) => policy == LinkPolicy::Create,
-                    Content::SameAs { .. } => true,
-                    _ => false,
-                };
+                let made = matches!(member.content, Content::Link(_) | Content::SameAs { .. });
                 let path = on_disk(&member.path);
                 let Some(folder) = path.parent() else {
                     continue;
@@ -256,27 +347,39 @@ mod creation {
                 match tree.ensure_directory(folder) {
                     // A file of the archive bears the name: nothing is lost with the link.
                     Err(error)
-                        if !made
+                        if (!made || matches!(policy, LinkPolicy::Hold(..)))
                             && matches!(
                                 error.kind(),
                                 io::ErrorKind::AlreadyExists | io::ErrorKind::NotADirectory
-                            ) => {}
+                            ) =>
+                    {
+                        if made {
+                            blocked.insert(at);
+                        }
+                    }
                     created => created?,
                 }
             }
-            for Member { id, path, content } in members {
+            for (at, member) in members.iter().enumerate() {
+                let (id, path) = (member.id, member.path.clone());
                 checkpoint()?;
                 let mut leave = |path, cause| left.push((id, path, cause));
-                if names.is_folder(&path) {
+                if names.is_folder(&path) || blocked.contains(&at) {
                     leave(path, MemberLeft::NameTaken);
                     continue;
                 }
-                let copied = match content {
+                let copied = match &member.content {
                     Content::Link(target) => {
-                        symbolic.push((id, path, target));
+                        let target = target.clone();
+                        symbolic.push(Symbolic {
+                            id,
+                            path,
+                            target,
+                            of: at,
+                        });
                         continue;
                     }
-                    Content::SameAs { copied, .. } => copied,
+                    Content::SameAs { copied, .. } => *copied,
                     Content::Device => {
                         leave(path, MemberLeft::Special);
                         continue;
@@ -289,9 +392,28 @@ mod creation {
                 let source = match names.same_file(&path) {
                     Some((source, Node::File(_))) => source.to_owned(),
                     // The same link under another name: its target counts from there.
-                    Some((_, Node::Link(Some(target)))) => {
+                    Some((source, Node::Link(Some(target)))) => {
                         let target = target.to_string();
-                        symbolic.push((id, path, target));
+                        shared.push((source.to_owned(), path.clone()));
+                        let named = named.get_or_init(|| {
+                            let members = members.iter().enumerate();
+                            members
+                                .map(|(at, member)| (member.path.as_str(), at))
+                                .collect::<HashMap<_, _>>()
+                        });
+                        symbolic.push(Symbolic {
+                            id,
+                            path,
+                            target,
+                            of: *named.get(source).ok_or_else(invalid)?,
+                        });
+                        continue;
+                    }
+                    // Kept as it is by a rebuild, which cannot give it a content.
+                    _ if policy.refuses() && !copied => {
+                        if !hold(tree, &path, member, false)? {
+                            leave(path, MemberLeft::NameTaken);
+                        }
                         continue;
                     }
                     _ => {
@@ -314,15 +436,27 @@ mod creation {
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                         leave(path, MemberLeft::NameTaken)
                     }
-                    created => created?,
+                    created => {
+                        created?;
+                        shared.push((source, path));
+                    }
                 }
             }
             // The first refusal of the system holds for all of them.
             let mut refused = None;
-            for (id, path, target) in symbolic {
+            for link in symbolic {
+                let Symbolic {
+                    id,
+                    path,
+                    target,
+                    of,
+                } = link;
                 checkpoint()?;
-                if policy != LinkPolicy::Create {
-                    left.push((id, path, MemberLeft::NotCopied));
+                if !matches!(policy, LinkPolicy::Create) {
+                    let directory = names.leads_to_folder(&path) || target.ends_with('/');
+                    if !hold(tree, &path, &members[of], directory)? {
+                        left.push((id, path, MemberLeft::NameTaken));
+                    }
                     continue;
                 }
                 let member = relative_archive_path(&path)?;
@@ -343,29 +477,21 @@ mod creation {
                     checkpoint_for_tests(Stage::LinkCreated, &on_disk(&path), &root)?;
                     continue;
                 };
-                let cause = if error.kind() == io::ErrorKind::AlreadyExists {
-                    MemberLeft::NameTaken
-                } else if error.kind() == io::ErrorKind::InvalidFilename {
-                    // Of this one only: a shorter one may be created.
-                    MemberLeft::TooLong
-                } else {
-                    let text = error.to_string();
-                    let cause = if text.contains(LINK_RIGHT_MISSING) {
-                        MemberLeft::RightMissing
-                    } else if text.contains(LINKS_NOT_HELD) {
-                        MemberLeft::NotHeld
-                    } else {
-                        return Err(error);
-                    };
-                    *refused.insert(cause)
-                };
+                let cause = MemberLeft::for_link(&error).ok_or(error)?;
+                if cause.holds_for_all() {
+                    refused = Some(cause);
+                }
                 left.push((id, path, cause));
             }
             left.sort_by_key(|(id, ..)| *id);
-            Ok(left
+            let left: Vec<Left> = left
                 .into_iter()
                 .map(|(_, path, cause)| (path, cause))
-                .collect())
+                .collect();
+            if let Some((name, _)) = left.first().filter(|_| policy.refuses()) {
+                return Err(io::Error::other(ArchiveHoldsLinks { path: name.clone() }));
+            }
+            Ok(Created { left, shared })
         }
     }
 }

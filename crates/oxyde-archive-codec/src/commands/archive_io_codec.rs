@@ -45,12 +45,23 @@ fn archive_limits(limits: Limits) -> io::Result<ArchiveLimits> {
         max_decoded: Some(limits.decoded),
     })
 }
-fn metadata<T: Exchange>(connection: &Connection<T>, id: u64) -> io::Result<Entry> {
+/// Whether an archive written here may hold it: a TAR gives files other names, and the others
+/// keep the links of Windows as they are.
+fn storable(special: Option<Special>, tar: bool) -> bool {
+    match special {
+        None | Some(Special::SymbolicLink) => true,
+        Some(Special::HardLink) => tar,
+        Some(Special::WindowsLink) => !tar,
+        Some(_) => false,
+    }
+}
+
+fn metadata<T: Exchange>(connection: &Connection<T>, id: u64, tar: bool) -> io::Result<Entry> {
     let frame = request(connection, Frame::new(Message::Source { id }))?;
     let Message::Entry { entry } = frame.message else {
         return Err(invalid());
     };
-    if entry.id != id || !frame.data.is_empty() || entry.special.is_some() {
+    if entry.id != id || !frame.data.is_empty() || !storable(entry.special, tar) {
         return Err(invalid());
     }
     entry.validate()?;
@@ -154,13 +165,18 @@ pub fn run<T: Exchange + Send + 'static>(
             source_size,
             selected,
             password,
+            repeats,
             ..
         } => {
             decode(
                 &connection,
                 format,
                 source_size,
-                selected.as_deref(),
+                if repeats {
+                    Wanted::EveryName
+                } else {
+                    selected.as_deref().map_or(Wanted::All, Wanted::Only)
+                },
                 password.as_ref(),
                 &budget,
                 &checkpoint,
@@ -181,7 +197,7 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         created: None,
         accessed: None,
         special: None,
-        mode: crate::utils::member_attributes::permissions(None, directory),
+        mode: 0,
     }
 }
 /// A link whose target is not usable and a device have no content for the parent, whatever
@@ -289,16 +305,28 @@ fn copy_entry<T: Exchange>(
     notify(connection, Frame::new(Message::End { id: entry.id }))
 }
 
+/// What the parent decodes an archive for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wanted<'a> {
+    All,
+    /// Every member, to rebuild the archive: a name given twice is announced twice.
+    EveryName,
+    Only(&'a str),
+}
+
 fn decode<T: Exchange + Send + 'static>(
     connection: &Connection<T>,
     format: Format,
     size: u64,
-    selected: Option<&str>,
+    wanted: Wanted<'_>,
     password: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
-    let requested = selected.map(relative_archive_path).transpose()?;
+    let requested = match wanted {
+        Wanted::Only(selected) => Some(relative_archive_path(selected)?),
+        _ => None,
+    };
     match format {
         Format::Zip => {
             let mut archive = zip_members::read_archive(Box::new(source(connection, size)))?;
@@ -309,6 +337,17 @@ fn decode<T: Exchange + Send + 'static>(
                 members.push(zip_members::described(&mut archive, index)?);
             }
             zip_members::keep_real_folders(&mut members);
+            if wanted == Wanted::EveryName && archive.has_duplicate_names() {
+                let repeated = zip_members::repeated(archive, &members)?;
+                for id in 0..2 {
+                    let entry = Entry {
+                        id,
+                        ..repeated.clone()
+                    };
+                    notify(connection, Frame::new(Message::Entry { entry }))?;
+                }
+                return Err(invalid().into());
+            }
             let mut selection = None;
             for (index, meta) in members.into_iter().enumerate() {
                 budget.checkpoint(checkpoint)?;

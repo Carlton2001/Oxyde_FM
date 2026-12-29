@@ -79,7 +79,7 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
         (MemberLeft::NotHeld, Message::ArchiveLeftNotHeld),
         (MemberLeft::TooLong, Message::ArchiveLeftTooLong),
         (MemberLeft::Special, Message::ArchiveLeftSpecial),
-        (MemberLeft::NotCopied, Message::ArchiveLeftNotCopied),
+        (MemberLeft::NoReturn, Message::ArchiveLeftNoReturn),
     ];
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
@@ -107,7 +107,7 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
             path: "docs/link".into(),
         };
         let shown = error_detail(&format!("Archive Error: {held}"), &i18n);
-        assert!(shown.contains("docs/link") && !shown.contains("holds links, not"));
+        assert!(shown.contains("docs/link") && !shown.contains("it would lose:"));
         for issue in [
             ArchiveLinkIssue::Broken,
             ArchiveLinkIssue::Folder,

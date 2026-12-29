@@ -48,13 +48,25 @@ pub fn keep_real_folders(members: &mut [Entry], folder: impl Fn(usize) -> bool) 
     }
 }
 
-/// The permissions a mode gives, or all those a new item may have. A mode without any is one
-/// that its program did not fill.
-pub fn permissions(mode: Option<u32>, directory: bool) -> u32 {
-    match mode {
-        Some(mode) if mode & 0o777 != 0 => mode & 0o7777,
-        _ if directory => 0o777,
-        _ => 0o666,
+/// The permissions a mode gives, 0 for none: a mode without any is one that its program did
+/// not fill.
+pub fn permissions(mode: Option<u32>) -> u32 {
+    mode.filter(|mode| mode & 0o777 != 0)
+        .map_or(0, |mode| mode & 0o7777)
+}
+
+/// The attributes a member is written with, its Unix mode in their high half. None when the
+/// member has none to give: the archive then says nothing, as those of Windows.
+pub fn written(entry: &Entry) -> Option<u32> {
+    const DIRECTORY: u32 = 0x10;
+    const ARCHIVE: u32 = 0x20;
+    let mode = |kind: u32, flags: u32| (kind | entry.mode) << 16 | flags;
+    match entry.special {
+        Some(Special::WindowsLink) => Some(REPARSE | ARCHIVE),
+        Some(_) => Some(mode(LINK, ARCHIVE)),
+        None if entry.mode == 0 => None,
+        None if entry.directory => Some(mode(0o040000, DIRECTORY)),
+        None => Some(mode(0o100000, ARCHIVE)),
     }
 }
 
@@ -65,12 +77,14 @@ pub fn seven_mode(attributes: Option<u32>) -> Option<u32> {
         .map(|attributes| attributes >> 16)
 }
 
-/// The Unix mode of a ZIP member, None from Windows.
+/// The Unix mode of a ZIP member, None from Windows. `ZipFile::unix_mode` hides the special
+/// bits, which a rebuild keeps.
 pub fn zip_mode<R: std::io::Read>(file: &zip::read::ZipFile<'_, R>) -> Option<u32> {
     // Info-ZIP, then the tools of macOS.
     matches!(file.system(), zip::System::Unix | zip::System::OsDarwin)
-        .then(|| file.unix_mode())
-        .flatten()
+        .then(|| file.external_attributes())
+        .filter(|attributes| *attributes != 0)
+        .map(|attributes| attributes >> 16)
 }
 
 pub fn zip_special<R: std::io::Read>(file: &zip::read::ZipFile<'_, R>) -> Option<Special> {

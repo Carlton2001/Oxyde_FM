@@ -34,6 +34,7 @@ fn an_encoder_gets_what_its_operation_grants_and_a_decoder_never_more_than_one_g
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits,
         };

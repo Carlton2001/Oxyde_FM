@@ -349,12 +349,16 @@ impl SelectedEntry {
     pub fn is_dir(&self) -> bool {
         self.directory.is_some()
     }
-    pub fn is_link(&self) -> bool {
-        self.link().is_some()
-    }
     /// Whether it is a link that leaves without a word, as `SelectedLink::goes_quietly`.
     pub fn goes_quietly(&self, sources: &[PathBuf]) -> bool {
         self.link().is_some_and(|link| link.goes_quietly(sources))
+    }
+    pub fn is_link(&self) -> bool {
+        self.link().is_some()
+    }
+    /// What it leads to, when it is a link.
+    pub fn link_target(&self) -> Option<&LinkTarget> {
+        self.link().map(SelectedLink::target)
     }
     pub(super) fn link(&self) -> Option<&SelectedLink> {
         self.link.as_ref()
@@ -407,6 +411,9 @@ impl SelectedEntry {
     pub fn open_archive(&self) -> io::Result<(HeldParents, File)> {
         if let Some(file) = &self.file {
             return file.open_copy();
+        }
+        if let Some(link) = &self.link {
+            return Ok((self.parent.parents()?, link.proof()?));
         }
         let directory = self
             .directory
@@ -480,13 +487,13 @@ impl SourceWalk {
     }
     /// Goes on past an item that cannot be read: `next` fails for that item alone, which
     /// `unread` names, and the walk continues without it or `again` with it.
-    pub(super) fn naming_unread(mut self) -> Self {
+    pub fn naming_unread(mut self) -> Self {
         self.names_unread = true;
         self
     }
     /// The item the last failure of `next` concerns, and whether it is a folder already
     /// returned, whose content cannot be listed.
-    pub(super) fn unread(&self) -> Option<(&Path, bool)> {
+    pub fn unread(&self) -> Option<(&Path, bool)> {
         self.unread.as_ref().map(|unread| match unread {
             Unread::Listing(folder) => (folder.path(), true),
             Unread::Child(path, _) => (path.as_path(), false),

@@ -1,8 +1,10 @@
 //! Compression plans hold directory selection and verify sources on encoder handles.
 use super::{
+    archive_members::{storable, Kept},
     path_parents::HeldParents,
     source_selection::{SelectedEntry, SourceWalk},
 };
+use crate::utils::archive_io_protocol::Special;
 #[cfg(test)]
 use std::fs::Metadata;
 use std::{
@@ -13,8 +15,19 @@ use std::{
 pub(super) struct Entry {
     pub source: SelectedEntry,
     pub name: String,
+    /// What the archive stores instead of the content of `source`: a link and its target.
+    pub link: Option<(Special, Vec<u8>)>,
+    /// What an archive already says of it.
+    #[cfg_attr(test, allow(dead_code))]
+    pub kept: Option<Kept>,
 }
 impl Entry {
+    pub fn size(&self) -> u64 {
+        match &self.link {
+            Some((_, target)) => target.len() as u64,
+            None => self.source.size(),
+        }
+    }
     pub fn open(
         &self,
         retained: Option<&std::collections::HashMap<PathBuf, &File>>,
@@ -48,7 +61,7 @@ pub(super) fn remap(
             .replace('\\', "/");
         }
         crate::utils::archive_security::relative_archive_path(&entry.name)?;
-        budget.entry(&entry.name, entry.source.size())?;
+        budget.entry(&entry.name, entry.size())?;
         bytes = bytes
             .checked_add(entry.name.len())
             .ok_or_else(|| io::Error::other("Archive names exceeded"))?;
@@ -60,6 +73,83 @@ pub(super) fn remap(
                 "Archive rename creates invalid or duplicate names",
             ));
         }
+    }
+    Ok(())
+}
+/// Gives the entries read from a view what it holds of its archive: the links, instead of the
+/// files that stand for them, and what was said of each member.
+#[cfg(not(test))]
+pub(super) fn describe(
+    entries: &mut [Entry],
+    view: super::archive_workspace::View<'_>,
+    retained: &std::collections::HashMap<PathBuf, &File>,
+) -> io::Result<()> {
+    use super::file_ops::archives::ArchiveViewLinks;
+    let records = view.records.lock().unwrap();
+    for entry in entries {
+        if entry.link.is_some() {
+            return Err(io::Error::other("A view of an archive holds a link"));
+        }
+        entry.kept = records.get(Path::new(&entry.name)).copied();
+        if !entry.source.is_dir() && entry.source.size() == view.held.size() {
+            let (_parents, file) = entry.open(Some(retained))?;
+            let link = view.held.find(&file)?;
+            entry.link = link.map(|link| (link.kind, link.data.clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Makes of each link what an archive of this format holds, and in a TAR one file of those
+/// that were one under several names.
+#[cfg(not(test))]
+pub(super) fn settle(entries: &mut [Entry], tar: bool) -> io::Result<()> {
+    use crate::utils::archive_links::hard_target;
+    let mut firsts = std::collections::HashMap::new();
+    for entry in entries.iter_mut() {
+        match &entry.link {
+            Some((Special::WindowsLink, data)) if tar => {
+                let text = super::archive_members::windows_text(data)
+                    .ok_or_else(|| crate::models::error::ArchiveLinkRefusal::named(&entry.name))?;
+                entry.link = Some((Special::SymbolicLink, text.into_bytes()));
+            }
+            Some((Special::HardLink, _)) if !tar => {
+                return Err(crate::models::error::ArchiveLinkRefusal::named(&entry.name));
+            }
+            _ => {}
+        }
+        let Some(group) = entry.kept.and_then(|kept| kept.group).filter(|_| tar) else {
+            continue;
+        };
+        match firsts.entry(group) {
+            std::collections::hash_map::Entry::Vacant(first) => {
+                first.insert(entry.name.clone());
+            }
+            std::collections::hash_map::Entry::Occupied(first) => {
+                let name = first.get();
+                // A name that no link can give is written again as a file.
+                let fits = crate::utils::archive_links::target_text(name.as_bytes()).is_some()
+                    && hard_target(name).as_ref() == Some(name);
+                if fits {
+                    entry.link = Some((Special::HardLink, name.clone().into_bytes()));
+                }
+            }
+        }
+    }
+    bounded_targets(entries)
+}
+
+/// Refuses more targets than Oxyde reads back from one archive, before any is written.
+#[cfg(not(test))]
+fn bounded_targets(entries: &[Entry]) -> io::Result<()> {
+    use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    use crate::utils::archive_links::MAX_TARGETS;
+    let targets = entries.iter().filter(|entry| entry.link.is_some());
+    if targets.map(Entry::size).sum::<u64>() > MAX_TARGETS as u64 {
+        return Err(io::Error::other(ArchiveLimitFailure {
+            kind: ArchiveLimitKind::LinkTargets,
+            limit: MAX_TARGETS as u64,
+        }));
     }
     Ok(())
 }
@@ -104,7 +194,7 @@ pub(super) fn plan_controlled(
             .or_else(|| drive_letter(&source))
             .ok_or_else(|| io::Error::other("Invalid compression source name"))?;
         let base = base.as_os_str();
-        let mut walk = SourceWalk::new(root);
+        let mut walk = SourceWalk::new(root).naming_unread();
         loop {
             if let Some(budget) = budget {
                 walk.bound_pending(
@@ -112,17 +202,25 @@ pub(super) fn plan_controlled(
                     budget.limits().max_entries,
                 );
             }
-            let Some(source_entry) = walk.next(&mut check)? else {
+            let read = walk.next(&mut check);
+            let Some(source_entry) = read.map_err(|error| match walk.unread() {
+                Some((path, _)) if error.kind() == io::ErrorKind::PermissionDenied => {
+                    let message = format!("Cannot read {path:?}: {error}");
+                    io::Error::new(error.kind(), message)
+                }
+                _ => error,
+            })?
+            else {
                 break;
             };
             if source_entry.goes_quietly(sources) {
                 continue;
             }
-            if source_entry.is_link() {
-                return Err(crate::models::error::ArchiveLinkRefusal::error(
-                    source_entry.path(),
-                ));
-            }
+            let target = source_entry.link_target();
+            let link = target
+                .map(|target| storable(source_entry.path(), target))
+                .transpose()?
+                .map(|target| (Special::SymbolicLink, target));
             let relative = source_entry
                 .path()
                 .strip_prefix(&source)
@@ -135,7 +233,8 @@ pub(super) fn plan_controlled(
             };
             let name = archive_path.to_string_lossy().replace('\\', "/");
             if let Some(budget) = budget {
-                budget.entry(&name, source_entry.size())?;
+                let size = link.as_ref().map(|(_, target)| target.len() as u64);
+                budget.entry(&name, size.unwrap_or(source_entry.size()))?;
                 if name.len() > crate::utils::archive_io_protocol::MAX_NAME {
                     return Err(crate::utils::archive_io_protocol::invalid());
                 }
@@ -153,6 +252,8 @@ pub(super) fn plan_controlled(
             entries.push(Entry {
                 source: source_entry,
                 name,
+                link,
+                kept: None,
             });
         }
     }

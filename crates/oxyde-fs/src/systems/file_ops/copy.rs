@@ -1,4 +1,5 @@
 mod administered;
+mod archived_links;
 mod concurrency;
 mod destinations;
 mod directories;
@@ -12,6 +13,7 @@ mod worker;
 pub use concurrency::with_copy_workers_for_benchmark;
 pub(super) use destinations::Destinations;
 
+use self::archived_links::{Archived, ViewLinks};
 use self::places::{Batch, Folder, Places};
 use super::archives::archive_operations;
 use super::decisions::Decisions;
@@ -451,6 +453,7 @@ impl FileOperationManager {
         }
         let batch = Batch::new(op, &names, &decisions, places, roots);
 
+        let view_links = ViewLinks::new(op, &target_dir, deferred_moves.is_some());
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
             let first_planned = planned.len();
@@ -688,12 +691,34 @@ impl FileOperationManager {
                         }
                         continue;
                     }
-                    if archived {
-                        return Err(
-                            crate::models::error::ArchiveLinkRefusal::error(entry.path())
-                                .to_string(),
-                        );
+                }
+                if view_links.concern(&entry) {
+                    let place = places.of(entry.path())?;
+                    let place = place.strip_prefix(&target_dir).unwrap_or(&place);
+                    match view_links
+                        .find(&entry, place)
+                        .map_err(|error| error.to_string())?
+                    {
+                        Archived::Ordinary => {}
+                        Archived::Left(cause) => {
+                            // In a move, a folder that keeps one of its links stays too.
+                            skipped |= entry.path() == src || deferred_moves.is_some();
+                            let name = place.to_string_lossy().replace('\\', "/");
+                            op.lock().unwrap().archived_left.push((name, cause));
+                            continue;
+                        }
+                        Archived::Link(found) => {
+                            let Some((place, replaces)) = places.item(entry.path())? else {
+                                skipped = true;
+                                continue;
+                            };
+                            total_files += 1;
+                            planned.archived.push(found.to(place, replaces));
+                            continue;
+                        }
                     }
+                }
+                if let Some(link) = entry.link() {
                     let Some((dest_path, replace_existing)) = places.item(entry.path())? else {
                         skipped = true;
                         continue;
@@ -729,7 +754,7 @@ impl FileOperationManager {
 
         // All that the transfer will keep open, set aside before it creates anything.
         let kept_files = if deferred_moves.is_some() {
-            2 * planned.files.len()
+            2 * (planned.files.len() + planned.archived.len())
         } else {
             0
         };
@@ -743,7 +768,7 @@ impl FileOperationManager {
                 .filter(|(root, _)| target_dir.starts_with(root))
             {
                 owner
-                    .set_aside(planned.directories.len() + planned.files.len())
+                    .set_aside(planned.len())
                     .map_err(|error| error.to_string())?;
             }
         }
@@ -871,6 +896,9 @@ impl FileOperationManager {
             &failures,
             is_move,
         )?;
+        if archive_destination {
+            op.lock().unwrap().view_folders = planned.directories.clone();
+        }
         Self::transfer_links(
             op,
             &destination_tree,
@@ -1068,6 +1096,14 @@ impl FileOperationManager {
         if cancel_flag.load(Ordering::Relaxed) {
             return Err("Operation cancelled".to_string());
         }
+        Self::transfer_archived_links(
+            op,
+            &destination_tree,
+            planned.archived,
+            &names,
+            deferred_moves.as_deref(),
+            &processed_files_atomic,
+        )?;
         Self::transfer_links(
             op,
             &destination_tree,

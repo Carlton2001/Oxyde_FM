@@ -48,9 +48,13 @@ fn a_target_that_stays_inside_is_kept() {
         ("a/link", "..", ".."),
         ("a/link", "../b/", "../b/"),
         ("a/b/link", "../../c", "../../c"),
-        ("a/link", "..\\b\\c", "../b/c"),
         ("link", "a..b/...c", "a..b/...c"),
     ] {
+        assert_eq!(confined(member, target).as_deref(), Some(kept), "{target}");
+    }
+    // Between names on Windows only: created as it is elsewhere.
+    for (member, target, windows) in [("link", "a\\b", "a/b"), ("a/link", "..\\b\\c", "../b/c")] {
+        let kept = if cfg!(windows) { windows } else { target };
         assert_eq!(confined(member, target).as_deref(), Some(kept), "{target}");
     }
     // An ordinary name elsewhere.
@@ -64,8 +68,12 @@ fn a_target_that_stays_inside_is_kept() {
 }
 
 /// What the disk does with a link: `..` leaves the folder reached, not the name written.
-fn walk(disk: &HashMap<String, Option<String>>, start: &str) -> Option<String> {
-    let mut left: VecDeque<String> = parts(start).map(str::to_owned).collect();
+fn walk(
+    disk: &HashMap<String, Option<String>>,
+    start: &str,
+    separators: &'static [char],
+) -> Option<String> {
+    let mut left: VecDeque<String> = parts(start, separators).map(str::to_owned).collect();
     let mut found: Vec<String> = Vec::new();
     let mut hops = 0;
     while let Some(part) = left.pop_front() {
@@ -83,7 +91,7 @@ fn walk(disk: &HashMap<String, Option<String>>, start: &str) -> Option<String> {
                     return None;
                 }
                 found.pop();
-                parts(target)
+                parts(target, separators)
                     .rev()
                     .for_each(|part| left.push_front(part.into()));
             }
@@ -93,7 +101,7 @@ fn walk(disk: &HashMap<String, Option<String>>, start: &str) -> Option<String> {
 }
 
 /// Every tree of three links in nested folders, with every target the rule accepts among
-/// these: none leads out, however they chain.
+/// these: none leads out, however they chain, and whether `\` separates names or not.
 #[test]
 fn accepted_links_never_lead_out_together() {
     let steps = ["..", "a", "b", "l", "m"];
@@ -102,8 +110,15 @@ fn accepted_links_never_lead_out_together() {
         targets.push(one.to_string());
         for two in steps {
             targets.push(format!("{one}/{two}"));
+            if one == ".." || two == ".." {
+                targets.push(format!("{one}\\{two}"));
+            }
             for three in ["..", "l", "m"] {
                 targets.push(format!("{one}/{two}/{three}"));
+                if one == ".." {
+                    targets.push(format!("..\\{two}/{three}"));
+                    targets.push(format!("../{two}\\{three}"));
+                }
             }
         }
     }
@@ -121,7 +136,11 @@ fn accepted_links_never_lead_out_together() {
             for third in accepted(places[2]) {
                 disk.insert(places[2].into(), Some(third.clone()));
                 trees += 1;
-                places.iter().for_each(|place| drop(walk(&disk, place)));
+                for place in places {
+                    for separators in [HERE, EITHER] {
+                        walk(&disk, place, separators);
+                    }
+                }
             }
         }
     }
@@ -282,16 +301,20 @@ fn windows_links_give_the_name_they_show() {
         data.extend(real);
         data
     };
+    let here = |text: &str| Some(from_windows(text.to_owned()));
     let relative = data(0xA000_000C, Some(1), "..\\f", "..\\f");
-    assert_eq!(reparse_target(&relative).as_deref(), Some("..\\f"));
+    assert_eq!(reparse_text(&relative).as_deref(), Some("..\\f"));
+    assert_eq!(reparse_target(&relative), here("..\\f"));
+    assert_eq!(
+        confined("a/link", &reparse_target(&relative).unwrap()).as_deref(),
+        Some("../f")
+    );
     let junction = data(0xA000_0003, None, "\\??\\C:\\x", "C:\\x");
-    assert_eq!(reparse_target(&junction).as_deref(), Some("C:\\x"));
+    assert_eq!(reparse_target(&junction), here("C:\\x"));
     let unnamed = data(0xA000_0003, None, "\\??\\C:\\x", "");
     let target = reparse_target(&unnamed).unwrap();
-    assert_eq!(
-        (target.as_str(), confined("link", &target)),
-        ("\\??\\C:\\x", None)
-    );
+    assert_eq!(confined("link", &target), None);
+    assert_eq!(Some(target), here("\\??\\C:\\x"));
     let mut wsl = 0xA000_001Du32.to_le_bytes().to_vec();
     wsl.extend([0; 8]);
     wsl.extend(b"../f");

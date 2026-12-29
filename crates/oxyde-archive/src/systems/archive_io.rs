@@ -1,5 +1,6 @@
 //! Parent-owned files and destinations for the headless archive codecs.
-use super::archive_links::{Content, Left, LinkPolicy, Links};
+use super::archive_links::{Content, Created, Left, LinkPolicy, Links, ViewUse};
+use super::archive_members::{Kept, Records};
 use super::archive_owned_tree::OwnedTree;
 use super::file_ops::{Announced, FileOperation, FileOperationManager};
 use super::output_completion::Completion;
@@ -102,6 +103,8 @@ pub(crate) struct Decoded {
     pub left: Vec<Left>,
     /// The selected member, when it is one of them: nothing was written then.
     pub selected: Option<Content>,
+    /// What a view needs besides its files.
+    pub records: Records,
 }
 
 /// One member decoded alone, for an action that no operation follows.
@@ -118,12 +121,19 @@ pub(crate) struct Selected<'a> {
 #[derive(Clone, Copy)]
 struct Modes {
     umask: u32,
+    /// Whether the archive always gives them: one without any gives none otherwise.
+    told: bool,
 }
 impl Modes {
     /// None where files have no such permissions, and for a view no file leaves.
-    fn new(policy: LinkPolicy, selected: bool) -> Option<Self> {
+    fn new(policy: &LinkPolicy, format: Format) -> Option<Self> {
         let umask = platform().umask()?;
-        (!selected && policy != LinkPolicy::Refuse).then_some(Self { umask })
+        let told = format.is_tar();
+        (!matches!(
+            policy,
+            LinkPolicy::Tell | LinkPolicy::Hold(ViewUse::Rebuilt, _)
+        ))
+        .then_some(Self { umask, told })
     }
     fn own(entry: &Entry) -> u32 {
         if entry.directory {
@@ -132,14 +142,22 @@ impl Modes {
             0o600
         }
     }
+    fn given(self, entry: &Entry) -> u32 {
+        match entry.mode {
+            0 if self.told => 0,
+            0 if entry.directory => 0o777,
+            0 => 0o666,
+            mode => mode,
+        }
+    }
     /// Set at once, with what is still needed to write the item or to remove it.
     fn first(self, entry: &Entry) -> u32 {
-        (entry.mode | Self::own(entry)) & 0o777 & !self.umask
+        (self.given(entry) | Self::own(entry)) & 0o777 & !self.umask
     }
     /// What the archive gives, set last when it leaves its owner less.
     fn last(self, entry: &Entry) -> Option<u32> {
-        (entry.mode & Self::own(entry) != Self::own(entry))
-            .then_some(entry.mode & 0o777 & !self.umask)
+        let mode = self.given(entry);
+        (mode & Self::own(entry) != Self::own(entry)).then_some(mode & 0o777 & !self.umask)
     }
 }
 /// A volume without permissions, such as FAT, keeps its own.
@@ -199,7 +217,9 @@ pub(crate) fn decode(
             crate::utils::tar_fidelity::scan(&mut source, budget.limits(), selected, true, &|| {
                 budget.checkpoint(&checkpoint)
             })
-            .map_err(crate::utils::tar_fidelity::source_error)?,
+            .map_err(|error| {
+                crate::utils::tar_fidelity::source_error(error, |name| policy.repeated(name))
+            })?,
         ))
     } else {
         None
@@ -235,13 +255,8 @@ pub(crate) fn decode(
         volumes.first(),
         path,
     )?;
-    let modes = Modes::new(policy, selected.is_some());
-    // A member read alone may be a link: nothing is rebuilt from it.
-    let mut links = Links::new(if selected.is_some() {
-        LinkPolicy::LeaveOut
-    } else {
-        policy
-    });
+    let modes = Modes::new(&policy, format);
+    let mut links = Links::new(policy.clone());
     let mut output: Option<File> = None;
     let mut completion = Completion::new(durability, provenance);
     let mut file_finished = || {
@@ -276,6 +291,7 @@ pub(crate) fn decode(
             .flatten(),
         volumes: volumes.later_sizes(),
         manifest_only: false,
+        repeats: format == Format::Zip && links.refuses(),
         limits,
     };
     let started = std::time::Instant::now();
@@ -313,6 +329,11 @@ pub(crate) fn decode(
                 return Ok(ack());
             }
             _ => {}
+        }
+        if let Message::Entry { entry } = &frame.message {
+            if state.holds(&entry.name) {
+                links.repeated(&entry.name)?;
+            }
         }
         state.accept(&frame)?;
         completion.advance(target, &mut file_finished)?;
@@ -457,7 +478,7 @@ pub(crate) fn decode(
     // Where a file has a single name, each hard link of the archive is a copy.
     let mut copied = Vec::new();
     let sources = std::cell::OnceCell::new();
-    let left = links.create(
+    let Created { left, shared } = links.create(
         target,
         state.entries(),
         &checkpoint,
@@ -488,7 +509,7 @@ pub(crate) fn decode(
     target.check_controlled(&mut || checkpoint())?;
     // Last, with nothing left that could fail: a folder closed to its owner could not be
     // emptied. The deepest first, as closing a folder closes the way to those it holds.
-    if let (Some(modes), LinkPolicy::Create) = (modes, policy) {
+    if let (Some(modes), LinkPolicy::Create) = (modes, &policy) {
         let mut last = Vec::new();
         for entry in state.entries() {
             let path = target.path().join(relative_archive_path(&entry.name)?);
@@ -504,9 +525,27 @@ pub(crate) fn decode(
             }
         }
     }
+    let mut records = Records::default();
+    if matches!(policy, LinkPolicy::Hold(..)) {
+        let members = state.entries().map(|entry| {
+            let kept = Kept {
+                mode: (format.is_tar() || entry.mode != 0).then_some(entry.mode),
+                modified: entry.modified,
+                created: entry.created,
+                accessed: entry.accessed,
+                group: None,
+            };
+            relative_archive_path(&entry.name).map(|path| (path, kept))
+        });
+        records = Records::new(members.collect::<io::Result<Vec<_>>>()?.into_iter());
+        for (source, path) in &shared {
+            records.same_file(Path::new(source), Path::new(path));
+        }
+    }
     Ok(Decoded {
         left,
         selected: None,
+        records,
     })
 }
 

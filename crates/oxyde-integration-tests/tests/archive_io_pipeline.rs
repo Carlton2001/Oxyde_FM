@@ -1302,15 +1302,15 @@ fn an_extraction_stopped_between_two_links_leaves_nothing() {
 }
 
 #[test]
-fn an_archive_that_holds_links_is_never_changed() {
+fn an_archive_that_would_lose_an_item_is_never_changed() {
     let _slot = slot();
-    archive_links::an_archive_that_holds_links_is_never_changed();
+    archive_links::an_archive_that_would_lose_an_item_is_never_changed();
 }
 
 #[test]
-fn a_copy_out_of_an_archive_tells_the_links_it_leaves() {
+fn links_copied_out_of_an_archive_stay_links() {
     let _slot = slot();
-    archive_links::a_copy_out_of_an_archive_tells_the_links_it_leaves();
+    archive_links::links_copied_out_of_an_archive_stay_links();
 }
 
 #[test]
@@ -1365,6 +1365,84 @@ fn following_links_can_be_stopped() {
 fn a_selection_of_links_counts_them_alone() {
     let _slot = slot();
     archive_links::awkward::a_selection_of_links_counts_them_alone();
+}
+
+#[test]
+fn a_change_keeps_every_other_member_as_it_was() {
+    let _slot = slot();
+    archive_links::changes::a_change_keeps_every_other_member_as_it_was();
+}
+
+#[test]
+fn members_go_from_an_archive_to_another_as_they_are() {
+    let _slot = slot();
+    archive_links::changes::members_go_from_an_archive_to_another_as_they_are();
+}
+
+#[test]
+fn links_moved_out_of_an_archive_leave_it_once_created() {
+    let _slot = slot();
+    archive_links::changes::links_moved_out_of_an_archive_leave_it_once_created();
+}
+
+#[test]
+fn links_are_compressed_as_links() {
+    let _slot = slot();
+    archive_links::changes::links_are_compressed_as_links();
+}
+
+#[test]
+fn links_go_into_an_archive_and_leave_their_folder_once_there() {
+    let _slot = slot();
+    archive_links::changes::links_go_into_an_archive_and_leave_their_folder_once_there();
+}
+
+#[test]
+fn a_change_stopped_at_any_step_leaves_the_archive_as_it_was() {
+    let _slot = slot();
+    archive_links::changes::a_change_stopped_at_any_step_leaves_the_archive_as_it_was();
+}
+
+#[test]
+fn a_link_replaces_and_is_replaced_in_an_archive() {
+    let _slot = slot();
+    archive_links::changes::a_link_replaces_and_is_replaced_in_an_archive();
+}
+
+#[test]
+fn a_link_no_archive_can_store_is_named_before_anything() {
+    let _slot = slot();
+    archive_links::changes::a_link_no_archive_can_store_is_named_before_anything();
+}
+
+#[test]
+fn a_link_that_could_not_come_back_is_not_moved_into_an_archive() {
+    let _slot = slot();
+    archive_links::changes::a_link_that_could_not_come_back_is_not_moved_into_an_archive();
+}
+
+#[test]
+fn too_many_targets_are_refused_by_their_limit() {
+    let _slot = slot();
+    archive_links::changes::too_many_targets_are_refused_by_their_limit();
+}
+
+#[test]
+fn an_archive_that_repeats_a_name_is_never_changed() {
+    let _slot = slot();
+    archive_links::an_archive_that_repeats_a_name_is_never_changed();
+}
+
+#[test]
+fn a_backslash_in_a_target_is_a_character_outside_windows() {
+    let _slot = slot();
+    archive_links::a_backslash_in_a_target_is_a_character_outside_windows();
+}
+
+#[test]
+fn a_junction_is_stored_with_the_folder_it_leads_to() {
+    let _slot = slot();
+    archive_links::changes::a_junction_is_stored_with_the_folder_it_leads_to();
 }
 
 #[cfg(test)]

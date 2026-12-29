@@ -13,6 +13,7 @@ fn decode_operation(format: Format, size: usize) -> Operation {
         stream_name: None,
         volumes: Vec::new(),
         manifest_only: false,
+        repeats: false,
         password: None,
         limits: limits(),
     }

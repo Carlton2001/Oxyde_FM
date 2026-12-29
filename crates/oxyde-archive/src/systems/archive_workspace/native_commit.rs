@@ -110,15 +110,18 @@ impl ArchiveWorkspace {
             )),
         );
         let rename = self.rename.lock().unwrap();
-        let result = crate::systems::archive_operations::compress::compress_workspace(
+        let result = crate::systems::archive_operations::compress::compress_view(
             op,
             sources,
             destination.clone(),
-            rebuild,
-            &expected,
-            rename
-                .as_ref()
-                .map(|(source, destination)| (source.as_path(), destination.as_path())),
+            &crate::systems::archive_operations::compress::Rebuilt {
+                from: rebuild,
+                view: self.view(),
+                expected: Some(&expected),
+                rename: rename
+                    .as_ref()
+                    .map(|(source, destination)| (source.as_path(), destination.as_path())),
+            },
         );
         {
             let mut locked = op.lock().unwrap();

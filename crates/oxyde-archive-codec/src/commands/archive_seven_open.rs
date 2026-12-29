@@ -83,10 +83,7 @@ pub fn permissions(entry: &ArchiveEntry) -> u32 {
     let attributes = entry
         .has_windows_attributes
         .then_some(entry.windows_attributes);
-    member_attributes::permissions(
-        member_attributes::seven_mode(attributes),
-        entry.is_directory(),
-    )
+    member_attributes::permissions(member_attributes::seven_mode(attributes))
 }
 
 /// For the callers that keep files and folders only.

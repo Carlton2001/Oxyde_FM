@@ -1,9 +1,13 @@
 //! Keep copied archive-transfer sources alive through publication and native deletion.
+use super::source_selection::SelectedLink;
 use super::{
     copied_source::CopiedSource, destination_tree::DestinationTree, file_copy::CopiedFile,
     kept_handles::KeptHandle, source_directories::SourceDirectories,
 };
+use crate::models::error::MOVED_COPY_GONE;
+use crate::platform::{platform, FileIdentity, LinkTarget};
 use std::{
+    fs::File,
     io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -17,9 +21,64 @@ struct Entry {
     _handles: [KeptHandle; 2],
 }
 
+/// A link moved from or to an archive.
+pub(super) struct MovedLink {
+    pub path: PathBuf,
+    pub source: LinkSource,
+    pub destination: PathBuf,
+    /// The link made on the disk. One that enters an archive is read back in it.
+    pub created: Option<(File, LinkTarget)>,
+    pub _handles: [KeptHandle; 2],
+}
+
+pub(super) enum LinkSource {
+    /// The file that stands for it in a view.
+    Held(CopiedSource),
+    Disk(SelectedLink),
+}
+
+impl MovedLink {
+    /// Whether the new link is in its place, with its target, and the source as it was.
+    fn verify(&self) -> io::Result<()> {
+        if let Some((created, target)) = &self.created {
+            let found = platform().source_link_target(created, &created.metadata()?);
+            if !platform().leads_to(&self.destination, created)?
+                || found.transpose()?.as_ref() != Some(target)
+            {
+                return Err(io::Error::other(MOVED_COPY_GONE));
+            }
+        }
+        match &self.source {
+            LinkSource::Held(_) => Ok(()),
+            LinkSource::Disk(link) => link.verify(),
+        }
+    }
+
+    fn remove(
+        &mut self,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<FileIdentity> {
+        checkpoint()?;
+        self.verify()?;
+        match &mut self.source {
+            LinkSource::Held(file) => {
+                let identity = platform().file_identity(file.file())?;
+                file.remove_verified(checkpoint)?;
+                Ok(identity)
+            }
+            LinkSource::Disk(link) => {
+                let identity = platform().file_identity(&link.proof()?)?;
+                link.remove()?;
+                Ok(identity)
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct ArchiveMoveSources {
     entries: Vec<Entry>,
+    links: Vec<MovedLink>,
     verified: bool,
     directories: SourceDirectories,
     destination: Option<Arc<DestinationTree>>,
@@ -89,6 +148,11 @@ impl ArchiveMoveSources {
         });
     }
 
+    pub(super) fn record_link(&mut self, link: MovedLink) {
+        self.verified = false;
+        self.links.push(link);
+    }
+
     /// The copies by path, read through the handles this move holds.
     pub fn retained_outputs(
         &self,
@@ -112,6 +176,10 @@ impl ArchiveMoveSources {
         // writes/replacement throughout verification, publication and removal.
         for entry in &mut self.entries {
             entry.source.verify_copy(&entry.output, checkpoint)?;
+        }
+        for link in &self.links {
+            checkpoint()?;
+            link.verify()?;
         }
         self.verified = true;
         Ok(())
@@ -155,6 +223,20 @@ impl ArchiveMoveSources {
             removed(&entry.path, identity)?;
             // Keep the output alive until native source removal has completed.
             drop(entry.output);
+        }
+        for mut link in std::mem::take(&mut self.links) {
+            if !matches(&link.path) {
+                self.links.push(link);
+                continue;
+            }
+            let identity = link.remove(checkpoint).map_err(|error| {
+                let source = &link.path;
+                let message = format!("Copied destination, but cannot remove {source:?}: {error}");
+                io::Error::new(error.kind(), message)
+            })?;
+            let MovedLink { path, source, .. } = link;
+            drop(source);
+            removed(&path, identity)?;
         }
         Ok(())
     }

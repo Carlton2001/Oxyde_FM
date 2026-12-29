@@ -1,5 +1,6 @@
 //! Parent-side extraction admission. Check before interpreting any filesystem effect.
 use super::archive_io_protocol::{invalid, Entry, Frame, Limits, Message};
+use super::archive_links::MAX_TARGETS;
 use super::archive_security::relative_archive_path;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 use std::collections::{HashMap, HashSet};
@@ -77,6 +78,11 @@ impl ExtractionState {
         self.entries.get(&id).ok_or_else(invalid)
     }
 
+    /// Whether a member announced so far would be the same file as `name`.
+    pub fn holds(&self, name: &str) -> bool {
+        relative_archive_path(name).is_ok_and(|path| self.names.contains(&name_key(&path)))
+    }
+
     /// This gate has no IO. A rejected transition can never create or publish a file.
     pub fn accept(&mut self, frame: &Frame) -> io::Result<()> {
         frame.validate()?;
@@ -123,8 +129,8 @@ impl ExtractionState {
                 let targets = self
                     .targets
                     .checked_add(entry.special.map_or(0, |_| entry.size))
-                    .filter(|n| *n <= super::archive_links::MAX_TARGETS as u64)
-                    .ok_or_else(invalid)?;
+                    .filter(|n| *n <= MAX_TARGETS as u64)
+                    .ok_or_else(|| exceeded(ArchiveLimitKind::LinkTargets, MAX_TARGETS as u64))?;
                 self.targets = targets;
                 self.names.insert(key);
                 self.entries.insert(entry.id, entry.clone());

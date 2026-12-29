@@ -1,9 +1,9 @@
 use crate::models::ConflictAction;
 use crate::platform::platform;
-use crate::systems::archive_links::LinkPolicy;
+use crate::systems::archive_links::ViewUse;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, ItemOutcome};
 use crate::systems::output_durability::Durability;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -64,12 +64,12 @@ pub(in crate::systems) fn transfer_with(
         .map(|lock| lock_for_operation(lock, op))
         .collect::<Result<Vec<_>, _>>()?;
     // A move rebuilds the archives it takes from.
-    let links = if is_move {
-        LinkPolicy::Refuse
+    let views = if is_move {
+        ViewUse::Moved
     } else {
-        LinkPolicy::LeaveOut
+        ViewUse::Copied
     };
-    let mut workspaces = ArchiveWorkspaces::new(Durability::View, links);
+    let mut workspaces = ArchiveWorkspaces::new(Durability::View, views);
     let real_target = workspaces.resolve_for_operation(&target, true, op)?;
     let mut real_sources = Vec::new();
     let mut left = Vec::new();
@@ -92,6 +92,9 @@ pub(in crate::systems) fn transfer_with(
             .map(|workspace| (workspace.root().to_path_buf(), workspace.archive.clone()))
             .collect(),
     );
+    op.lock()
+        .unwrap()
+        .set_archive_view_links(workspaces.3.clone());
     #[cfg(all(target_os = "windows", not(test)))]
     {
         op.lock().unwrap().set_archive_view_guards(
@@ -170,10 +173,19 @@ pub(in crate::systems) fn transfer_with(
     )?;
     FileOperationManager::archive_checkpoint(op)?;
     after_copy()?;
-    let copied = op.lock().unwrap().copied_files.clone();
-    let mut changed = std::collections::HashSet::new();
+    let mut changed = HashSet::new();
     if let Some(archive) = &target_archive {
         changed.insert(archive.clone());
+        let received = {
+            let locked = op.lock().unwrap();
+            // A folder that was there keeps what its archive says of it.
+            let created: HashSet<_> = locked.created_dirs.iter().collect();
+            let folders = locked.view_folders.iter();
+            let folders = folders.filter(|(_, place)| created.contains(place));
+            let items = folders.chain(&locked.copied_files);
+            items.cloned().collect::<Vec<_>>()
+        };
+        workspaces.received(archive, &received, is_move);
     }
     // Stage removals only for files that were actually copied. Skipped conflicts stay put.
     if is_move {
@@ -188,26 +200,18 @@ pub(in crate::systems) fn transfer_with(
                 &|source| workspaces.display(source) != source,
                 &mut || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
                 &mut |source, _identity| {
-                    #[cfg(all(target_os = "windows", not(test)))]
-                    for workspace in workspaces.0.values() {
+                    for (archive, workspace) in &workspaces.0 {
                         if source.starts_with(workspace.root()) {
+                            #[cfg(all(target_os = "windows", not(test)))]
                             workspace.forget_removed(source, _identity)?;
+                            changed.insert(archive.clone());
                         }
                     }
-                    #[cfg(any(not(target_os = "windows"), test))]
-                    let _ = source;
                     Ok(())
                 },
             )
             .map_err(|error| error.to_string())?;
         drop(moves);
-        for (source, _) in &copied {
-            for (archive, workspace) in &workspaces.0 {
-                if source.starts_with(workspace.root()) {
-                    changed.insert(archive.clone());
-                }
-            }
-        }
         deferred_moves
             .as_ref()
             .unwrap()

@@ -114,6 +114,10 @@ pub enum Operation {
         /// Sends the manifest only: a RAR set is listed by the broker, which reads every volume.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         manifest_only: bool,
+        /// The archive is to be rebuilt: a name that a ZIP gives twice, of which its reader
+        /// keeps the last member only, is announced twice, for the parent to refuse.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeats: bool,
         limits: Limits,
     },
     Encode {
@@ -209,6 +213,7 @@ pub struct Entry {
     pub name: String,
     pub directory: bool,
     pub size: u64,
+    /// The permissions, 0 when none are told: only a TAR always tells them.
     pub mode: u32,
     pub modified: Option<Timestamp>,
     pub created: Option<Timestamp>,
@@ -349,6 +354,7 @@ impl Message {
                         password,
                         volumes,
                         manifest_only,
+                        repeats,
                         limits,
                         ..
                     } => {
@@ -356,6 +362,7 @@ impl Message {
                             || volumes.len() >= MAX_VOLUMES
                             || volumes.contains(&0)
                             || (*manifest_only && selected.is_some())
+                            || (*repeats && (*format != Format::Zip || selected.is_some()))
                         {
                             return Err(invalid());
                         }

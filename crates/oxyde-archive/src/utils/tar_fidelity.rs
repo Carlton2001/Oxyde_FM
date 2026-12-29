@@ -25,10 +25,15 @@ pub(crate) struct Record {
     pub special: Option<Special>,
 }
 pub(crate) fn failure() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, FidelityFailure)
+    io::Error::new(io::ErrorKind::InvalidData, FidelityFailure::Records)
 }
 #[derive(Debug)]
-struct FidelityFailure;
+#[cfg_attr(test, allow(dead_code))]
+enum FidelityFailure {
+    Records,
+    /// Two members of this name.
+    Repeated(String),
+}
 impl std::fmt::Display for FidelityFailure {
     fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         output.write_str("Archive fidelity verification failed")
@@ -36,15 +41,18 @@ impl std::fmt::Display for FidelityFailure {
 }
 impl std::error::Error for FidelityFailure {}
 #[cfg(not(test))]
-pub(crate) fn source_error(error: io::Error) -> io::Error {
-    if error
-        .get_ref()
-        .is_some_and(|cause| cause.is::<FidelityFailure>())
-    {
-        io::Error::other(crate::models::error::ArchiveProcessingFailure)
-    } else {
-        error
-    }
+pub(crate) fn source_error(
+    error: io::Error,
+    repeated: impl FnOnce(&str) -> io::Result<()>,
+) -> io::Error {
+    let cause = error.get_ref().and_then(|it| it.downcast_ref());
+    let named = match cause {
+        None => return error,
+        Some(FidelityFailure::Records) => Ok(()),
+        Some(FidelityFailure::Repeated(name)) => repeated(name),
+    };
+    let failure = |()| io::Error::other(crate::models::error::ArchiveProcessingFailure);
+    named.map_or_else(|named| named, failure)
 }
 fn number(bytes: &[u8]) -> io::Result<u64> {
     if bytes[0] & 0x80 != 0 {
@@ -287,13 +295,18 @@ fn scan_impl(
         if canonical
             && (number(&header[108..116])? != 0
                 || number(&header[116..124])? != 0
-                || header[157..257].iter().any(|byte| *byte != 0)
                 || header[265..329].iter().any(|byte| *byte != 0))
         {
             return Err(failure());
         }
         let mut size = number(&header[124..136])?;
         let kind = header[156];
+        if canonical
+            && !matches!(kind, b'1' | b'2')
+            && header[157..257].iter().any(|byte| *byte != 0)
+        {
+            return Err(failure());
+        }
         if kind == b'g' {
             // A PAX global header describes the archive, not a member.
             if canonical || long_name.is_some() || long_link.is_some() || extended.is_some() {
@@ -307,7 +320,7 @@ fn scan_impl(
             continue;
         }
         if matches!(kind, b'L' | b'K' | b'x') {
-            if canonical && kind != b'L' {
+            if canonical && kind == b'x' {
                 return Err(failure());
             }
             // Extended attributes can make PAX records longer than a name.
@@ -359,7 +372,7 @@ fn scan_impl(
             b'3' | b'4' | b'6' => Some(Special::Device),
             _ => return Err(failure()),
         };
-        if canonical && (kind == b'S' || special.is_some()) {
+        if canonical && matches!(kind, b'S' | b'3' | b'4' | b'6') {
             return Err(failure());
         }
         let directory = kind == b'5';
@@ -426,10 +439,14 @@ fn scan_impl(
             .ok_or_else(failure)?;
         if (!directory && name.as_os_str().is_empty())
             || name.to_string_lossy().len() > MAX_NAME
-            || !names.insert(super::archive_io_state::name_key(&name))
             || (directory && size != 0)
         {
             return Err(failure());
+        }
+        if !names.insert(super::archive_io_state::name_key(&name)) {
+            let name = name.to_string_lossy().replace('\\', "/");
+            let repeated = FidelityFailure::Repeated(name);
+            return Err(io::Error::new(io::ErrorKind::InvalidData, repeated));
         }
         let chosen = selected.as_ref().is_none_or(|selected| *selected == name);
         budget.entry(&name.to_string_lossy(), if chosen { size } else { 0 })?;

@@ -78,6 +78,7 @@ fn decode_until(
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: password.and_then(|password| ArchiveSecret::new(password.into())),
             limits,
         },

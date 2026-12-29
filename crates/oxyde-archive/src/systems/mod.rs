@@ -7,6 +7,8 @@ pub(crate) mod archive_index;
 #[cfg(not(test))]
 pub(crate) mod archive_io;
 pub(crate) mod archive_links;
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) mod archive_members;
 pub(crate) mod archive_open_cache;
 pub mod archive_operations;
 #[cfg(any(target_os = "windows", not(test)))]

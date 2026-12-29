@@ -69,5 +69,10 @@ fn the_targets_of_an_archive_are_bounded_together() {
         };
         let accepted = state.accept(&Frame::new(Message::Entry { entry }));
         assert_eq!(accepted.is_ok(), id < allowed, "{id}");
+        if let Err(error) = accepted {
+            let failure = ArchiveLimitFailure::from_message(&error.to_string()).unwrap();
+            assert_eq!(failure.kind, ArchiveLimitKind::LinkTargets);
+            assert_eq!(failure.limit, MAX_TARGETS as u64);
+        }
     }
 }

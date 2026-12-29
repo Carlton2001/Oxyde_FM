@@ -54,10 +54,9 @@ fn a_linked_folder_is_a_link_unless_it_holds_members() {
 
 #[test]
 fn a_mode_never_gives_more_than_permissions() {
-    assert_eq!(permissions(Some(0o104755), false), 0o4755);
-    assert_eq!(permissions(None, false), 0o666);
-    assert_eq!(permissions(None, true), 0o777);
-    assert_eq!(permissions(Some(0o100000), false), 0o666);
+    assert_eq!(permissions(Some(0o104755)), 0o4755);
+    assert_eq!(permissions(None), 0);
+    assert_eq!(permissions(Some(0o100000)), 0);
     assert_eq!(seven_mode(Some(0o120777 << 16 | 0x8000)), Some(0o120777));
     assert_eq!(seven_mode(Some(0x420)), None);
     assert_eq!(seven_mode(None), None);

@@ -1659,6 +1659,7 @@ archive-limit-depth = Verarbeitung angehalten: Ein Archivpfad überschreitet { $
 archive-limit-time = Verarbeitung angehalten: Die maximale aktive Verarbeitungszeit von { $limit } Minuten wurde erreicht. Pausen zählen nicht mit.
 archive-limit-decoded = Verarbeitung angehalten: Die entpackten Daten einschließlich Headern überschreiten { $limit }.
 archive-limit-open-files = Verarbeitung angehalten: Für Archive müssten zu viele Dateien und Ordner gleichzeitig geöffnet bleiben (Grenze: { $limit }). Versuchen Sie es erneut, sobald die anderen Vorgänge abgeschlossen sind, oder mit weniger Elementen.
+archive-limit-link-targets = Verarbeitung angehalten: Die Links des Archivs enthalten insgesamt mehr als { $limit } an Zielpfaden.
 archive-source-changed = Das Archiv wurde während des Vorgangs geändert. Oxyde hat den Vorgang angehalten und das aktuelle Archiv beibehalten. Wiederholen Sie den Vorgang mit dieser Version.
 archive-read-only = Dieses Archiv ist schreibgeschützt und wurde nicht geändert. Heben Sie den Schreibschutz in seinen Eigenschaften auf und versuchen Sie es erneut.
 
@@ -1914,8 +1915,8 @@ settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenlei
 trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
 transfer-destination-changed = Seit Ihren Antworten sind gleichnamige Elemente im Ziel hinzugekommen. Es wurde nichts übertragen. Starten Sie die Übertragung erneut, um zu wählen, was mit ihnen geschieht.
 delete-mount-not-entered = Unter { $path } befindet sich ein anderer Datenträger oder ein eingehängter Ordner: Oxyde löscht nicht darin. Hängen Sie ihn zuerst aus.
-archive-link-refused = Oxyde kann keine Links in ein Archiv aufnehmen: { $path }. Es wurde nichts geändert.
-archive-holds-links = Oxyde kann ein Archiv, das Links oder Spezialdateien wie { $path } enthält, noch nicht ändern. Es wurde nichts geändert.
+archive-link-refused = Oxyde kann den Link { $path } nicht in ein Archiv aufnehmen: Ein Archiv kann sein Ziel nicht speichern, zum Beispiel ein ganzes Laufwerk oder eine App aus dem Microsoft Store. Es wurde nichts geändert.
+archive-holds-links = Oxyde kann dieses Archiv nicht ändern: { $path } ginge dabei verloren (Spezialdatei, unlesbarer Link oder doppelter Name). Es wurde nichts geändert.
 archive-link-broken = Dieser Link führt zu nichts im Archiv.
 archive-link-folder = Dieser Link führt zu einem Ordner.
 archive-item-special = Dieses Element ist eine Pipe, ein Socket oder ein Gerät: Es enthält keine Datei zum Öffnen.
@@ -1927,8 +1928,8 @@ archive-left = { $count ->
 archive-left-others = Alles andere ist vorhanden.
 archive-left-list = Betroffene Elemente
 archive-left-outside = { $count ->
-    [one] { $number } Link führt aus dem entpackten Ordner hinaus oder könnte es: Oxyde erstellt ihn nicht, damit das Archiv nichts anderes erreicht.
-   *[other] { $number } Links führen aus dem entpackten Ordner hinaus oder könnten es: Oxyde erstellt sie nicht, damit das Archiv nichts anderes erreicht.
+    [one] { $number } Link führt aus dem Zielordner hinaus oder könnte es: Oxyde erstellt ihn nicht, damit das Archiv nichts anderes erreicht.
+   *[other] { $number } Links führen aus dem Zielordner hinaus oder könnten es: Oxyde erstellt sie nicht, damit das Archiv nichts anderes erreicht.
     }
 archive-left-unreadable = { $count ->
     [one] { $number } Link hat kein lesbares Ziel.
@@ -1943,8 +1944,8 @@ archive-left-name-taken = { $count ->
    *[other] { $number } Links heißen wie ein anderes Element des Archivs.
     }
 archive-left-right-missing = { $count ->
-    [one] Windows erlaubt diesem Konto nicht, { $number } symbolischen Link zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und entpacken Sie das Archiv erneut.
-   *[other] Windows erlaubt diesem Konto nicht, { $number } symbolische Links zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und entpacken Sie das Archiv erneut.
+    [one] Windows erlaubt diesem Konto nicht, { $number } symbolischen Link zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und versuchen Sie es erneut.
+   *[other] Windows erlaubt diesem Konto nicht, { $number } symbolische Links zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und versuchen Sie es erneut.
     }
 archive-left-not-held = { $count ->
     [one] Der Zieldatenträger kann { $number } symbolischen Link nicht aufnehmen: Das gilt für FAT32 und exFAT sowie für manche Netzwerkfreigaben.
@@ -1958,9 +1959,9 @@ archive-left-special = { $count ->
     [one] { $number } Element ist eine Pipe, ein Socket oder ein Gerät. Solche Elemente erstellt Oxyde nie.
    *[other] { $number } Elemente sind Pipes, Sockets oder Geräte. Solche Elemente erstellt Oxyde nie.
     }
-archive-left-not-copied = { $count ->
-    [one] { $number } symbolischer Link wird nicht aus dem Archiv kopiert. Entpacken Sie das ganze Archiv, um ihn zu erhalten.
-   *[other] { $number } symbolische Links werden nicht aus dem Archiv kopiert. Entpacken Sie das ganze Archiv, um sie zu erhalten.
+archive-left-no-return = { $count ->
+    [one] { $number } Link bleibt mit seinem Ordner an seinem Platz: Sein Ziel ist ein vollständiger Pfad oder kann aus dem Archiv hinausführen, und Oxyde könnte ihn beim Entpacken nicht wieder erstellen.
+   *[other] { $number } Links bleiben mit ihrem Ordner an ihrem Platz: Ihr Ziel ist ein vollständiger Pfad oder kann aus dem Archiv hinausführen, und Oxyde könnte sie beim Entpacken nicht wieder erstellen.
     }
 
 grouping = Gruppieren nach

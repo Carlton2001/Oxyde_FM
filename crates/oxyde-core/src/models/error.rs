@@ -68,7 +68,8 @@ impl ServerNoAnswer {
     }
 }
 
-/// Oxyde writes no link into an archive, so compression refuses those of the selection.
+/// A link that no archive can store: a mounted volume, a command of the Windows Store, a
+/// target that is no text. Refused before anything is written.
 #[derive(Debug)]
 pub struct ArchiveLinkRefusal {
     pub path: String,
@@ -85,6 +86,10 @@ impl ArchiveLinkRefusal {
             path: path.to_string_lossy().into_owned(),
         })
     }
+    /// The same for a member of an archive that another format cannot hold.
+    pub fn named(path: &str) -> std::io::Error {
+        std::io::Error::other(Self { path: path.into() })
+    }
     pub fn from_message(message: &str) -> Option<&str> {
         message
             .split_once("Archive link refused: ")
@@ -92,8 +97,8 @@ impl ArchiveLinkRefusal {
     }
 }
 
-/// An archive that holds links or special files, which a rebuild would lose: refused before
-/// anything is written.
+/// An archive that holds a special file, a link without a usable target or two members of one
+/// name, which a rebuild would lose: refused before anything is written.
 #[derive(Debug)]
 pub struct ArchiveHoldsLinks {
     /// The first one, in the archive.
@@ -106,7 +111,7 @@ impl fmt::Display for ArchiveHoldsLinks {
 }
 impl std::error::Error for ArchiveHoldsLinks {}
 impl ArchiveHoldsLinks {
-    const MARKER: &str = "Archive holds links, not changed: ";
+    const MARKER: &str = "Archive not changed, it would lose: ";
     pub fn from_message(message: &str) -> Option<&str> {
         message.split_once(Self::MARKER).map(|(_, path)| path)
     }
@@ -460,8 +465,29 @@ pub enum MemberLeft {
     TooLong,
     /// A pipe, a socket or a device.
     Special,
-    /// Copied out of an archive, which only takes files and folders.
-    NotCopied,
+    /// A link of the disk that no extraction would create again: it does not move into an
+    /// archive.
+    NoReturn,
+}
+impl MemberLeft {
+    /// Why the system did not create a link. None when nothing explains `error`.
+    pub fn for_link(error: &std::io::Error) -> Option<Self> {
+        match error.kind() {
+            std::io::ErrorKind::AlreadyExists => return Some(Self::NameTaken),
+            std::io::ErrorKind::InvalidFilename => return Some(Self::TooLong),
+            _ => {}
+        }
+        let text = error.to_string();
+        if text.contains(LINK_RIGHT_MISSING) {
+            Some(Self::RightMissing)
+        } else {
+            text.contains(LINKS_NOT_HELD).then_some(Self::NotHeld)
+        }
+    }
+    /// Whether every other link would be refused too.
+    pub fn holds_for_all(self) -> bool {
+        matches!(self, Self::RightMissing | Self::NotHeld)
+    }
 }
 impl FilesNotGiven {
     /// Names listed for the interface; the items beyond are counted.
@@ -936,6 +962,8 @@ pub enum ArchiveLimitKind {
     Decoded,
     /// Files and folders kept open at once, all archive operations together.
     OpenFiles,
+    /// The targets of the links of an archive, together.
+    LinkTargets,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -980,6 +1008,7 @@ impl fmt::Display for ArchiveLimitFailure {
             ArchiveLimitKind::Seconds => "seconds",
             ArchiveLimitKind::Decoded => "decoded",
             ArchiveLimitKind::OpenFiles => "open-files",
+            ArchiveLimitKind::LinkTargets => "link-targets",
         };
         write!(f, "Archive limit exceeded [{kind}:{}]", self.limit)
     }
@@ -1002,6 +1031,7 @@ impl ArchiveLimitFailure {
             "seconds" => ArchiveLimitKind::Seconds,
             "decoded" => ArchiveLimitKind::Decoded,
             "open-files" => ArchiveLimitKind::OpenFiles,
+            "link-targets" => ArchiveLimitKind::LinkTargets,
             _ => return None,
         };
         Some(Self {

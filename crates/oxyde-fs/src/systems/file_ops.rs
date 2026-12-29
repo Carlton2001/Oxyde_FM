@@ -122,6 +122,11 @@ pub struct FileOperation {
     pub copy_name_suffix: String,
     archive_path_mappings: Vec<(PathBuf, PathBuf)>,
     archive_publication_finished: bool,
+    /// The links that the views of a transfer hold.
+    archive_links: Option<Arc<dyn archives::ArchiveViewLinks>>,
+    /// The folders that a transfer brings into a view, or that take items there, with their
+    /// places.
+    pub view_folders: Vec<(PathBuf, PathBuf)>,
     /// The names a new folder tries, in order.
     folder_names: Option<new_folder::FolderNames>,
     /// The temporary views of archives a transfer lends its copy, by root.
@@ -242,6 +247,8 @@ impl FileOperation {
             copy_name_suffix: self.copy_name_suffix.clone(),
             archive_path_mappings: self.archive_path_mappings.clone(),
             archive_publication_finished: self.archive_publication_finished,
+            archive_links: None,
+            view_folders: Vec::new(),
             folder_names: None,
             #[cfg(all(target_os = "windows", not(test)))]
             archive_owned_roots: Vec::new(),
@@ -331,6 +338,8 @@ impl FileOperation {
             copy_name_suffix: "Copie".into(),
             archive_path_mappings: Vec::new(),
             archive_publication_finished: false,
+            archive_links: None,
+            view_folders: Vec::new(),
             folder_names: None,
             #[cfg(all(target_os = "windows", not(test)))]
             archive_owned_roots: Vec::new(),
@@ -387,6 +396,11 @@ impl FileOperation {
         self.archive_path_mappings = mappings;
     }
 
+    /// Lends a transfer's copy the links of the views it works in.
+    pub fn set_archive_view_links(&mut self, links: Arc<dyn archives::ArchiveViewLinks>) {
+        self.archive_links = Some(links);
+    }
+
     /// Lends a transfer's copy the temporary views of archives it works in, by root.
     #[cfg(all(target_os = "windows", not(test)))]
     pub fn set_archive_view_guards(
@@ -440,6 +454,7 @@ impl FileOperation {
             self.directory_attributes.clear();
         }
         self.copied_files.clear();
+        self.view_folders.clear();
         self.moved_links.clear();
         self.renamed_dirs.clear();
         self.moved_file_identities.clear();

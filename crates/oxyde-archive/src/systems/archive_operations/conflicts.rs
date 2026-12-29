@@ -4,13 +4,15 @@
 //! An index tells only what the view would: names, whether a name is taken, and for a
 //! file its size and date. Anything else (a folder to merge, a format whose index has no
 //! date, names a file system would confuse, a refused password) is left to the view.
-use crate::models::error::UnrepresentablePathFailure;
+use crate::models::error::{ArchiveHoldsLinks, UnrepresentablePathFailure};
 use crate::models::file_entry::{get_file_entry_from_path, ArchiveMember};
 use crate::models::{CommandError, ConflictEntry, FileEntry};
 use crate::platform::platform;
 use crate::systems::archive_index;
-use crate::systems::archive_links::LinkPolicy;
+use crate::systems::archive_links::ViewUse;
+use crate::systems::archive_members::HeldLinks;
 use crate::systems::archive_workspace::{virtual_destination, virtual_source, ArchiveWorkspaces};
+use crate::systems::file_ops::archives::{ArchiveViewLinks, Leaving};
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::ArchiveFormat;
 use crate::utils::archive_limits::ArchiveLimits;
@@ -36,23 +38,40 @@ pub fn from_views(
     target: String,
     check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
-    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata, LinkPolicy::LeaveOut);
-    let target = workspaces
-        .resolve(Path::new(&target), true)
-        .map_err(CommandError::ArchiveError)?;
-    let mut sources = sources
-        .iter()
-        .map(|p| workspaces.resolve(Path::new(p), false))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(CommandError::ArchiveError)?;
+    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata, ViewUse::Compared);
+    let enters = virtual_destination(Path::new(&target)).is_some();
+    let mut resolved = || {
+        let target = workspaces.resolve(Path::new(&target), true)?;
+        let sources = sources.iter();
+        let sources = sources.map(|path| workspaces.resolve(Path::new(path), false));
+        Ok::<_, String>((target, sources.collect::<Result<Vec<_>, _>>()?))
+    };
+    let (target, mut sources) = match resolved() {
+        // Two members of one name: the transfer is refused before anything, and tells why.
+        Err(error) if ArchiveHoldsLinks::from_message(&error).is_some() => return Ok(Vec::new()),
+        resolved => resolved.map_err(CommandError::ArchiveError)?,
+    };
     // The links are not copied: they meet nothing.
     sources.retain(|path| !workspaces.is_left(path));
     let sources = sources
         .iter()
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
-    let mut response = check(sources, target.to_string_lossy().into_owned())?;
-    for conflict in &mut response {
+    let response = check(sources, target.to_string_lossy().into_owned())?;
+    // Each link shows as one, and one that stays in its archive meets nothing.
+    let links = &workspaces.3;
+    let mut shown = Vec::with_capacity(response.len());
+    for mut conflict in response {
+        let place = Path::new(&conflict.target.path).strip_prefix(&target);
+        let place = place.unwrap_or(Path::new("")).to_path_buf();
+        let leaving = (!enters).then_some(place.as_path());
+        let stays = show_link(&mut conflict.source, links, &workspaces, leaving)?;
+        show_link(&mut conflict.target, links, &workspaces, None)?;
+        if !stays {
+            shown.push(conflict);
+        }
+    }
+    for conflict in &mut shown {
         conflict.source.path = workspaces
             .display(Path::new(&conflict.source.path))
             .to_string_lossy()
@@ -62,7 +81,34 @@ pub fn from_views(
             .to_string_lossy()
             .into_owned();
     }
-    Ok(response)
+    Ok(shown)
+}
+
+/// Makes `entry` show the link it stands for in a view, if any. True when it stays in its archive
+/// instead of going to `leaving`, from the folder of the transfer.
+fn show_link(
+    entry: &mut FileEntry,
+    links: &HeldLinks,
+    workspaces: &ArchiveWorkspaces,
+    leaving: Option<&Path>,
+) -> Result<bool, CommandError> {
+    let path = Path::new(&entry.path);
+    if entry.is_dir || entry.size != links.size() || workspaces.display(path) == path {
+        return Ok(false);
+    }
+    let failed = |error: std::io::Error| CommandError::ArchiveError(error.to_string());
+    let file = std::fs::File::open(path).map_err(failed)?;
+    let Some(link) = links.find(&file).map_err(failed)? else {
+        return Ok(false);
+    };
+    entry.is_symlink = true;
+    entry.is_dir = link.directory;
+    entry.size = 0;
+    let leaves = leaving.map(|place| links.leaving(&file, place)).transpose();
+    Ok(matches!(
+        leaves.map_err(failed)?.flatten(),
+        Some(Leaving::Left(_))
+    ))
 }
 
 /// Equal for every pair of names some file system takes for one: more names than any of

@@ -30,7 +30,7 @@ An extraction gives the permissions of the archive (tar, zip and 7z made on Unix
 
 - Files and folders stay writable by their owner until everything is written, then take their exact mode, the deepest first.
 - A volume without permissions keeps its own. Windows ignores them.
-- A file copied out keeps them too, always open to its owner. An opened member or a rebuilt archive does not carry them.
+- A file copied out keeps them too, always open to its owner. An opened member does not carry them. A new archive records them, except from Windows, which has none.
 
 ### Transport
 
@@ -83,6 +83,8 @@ Listing one folder parses the whole archive, so [`archive_index.rs`](../../../cr
 ## Mutations
 
 - The [free space](../files/operations.md#free-space) is checked for an extraction, not for a rebuild: what it will take is unknown.
+- A rebuild keeps the names, contents, permissions, dates and [links](../files/links.md#views-of-archives) of every member (`Records`), including the dates of folders. It loses owners, extended attributes, other PAX records, ZIP extras and comments, Windows attributes, and what a TAR date has below the second.
+- An archive that gives a name twice is never changed: the member is named. The reader of a ZIP keeps the last member of a name only, which listing and extraction give; for a rebuild, `Operation::Decode::repeats` makes the worker announce the name twice. TAR and 7z announce every member, and extraction refuses them too.
 - An archive marked read-only is refused before anything is rebuilt (`ARCHIVE_READ_ONLY`), and again before publication.
 - A mutation rebuilds in the original's folder. Identity, size, date, BLAKE3 and provenance are checked before replacing; an external change aborts.
 - Creating a folder in an archive is a panel operation (`file_ops/new_folder.rs`), taking one of the two scheduler slots.

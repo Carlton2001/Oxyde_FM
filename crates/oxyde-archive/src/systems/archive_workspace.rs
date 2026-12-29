@@ -9,7 +9,10 @@ use crate::commands::archive::{
     extract_iso_file_for_open, extract_seven_file_for_open, extract_tar_file_for_open,
     extract_zip_file_for_open,
 };
-use crate::systems::archive_links::{Left, LeftMembers, LinkPolicy};
+#[cfg(not(test))]
+use crate::systems::archive_links::LinkPolicy;
+use crate::systems::archive_links::{Left, LeftMembers, ViewUse};
+use crate::systems::archive_members::{HeldLinks, Kept, Records};
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
 use crate::systems::kept_handles::HandleRoom;
 use crate::systems::output_durability::Durability;
@@ -220,10 +223,14 @@ fn check_mark(metadata: &std::fs::Metadata) -> Result<(), String> {
 pub(crate) struct ArchiveWorkspace {
     pub archive: PathBuf,
     directory: WorkspaceDirectory,
+    /// Its root as a transfer writes it.
+    resolved_root: PathBuf,
     /// Folders decoded: each is held open while the archive is rebuilt.
     folders: usize,
-    /// The links and special files of the archive, which a view does not hold.
+    /// The members of the archive that the view does not hold.
     left: LeftMembers,
+    held: Arc<HeldLinks>,
+    records: Mutex<Records>,
     length: u64,
     modified: Option<std::time::SystemTime>,
     original_identity: crate::platform::FileIdentity,
@@ -249,7 +256,7 @@ impl ArchiveWorkspace {
             ArchiveLimits::WORKSPACE,
             None,
             durability,
-            LinkPolicy::Refuse,
+            (ViewUse::Rebuilt, Arc::default()),
         )
     }
     /// The view its archive is rebuilt from.
@@ -258,13 +265,13 @@ impl ArchiveWorkspace {
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
     ) -> Result<Self, String> {
-        Self::open_transferred(archive, op, durability, LinkPolicy::Refuse)
+        Self::open_transferred(archive, op, durability, (ViewUse::Rebuilt, Arc::default()))
     }
     fn open_transferred(
         archive: PathBuf,
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
-        links: LinkPolicy,
+        links: (ViewUse, Arc<HeldLinks>),
     ) -> Result<Self, String> {
         FileOperationManager::with_room(op, || {
             Self::open_controlled(
@@ -273,7 +280,7 @@ impl ArchiveWorkspace {
                 ArchiveLimits::WORKSPACE,
                 Some(op),
                 durability,
-                links,
+                links.clone(),
             )
         })
     }
@@ -289,7 +296,7 @@ impl ArchiveWorkspace {
             limits,
             None,
             Durability::default(),
-            LinkPolicy::Refuse,
+            Default::default(),
         )
     }
     fn open_controlled(
@@ -298,7 +305,7 @@ impl ArchiveWorkspace {
         limits: ArchiveLimits,
         op: Option<&Arc<Mutex<FileOperation>>>,
         durability: Durability,
-        links: LinkPolicy,
+        links: (ViewUse, Arc<HeldLinks>),
     ) -> Result<Self, String> {
         #[cfg(not(test))]
         let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration)
@@ -333,7 +340,7 @@ impl ArchiveWorkspace {
             directory,
             None,
             Durability::default(),
-            LinkPolicy::Refuse,
+            Default::default(),
         )
     }
     fn open_in_directory_controlled(
@@ -343,7 +350,7 @@ impl ArchiveWorkspace {
         directory: WorkspaceDirectory,
         _op: Option<&Arc<Mutex<FileOperation>>>,
         _durability: Durability,
-        _links: LinkPolicy,
+        (_usage, held): (ViewUse, Arc<HeldLinks>),
     ) -> Result<Self, String> {
         let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
             .map_err(|e| e.to_string())?;
@@ -375,8 +382,10 @@ impl ArchiveWorkspace {
             &budget,
         )
         .map_err(|e| e.to_string())?;
+        #[cfg(not(test))]
+        let policy = LinkPolicy::Hold(_usage, held.clone());
         #[cfg(all(target_os = "windows", not(test)))]
-        let left = super::archive_io::decode(
+        let super::archive_io::Decoded { left, records, .. } = super::archive_io::decode(
             &archive,
             source.try_clone().map_err(|e| e.to_string())?,
             &mut directory.owner.lock().unwrap(),
@@ -384,17 +393,16 @@ impl ArchiveWorkspace {
             &budget,
             _op,
             _durability,
-            _links,
+            policy,
         )
-        .map_err(|e| e.to_string())?
-        .left;
+        .map_err(|e| e.to_string())?;
         #[cfg(test)]
-        let (folders, left) = (0, Vec::new());
+        let (folders, left, records) = (0, Vec::new(), Records::default());
         #[cfg(all(target_os = "windows", not(test)))]
         let folders = directory.owner.lock().unwrap().folders();
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
-        let (folders, left) = {
+        let (folders, left, records) = {
             let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
                 .map_err(|e| e.to_string())?;
             let decoded = super::archive_io::decode(
@@ -405,16 +413,16 @@ impl ArchiveWorkspace {
                 &budget,
                 _op,
                 _durability,
-                _links,
+                policy,
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
-            (owner.folders(), decoded.left)
+            (owner.folders(), decoded.left, decoded.records)
         };
         // Never follow archive-provided links when copying or rebuilding a workspace.
         for entry in walkdir::WalkDir::new(directory.path()).follow_links(false) {
             if entry.map_err(|e| e.to_string())?.file_type().is_symlink() {
-                return Err("Archive links are not supported for file operations".into());
+                return Err("A view of an archive holds a link".into());
             }
         }
         let original_file = crate::platform::platform()
@@ -445,11 +453,15 @@ impl ArchiveWorkspace {
         }
         #[cfg(all(target_os = "windows", not(test)))]
         directory.owner.lock().unwrap().release();
+        let resolved_root = std::fs::canonicalize(directory.path()).map_err(|e| e.to_string())?;
         Ok(Self {
             archive: display_archive,
             directory,
+            resolved_root,
             folders,
             left: LeftMembers::new(left),
+            held,
+            records: Mutex::new(records),
             length: metadata.len(),
             modified: metadata.modified().ok(),
             original_identity,
@@ -472,10 +484,29 @@ impl ArchiveWorkspace {
     }
 
     pub fn path(&self, internal: &str) -> Result<PathBuf, String> {
-        let relative = crate::utils::archive_security::relative_archive_path(internal)
-            .map_err(|error| error.to_string())?;
-        Ok(self.root().join(relative))
+        self.place(internal, false)
     }
+    /// The item `internal` in the view, reached through the links to folders of its path; the
+    /// one a last link leads to when `through`.
+    fn place(&self, internal: &str, through: bool) -> Result<PathBuf, String> {
+        crate::utils::archive_security::relative_archive_path(internal)
+            .and_then(|path| self.held.follow(self.root(), &path, through))
+            .map_err(|error| error.to_string())
+    }
+    /// The view as its rebuild reads it.
+    pub fn view(&self) -> View<'_> {
+        View {
+            held: &self.held,
+            records: &self.records,
+        }
+    }
+
+    /// `path` from the root of the view, however its folder is written.
+    fn inner(&self, path: &Path) -> Option<PathBuf> {
+        let from = |root: &Path| path.strip_prefix(root).map(Path::to_path_buf).ok();
+        from(self.root()).or_else(|| from(&self.resolved_root))
+    }
+
     /// What a copy into the view reaches of it, while the workspace lives.
     #[cfg(all(target_os = "windows", not(test)))]
     pub fn view_guard(&self) -> Arc<dyn crate::systems::file_ops::archives::ArchiveViewGuard> {
@@ -541,8 +572,12 @@ impl ArchiveWorkspace {
                 destination,
                 None,
                 checkpoint,
-            )
-            .map(|_| ())
+            )?;
+            if let (Some(source), Some(destination)) = (self.inner(source), self.inner(destination))
+            {
+                self.records.lock().unwrap().renamed(&source, &destination);
+            }
+            Ok(())
         }
     }
     pub fn remove(
@@ -621,11 +656,16 @@ impl ArchiveWorkspace {
                     crate::utils::archive_password::for_archive(&self.archive),
                 ),
             );
-            let result = crate::systems::archive_operations::compress::compress_retained(
+            let result = crate::systems::archive_operations::compress::compress_view(
                 op,
                 sources,
-                Some(destination.clone()),
-                rebuild,
+                destination.clone(),
+                &crate::systems::archive_operations::compress::Rebuilt {
+                    from: rebuild,
+                    view: self.view(),
+                    expected: None,
+                    rename: None,
+                },
             );
             op.lock().unwrap().archive_context = original_context;
             op.lock().unwrap().destination = original_destination;
@@ -746,17 +786,58 @@ fn fingerprint(
     }
 }
 
+/// What a rebuild reads of a view.
+#[derive(Clone, Copy)]
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) struct View<'a> {
+    pub held: &'a HeldLinks,
+    pub records: &'a Mutex<Records>,
+}
+
 #[derive(Default)]
 pub(crate) struct ArchiveWorkspaces(
     pub HashMap<PathBuf, ArchiveWorkspace>,
     Durability,
-    LinkPolicy,
+    ViewUse,
+    /// The links of all these views: a file of one may go to another.
+    pub Arc<HeldLinks>,
 );
 impl ArchiveWorkspaces {
-    /// `sources`: what the views of the sources do of links. That of the destination, whose
-    /// archive is rebuilt, always refuses them.
-    pub fn new(durability: Durability, sources: LinkPolicy) -> Self {
-        Self(HashMap::new(), durability, sources)
+    /// `sources`: what the views of the sources are for. That of the destination is rebuilt.
+    pub fn new(durability: Durability, sources: ViewUse) -> Self {
+        Self(HashMap::new(), durability, sources, Arc::default())
+    }
+    /// Tells the view of the archive `target` what a transfer brought it: `items`, each a
+    /// source and its place in the view. `is_move`: the sources leave theirs.
+    pub fn received(&self, target: &Path, items: &[(PathBuf, PathBuf)], is_move: bool) {
+        let receiver = &self.0[target];
+        // The names of one file, taken together, stay the names of one file.
+        let mut groups = HashMap::new();
+        let mut arrivals = Vec::new();
+        for (source, place) in items {
+            let Some(place) = receiver.inner(place) else {
+                continue;
+            };
+            let kept = self.0.iter().find_map(|(archive, view)| {
+                let kept = *view.records.lock().unwrap().get(&view.inner(source)?)?;
+                Some((archive, kept))
+            });
+            let kept = kept.map(|(archive, mut kept): (_, Kept)| {
+                if !(is_move && archive == target) {
+                    kept.group = kept.group.map(|group| {
+                        *groups
+                            .entry((archive, group))
+                            .or_insert_with(|| receiver.records.lock().unwrap().new_group())
+                    });
+                }
+                kept
+            });
+            arrivals.push((place, kept));
+        }
+        let mut records = receiver.records.lock().unwrap();
+        for (place, kept) in arrivals {
+            records.received(&place, kept);
+        }
     }
     /// Whether `path`, in a view, is a member that the view does not hold.
     pub fn is_left(&self, path: &Path) -> bool {
@@ -803,11 +884,11 @@ impl ArchiveWorkspaces {
         };
         let key = std::fs::canonicalize(&archive).map_err(|e| e.to_string())?;
         if !self.0.contains_key(&key) {
-            let links = if destination {
-                LinkPolicy::Refuse
-            } else {
-                self.2
+            let usage = match self.2 {
+                ViewUse::Copied if destination => ViewUse::Rebuilt,
+                usage => usage,
             };
+            let links = (usage, self.3.clone());
             let workspace = if let Some(op) = op {
                 ArchiveWorkspace::open_transferred(archive.clone(), op, self.1, links)?
             } else {
@@ -822,7 +903,7 @@ impl ArchiveWorkspaces {
             };
             self.0.insert(key.clone(), workspace);
         }
-        self.0[&key].path(&internal)
+        self.0[&key].place(&internal, destination)
     }
     pub fn display(&self, path: &Path) -> PathBuf {
         for workspace in self.0.values() {

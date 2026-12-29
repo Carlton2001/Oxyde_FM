@@ -115,6 +115,7 @@ fn the_worker_encodes_and_decodes_through_the_parent_alone() {
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: limits(),
         };
@@ -187,6 +188,7 @@ fn a_pause_longer_than_the_worker_limit_resumes_wherever_it_lands() {
                 stream_name: None,
                 volumes: Vec::new(),
                 manifest_only: false,
+                repeats: false,
                 password: None,
                 limits: Limits {
                     seconds: 3,
@@ -271,6 +273,7 @@ fn decode_with(executable: &Path, deadline: Duration) -> io::Result<Duration> {
         stream_name: None,
         volumes: Vec::new(),
         manifest_only: false,
+        repeats: false,
         password: None,
         limits: limits(),
     };

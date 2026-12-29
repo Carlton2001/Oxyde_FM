@@ -17,6 +17,8 @@ use tar::EntryType;
 
 #[path = "archive_links/awkward.rs"]
 pub mod awkward;
+#[path = "archive_links/changes.rs"]
+pub mod changes;
 
 /// The members of a fixture, in the archive's order.
 #[derive(Clone)]
@@ -655,20 +657,21 @@ pub fn an_extraction_stopped_between_two_links_leaves_nothing() {
     });
 }
 
-/// An archive changed by Oxyde would lose its links: refused, and not a byte of it changes.
-pub fn an_archive_that_holds_links_is_never_changed() {
+/// What a rebuild would lose is refused by name, and not a byte of the archive changes.
+pub fn an_archive_that_would_lose_an_item_is_never_changed() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let folder = temp.path().join("out");
         fs::create_dir(&folder).unwrap();
         fs::write(temp.path().join("new.txt"), b"new").unwrap();
-        for (name, items) in [
-            ("link.tar", vec![File("a.txt", "a"), link("z", "a.txt")]),
-            ("hard.tar", vec![File("a.txt", "a"), Hard("z", "a.txt")]),
-            ("pipe.tar.gz", vec![File("a.txt", "a"), Pipe("z")]),
-            ("link.zip", vec![File("a.txt", "a"), link("z", "a.txt")]),
-            ("link.7z", vec![File("a.txt", "a"), link("z", "a.txt")]),
+        for (name, item) in [
+            ("pipe.tar", Pipe("z")),
+            ("pipe.tar.gz", Pipe("z")),
+            ("empty.tar", link("z", "")),
+            ("empty.zip", link("z", "")),
+            ("empty.7z", link("z", "")),
         ] {
+            let items = [File("a.txt", "a"), link("fine", "a.txt"), item];
             let archive = temp.path().join(name);
             match name.rsplit('.').next().unwrap() {
                 "tar" => write_tar(&archive, &items),
@@ -686,109 +689,266 @@ pub fn an_archive_that_holds_links_is_never_changed() {
                 );
                 assert!(fs::read(&archive).unwrap() == original, "{name} {what}");
             };
-            let transfer = |source: PathBuf, target: PathBuf, moved| {
-                let kind = if moved {
-                    FileOpType::Move
-                } else {
-                    FileOpType::Copy
-                };
-                FileOperationManager::perform_copy(
-                    &operation(kind),
-                    vec![source],
-                    Some(target),
-                    moved,
-                    None,
-                )
-            };
             refused(
                 "move out",
-                transfer(archive.join("a.txt"), folder.clone(), true),
+                transfer(&[archive.join("a.txt")], &folder, true),
             );
             assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
-            let new = temp.path().join("new.txt");
-            refused("copy in", transfer(new.clone(), archive.clone(), false));
-            refused("move in", transfer(new.clone(), archive.clone(), true));
-            assert!(new.exists());
-            refused(
-                "delete",
-                FileOperationManager::perform_delete(
-                    &operation(FileOpType::Delete),
-                    vec![archive.join("a.txt")],
-                ),
-            );
-            let renamed = runtime().block_on(io::rename_item_controlled(
-                archive.join("a.txt").to_string_lossy().into_owned(),
-                archive.join("b.txt").to_string_lossy().into_owned(),
-                "normal".into(),
-                Default::default(),
-            ));
-            refused("rename", renamed.map_err(|error| error.to_string()));
-            let created =
-                archive::create_archive_directory_with_quality(&archive.join("folder"), "normal");
-            refused("new folder", created.map_err(|error| error.to_string()));
+            let new = [temp.path().join("new.txt")];
+            refused("copy in", transfer(&new, &archive, false));
+            refused("move in", transfer(&new, &archive, true));
+            assert!(new[0].exists());
+            refused("delete", delete(&archive.join("a.txt")));
+            refused("rename", rename(&archive, "a.txt", "b.txt"));
+            refused("new folder", awkward::add_folder(&archive));
         }
     });
 }
 
-pub fn a_copy_out_of_an_archive_tells_the_links_it_leaves() {
+/// `items`, then a second member under the name of the first file.
+fn write_repeated(path: &Path, items: &[Item]) {
+    let again = |name: &'static str| [items, &[File(name, "last")]].concat();
+    match path.extension().unwrap().to_str().unwrap() {
+        "tar" => write_tar(path, &again("a.txt")),
+        "7z" => write_seven(path, &again("a.txt"), false, false),
+        // Its writer refuses the name, given afterwards.
+        _ => {
+            write_zip(path, &again("z.txt"));
+            let mut bytes = fs::read(path).unwrap();
+            for at in 0..bytes.len() - 5 {
+                if bytes[at..].starts_with(b"z.txt") {
+                    bytes[at] = b'a';
+                }
+            }
+            fs::write(path, bytes).unwrap();
+        }
+    }
+}
+
+/// Two members of one name: a reader may only give the last, and a rebuild would lose the
+/// others. Refused by name, whether the archive holds links or not.
+pub fn an_archive_that_repeats_a_name_is_never_changed() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join("out");
+        fs::create_dir(&folder).unwrap();
+        let new = temp.path().join("new.txt");
+        fs::write(&new, b"new").unwrap();
+        let plain = [
+            File("0.txt", "0"),
+            File("a.txt", "first"),
+            File("b.txt", "b"),
+        ];
+        let linked = [&plain[..], &[link("l", "a.txt")]].concat();
+        for (kind, items) in [("plain", &plain[..]), ("linked", &linked)] {
+            for extension in ["zip", "tar", "7z"] {
+                let archive = temp.path().join(format!("{kind}.{extension}"));
+                write_repeated(&archive, items);
+                let original = fs::read(&archive).unwrap();
+                let refused = |what: &str, result: Result<(), String>| {
+                    let error = result.expect_err(what);
+                    let what = format!("{archive:?} {what}: {error}");
+                    assert_eq!(
+                        ArchiveHoldsLinks::from_message(&error),
+                        Some("a.txt"),
+                        "{what}"
+                    );
+                    assert!(fs::read(&archive).unwrap() == original, "{what}");
+                };
+                // The window looks for conflicts first: it goes on to the refusal.
+                let text = |path: &Path| path.to_string_lossy().into_owned();
+                for (source, target) in [(archive.join("b.txt"), &folder), (new.clone(), &archive)]
+                {
+                    let found =
+                        oxyde_fs::commands::ops::check_conflicts(vec![text(&source)], text(target));
+                    assert!(runtime().block_on(found).unwrap().is_empty(), "{archive:?}");
+                    refused("move", transfer(&[source], target, true));
+                }
+                assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+                refused(
+                    "copy in",
+                    transfer(std::slice::from_ref(&new), &archive, false),
+                );
+                assert!(new.exists());
+                refused("delete", delete(&archive.join("b.txt")));
+                refused("delete it", delete(&archive.join("a.txt")));
+                refused("rename", rename(&archive, "b.txt", "c.txt"));
+                refused("new folder", awkward::add_folder(&archive));
+                // A ZIP gives the last of them, as other programs do.
+                if extension == "zip" {
+                    let output = temp.path().join(format!("{kind}-out"));
+                    left(extract(&archive, &output));
+                    assert_eq!(contents(&output)["a.txt"], "last");
+                }
+            }
+        }
+    });
+}
+
+/// `\` separates names on Windows alone: elsewhere it stays in the target it belongs to,
+/// unless a disk of Windows would lead out through it.
+pub fn a_backslash_in_a_target_is_a_character_outside_windows() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        if !creates_links(temp.path()) {
+            return;
+        }
+        let items = [
+            Folder("d"),
+            link("d/win", r"a\b"),
+            link("d/up", r"..\x"),
+            link("d/out", r"..\..\x"),
+        ];
+        let expected = |folder: &Path| {
+            for (name, target) in [("d/win", r"a\b"), ("d/up", r"..\x")] {
+                let made = fs::read_link(folder.join(name)).unwrap();
+                assert_eq!(made, Path::new(target), "{folder:?}");
+            }
+            assert!(fs::symlink_metadata(folder.join("d/out")).is_err());
+        };
+        for name in ["a.tar", "a.zip", "a.7z"] {
+            let archive = temp.path().join(name);
+            match name {
+                "a.tar" => write_tar(&archive, &items),
+                "a.zip" => write_zip(&archive, &items),
+                _ => write_seven(&archive, &items, false, false),
+            }
+            let output = temp.path().join(format!("out-{name}"));
+            let outside = BTreeMap::from([(MemberLeft::Outside, 1)]);
+            assert_eq!(left(extract(&archive, &output)), outside);
+            expected(&output);
+            let folder = temp.path().join(format!("moved-{name}"));
+            fs::create_dir(&folder).unwrap();
+            assert_eq!(left(transfer(&[archive.join("d")], &folder, true)), outside);
+            expected(&folder);
+            let kept: Vec<_> = listed(&archive, "d")
+                .into_iter()
+                .map(|it| it.name)
+                .collect();
+            assert_eq!(kept, ["out"], "{name}");
+        }
+        // Windows wrote these: they separate names everywhere.
+        let items = [File("d/f", "f"), Hard("win", r"d\f")];
+        let rar = temp.path().join("w.rar");
+        write_rar(&rar, &items, 2);
+        let seven = temp.path().join("w.7z");
+        write_seven(
+            &seven,
+            &[File("d/f", "f"), link("win", r"d\f")],
+            true,
+            false,
+        );
+        for archive in [rar, seven] {
+            let output = temp.path().join("windows");
+            extract(&archive, &output).unwrap();
+            assert_eq!(fs::read(output.join("win")).unwrap(), b"f", "{archive:?}");
+            fs::remove_dir_all(output).unwrap();
+        }
+    });
+}
+
+fn transfer(sources: &[PathBuf], target: &Path, moved: bool) -> Result<(), String> {
+    let kind = if moved {
+        FileOpType::Move
+    } else {
+        FileOpType::Copy
+    };
+    let op = operation(kind);
+    op.lock().unwrap().sources = sources.to_vec();
+    let target = Some(target.to_path_buf());
+    FileOperationManager::perform_copy(&op, sources.to_vec(), target, moved, None)
+}
+
+fn delete(path: &Path) -> Result<(), String> {
+    let op = operation(FileOpType::Delete);
+    FileOperationManager::perform_delete(&op, vec![path.to_path_buf()])
+}
+
+fn rename(archive: &Path, from: &str, to: &str) -> Result<(), String> {
+    let path = |name: &str| archive.join(name).to_string_lossy().into_owned();
+    let renamed =
+        io::rename_item_controlled(path(from), path(to), "normal".into(), Default::default());
+    let renamed = runtime().block_on(renamed);
+    renamed.map(drop).map_err(|error| error.to_string())
+}
+
+pub fn links_copied_out_of_an_archive_stay_links() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let creates = creates_links(temp.path());
         let items = [
             Folder("docs"),
             File("docs/a.txt", "a"),
             Hard("docs/same.txt", "docs/a.txt"),
             link("docs/link", "a.txt"),
             link("docs/folder", "../other"),
+            link("docs/out", "../../out"),
             File("other/b.txt", "b"),
             link("top", "docs"),
         ];
         for archive in every_format(temp.path(), &items) {
-            let folder = temp.path().join("out");
+            let folder = temp.path().join("target");
             fs::create_dir(&folder).unwrap();
             let copy = |names: &[&str]| {
-                let op = operation(FileOpType::Copy);
                 let sources: Vec<_> = names.iter().map(|name| archive.join(name)).collect();
-                op.lock().unwrap().sources = sources.clone();
-                let result = FileOperationManager::perform_copy(
-                    &op,
-                    sources,
-                    Some(folder.clone()),
-                    false,
-                    None,
-                );
-                let names = result
-                    .as_ref()
-                    .err()
-                    .and_then(|error| FilesNotGiven::from_message(error))
-                    .map(|left| left.names)
-                    .unwrap_or_default();
+                let result = transfer(&sources, &folder, false);
+                let names = result.as_ref().err();
+                let names = names.and_then(|error| FilesNotGiven::from_message(error));
+                let mut names = names.map(|left| left.names).unwrap_or_default();
+                names.sort();
                 (left(result), names)
             };
             // Nothing asked for a link: nothing to tell.
             assert_eq!(copy(&["other"]).0, BTreeMap::new());
             let (causes, names) = copy(&["docs", "top"]);
-            assert_eq!(causes, BTreeMap::from([(MemberLeft::NotCopied, 3)]));
-            assert_eq!(names, ["docs/link", "docs/folder", "top"], "{archive:?}");
-            let mut expected = vec!["docs", "docs/a.txt", "other", "other/b.txt"];
-            if holds_hard_links(&archive) {
-                expected.insert(2, "docs/same.txt");
+            let mut expected = BTreeMap::from([(MemberLeft::Outside, 1)]);
+            if creates {
+                assert_eq!(names, ["docs/out"], "{archive:?}");
+            } else {
+                expected.insert(MemberLeft::RightMissing, 3);
             }
-            let copied: Vec<_> = contents(&folder).into_keys().collect();
-            assert_eq!(copied, expected, "{archive:?}");
+            assert_eq!(causes, expected, "{archive:?}");
+            let copied = contents(&folder);
+            let get = |name: &str| copied.get(name).map(String::as_str);
+            assert_eq!(get("docs/a.txt"), Some("a"));
+            assert_eq!(get("other/b.txt"), Some("b"));
+            assert_eq!(get("docs/out"), None);
+            let hard = holds_hard_links(&archive).then_some("a");
+            assert_eq!(get("docs/same.txt"), hard, "{archive:?}");
+            for (name, target) in [
+                ("docs/link", "-> a.txt"),
+                ("docs/folder", "-> ../other"),
+                ("top", "-> docs"),
+            ] {
+                assert_eq!(get(name), creates.then_some(target), "{archive:?} {name}");
+            }
+            if creates {
+                assert_eq!(fs::read(folder.join("top/folder/b.txt")).unwrap(), b"b");
+            }
             fs::remove_dir_all(&folder).unwrap();
             fs::create_dir(&folder).unwrap();
-            // A link alone: there is nothing to copy, and it is said.
-            let (causes, names) = copy(&["top"]);
-            assert_eq!(causes, BTreeMap::from([(MemberLeft::NotCopied, 1)]));
-            assert_eq!(names, ["top"]);
+            // Alone, it would lead out of its new folder: nothing to copy, and it is said.
+            let (causes, names) = copy(&["docs/folder"]);
+            assert_eq!(causes, BTreeMap::from([(MemberLeft::Outside, 1)]));
+            assert_eq!(names, ["folder"]);
             assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
-            // It meets no item of its name either.
-            fs::write(folder.join("top"), b"here").unwrap();
-            let conflicts = runtime().block_on(oxyde_fs::commands::ops::check_conflicts(
-                vec![archive.join("top").to_string_lossy().into_owned()],
-                folder.to_string_lossy().into_owned(),
-            ));
-            assert_eq!(conflicts.unwrap().len(), 0, "{archive:?}");
+            // It meets no item of its name either, as one that goes there does.
+            for name in ["folder", "top"] {
+                fs::write(folder.join(name), b"here").unwrap();
+            }
+            let conflicts = |name: &str| {
+                let sources = vec![archive.join(name).to_string_lossy().into_owned()];
+                let target = folder.to_string_lossy().into_owned();
+                let found = oxyde_fs::commands::ops::check_conflicts(sources, target);
+                runtime().block_on(found).unwrap()
+            };
+            assert_eq!(conflicts("docs/folder").len(), 0, "{archive:?}");
+            let met = conflicts("top");
+            assert_eq!(met.len(), 1, "{archive:?}");
+            let shown = &met[0].source;
+            assert!(shown.is_symlink && shown.is_dir && shown.size == 0);
+            assert!(!met[0].target.is_symlink && met[0].target.size == 4);
+            assert_eq!(Path::new(&shown.path), archive.join("top"));
             fs::remove_dir_all(&folder).unwrap();
         }
     });

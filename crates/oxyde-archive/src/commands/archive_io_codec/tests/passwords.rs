@@ -52,6 +52,7 @@ fn decode_with(
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: password.map(|value| ArchiveSecret::new(value.into()).unwrap()),
             limits: limits(1024),
         },
@@ -73,6 +74,7 @@ fn parent_failure(frame: &Frame) -> io::Error {
         password: None,
         volumes: vec![],
         manifest_only: false,
+        repeats: false,
         limits: limits(1024),
     };
     crate::utils::archive_io_failure::checked_failure(frame, &operation)

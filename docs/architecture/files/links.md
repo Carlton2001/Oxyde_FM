@@ -67,11 +67,15 @@ The rule and the resolution are text only, in [`archive_links.rs`](../../../crat
 | Browse | Shown as a link, to a folder, a file or nothing, with its target in Properties. Followed inside the archive only (`Tree::resolve`, 40 hops); a folder link lists its folder, under the folder's own path |
 | Open | The file it leads to, under the link's name, whose extension chooses the program as on a disk. A 7z or an encrypted ZIP lacks targets in its index: `archive_follow.rs` reads them on their own, within the time limit of one read |
 | Extract | Created if confined, else left out and told |
-| Copy or drag out | Files and hard links only; symbolic links are left out and told, a selected one included |
-| Move, delete, rename, create, copy in | Refused before any write (`ArchiveHoldsLinks`), hard links and special files included: a rebuild would lose them |
-| Compress a link | Refused before any write (`ArchiveLinkRefusal`). Junctions kept for old programs are left out instead; a move into an archive leaves them in their folder |
+| Copy, drag or move out | Created if confined, the destination folder being the root; else left out and told, and a move leaves it in the archive |
+| Change the archive | Every link stays as it was, those no extraction would create included |
+| Compress or copy in | Stored as a link, never followed |
+| Move in | The same, removed from the disk once the new archive was read back. One that no extraction would create stays on the disk with its folder, and is told (`NoReturn`): a junction, a full path, a target that leads out of the archive |
+| From an archive to another | Stored as the first one gave it |
 
-**The rule** (`confined_target`): a relative target in valid UTF-8, up to 4,096 bytes, whose `..` come before any name and do not climb above the extracted folder. `docs/../x` is refused: `docs` may be a link, and `..` would then lead beside its target. A Windows link recorded by 7-Zip (reparse data) is reduced to its text, then follows the same rule.
+**The rule** (`confined_target`): a relative target in valid UTF-8, up to 4,096 bytes, whose `..` come before any name and do not climb above the destination folder. `docs/../x` is refused: `docs` may be a link, and `..` would then lead beside its target. A Windows link recorded by 7-Zip (reparse data) is reduced to its text, then follows the same rule.
+
+**`\` in a target** separates names on Windows only. Elsewhere the link is created with it unchanged, but the rule must hold both ways, since a share or a volume of Windows may read it as a separator: `..\..\x` is left out. Links that Windows recorded are written with `/` first.
 
 **Marks of Windows** (attribute 0x400 without a Unix mode): a file is a link only if its data says so, since deduplicated and online files bear the mark too. A folder with members is a folder (OneDrive); an empty one is a link to a folder, of which 7-Zip keeps nothing: told as `Unreadable`, and changes are refused.
 
@@ -82,5 +86,24 @@ The rule and the resolution are text only, in [`archive_links.rs`](../../../crat
 - Pipes, sockets and devices are never created.
 - What is left out is not a failure: the rest stays, and the operation ends as `FilesNotGiven` with its causes counted (`MemberLeft`). On Windows, the first refusal for lack of right (`RightMissing`) or on a volume without links (`NotHeld`) holds for the links after it. A target too long for the volume (`TooLong`) concerns its link only.
 - A link that leads nowhere is made as a file link on Windows, unless its target ends with a separator.
+
+### Views of archives
+
+A [view](../content/archives.md#mutations) holds no link: a file of 40 bytes stands for each ([`archive_members.rs`](../../../crates/oxyde-archive/src/systems/archive_members.rs)), made of 32 random bytes of the operation (`HeldLinks`) and a number.
+
+- The engine copies it like any file between views. `ArchiveViewLinks` tells it what becomes of one that leaves for a disk, and makes one for a link that enters (`copy/archived_links.rs`).
+- A rebuild stores the link instead (`describe`). One without its record is an error, never an empty file.
+- An archive that holds links is read again whole before it replaces another or a source is removed (`archive_encode::verify`): same members, kinds, targets and permissions. `tar_fidelity` does it for an uncompressed TAR.
+- `ArchiveMoveSources` removes a moved link last, after checking that the new one is in place.
+- In a TAR, the names of one file stay hard links; the other formats hold as many files.
+
+### What is refused
+
+- Changing an archive with a pipe, a device, an unreadable target or two items of one name: a rebuild would lose it, so it is named and nothing is written (`ArchiveHoldsLinks`). Copying out of it works, except from a TAR or a 7z that [repeats a name](../content/archives.md#mutations).
+- More than 16 MiB of targets in one archive (`ArchiveLimitKind::LinkTargets`), before anything is written.
+- Storing a mounted volume, an app execution alias or a target that is no UTF-8 text (`ArchiveLinkRefusal`), named before the start.
+- Junctions kept for old programs are left out without a word, and a move leaves them in their folder.
+
+A Windows target is stored as other systems write it (`storable`): `/` between names, `C:/folder` or `//server/share` when absolute. Junctions only know such targets, so Oxyde leaves them out when it extracts. Hard links of a disk are stored as separate files.
 
 Pitfall: `exists()` misses a broken link; conflict and replacement detection use `symlink_metadata`.

@@ -153,6 +153,7 @@ pub(super) fn decoded(
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: limits(allowance),
         },
@@ -185,6 +186,7 @@ pub(super) fn failing_decode(
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: limits(allowance)
         }

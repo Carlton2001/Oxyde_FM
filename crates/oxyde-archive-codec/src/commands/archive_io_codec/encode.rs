@@ -1,4 +1,5 @@
 use super::*;
+use crate::utils::member_attributes;
 #[path = "parallel.rs"]
 mod parallel;
 #[cfg(test)]
@@ -12,10 +13,26 @@ const ZIP64_FROM: u64 = 0xF000_0000;
 
 /// Options of one ZIP member, written whole or by a parallel job.
 pub(super) fn zip_options(entry: &Entry, level: i64) -> zip::write::SimpleFileOptions {
-    let options = zip::write::SimpleFileOptions::default()
+    let mut options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .compression_level(Some(level))
         .large_file(entry.size >= ZIP64_FROM);
+    if entry.special.is_some() {
+        // As Info-ZIP: a target gains nothing from it.
+        options = options
+            .compression_method(zip::CompressionMethod::Stored)
+            .compression_level(None);
+    }
+    // Without a mode, the archive says nothing instead of the one the writer would make up.
+    let plain = if entry.directory { 0x10 } else { 0x20 };
+    let attributes = member_attributes::written(entry).unwrap_or(plain);
+    // The attributes of Windows have no mode in their high half.
+    let system = if attributes >> 16 == 0 {
+        zip::System::Dos
+    } else {
+        zip::System::Unix
+    };
+    options = options.external_attributes(attributes).system(system);
     // Without one, the writer stamps every member with the current time.
     match super::zip_time::to_zip(entry.modified) {
         Some(date) => options.last_modified_time(date),
@@ -68,7 +85,7 @@ pub(super) fn encode<T: Exchange>(
             let mut jobs = ZipJobs::new(memory);
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
-                let entry = metadata(connection, id)?;
+                let entry = metadata(connection, id, false)?;
                 budget.entry(&entry.name, entry.size)?;
                 notify(connection, Frame::new(Message::Begin { id }))?;
                 // Encryption happens as the writer stores: compressed jobs cannot be copied raw.
@@ -141,7 +158,7 @@ pub(super) fn encode<T: Exchange>(
             let mut solid_bytes = 0u64;
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
-                let entry = metadata(connection, id)?;
+                let entry = metadata(connection, id, false)?;
                 budget.entry(&entry.name, entry.size)?;
                 notify(connection, Frame::new(Message::Begin { id }))?;
                 let mut seven = if entry.directory {
@@ -149,6 +166,12 @@ pub(super) fn encode<T: Exchange>(
                 } else {
                     sevenz_rust2::ArchiveEntry::new_file(&entry.name)
                 };
+                if let Some(attributes) = member_attributes::written(&entry) {
+                    // As 7-Zip and p7zip mark the attributes that hold a mode.
+                    let marked = if attributes >> 16 == 0 { 0 } else { 0x8000 };
+                    seven.has_windows_attributes = true;
+                    seven.windows_attributes = attributes | marked;
+                }
                 for (time, value, flag) in [
                     (
                         entry.modified,
@@ -269,30 +292,61 @@ fn encode_tar<T: Exchange, W: Write>(
 ) -> io::Result<()> {
     for id in 0..entries {
         budget.checkpoint(checkpoint)?;
-        let entry = metadata(connection, id)?;
+        let entry = metadata(connection, id, true)?;
         budget.entry(&entry.name, entry.size)?;
         notify(connection, Frame::new(Message::Begin { id }))?;
         let mut header = tar::Header::new_gnu();
-        header.set_entry_type(if entry.directory {
-            tar::EntryType::Directory
-        } else {
-            tar::EntryType::Regular
+        header.set_entry_type(match entry.special {
+            None if entry.directory => tar::EntryType::Directory,
+            None => tar::EntryType::Regular,
+            Some(Special::SymbolicLink) => tar::EntryType::Symlink,
+            Some(Special::HardLink) => tar::EntryType::Link,
+            Some(_) => return Err(invalid()),
         });
-        header.set_size(entry.size);
+        let mut content = io::BufReader::with_capacity(
+            MAX_BLOCK,
+            Reader::new(connection.clone(), id, entry.size),
+        );
+        let mut size = entry.size;
+        if entry.special.is_some() {
+            // The header holds the target, byte for byte: `append_link` would tidy it.
+            let mut target = Vec::with_capacity(size as usize);
+            if budget.copy(&mut content, &mut target, checkpoint)? != size {
+                return Err(invalid());
+            }
+            size = 0;
+            append_target(writer, &mut header, &target)?;
+        }
+        header.set_size(size);
         header.set_mode(entry.mode);
         if let Some(time) = entry.modified.filter(|time| time.seconds >= 0) {
             header.set_mtime(time.seconds as u64);
         }
         header.set_cksum();
-        writer.append_data(
-            &mut header,
-            entry.name,
-            io::BufReader::with_capacity(
-                MAX_BLOCK,
-                Reader::new(connection.clone(), id, entry.size),
-            ),
-        )?;
+        writer.append_data(&mut header, entry.name, content)?;
         notify(connection, Frame::new(Message::End { id }))?;
     }
     writer.finish()
+}
+
+/// Gives a link its target: in its header, or in a GNU record before it when it is longer.
+fn append_target<W: Write>(
+    writer: &mut tar::Builder<W>,
+    header: &mut tar::Header,
+    target: &[u8],
+) -> io::Result<()> {
+    let room = header.as_old().linkname.len();
+    if target.len() > room {
+        let mut long = tar::Header::new_gnu();
+        long.as_gnu_mut().ok_or_else(invalid)?.name[..13].copy_from_slice(b"././@LongLink");
+        long.set_entry_type(tar::EntryType::GNULongLink);
+        long.set_mode(0o644);
+        long.set_uid(0);
+        long.set_gid(0);
+        long.set_mtime(0);
+        long.set_size(target.len() as u64 + 1);
+        long.set_cksum();
+        writer.append(&long, target.chain(&[0][..]))?;
+    }
+    header.set_link_name_literal(&target[..target.len().min(room)])
 }

@@ -1,4 +1,4 @@
-use crate::systems::archive_workspace::Rebuild;
+use crate::systems::archive_workspace::{Rebuild, View};
 use crate::systems::file_ops::{
     Announced, FileOpType, FileOperation, FileOperationManager, OpStatus,
 };
@@ -54,59 +54,28 @@ pub(in crate::systems) fn compress_prepared(
     destination: Option<PathBuf>,
     after_plan: &mut dyn FnMut() -> std::io::Result<()>,
 ) -> Result<(), String> {
-    compress_impl(
-        op,
-        sources,
-        destination,
-        after_plan,
-        None,
-        None,
-        None,
-        None,
-        None,
-    )
+    compress_impl(op, sources, destination, after_plan, None, None).map(drop)
 }
-#[cfg(any(not(target_os = "windows"), test))]
-pub(in crate::systems) fn compress_retained(
-    op: &Arc<Mutex<FileOperation>>,
-    sources: Vec<PathBuf>,
-    destination: Option<PathBuf>,
-    rebuild: &Rebuild<'_>,
-) -> Result<(), String> {
-    compress_impl(
-        op,
-        sources,
-        destination,
-        &mut || Ok(()),
-        Some(rebuild),
-        None,
-        None,
-        None,
-        None,
-    )
+/// The archive made again from its view.
+#[cfg_attr(test, allow(dead_code))]
+pub(in crate::systems) struct Rebuilt<'a> {
+    pub from: &'a Rebuild<'a>,
+    pub view: View<'a>,
+    /// The files and folders of the view, which no other may replace.
+    pub expected: Option<&'a HashMap<PathBuf, crate::platform::FileIdentity>>,
+    /// An item of the view that takes another name in the archive.
+    pub rename: Option<(&'a Path, &'a Path)>,
 }
-#[cfg(all(target_os = "windows", not(test)))]
-pub(in crate::systems) fn compress_workspace(
+/// Returns the new archive, held since it was created.
+pub(in crate::systems) fn compress_view(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: PathBuf,
-    rebuild: &Rebuild<'_>,
-    expected: &HashMap<PathBuf, crate::platform::FileIdentity>,
-    rename: Option<(&Path, &Path)>,
+    rebuilt: &Rebuilt<'_>,
 ) -> Result<std::fs::File, String> {
-    let mut completed = None;
-    compress_impl(
-        op,
-        sources,
-        Some(destination),
-        &mut || Ok(()),
-        Some(rebuild),
-        None,
-        Some(expected),
-        Some(&mut completed),
-        rename,
-    )?;
-    completed.ok_or_else(|| "Archive output ownership unavailable".into())
+    let destination = Some(destination);
+    let after_plan = &mut || Ok(());
+    compress_impl(op, sources, destination, after_plan, Some(rebuilt), None)
 }
 #[doc(hidden)]
 pub fn compress_with_limits_for_tests(
@@ -116,33 +85,20 @@ pub fn compress_with_limits_for_tests(
     limits: ArchiveLimits,
 ) -> Result<(), String> {
     crate::systems::archive_recovery::scope(|| {
-        compress_impl(
-            op,
-            sources,
-            destination,
-            &mut || Ok(()),
-            None,
-            Some(limits),
-            None,
-            None,
-            None,
-        )
+        let after_plan = &mut || Ok(());
+        compress_impl(op, sources, destination, after_plan, None, Some(limits)).map(drop)
     })
 }
-#[allow(clippy::too_many_arguments)]
 fn compress_impl(
     op: &Arc<Mutex<FileOperation>>,
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
     after_plan: &mut dyn FnMut() -> std::io::Result<()>,
-    rebuild: Option<&Rebuild<'_>>,
+    rebuilt: Option<&Rebuilt<'_>>,
     _limits: Option<ArchiveLimits>,
-    _expected: Option<&HashMap<PathBuf, crate::platform::FileIdentity>>,
-    completed: Option<&mut Option<std::fs::File>>,
-    _rename: Option<(&Path, &Path)>,
-) -> Result<(), String> {
+) -> Result<std::fs::File, String> {
     let requested = destination.ok_or("Missing archive destination")?;
-    let retained = rebuild.map(|rebuild| &rebuild.outputs);
+    let retained = rebuilt.map(|rebuilt| &rebuilt.from.outputs);
     let timing_started = std::time::Instant::now();
     let update_destination = matches!(op.lock().unwrap().op_type, FileOpType::Compress);
     let destination_parents = crate::systems::path_parents::HeldParents::new(&requested)
@@ -162,28 +118,32 @@ fn compress_impl(
         &sources,
         &mut || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
         Some(&budget),
-        rebuild.map_or_else(
+        rebuilt.map_or_else(
             || Arc::new(HandleRoom::counted()),
-            |rebuild| rebuild.room.clone(),
+            |rebuilt| rebuilt.from.room.clone(),
         ),
     )
     .map_err(|e| crate::systems::archive_encode::source_failure(e).to_string())?;
     #[cfg(not(test))]
-    if let Some((source, destination)) = _rename {
-        crate::systems::compression_sources::remap(
-            &mut entries,
-            source,
-            destination,
-            budget.limits(),
-        )
-        .map_err(|e| e.to_string())?;
+    {
+        use crate::systems::compression_sources::{describe, remap, settle};
+        let format = crate::utils::archive::ArchiveFormat::from_path(&requested);
+        rebuilt
+            .map_or(Ok(()), |rebuilt| {
+                describe(&mut entries, rebuilt.view, &rebuilt.from.outputs)?;
+                rebuilt.rename.map_or(Ok(()), |(source, destination)| {
+                    remap(&mut entries, source, destination, budget.limits())
+                })
+            })
+            .and_then(|()| settle(&mut entries, format.is_some_and(|it| it.is_tar())))
+            .map_err(|e| e.to_string())?;
     }
     #[cfg(test)]
     let entries = crate::systems::compression_sources::plan(&sources, &mut || {
         FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
     })
     .map_err(|error| error.to_string())?;
-    let total_bytes = entries.iter().map(|entry| entry.source.size()).sum();
+    let total_bytes = entries.iter().map(|entry| entry.size()).sum();
     log::info!(target: "oxyde::archive_timing", "archive_compress_plan entries={} source_bytes={} wall_s={:.6}", entries.len(), total_bytes, timing_started.elapsed().as_secs_f64());
     after_plan().map_err(|error| error.to_string())?;
     // How much the other formats compress is not known.
@@ -191,7 +151,7 @@ fn compress_impl(
         == Some(crate::utils::archive::ArchiveFormat::Tar)
     {
         let mut announced = Announced::default();
-        let sizes = entries.iter().map(|entry| entry.source.size());
+        let sizes = entries.iter().map(|entry| entry.size());
         sizes.for_each(|size| announced.add(size));
         let folder = destination_parents.resolved_directory();
         FileOperationManager::with_room(op, || {
@@ -234,7 +194,7 @@ fn compress_impl(
             &requested,
             &entries,
             retained,
-            _expected,
+            rebuilt.and_then(|rebuilt| rebuilt.expected),
             &mut output.file,
             &budget,
             op,
@@ -392,9 +352,7 @@ fn compress_impl(
         .keep(&destination_parents)
         .map_err(|error| error.to_string())?;
     let final_target = target;
-    if let Some(completed) = completed {
-        *completed = Some(output.file.try_clone().map_err(|e| e.to_string())?);
-    }
+    let completed = output.file.try_clone().map_err(|e| e.to_string())?;
     FileOperationManager::archive_publication_finished(op);
     if update_destination {
         let parent_unchanged = requested.parent().is_some_and(|parent| {
@@ -420,7 +378,7 @@ fn compress_impl(
         op.lock().unwrap().destination = Some(display_path);
     }
     log::info!(target: "oxyde::archive_timing", "archive_compress_end publication_s={:.6} total_s={:.6}", publication_started.elapsed().as_secs_f64(), timing_started.elapsed().as_secs_f64());
-    Ok(())
+    Ok(completed)
 }
 
 #[cfg(test)]

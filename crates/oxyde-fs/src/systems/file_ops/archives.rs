@@ -2,7 +2,9 @@
 //! one implementation before any operation ([`install`]); the engine keeps scheduling,
 //! progress, cancellation and history, and delegates every effect inside an archive.
 use super::FileOperation;
+use crate::models::error::MemberLeft;
 use crate::models::{CommandError, ConflictAction, ConflictEntry};
+use crate::platform::LinkTarget;
 use std::any::Any;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -109,6 +111,33 @@ pub trait ArchiveViewGuard: Send + Sync + std::fmt::Debug {
     fn verify(&self, path: &Path, file: &std::fs::File) -> std::io::Result<()>;
     /// Removes the entry of the view at `path`, which the copy replaces.
     fn remove_replacement(&self, path: &Path) -> std::io::Result<()>;
+}
+
+/// The links of the archives a transfer has views of, which hold none: a small file stands for
+/// each. One that goes from a view to another is copied as any file.
+pub trait ArchiveViewLinks: Send + Sync + std::fmt::Debug {
+    /// The size of the files that stand for links: no other file has to be asked about.
+    fn size(&self) -> u64;
+    /// What `file`, in a view, gives at `place` from the folder it goes to. None for a file as
+    /// any other.
+    fn leaving(&self, file: &std::fs::File, place: &Path) -> std::io::Result<Option<Leaving>>;
+    /// The content of the file that stands in a view for the link `path`, which leads to
+    /// `target`. Refused, naming it, when an archive cannot store it. None when it has to come
+    /// back from its place in the archive, `returns_to`, and no extraction would create it.
+    fn entering(
+        &self,
+        path: &Path,
+        target: &LinkTarget,
+        returns_to: Option<&Path>,
+    ) -> std::io::Result<Option<Vec<u8>>>;
+}
+
+/// What an archive gives in the place of one of its links.
+#[derive(Debug)]
+pub enum Leaving {
+    Link(LinkTarget),
+    /// Nothing: the link stays in the archive.
+    Left(MemberLeft),
 }
 
 /// Entries, sizes, names and time a copy into temporary views may take.

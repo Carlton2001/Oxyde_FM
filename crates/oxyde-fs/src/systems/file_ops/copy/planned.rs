@@ -2,6 +2,7 @@
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOpType, FileOperation};
+use super::archived_links::ArchivedLink;
 use crate::platform::ProtectedChange;
 use crate::systems::given_names::follow;
 use crate::systems::source_directories::SourceDirectories;
@@ -19,11 +20,14 @@ pub(super) struct Planned {
     /// has its name.
     pub(super) quiet: Vec<(SelectedLink, PathBuf, bool)>,
     pub(super) files: Vec<(SelectedFile, PathBuf, bool)>,
+    /// The links that enter or leave an archive.
+    pub(super) archived: Vec<ArchivedLink>,
 }
 
 impl Planned {
     pub(super) fn len(&self) -> usize {
-        self.directories.len() + self.links.len() + self.quiet.len() + self.files.len()
+        let links = self.links.len() + self.quiet.len() + self.archived.len();
+        self.directories.len() + links + self.files.len()
     }
 
     /// The folder planned as `folder` is called `renamed`: what it is to hold follows.
@@ -32,7 +36,8 @@ impl Planned {
         let links = self.links.iter_mut().chain(&mut self.quiet);
         let links = links.map(|(_, place, _)| place);
         let files = self.files.iter_mut().map(|(_, place, _)| place);
-        for place in directories.chain(links).chain(files) {
+        let archived = self.archived.iter_mut().map(|link| &mut link.destination);
+        for place in directories.chain(links).chain(files).chain(archived) {
             follow(place, folder, renamed);
         }
     }
@@ -74,16 +79,18 @@ impl Planned {
             return Ok(next);
         }
         source_directories.forget(source);
-        let items = self.files.len() + self.links.len() + self.quiet.len();
+        let count =
+            |it: &Self| it.files.len() + it.links.len() + it.quiet.len() + it.archived.len();
+        let items = count(self);
         let bytes = self.files.iter().map(|(file, ..)| file.size).sum::<u64>();
         self.files.retain(|(file, ..)| apart(file.path()));
         self.links.retain(|(link, ..)| apart(link.path()));
         self.quiet.retain(|(link, ..)| apart(link.path()));
+        self.archived.retain(|link| apart(link.path()));
         let bytes = bytes - self.files.iter().map(|(file, ..)| file.size).sum::<u64>();
         let mut operation = op.lock().unwrap();
         let listed = operation.left_out_with(source, &cause);
-        let left = self.files.len() + self.links.len() + self.quiet.len();
-        let gone = items - left + listed;
+        let gone = items - count(self) + listed;
         // Counted as one, instead of all it was to hold.
         operation.total_files = operation.total_files + 1 - gone;
         operation.discount(bytes);

@@ -53,7 +53,7 @@ fn write_with_attributes(path: &Path, members: &[(&str, u32, &[u8])]) {
     writer.finish().unwrap();
 }
 
-fn add_folder(archive: &Path) -> Result<(), String> {
+pub(super) fn add_folder(archive: &Path) -> Result<(), String> {
     let created = archive::create_archive_directory_with_quality(&archive.join("new"), "normal");
     created.map_err(|error| error.to_string())
 }
@@ -92,6 +92,7 @@ pub fn a_file_opens_under_the_name_of_its_link() {
 pub fn a_folder_that_only_holds_links_is_copied() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
+        let creates = creates_links(temp.path());
         let items = [File("a.txt", "a"), link("only/deep/link", "../../a.txt")];
         let copy = |archive: &Path, names: &[&str], folder: &Path| {
             FileOperationManager::perform_copy(
@@ -106,9 +107,15 @@ pub fn a_folder_that_only_holds_links_is_copied() {
             let folder = temp.path().join(format!("out-{index}"));
             fs::create_dir(&folder).unwrap();
             let causes = left(copy(archive, &["only", "a.txt"], &folder));
-            assert_eq!(causes, BTreeMap::from([(MemberLeft::NotCopied, 1)]));
+            let mut expected = vec!["a.txt", "only", "only/deep"];
+            if creates {
+                assert_eq!(causes, BTreeMap::new());
+                expected.push("only/deep/link");
+            } else {
+                assert_eq!(causes, BTreeMap::from([(MemberLeft::RightMissing, 1)]));
+            }
             let copied: Vec<_> = contents(&folder).into_keys().collect();
-            assert_eq!(copied, ["a.txt", "only", "only/deep"], "{archive:?}");
+            assert_eq!(copied, expected, "{archive:?}");
         }
         // A file that bears the name of the folder: the link goes, and nothing else.
         let archive = temp.path().join("taken.tar");
@@ -184,11 +191,13 @@ pub fn a_small_file_served_by_a_driver_is_no_link() {
             let content = contents(&output);
             assert_eq!(content["served.txt"], "content", "{name}");
             assert_eq!(content.len(), 3, "{name}");
-            // The data of a link still refuses the change.
+            // The data of a link make one, which a change keeps.
             let data = windows_link("b.txt");
             write_with_attributes(&archive, &[("l", 0x420, &data), members[1]]);
-            let refused = add_folder(&archive).unwrap_err();
-            assert_eq!(ArchiveHoldsLinks::from_message(&refused), Some("l"));
+            add_folder(&archive).unwrap();
+            let entries = listed(&archive, "");
+            let link = entries.iter().find(|entry| entry.name == "l").unwrap();
+            assert!(link.is_symlink, "{name}");
         }
     });
 }
@@ -277,8 +286,8 @@ pub fn a_selection_of_links_counts_them_alone() {
         let items = [
             File("a.txt", "a"),
             File("b.txt", "b"),
-            link("one", "a.txt"),
-            link("two", "b.txt"),
+            link("one", "../a.txt"),
+            link("two", "/b.txt"),
         ];
         let archive = temp.path().join("a.tar");
         write_tar(&archive, &items);

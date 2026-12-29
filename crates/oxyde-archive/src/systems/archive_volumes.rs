@@ -118,6 +118,7 @@ pub(crate) fn index_rar_set(
         password: secret.cloned(),
         volumes: files.later_sizes(),
         manifest_only: true,
+        repeats: false,
         limits,
     };
     let origin = Arc::new(path.to_path_buf());

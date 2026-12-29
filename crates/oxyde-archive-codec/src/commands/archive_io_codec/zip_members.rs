@@ -55,6 +55,30 @@ pub(super) fn described(archive: &mut Archive, index: usize) -> io::Result<Entry
     )
 }
 
+/// The first member of `members`, those of `archive`, whose name its directory gives again:
+/// the reader kept the last one in its place, and forgot the others.
+pub(super) fn repeated<'a>(archive: Archive, members: &'a [Entry]) -> io::Result<&'a Entry> {
+    const HEADER: usize = 46;
+    let mut next = archive.central_directory_start();
+    let metadata = archive.metadata();
+    let mut directory = archive.into_inner();
+    for (index, member) in members.iter().enumerate() {
+        let kept = metadata.entry(index).map_err(io::Error::other)?;
+        // Until then each record follows the one before.
+        if kept.central_header_start() != next {
+            return Ok(member);
+        }
+        let mut header = [0; HEADER];
+        directory.seek(SeekFrom::Start(next))?;
+        directory.read_exact(&mut header)?;
+        // The name, the extra field and the comment.
+        let lengths = header[28..34].chunks_exact(2);
+        let lengths = lengths.map(|it| u64::from(u16::from_le_bytes([it[0], it[1]])));
+        next += HEADER as u64 + lengths.sum::<u64>();
+    }
+    Err(invalid())
+}
+
 /// The folders of a whole manifest, those that only look like links included.
 pub(super) fn keep_real_folders(members: &mut [Entry]) {
     let folders: Vec<bool> = members
@@ -263,7 +287,7 @@ fn meta<R: Read>(index: usize, entry: &zip::read::ZipFile<'_, R>) -> io::Result<
         entry.size(),
     );
     set_special(&mut meta, member_attributes::zip_special(entry));
-    meta.mode = member_attributes::permissions(member_attributes::zip_mode(entry), entry.is_dir());
+    meta.mode = member_attributes::permissions(member_attributes::zip_mode(entry));
     meta.modified = zip_time::from_zip(entry);
     Ok(meta)
 }

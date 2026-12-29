@@ -1,7 +1,7 @@
 use super::*;
 
 fn left(names: &[&str]) -> LeftMembers {
-    let named = |name: &&str| (name.to_string(), MemberLeft::NotCopied);
+    let named = |name: &&str| (name.to_string(), MemberLeft::Special);
     LeftMembers::new(names.iter().map(named).collect())
 }
 

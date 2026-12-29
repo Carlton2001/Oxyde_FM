@@ -1327,6 +1327,7 @@ archive-limit-depth = Le traitement est arrêté : un chemin de l’archive dép
 archive-limit-time = Le traitement est arrêté : la durée maximale de { $limit } minutes a été atteinte. Les pauses ne sont pas comptées.
 archive-limit-decoded = Le traitement est arrêté : les données décompressées, en-têtes compris, dépassent { $limit }.
 archive-limit-open-files = Le traitement est arrêté : trop de fichiers et de dossiers devraient rester ouverts en même temps pour les archives (limite : { $limit }). Réessayez une fois les autres opérations terminées, ou avec moins d’éléments.
+archive-limit-link-targets = Le traitement est arrêté : les liens de l’archive contiennent en tout plus de { $limit } de chemins cibles.
 archive-source-changed = L’archive a changé pendant l’opération. Oxyde a arrêté l’opération et conservé la version actuelle de l’archive. Relancez l’opération depuis cette version.
 archive-read-only = Cette archive est en lecture seule : elle n’a pas été modifiée. Retirez la lecture seule dans ses propriétés, puis réessayez.
 
@@ -1582,8 +1583,8 @@ settings-cloud-roots-description = Afficher les espaces cloud enregistrés dans 
 trash-restore-summary = Restauration terminée : { $restored } élément(s) restauré(s), { $failed } en échec. Les autres éléments ont été traités. Consultez le journal pour le détail des erreurs.
 transfer-destination-changed = Des éléments de même nom sont arrivés dans la destination depuis vos réponses. Rien n’a été transféré. Relancez le transfert pour choisir ce qu’ils deviennent.
 delete-mount-not-entered = Un autre volume ou un dossier monté se trouve à { $path } : Oxyde n’y entre pas pour supprimer. Démontez-le d’abord.
-archive-link-refused = Oxyde ne peut pas mettre de lien dans une archive : { $path }. Rien n’a été modifié.
-archive-holds-links = Oxyde ne peut pas encore modifier une archive qui contient des liens ou des fichiers spéciaux, comme { $path }. Rien n’a été modifié.
+archive-link-refused = Oxyde ne peut pas mettre le lien { $path } dans une archive : elle ne peut pas enregistrer ce vers quoi il mène, par exemple un disque entier ou une application du Microsoft Store. Rien n’a été modifié.
+archive-holds-links = Oxyde ne peut pas modifier cette archive : elle y perdrait { $path } (fichier spécial, lien illisible ou nom en double). Rien n’a été modifié.
 archive-link-broken = Ce lien ne mène à rien dans l’archive.
 archive-link-folder = Ce lien mène à un dossier.
 archive-item-special = Cet élément est un tube, un socket ou un périphérique : il ne contient aucun fichier à ouvrir.
@@ -1595,8 +1596,8 @@ archive-left = { $count ->
 archive-left-others = Tout le reste est en place.
 archive-left-list = Éléments concernés
 archive-left-outside = { $count ->
-    [one] { $number } lien mène hors du dossier extrait, ou pourrait y mener : Oxyde ne le crée pas, pour que l’archive n’atteigne rien d’autre.
-   *[other] { $number } liens mènent hors du dossier extrait, ou pourraient y mener : Oxyde ne les crée pas, pour que l’archive n’atteigne rien d’autre.
+    [one] { $number } lien mène hors du dossier de destination, ou pourrait y mener : Oxyde ne le crée pas, pour que l’archive n’atteigne rien d’autre.
+   *[other] { $number } liens mènent hors du dossier de destination, ou pourraient y mener : Oxyde ne les crée pas, pour que l’archive n’atteigne rien d’autre.
     }
 archive-left-unreadable = { $count ->
     [one] { $number } lien n’a pas de cible lisible.
@@ -1611,8 +1612,8 @@ archive-left-name-taken = { $count ->
    *[other] { $number } liens portent le même nom qu’un autre élément de l’archive.
     }
 archive-left-right-missing = { $count ->
-    [one] Windows ne permet pas à ce compte de créer { $number } lien symbolique. Activez le mode développeur dans les Paramètres de Windows, puis extrayez de nouveau l’archive.
-   *[other] Windows ne permet pas à ce compte de créer { $number } liens symboliques. Activez le mode développeur dans les Paramètres de Windows, puis extrayez de nouveau l’archive.
+    [one] Windows ne permet pas à ce compte de créer { $number } lien symbolique. Activez le mode développeur dans les Paramètres de Windows, puis recommencez.
+   *[other] Windows ne permet pas à ce compte de créer { $number } liens symboliques. Activez le mode développeur dans les Paramètres de Windows, puis recommencez.
     }
 archive-left-not-held = { $count ->
     [one] Le disque de destination ne peut pas contenir { $number } lien symbolique : c’est le cas en FAT32 et en exFAT, et sur certains partages réseau.
@@ -1626,9 +1627,9 @@ archive-left-special = { $count ->
     [one] { $number } élément est un tube, un socket ou un périphérique, qu’Oxyde ne crée jamais.
    *[other] { $number } éléments sont des tubes, des sockets ou des périphériques, qu’Oxyde ne crée jamais.
     }
-archive-left-not-copied = { $count ->
-    [one] { $number } lien symbolique n’est pas copié hors de l’archive. Pour l’obtenir, extrayez l’archive entière.
-   *[other] { $number } liens symboliques ne sont pas copiés hors de l’archive. Pour les obtenir, extrayez l’archive entière.
+archive-left-no-return = { $count ->
+    [one] { $number } lien reste à sa place, avec son dossier : sa cible est un chemin complet ou peut mener hors de l’archive, et Oxyde ne pourrait pas le recréer à l’extraction.
+   *[other] { $number } liens restent à leur place, avec leur dossier : leur cible est un chemin complet ou peut mener hors de l’archive, et Oxyde ne pourrait pas les recréer à l’extraction.
     }
 
 grouping = Grouper par

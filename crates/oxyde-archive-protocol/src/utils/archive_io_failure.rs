@@ -28,8 +28,8 @@ pub fn error_frame(error: &crate::models::CommandError) -> Frame {
                 ArchiveLimitKind::Depth => FailureKind::Depth,
                 ArchiveLimitKind::Seconds => FailureKind::Seconds,
                 ArchiveLimitKind::Decoded => FailureKind::Decoded,
-                // The parent's own: a worker keeps no file.
-                ArchiveLimitKind::OpenFiles => FailureKind::Worker,
+                // The parent's own: a worker keeps no file, and no target.
+                ArchiveLimitKind::OpenFiles | ArchiveLimitKind::LinkTargets => FailureKind::Worker,
             },
             failure.limit,
         )
@@ -127,7 +127,7 @@ pub fn checked_failure(frame: &Frame, operation: &Operation) -> io::Error {
             Some(value) => value,
             None => return invalid(),
         },
-        ArchiveLimitKind::OpenFiles => return invalid(),
+        ArchiveLimitKind::OpenFiles | ArchiveLimitKind::LinkTargets => return invalid(),
     };
     if value.limit != expected || (value.kind == ArchiveLimitKind::SourceBytes && output.is_none())
     {

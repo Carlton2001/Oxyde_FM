@@ -480,6 +480,7 @@ mod tests {
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: crate::utils::archive_io_protocol::Limits {
                 entries: 1,

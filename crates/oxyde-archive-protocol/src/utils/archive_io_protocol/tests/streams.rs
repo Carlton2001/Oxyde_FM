@@ -10,6 +10,7 @@ fn start(format: Format, stream_name: Option<&str>) -> io::Result<()> {
             stream_name: stream_name.map(str::to_owned),
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: Limits {
                 entries: 1,
@@ -87,6 +88,20 @@ fn encoders_exist_for_writable_tar_codecs_only() {
 }
 
 #[test]
+fn only_a_whole_zip_tells_the_names_it_repeats() {
+    let start = |format, selected: Option<&str>| {
+        let json = format!(
+            r#"{{"kind":"Start","operation":{{"mode":"Decode","format":"{format}","source_size":1,"selected":{},"repeats":true,"limits":{{"entries":1,"bytes":1,"depth":1,"seconds":1,"decoded":1}}}}}}"#,
+            selected.map_or("null".into(), |name| format!("{name:?}")),
+        );
+        Frame::new(serde_json::from_str(&json).unwrap()).validate()
+    };
+    assert!(start("Zip", None).is_ok());
+    assert!(start("Zip", Some("a.txt")).is_err());
+    assert!(start("Tar", None).is_err());
+}
+
+#[test]
 fn only_a_rar_carries_volumes_or_asks_for_its_manifest_alone() {
     let start = |format, volumes: Vec<u64>, manifest_only, selected: Option<&str>| {
         Frame::new(Message::Start {
@@ -98,6 +113,7 @@ fn only_a_rar_carries_volumes_or_asks_for_its_manifest_alone() {
                 password: None,
                 volumes,
                 manifest_only,
+                repeats: false,
                 limits: Limits {
                     entries: 1,
                     bytes: 1,

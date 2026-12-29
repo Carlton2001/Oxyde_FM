@@ -53,6 +53,7 @@ fn broker_v2_preserves_binary_data_and_optional_passwords() {
             password: password.clone(),
             volumes: vec![],
             manifest_only: false,
+            repeats: false,
             limits,
         };
         let encode = Operation::Encode {

@@ -105,7 +105,12 @@ fn special(member: &rars::ArchiveMember) -> Option<(Special, Option<Vec<u8>>)> {
         let target = target.strip_prefix(br"\??\").unwrap_or(target);
         return Some(match target_text(target) {
             Some(target) if kind != Special::UnreadableLink => {
-                (kind, Some(target.as_bytes().to_vec()))
+                let mut target = target.to_owned();
+                // A symbolic link or a junction of Windows.
+                if matches!(link.redirection_type, 2 | 3) {
+                    target = archive_links::from_windows(target);
+                }
+                (kind, Some(target.into_bytes()))
             }
             _ => (Special::UnreadableLink, Some(Vec::new())),
         });
@@ -127,9 +132,9 @@ fn special(member: &rars::ArchiveMember) -> Option<(Special, Option<Vec<u8>>)> {
     }
 }
 
-fn permissions(meta: &rars::ArchiveMemberMeta, directory: bool) -> u32 {
+fn permissions(meta: &rars::ArchiveMemberMeta) -> u32 {
     let mode = (meta.attr_source() == rars::AttrSource::Unix).then_some(meta.file_attr as u32);
-    crate::utils::member_attributes::permissions(mode, directory)
+    crate::utils::member_attributes::permissions(mode)
 }
 
 /// Every member, for navigation and name search. Encrypted headers need the password.
@@ -308,7 +313,7 @@ fn entry(
         created: None,
         accessed: None,
         special: special.map(|(kind, _)| *kind),
-        mode: permissions(meta, directory),
+        mode: permissions(meta),
     };
     entry.validate()?;
     Ok(entry)

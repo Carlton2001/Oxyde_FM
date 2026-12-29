@@ -130,6 +130,7 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
         stream_name: None,
         volumes: Vec::new(),
         manifest_only: false,
+        repeats: false,
         password: None,
         limits: limits(),
     };
@@ -205,6 +206,7 @@ fn decode_fixture(format: Format, bytes: Vec<u8>, selected: &str, expected: &[u8
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: limits(),
         },
@@ -308,6 +310,7 @@ fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
         stream_name: None,
         volumes: Vec::new(),
         manifest_only: false,
+        repeats: false,
         password: None,
         limits: limits(),
     };
@@ -378,6 +381,7 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
                 stream_name: None,
                 volumes: Vec::new(),
                 manifest_only: false,
+                repeats: false,
                 password: None,
                 limits: limits(),
             },
@@ -496,6 +500,7 @@ fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
         stream_name: None,
         volumes: Vec::new(),
         manifest_only: false,
+        repeats: false,
         password: None,
         limits: limits(),
     };
@@ -785,6 +790,7 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
             stream_name: None,
             volumes: Vec::new(),
             manifest_only: false,
+            repeats: false,
             password: None,
             limits: limits(),
         },

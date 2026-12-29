@@ -1,6 +1,7 @@
 //! Encoder resources are the admitted source plan and one parent-owned private writer.
 use super::{
     archive_io::{controls, format, limits},
+    archive_members::Kept,
     compression_sources::Entry as Planned,
     file_ops::{FileOperation, FileOperationManager},
     path_parents::HeldParents,
@@ -9,9 +10,12 @@ use crate::{
     platform::platform,
     utils::{
         archive_io_protocol::{
-            encode_memory, invalid, Entry, Frame, Message, Operation, Quality, Timestamp, MAX_BLOCK,
+            encode_memory, invalid, Entry, Format, Frame, Limits, Message, Operation, Quality,
+            Special, Timestamp, MAX_BLOCK,
         },
+        archive_io_state::ExtractionState,
         archive_limits::ArchiveBudget,
+        archive_security::relative_archive_path,
     },
 };
 use std::{
@@ -26,6 +30,8 @@ use std::{
 struct Source {
     _parents: HeldParents,
     file: File,
+    /// Of a link, instead of the content of `file`.
+    target: Option<Vec<u8>>,
     entry: Entry,
     read: u64,
     active: bool,
@@ -44,6 +50,44 @@ pub(super) fn source_failure(error: io::Error) -> io::Error {
     error
 }
 
+/// What the archive tells of `planned`: what another one told of it, or its file.
+fn described(id: u64, planned: &Planned, file: &File, tar: bool) -> io::Result<Entry> {
+    let metadata = file.metadata()?;
+    let special = planned.link.as_ref().map(|(kind, _)| *kind);
+    let stamp =
+        |time: io::Result<std::time::SystemTime>| time.ok().map(Timestamp::from_system).transpose();
+    let mode = match (planned.kept, special) {
+        (Some(Kept { mode, .. }), _) if mode.is_some() || !tar => mode.unwrap_or(0),
+        (_, Some(_)) => 0o777,
+        // Windows has none: only a TAR must give some.
+        (None, None) if !tar && cfg!(windows) => 0,
+        _ => {
+            let mut header = tar::Header::new_gnu();
+            header.set_metadata(&metadata);
+            header.mode()? & 0o7777
+        }
+    };
+    let (modified, created, accessed) = match planned.kept {
+        Some(kept) => (kept.modified, kept.created, kept.accessed),
+        None => (
+            stamp(metadata.modified())?,
+            stamp(metadata.created())?,
+            stamp(metadata.accessed())?,
+        ),
+    };
+    Ok(Entry {
+        id,
+        name: planned.name.clone(),
+        directory: planned.source.is_dir(),
+        size: planned.size(),
+        mode,
+        special,
+        modified,
+        created,
+        accessed,
+    })
+}
+
 pub(super) fn run(
     path: &Path,
     entries: &[Planned],
@@ -59,9 +103,12 @@ pub(super) fn run(
     };
     let _io_cancellation = platform().watch_broker_io(budget.remaining()?, cancel, pause)?;
     let verify_tar = format(path)? == crate::utils::archive_io_protocol::Format::Tar;
+    // The others are read again whole when they hold links.
+    let verify_links = !verify_tar && entries.iter().any(|entry| entry.link.is_some());
     let mut expected_records = Vec::new();
+    let mut written = Vec::new();
     let raw = entries.iter().try_fold(0u64, |total, entry| {
-        total.checked_add(entry.source.size()).ok_or_else(invalid)
+        total.checked_add(entry.size()).ok_or_else(invalid)
     })?;
     // Deflate without a stored fallback grows incompressible data by up to one bit per
     // byte (5 % measured on executables): the bound follows the size, not a fixed margin.
@@ -107,7 +154,7 @@ pub(super) fn run(
         entries: entries.len() as u64,
         output_limit,
         memory: encode_memory(format),
-        password,
+        password: password.clone(),
         limits,
     };
     let mut source: Option<Source> = None;
@@ -138,44 +185,27 @@ pub(super) fn run(
                         }
                     }
                     let metadata = file.metadata()?;
-                    if metadata.is_dir() != planned.source.is_dir()
-                        || (!metadata.is_dir() && metadata.len() != planned.source.size())
+                    let link = planned.source.is_link();
+                    if !link
+                        && (metadata.is_dir() != planned.source.is_dir()
+                            || (!metadata.is_dir() && metadata.len() != planned.source.size()))
                     {
                         return Err(crate::models::error::SourceSelectionFailure::changed(
                             planned.source.path(),
                         ));
                     }
-                    let mut header = tar::Header::new_gnu();
-                    header.set_metadata(&metadata);
-                    let entry = Entry {
-                        id,
-                        name: planned.name.clone(),
-                        directory: metadata.is_dir(),
-                        size: planned.source.size(),
-                        mode: header.mode()? & 0o7777,
-                        special: None,
-                        modified: metadata
-                            .modified()
-                            .ok()
-                            .map(Timestamp::from_system)
-                            .transpose()?,
-                        created: metadata
-                            .created()
-                            .ok()
-                            .map(Timestamp::from_system)
-                            .transpose()?,
-                        accessed: metadata
-                            .accessed()
-                            .ok()
-                            .map(Timestamp::from_system)
-                            .transpose()?,
-                    };
+                    let entry = described(id, planned, &file, format.is_tar())?;
                     entry.validate()?;
+                    let target = planned.link.as_ref().map(|(_, target)| target.clone());
+                    if verify_links {
+                        written.push((entry.clone(), target.clone()));
+                    }
                     op.lock().unwrap().current_file =
                         Some(planned.source.path().to_string_lossy().into_owned());
                     source = Some(Source {
                         _parents: parents,
                         file,
+                        target,
                         entry: entry.clone(),
                         read: 0,
                         active: false,
@@ -208,14 +238,22 @@ pub(super) fn run(
                     {
                         return Err(invalid());
                     }
-                    source.file.seek(SeekFrom::Start(offset))?;
                     crate::utils::archive_mutation_test::checkpoint(
                         crate::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead,
                         source._parents.resolved_directory(),
                         path,
                     )?;
                     let mut data = vec![0; length as usize];
-                    source.file.read_exact(&mut data)?;
+                    match &source.target {
+                        // Checked against the size above, which is that of the target.
+                        Some(target) => {
+                            data.copy_from_slice(&target[offset as usize..][..length as usize])
+                        }
+                        None => {
+                            source.file.seek(SeekFrom::Start(offset))?;
+                            source.file.read_exact(&mut data)?;
+                        }
+                    }
                     if let Some(hash) = &mut source.hash {
                         hash.update(&data);
                     }
@@ -239,7 +277,7 @@ pub(super) fn run(
                             )?,
                             directory: entry.directory,
                             size: entry.size,
-                            special: None,
+                            special: entry.special,
                             mode: entry.mode,
                             modified: Some(
                                 entry
@@ -306,6 +344,114 @@ pub(super) fn run(
         if actual != expected_records {
             return Err(crate::utils::tar_fidelity::failure());
         }
+    }
+    if verify_links {
+        verify(format, &written, password, output, limits, budget, op)?;
+    }
+    Ok(())
+}
+
+/// Reads a new archive that holds links as any program would: each member must be there, with
+/// the kind, the permissions and the target it was given. Before it replaces another, or the
+/// links it stores leave the disk.
+fn verify(
+    format: Format,
+    written: &[(Entry, Option<Vec<u8>>)],
+    password: Option<crate::utils::archive_password::ArchiveSecret>,
+    output: &mut File,
+    limits: Limits,
+    budget: &ArchiveBudget,
+    op: &Arc<Mutex<FileOperation>>,
+) -> io::Result<()> {
+    let failure = crate::utils::tar_fidelity::failure;
+    let mut expected: HashMap<_, _> = written
+        .iter()
+        .map(|(entry, target)| Ok((relative_archive_path(&entry.name)?, (entry, target))))
+        .collect::<io::Result<_>>()?;
+    let size = output.metadata()?.len();
+    let limits = Limits {
+        seconds: budget.remaining()?.as_secs().saturating_add(1),
+        ..limits
+    };
+    let operation = Operation::Decode {
+        format,
+        source_size: size,
+        selected: None,
+        stream_name: None,
+        password,
+        volumes: Vec::new(),
+        manifest_only: false,
+        repeats: false,
+        limits,
+    };
+    let mut state = ExtractionState::new(limits, None, !format.is_tar())?;
+    let mut target = Vec::new();
+    let mut decoded = 0u64;
+    let started = Instant::now();
+    let active =
+        platform().run_archive_io_worker(operation, &controls(Some(op)), &mut |frame| {
+            frame.validate()?;
+            match &frame.message {
+                Message::Read {
+                    source: 0,
+                    offset,
+                    length,
+                } if *length as usize <= MAX_BLOCK
+                    && offset
+                        .checked_add(u64::from(*length))
+                        .is_some_and(|end| end <= size) =>
+                {
+                    let mut data = vec![0; *length as usize];
+                    output.seek(SeekFrom::Start(*offset))?;
+                    output.read_exact(&mut data)?;
+                    let offset = *offset;
+                    return Ok(Frame::data(Message::Bytes { source: 0, offset }, data));
+                }
+                Message::Decoded { bytes } => {
+                    decoded = decoded.saturating_add(*bytes);
+                    if decoded > limits.decoded {
+                        return Err(failure());
+                    }
+                }
+                message => {
+                    state.accept(&frame)?;
+                    match message {
+                        Message::Chunk { id, .. } if state.entry(*id)?.special.is_some() => {
+                            target.extend_from_slice(&frame.data);
+                        }
+                        Message::End { id } => {
+                            let read = state.entry(*id)?;
+                            let (entry, link) = expected
+                                .remove(&relative_archive_path(&read.name)?)
+                                .ok_or_else(failure)?;
+                            // One without permissions says nothing outside a TAR.
+                            let mode = if format.is_tar() || entry.mode & 0o777 != 0 {
+                                entry.mode
+                            } else {
+                                0
+                            };
+                            if (read.directory, read.size, read.special)
+                                != (entry.directory, entry.size, entry.special)
+                                || (read.mode != mode
+                                    && entry.special != Some(Special::WindowsLink))
+                                || std::mem::take(&mut target) != link.as_deref().unwrap_or(&[])
+                            {
+                                return Err(failure());
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Ok(Frame::new(Message::Ack {
+                pause: false,
+                turbo: false,
+            }))
+        })?;
+    budget.exclude_wait(started.elapsed().saturating_sub(active));
+    budget.check_time()?;
+    if !state.finished() || !expected.is_empty() {
+        return Err(failure());
     }
     Ok(())
 }

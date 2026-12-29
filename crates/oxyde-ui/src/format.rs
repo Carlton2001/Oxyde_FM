@@ -634,6 +634,11 @@ mod tests {
                 ),
                 (ArchiveLimitKind::Seconds, 120, "2".into()),
                 (
+                    ArchiveLimitKind::LinkTargets,
+                    16 * 1024 * 1024,
+                    format_size(16 * 1024 * 1024, false, true, language),
+                ),
+                (
                     ArchiveLimitKind::Decoded,
                     8 * 1024 * 1024 * 1024,
                     format_size(8 * 1024 * 1024 * 1024, false, true, language),
@@ -890,7 +895,7 @@ fn members_left(
                 MemberLeft::NotHeld => Message::ArchiveLeftNotHeld,
                 MemberLeft::TooLong => Message::ArchiveLeftTooLong,
                 MemberLeft::Special => Message::ArchiveLeftSpecial,
-                MemberLeft::NotCopied => Message::ArchiveLeftNotCopied,
+                MemberLeft::NoReturn => Message::ArchiveLeftNoReturn,
             };
             counted(message, *count).to_string()
         })
@@ -1310,12 +1315,14 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         ArchiveLimitKind::Seconds => Message::ArchiveLimitTime,
         ArchiveLimitKind::Decoded => Message::ArchiveLimitDecoded,
         ArchiveLimitKind::OpenFiles => Message::ArchiveLimitOpenFiles,
+        ArchiveLimitKind::LinkTargets => Message::ArchiveLimitLinkTargets,
     };
     let limit = match failure.kind {
         ArchiveLimitKind::Bytes
         | ArchiveLimitKind::SourceBytes
         | ArchiveLimitKind::EncodedBytes
-        | ArchiveLimitKind::Decoded => format_size(failure.limit, false, true, i18n.language()),
+        | ArchiveLimitKind::Decoded
+        | ArchiveLimitKind::LinkTargets => format_size(failure.limit, false, true, i18n.language()),
         ArchiveLimitKind::Seconds => format_number(failure.limit.div_ceil(60), i18n.language()),
         _ => format_number(failure.limit, i18n.language()),
     };

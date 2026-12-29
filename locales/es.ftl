@@ -1659,6 +1659,7 @@ archive-limit-depth = Procesamiento detenido: una ruta del archivo comprimido su
 archive-limit-time = Procesamiento detenido: se alcanzó el tiempo máximo de procesamiento activo de { $limit } minutos. Las pausas no cuentan.
 archive-limit-decoded = Procesamiento detenido: los datos descomprimidos, incluidas las cabeceras, superan { $limit }.
 archive-limit-open-files = Procesamiento detenido: habría que mantener abiertos demasiados archivos y carpetas a la vez para los archivos comprimidos (límite: { $limit }). Inténtelo de nuevo cuando terminen las demás operaciones o con menos elementos.
+archive-limit-link-targets = Procesamiento detenido: los enlaces del archivo comprimido contienen en total más de { $limit } de rutas de destino.
 archive-source-changed = El archivo comprimido cambió durante la operación. Oxyde detuvo la operación y conservó la versión actual del archivo. Repita la operación con esta versión.
 archive-read-only = Este archivo comprimido es de solo lectura: no se ha modificado. Quite la opción de solo lectura en sus propiedades e inténtelo de nuevo.
 
@@ -1914,8 +1915,8 @@ settings-cloud-roots-description = Mostrar las unidades en la nube registradas e
 trash-restore-summary = Restauración terminada: { $restored } elemento(s) restaurado(s), { $failed } fallido(s). Los demás elementos se procesaron. Consulte el registro para más detalles.
 transfer-destination-changed = Desde sus respuestas han aparecido en el destino elementos con el mismo nombre. No se ha transferido nada. Inicie de nuevo la transferencia para elegir qué hacer con ellos.
 delete-mount-not-entered = En { $path } hay otro volumen o una carpeta montada: Oxyde no entra en ella para eliminar. Desmóntela primero.
-archive-link-refused = Oxyde no puede incluir enlaces en un archivo comprimido: { $path }. No se ha modificado nada.
-archive-holds-links = Oxyde aún no puede modificar un archivo comprimido que contiene enlaces o archivos especiales, como { $path }. No se ha modificado nada.
+archive-link-refused = Oxyde no puede incluir el enlace { $path } en un archivo comprimido: este no puede guardar aquello a lo que lleva, por ejemplo una unidad entera o una aplicación de Microsoft Store. No se ha modificado nada.
+archive-holds-links = Oxyde no puede modificar este archivo comprimido: perdería { $path } (archivo especial, enlace ilegible o nombre duplicado). No se ha modificado nada.
 archive-link-broken = Este enlace no lleva a nada dentro del archivo comprimido.
 archive-link-folder = Este enlace lleva a una carpeta.
 archive-item-special = Este elemento es una tubería, un socket o un dispositivo: no contiene ningún archivo que abrir.
@@ -1927,8 +1928,8 @@ archive-left = { $count ->
 archive-left-others = Todo lo demás está en su sitio.
 archive-left-list = Elementos afectados
 archive-left-outside = { $count ->
-    [one] { $number } enlace lleva fuera de la carpeta extraída, o podría hacerlo: Oxyde no lo crea, para que el archivo comprimido no alcance nada más.
-   *[other] { $number } enlaces llevan fuera de la carpeta extraída, o podrían hacerlo: Oxyde no los crea, para que el archivo comprimido no alcance nada más.
+    [one] { $number } enlace lleva fuera de la carpeta de destino, o podría hacerlo: Oxyde no lo crea, para que el archivo comprimido no alcance nada más.
+   *[other] { $number } enlaces llevan fuera de la carpeta de destino, o podrían hacerlo: Oxyde no los crea, para que el archivo comprimido no alcance nada más.
     }
 archive-left-unreadable = { $count ->
     [one] { $number } enlace no tiene un destino legible.
@@ -1943,8 +1944,8 @@ archive-left-name-taken = { $count ->
    *[other] { $number } enlaces tienen el mismo nombre que otro elemento del archivo comprimido.
     }
 archive-left-right-missing = { $count ->
-    [one] Windows no permite a esta cuenta crear { $number } enlace simbólico. Active el modo de desarrollador en la Configuración de Windows y vuelva a extraer el archivo comprimido.
-   *[other] Windows no permite a esta cuenta crear { $number } enlaces simbólicos. Active el modo de desarrollador en la Configuración de Windows y vuelva a extraer el archivo comprimido.
+    [one] Windows no permite a esta cuenta crear { $number } enlace simbólico. Active el modo de desarrollador en la Configuración de Windows y vuelva a intentarlo.
+   *[other] Windows no permite a esta cuenta crear { $number } enlaces simbólicos. Active el modo de desarrollador en la Configuración de Windows y vuelva a intentarlo.
     }
 archive-left-not-held = { $count ->
     [one] El disco de destino no puede contener { $number } enlace simbólico: es el caso de FAT32 y exFAT, y de algunos recursos compartidos de red.
@@ -1958,9 +1959,9 @@ archive-left-special = { $count ->
     [one] { $number } elemento es una tubería, un socket o un dispositivo, que Oxyde nunca crea.
    *[other] { $number } elementos son tuberías, sockets o dispositivos, que Oxyde nunca crea.
     }
-archive-left-not-copied = { $count ->
-    [one] { $number } enlace simbólico no se copia fuera del archivo comprimido. Para obtenerlo, extraiga el archivo comprimido completo.
-   *[other] { $number } enlaces simbólicos no se copian fuera del archivo comprimido. Para obtenerlos, extraiga el archivo comprimido completo.
+archive-left-no-return = { $count ->
+    [one] { $number } enlace se queda en su sitio, con su carpeta: su destino es una ruta completa o puede llevar fuera del archivo comprimido, y Oxyde no podría volver a crearlo al extraer.
+   *[other] { $number } enlaces se quedan en su sitio, con su carpeta: su destino es una ruta completa o puede llevar fuera del archivo comprimido, y Oxyde no podría volver a crearlos al extraer.
     }
 
 grouping = Agrupar por

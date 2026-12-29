@@ -1321,6 +1321,7 @@ archive-limit-depth = Processing stopped: an archive path exceeds { $limit } lev
 archive-limit-time = Processing stopped: the maximum active processing time of { $limit } minutes was reached. Pauses do not count.
 archive-limit-decoded = Processing stopped: decompressed data, including headers, exceeds { $limit }.
 archive-limit-open-files = Processing stopped: too many files and folders would have to stay open at once for archives (limit: { $limit }). Try again once the other operations have finished, or with fewer items.
+archive-limit-link-targets = Processing stopped: the links of the archive hold more than { $limit } of target paths in total.
 archive-source-changed = The archive changed during the operation. Oxyde stopped the operation and preserved the current archive. Retry the operation using this version.
 archive-read-only = This archive is read-only: it was not changed. Turn off Read-only in its properties, then try again.
 
@@ -1576,8 +1577,8 @@ settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
 transfer-destination-changed = Items with the same names have appeared in the destination since you answered. Nothing has been transferred. Start the transfer again to choose what becomes of them.
 delete-mount-not-entered = Another volume or a mounted folder is at { $path }: Oxyde does not enter it to delete. Unmount it first.
-archive-link-refused = Oxyde cannot put links into an archive: { $path }. Nothing has been changed.
-archive-holds-links = Oxyde cannot change an archive that contains links or special files yet, such as { $path }. Nothing has been changed.
+archive-link-refused = Oxyde cannot put the link { $path } into an archive: an archive cannot store what it leads to, such as a whole drive or a Microsoft Store app. Nothing has been changed.
+archive-holds-links = Oxyde cannot change this archive: it would lose { $path } (a special file, an unreadable link or a duplicate name). Nothing has been changed.
 archive-link-broken = This link leads to nothing in the archive.
 archive-link-folder = This link leads to a folder.
 archive-item-special = This item is a pipe, a socket or a device: it holds no file to open.
@@ -1589,8 +1590,8 @@ archive-left = { $count ->
 archive-left-others = Everything else is in place.
 archive-left-list = Items concerned
 archive-left-outside = { $count ->
-    [one] { $number } link leads outside the extracted folder, or could: Oxyde does not create it, so that an archive reaches nothing else.
-   *[other] { $number } links lead outside the extracted folder, or could: Oxyde does not create them, so that an archive reaches nothing else.
+    [one] { $number } link leads outside the destination folder, or could: Oxyde does not create it, so that an archive reaches nothing else.
+   *[other] { $number } links lead outside the destination folder, or could: Oxyde does not create them, so that an archive reaches nothing else.
     }
 archive-left-unreadable = { $count ->
     [one] { $number } link has no readable target.
@@ -1605,8 +1606,8 @@ archive-left-name-taken = { $count ->
    *[other] { $number } links have the same name as another item of the archive.
     }
 archive-left-right-missing = { $count ->
-    [one] Windows does not let this account create { $number } symbolic link. Turn on Developer Mode in Windows Settings, then extract the archive again.
-   *[other] Windows does not let this account create { $number } symbolic links. Turn on Developer Mode in Windows Settings, then extract the archive again.
+    [one] Windows does not let this account create { $number } symbolic link. Turn on Developer Mode in Windows Settings, then try again.
+   *[other] Windows does not let this account create { $number } symbolic links. Turn on Developer Mode in Windows Settings, then try again.
     }
 archive-left-not-held = { $count ->
     [one] The destination disk cannot hold { $number } symbolic link: this is the case with FAT32 and exFAT, and on some network shares.
@@ -1620,9 +1621,9 @@ archive-left-special = { $count ->
     [one] { $number } item is a pipe, a socket or a device, which Oxyde never creates.
    *[other] { $number } items are pipes, sockets or devices, which Oxyde never creates.
     }
-archive-left-not-copied = { $count ->
-    [one] { $number } symbolic link is not copied out of the archive. To get it, extract the whole archive.
-   *[other] { $number } symbolic links are not copied out of the archive. To get them, extract the whole archive.
+archive-left-no-return = { $count ->
+    [one] { $number } link stays where it is, with its folder: its target is a full path or may lead out of the archive, and Oxyde could not create it again when extracting.
+   *[other] { $number } links stay where they are, with their folder: their target is a full path or may lead out of the archive, and Oxyde could not create them again when extracting.
     }
 
 grouping = Group by

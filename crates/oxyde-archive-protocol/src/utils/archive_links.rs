@@ -36,49 +36,98 @@ fn absolute(target: &str) -> bool {
             && matches!(bytes.get(2), None | Some(b'/' | b'\\')))
 }
 
-fn parts(path: &str) -> impl DoubleEndedIterator<Item = &str> {
-    path.split(['/', '\\'])
+/// Between the names of a member, whatever system wrote them.
+const EITHER: &[char] = &['/', '\\'];
+/// Between those of a target, as this system reads it: `\` is an ordinary character elsewhere.
+const HERE: &[char] = if cfg!(windows) { EITHER } else { &['/'] };
+
+fn parts<'a>(
+    path: &'a str,
+    separators: &'static [char],
+) -> impl DoubleEndedIterator<Item = &'a str> {
+    path.split(separators)
         .filter(|part| !part.is_empty() && *part != ".")
 }
 
-/// The target a link at `member` may keep, with `/` between names, or None when following it
-/// could leave the folder the archive is extracted to.
+/// The target a link at `member` may keep, on Windows with `/` between names, or None when
+/// following it could leave the folder the archive is extracted to.
 ///
 /// `..` only counts before any name. The folders that hold the link are made by the
 /// extraction, so these first steps lead where they are counted. After a name, which may
 /// itself be a link, `..` would lead beside that link's target instead.
+///
+/// Outside Windows a `\` stays as it is, in a name that no member bears. On a volume or a share
+/// of Windows the same link may be read with a `\` that separates: it must stay inside then too.
 pub fn confined_target(member: &Path, target: &str) -> Option<String> {
     let target = target_text(target.as_bytes())?;
     // Windows records it twice in the data of the link.
     if absolute(target) || (cfg!(windows) && target.encode_utf16().count() > MAX_REPARSE / 5) {
         return None;
     }
-    let mut above = member.components().count().checked_sub(1)?;
+    let above = member.components().count().checked_sub(1)?;
+    if ![HERE, EITHER]
+        .into_iter()
+        .all(|separators| stays_inside(above, target, separators))
+    {
+        return None;
+    }
+    Some(if cfg!(windows) {
+        target.replace('\\', "/")
+    } else {
+        target.to_owned()
+    })
+}
+
+/// Whether `target` stays below the folder `above` levels over the one that holds its link.
+fn stays_inside(mut above: usize, target: &str, separators: &'static [char]) -> bool {
     let mut named = false;
-    for part in parts(target) {
+    for part in parts(target, separators) {
         if part == ".." {
-            if named {
-                return None;
+            if named || above == 0 {
+                return false;
             }
-            above = above.checked_sub(1)?;
+            above -= 1;
         } else if cfg!(windows) && windows_unsafe(part) {
-            return None;
+            return false;
         } else {
             named = true;
         }
     }
-    Some(target.replace('\\', "/"))
+    true
 }
 
 /// The target of a Windows link (symbolic link, junction, link of WSL), from the data its
-/// file system records, which 7-Zip keeps as the content of the member.
+/// file system records, which 7-Zip keeps as the content of the member. As this system writes
+/// it: with `/` between names elsewhere.
 pub fn reparse_target(data: &[u8]) -> Option<String> {
+    let text = reparse_text(data)?;
+    Some(if data.starts_with(&WSL.to_le_bytes()) {
+        text
+    } else {
+        from_windows(text)
+    })
+}
+
+/// A target that Windows wrote, as this system writes it.
+pub fn from_windows(target: String) -> String {
+    if cfg!(windows) {
+        target
+    } else {
+        target.replace('\\', "/")
+    }
+}
+
+/// The mark of a link of WSL, whose target is that of a Linux link.
+pub const WSL: u32 = 0xA000_001D;
+
+/// The same as Windows records it.
+pub fn reparse_text(data: &[u8]) -> Option<String> {
     let number = |at: usize| Some(u16::from_le_bytes(*data.get(at..)?.first_chunk()?) as usize);
     let names = match u32::from_le_bytes(*data.first_chunk()?) {
         0xA000_000C => 20,
         0xA000_0003 => 16,
         // WSL: a version, then the text.
-        0xA000_001D => return target_text(data.get(12..)?).map(str::to_owned),
+        WSL => return target_text(data.get(12..)?).map(str::to_owned),
         _ => return None,
     };
     let name = |at: usize| {
@@ -148,10 +197,10 @@ struct Member {
 const ROOT: usize = 0;
 
 /// The next name of `path`, which keeps what follows.
-fn next_part<'a>(path: &mut &'a str) -> Option<&'a str> {
+fn next_part<'a>(path: &mut &'a str, separators: &'static [char]) -> Option<&'a str> {
     loop {
-        let rest = path.trim_start_matches(['/', '\\']);
-        let end = rest.find(['/', '\\']).unwrap_or(rest.len());
+        let rest = path.trim_start_matches(separators);
+        let end = rest.find(separators).unwrap_or(rest.len());
         let (part, after) = rest.split_at(end);
         *path = after;
         match part {
@@ -184,7 +233,7 @@ impl Tree {
     }
 
     fn add(&mut self, path: &str, node: Node) {
-        let mut names: Vec<&str> = parts(path).collect();
+        let mut names: Vec<&str> = parts(path, EITHER).collect();
         let Some(last) = names.pop() else {
             return;
         };
@@ -239,7 +288,7 @@ impl Tree {
         let mut rest = path;
         loop {
             let before = rest;
-            let part = next_part(&mut rest);
+            let part = next_part(&mut rest, EITHER);
             if counted && !self.step(before, rest) {
                 return None;
             }
@@ -285,13 +334,14 @@ impl Tree {
 
     /// Where `path` leads, following each link met, its last name included.
     pub fn resolve(&self, path: &str) -> Resolved {
-        // The end of `path`, then of the target of each link followed on the way.
-        let mut left = vec![path];
+        // The end of `path`, then of the target of each link followed on the way, and what
+        // separates their names.
+        let mut left = vec![(path, EITHER)];
         let mut found = ROOT;
         let mut hops = 0;
-        while let Some(rest) = left.last_mut() {
+        while let Some((rest, separators)) = left.last_mut() {
             let before = *rest;
-            let part = next_part(rest);
+            let part = next_part(rest, separators);
             if !self.step(before, rest) {
                 return Resolved::Nowhere;
             }
@@ -314,7 +364,11 @@ impl Tree {
             let path = || self.members[member].path.clone();
             match &self.members[member].node {
                 Node::Folder => found = member,
-                Node::File(_) if left.iter().all(|rest| parts(rest).next().is_none()) => {
+                Node::File(_)
+                    if left
+                        .iter()
+                        .all(|(rest, separators)| parts(rest, separators).next().is_none()) =>
+                {
                     return Resolved::File(path())
                 }
                 Node::File(_) | Node::Other | Node::HardLink(_) => return Resolved::Nowhere,
@@ -324,7 +378,7 @@ impl Tree {
                     if hops > MAX_HOPS || absolute(target) {
                         return Resolved::Nowhere;
                     }
-                    left.push(target);
+                    left.push((target, HERE));
                 }
             }
         }

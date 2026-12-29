@@ -36,27 +36,13 @@ fn names(archive: &Path) -> Vec<String> {
 const DOCUMENTS: [&str; 3] = ["Documents/", "Documents/sub/", "Documents/sub/data.txt"];
 
 #[::core::prelude::v1::test]
-fn a_link_kept_for_old_programs_stays_out_of_the_archive_and_any_other_is_refused() {
+fn a_link_kept_for_old_programs_stays_out_of_the_archive() {
     let root = tempfile::tempdir().unwrap();
     let folder = documents(root.path());
     let archive = root.path().join("documents.zip");
-    let compress = || {
-        FileOperationManager::perform_compress(
-            &operation(),
-            vec![folder.clone()],
-            Some(archive.clone()),
-        )
-    };
-    compress().unwrap();
+    FileOperationManager::perform_compress(&operation(), vec![folder], Some(archive.clone()))
+        .unwrap();
     assert_eq!(names(&archive), DOCUMENTS);
-    std::fs::remove_file(&archive).unwrap();
-    junction(&folder.join("sub/link"), &root.path().join("outside"));
-    let error = compress().unwrap_err();
-    assert!(
-        crate::models::error::ArchiveLinkRefusal::from_message(&error).is_some(),
-        "{error}"
-    );
-    assert!(!archive.exists());
 }
 
 #[::core::prelude::v1::test]

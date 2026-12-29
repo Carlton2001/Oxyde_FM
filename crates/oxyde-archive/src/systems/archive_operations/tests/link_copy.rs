@@ -1,22 +1,21 @@
 use super::*;
-use std::os::unix::fs::symlink;
+use std::os::unix::{ffi::OsStrExt, fs::symlink};
 fn linked_folder(root: &Path) -> (PathBuf, PathBuf) {
     let source = root.join("source");
-    let outside = root.join("outside");
     std::fs::create_dir_all(&source).unwrap();
-    std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(source.join("data.txt"), b"data").unwrap();
-    std::fs::write(outside.join("witness"), b"outside").unwrap();
-    symlink("data.txt", source.join("to-file")).unwrap();
-    symlink(&outside, source.join("to-folder")).unwrap();
-    symlink("missing", source.join("broken")).unwrap();
+    symlink(
+        std::ffi::OsStr::from_bytes(b"caf\xe9"),
+        source.join("not-text"),
+    )
+    .unwrap();
     let target = root.join("target");
     std::fs::create_dir(&target).unwrap();
     (source, target)
 }
 
 #[::core::prelude::v1::test]
-fn compressing_links_is_refused_before_any_archive_exists() {
+fn a_target_that_is_no_text_is_refused_before_any_archive_exists() {
     let root = tempfile::tempdir().unwrap();
     let (source, target) = linked_folder(root.path());
     let archive = target.join("source.zip");

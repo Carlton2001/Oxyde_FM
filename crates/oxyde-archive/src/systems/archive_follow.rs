@@ -66,7 +66,7 @@ impl Reads<'_> {
             None,
             // The open cache keeps the file itself, for as long as programs use it.
             super::output_durability::Durability::Kept,
-            super::archive_links::LinkPolicy::Refuse,
+            super::archive_links::LinkPolicy::Tell,
         )
         .map(|decoded| decoded.selected)
         .map_err(|e| e.to_string())
