@@ -14,6 +14,10 @@ pub enum FailedStep {
     Move,
     /// It was copied, and its source stays.
     Removal,
+    /// Its deletion for good, once the others are gone.
+    Deletion,
+    /// Its way to the Recycle Bin, once the others are gone.
+    Recycling,
 }
 
 /// An item that failed, for the user to decide.
@@ -35,6 +39,13 @@ pub struct FailedItem {
     pub anyway: bool,
     /// The user's rights refuse it, and an administrator could do it: the system would ask.
     pub administrator: bool,
+    /// Asked to go to the trash, it goes for good instead.
+    pub skips_trash: bool,
+    /// The items a deletion asks about at once: the names of the first ones, below the folder
+    /// they were selected in.
+    pub names: Vec<String>,
+    /// How many there are in all, zero when only `source` is concerned.
+    pub count: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

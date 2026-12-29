@@ -87,6 +87,21 @@ pub(super) fn target(link: &File, metadata: &Metadata) -> Option<io::Result<Link
     }
 }
 
+/// Whether a volume is mounted at this folder, rather than another folder shown there.
+pub(super) fn is_volume(folder: &File) -> io::Result<bool> {
+    // The tag, two lengths and the places of two names come before the first one.
+    const NAME: usize = 16;
+    let Some(target) = target(folder, &folder.metadata()?).transpose()? else {
+        return Ok(false);
+    };
+    let volume: Vec<u8> = r"\??\Volume{"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let name = target.data().get(NAME..).unwrap_or_default();
+    Ok(name.starts_with(&volume))
+}
+
 /// Whether a reparse point is an ordinary file whose content a driver or its server gives:
 /// deduplicated, kept elsewhere.
 pub(super) fn is_served(file: &File) -> bool {

@@ -42,7 +42,7 @@ pub(crate) fn render_delete_confirmation(
                 if let Some(pending) = this.pending_trash_delete.take() {
                     if confirm {
                         match pending.target {
-                            DeleteTarget::Files { permanent } => {
+                            DeleteTarget::Files { permanent, .. } => {
                                 this.queue_trash_delete(pending.paths, permanent, cx)
                             }
                             DeleteTarget::TrashItems { .. } => {
@@ -139,6 +139,23 @@ fn delete_body(pending: &PendingDelete, tone: confirmation::Tone, cx: &App) -> D
             cx.i18n().text_with_args(Message::DeleteMore, &args),
             theme,
         ));
+    }
+    if matches!(
+        pending.target,
+        DeleteTarget::Files {
+            administered: true,
+            ..
+        }
+    ) {
+        details.push(
+            div()
+                .mt(rems(0.25))
+                .child(confirmation::detail(
+                    cx.i18n().text(Message::AdministratorNoTrash),
+                    theme,
+                ))
+                .into_any_element(),
+        );
     }
     if !pending.permanent_prompt {
         details.push(

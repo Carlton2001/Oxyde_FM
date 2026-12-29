@@ -1,4 +1,5 @@
 //! Restore the selected payload itself; never overwrite or retry a guessed name.
+use super::{Administrator, AdministratorError, FileIdentity, ProtectedChange};
 use crate::{
     models::error::{TrashRestoreFailure, TrashRestoreIssue},
     systems::path_parents::HeldParents,
@@ -133,7 +134,8 @@ impl Selection {
             _source_parents: parents,
         })
     }
-    fn restore(self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
+    /// Whether it has the rights of its folder again.
+    fn restore(self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<bool> {
         checkpoint()?;
         self.destination
             .rename(&self.payload, &self.source, &self.original, false)
@@ -145,27 +147,103 @@ impl Selection {
                         TrashRestoreIssue::Unavailable
                     },
                     &self.original,
-                    format!("stage=rename_payload: {error:?}"),
+                    // Its code tells a missing right, for an administrator to try.
+                    format!("stage=rename_payload: {error}"),
                 )
             })?;
-        // Restoration has succeeded. Failure of sidecar cleanup must not report
-        // that the payload is still in the bin or trigger another name-based move.
-        if let Err(error) =
-            super::platform().remove_copied_file(&self.metadata, &self.metadata_path)
+        forget(&self.metadata, &self.metadata_path);
+        let rights = super::windows_inherited_rights::inherit(self.payload, &self.destination);
+        if let Err(error) = &rights {
+            log::warn!(target: "oxyde::trash_restore", "stage=rights path={:?} error={error}", self.original);
+        }
+        Ok(rights.is_ok())
+    }
+    /// Whether the user may not put it back.
+    fn closed(&self, closed: &dyn Fn(ProtectedChange<'_>) -> bool) -> bool {
+        let Some(folder) = self.original.parent() else {
+            return false;
+        };
+        closed(match self.payload.metadata() {
+            Ok(metadata) if metadata.is_dir() => ProtectedChange::AddFolder { folder },
+            _ => ProtectedChange::AddFile { folder },
+        })
+    }
+    /// As `restore`, where only an administrator may put it back.
+    fn restore_as(self, side: &dyn Administrator) -> Result<(), String> {
+        let wanted = self
+            .destination
+            .resolved_path(&self.original)
+            .map_err(|error| error.to_string())?;
+        let found = |path: &Path, parents: &HeldParents| -> io::Result<Option<FileIdentity>> {
+            match super::platform().track_source_item(parents.directory(), path) {
+                Ok(file) => super::platform().file_identity(&file).map(Some),
+                Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+                Err(error) => Err(error),
+            }
+        };
+        let conflict = || {
+            let detail = "stage=administrator: the name is taken";
+            failure(TrashRestoreIssue::Conflict, &self.original, detail).to_string()
+        };
+        let unavailable =
+            |error: io::Error| failure(TrashRestoreIssue::Unavailable, &self.original, error);
+        let destination = &self.destination;
+        if found(&wanted, destination)
+            .map_err(|error| unavailable(error).to_string())?
+            .is_some()
         {
-            log::warn!(
-                "Restored {}, but trash metadata remains: {error}",
-                self.original.display()
+            return Err(conflict());
+        }
+        let proof = super::platform()
+            .file_identity(&self.payload)
+            .map_err(|error| unavailable(error).to_string())?;
+        // Held for a rename, it shares none with Windows.
+        drop(self.payload);
+        let made = match side.restore(&self.source, &wanted) {
+            // Its last answer never came, but the item is there.
+            Err(AdministratorError::Lost(detail)) if matches!(found(&wanted, destination), Ok(Some(found)) if found == proof) =>
+            {
+                log::warn!(target: "oxyde::trash_restore", "stage=administrator restored without an answer: {detail}");
+                wanted.clone()
+            }
+            Err(AdministratorError::Failed(error)) => return Err(unavailable(error).to_string()),
+            Err(error) => return Err(error.to_string()),
+            Ok(made) => made,
+        };
+        if made.file_name() != wanted.file_name() {
+            // Taken meanwhile, and numbered by Windows: it goes back to the bin.
+            side.restore(&made, &self.source)
+                .map_err(|error| error.to_string())?;
+            return Err(conflict());
+        }
+        // Between the two, only the user could have put another item in their own bin.
+        if !matches!(found(&wanted, destination), Ok(Some(found)) if found == proof) {
+            return Err(
+                unavailable(io::Error::other("not found once restored as administrator"))
+                    .to_string(),
             );
         }
+        forget(&self.metadata, &self.metadata_path);
         Ok(())
+    }
+}
+/// Restoration has succeeded. Failure of sidecar cleanup must not report that the payload is
+/// still in the bin or trigger another name-based move.
+fn forget(metadata: &File, path: &Path) {
+    if let Err(error) = super::platform().remove_copied_file(metadata, path) {
+        log::warn!(
+            "Restored, but trash metadata {} remains: {error}",
+            path.display()
+        );
     }
 }
 /// Selections held at once. Each keeps files and two parent chains open, and
 /// thousands would cross the handle threshold that refuses parser workers.
 const BATCH: usize = 64;
 
+/// An error about `Rights` comes once all the items are back.
 pub(super) fn restore(items: Vec<trash::TrashItem>) -> Result<(), String> {
+    let mut kept = None;
     // Preflight every selected pair before starting a batch, without keeping
     // the checks open. Each chunk is checked again just before its moves, and
     // each native rename remains exclusive if a destination appears meanwhile.
@@ -179,16 +257,44 @@ pub(super) fn restore(items: Vec<trash::TrashItem>) -> Result<(), String> {
             .collect::<io::Result<Vec<_>>>()
             .map_err(|error| error.to_string())?;
         for item in selected {
-            item.restore(&mut || Ok(()))
+            let original = item.original.clone();
+            let rights = item
+                .restore(&mut || Ok(()))
                 .map_err(|error| error.to_string())?;
+            if !rights {
+                kept.get_or_insert(original);
+            }
         }
     }
-    Ok(())
+    kept.map_or(Ok(()), |path| Err(without_rights(&path)))
 }
 
+/// What is said of an item that came back with rights of the bin.
+fn without_rights(path: &Path) -> String {
+    let detail = "the rights of its folder could not be given";
+    failure(TrashRestoreIssue::Rights, path, detail).to_string()
+}
+
+pub(super) fn restore_item_as(
+    item: &trash::TrashItem,
+    side: &dyn Administrator,
+) -> Result<(), String> {
+    Selection::new(item)
+        .map_err(|error| error.to_string())?
+        .restore_as(side)
+}
+
+/// An administrator, and whether the user's rights refuse a change it could make.
+type Agreed<'a> = (
+    &'a dyn Administrator,
+    &'a dyn Fn(ProtectedChange<'_>) -> bool,
+);
+
+/// Tells the journal which items are back, and which without all the rights of their folder.
 pub(super) fn restore_history(
     items: Vec<trash::TrashItem>,
     journal: &[crate::models::transaction::HistoryDeletedItem],
+    agreed: Option<Agreed<'_>>,
 ) -> Result<(), String> {
     use crate::models::error::history_delete_failure as history_failure;
     use crate::models::transaction::HistoryDeletedItem;
@@ -207,9 +313,14 @@ pub(super) fn restore_history(
     };
     let mut selected = Vec::new();
     for entry in journal.iter().filter(|entry| !entry.is_restored()) {
-        entry
+        let identity = entry
             .identity
             .ok_or_else(|| history_failure(&entry.path, false).to_string())?;
+        // Put back by an administrator whose answer never came.
+        if at_home(Path::new(&entry.path), identity) {
+            entry.set_restored(true);
+            continue;
+        }
         let mut matching = Vec::new();
         for item in items
             .iter()
@@ -232,12 +343,27 @@ pub(super) fn restore_history(
             prepared.push((entry, selection));
         }
         for (entry, item) in prepared {
-            item.restore(&mut || Ok(()))
-                .map_err(|error| error.to_string())?;
+            let rights = match agreed.filter(|(_, closed)| item.closed(closed)) {
+                // The Shell gives the rights of the folder itself.
+                Some((side, _)) => item.restore_as(side).map(|()| true)?,
+                None => item
+                    .restore(&mut || Ok(()))
+                    .map_err(|error| error.to_string())?,
+            };
+            entry.set_rights_left(!rights);
             entry.set_restored(true);
         }
     }
     Ok(())
+}
+
+/// Whether the item recorded as `identity` is at `path`.
+fn at_home(path: &Path, identity: crate::models::transaction::HistoryFileIdentity) -> bool {
+    let found = HeldParents::new(path).and_then(|parents| {
+        let path = parents.resolved_path(path)?;
+        super::platform().track_source_item(parents.directory(), &path)
+    });
+    found.is_ok_and(|found| identity.matches(&found).unwrap_or(false))
 }
 
 #[cfg(test)]
@@ -330,8 +456,12 @@ mod tests {
         let saved = fixture._root.path().join("original-payload");
         fs::rename(&fixture.source, &saved).unwrap();
         fs::write(&fixture.source, b"selected contents").unwrap();
-        let error =
-            restore_history(vec![fixture.item.clone()], std::slice::from_ref(&entry)).unwrap_err();
+        let error = restore_history(
+            vec![fixture.item.clone()],
+            std::slice::from_ref(&entry),
+            None,
+        )
+        .unwrap_err();
         assert_eq!(
             crate::models::error::HistoryDeleteFailure::from_message(&error),
             Some(true)
@@ -352,6 +482,7 @@ mod tests {
         restore_history(
             vec![other, first.item.clone()],
             std::slice::from_ref(&entry),
+            None,
         )
         .unwrap();
         assert!(entry.is_restored());
@@ -367,8 +498,12 @@ mod tests {
         let entries = [journal(&first), journal(&second)];
         let clone = entries.clone();
         fs::write(&second.original, b"independent contents").unwrap();
-        let error =
-            restore_history(vec![first.item.clone(), second.item.clone()], &entries).unwrap_err();
+        let error = restore_history(
+            vec![first.item.clone(), second.item.clone()],
+            &entries,
+            None,
+        )
+        .unwrap_err();
         assert_eq!(
             TrashRestoreFailure::from_message(&error),
             Some(TrashRestoreIssue::Conflict)
@@ -378,13 +513,122 @@ mod tests {
         second.preserved();
         assert_eq!(fs::read(&second.original).unwrap(), b"independent contents");
         fs::remove_file(&second.original).unwrap();
-        restore_history(vec![first.item.clone(), second.item.clone()], &clone).unwrap();
+        restore_history(vec![first.item.clone(), second.item.clone()], &clone, None).unwrap();
         assert!(entries
             .iter()
             .all(crate::models::transaction::HistoryDeletedItem::is_restored));
         assert_eq!(fs::read(&first.original).unwrap(), b"selected contents");
         assert_eq!(fs::read(&second.original).unwrap(), b"selected contents");
-        restore_history(Vec::new(), &entries).unwrap();
+        restore_history(Vec::new(), &entries, None).unwrap();
+    }
+    #[test]
+    fn an_administrator_puts_back_the_very_item_and_nothing_over_another() {
+        let side = super::super::windows_administrator::unelevated_side();
+        let refused = |_: ProtectedChange<'_>| true;
+        let allowed = |_: ProtectedChange<'_>| false;
+        let fixture = Fixture::new("notes.txt", 2);
+        let entry = journal(&fixture);
+        let restore = |closed: &dyn Fn(ProtectedChange<'_>) -> bool| {
+            restore_history(
+                vec![fixture.item.clone()],
+                std::slice::from_ref(&entry),
+                Some((&*side, closed)),
+            )
+        };
+        fs::write(&fixture.original, b"independent contents").unwrap();
+        let error = restore(&refused).unwrap_err();
+        assert_eq!(
+            TrashRestoreFailure::from_message(&error),
+            Some(TrashRestoreIssue::Conflict)
+        );
+        fixture.preserved();
+        assert!(!entry.is_restored());
+        assert_eq!(
+            fs::read(&fixture.original).unwrap(),
+            b"independent contents"
+        );
+        fs::remove_file(&fixture.original).unwrap();
+        restore(&refused).unwrap();
+        assert!(entry.is_restored());
+        assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
+        assert!(!fixture.source.exists() && !fixture.sidecar.exists());
+
+        // Where the user may, their own rights do it.
+        let own = Fixture::new("own.txt", 2);
+        restore_history(
+            vec![own.item.clone()],
+            &[journal(&own)],
+            Some((&*side, &allowed)),
+        )
+        .unwrap();
+        assert_eq!(fs::read(&own.original).unwrap(), b"selected contents");
+    }
+    #[test]
+    fn an_administrator_puts_back_a_folder_with_what_it_holds() {
+        let side = super::super::windows_administrator::unelevated_side();
+        let fixture = Fixture::new("folder", 2);
+        fs::remove_file(&fixture.source).unwrap();
+        fs::create_dir(&fixture.source).unwrap();
+        fs::write(fixture.source.join("inside.txt"), b"inside").unwrap();
+        fixture.select().restore_as(&*side).unwrap();
+        assert_eq!(
+            fs::read(fixture.original.join("inside.txt")).unwrap(),
+            b"inside"
+        );
+        assert!(!fixture.source.exists() && !fixture.sidecar.exists());
+    }
+    /// Puts back what it is given, then stops answering.
+    struct Lost(std::sync::Arc<dyn Administrator>);
+    impl Administrator for Lost {
+        fn restore(&self, item: &Path, path: &Path) -> Result<PathBuf, AdministratorError> {
+            self.0.restore(item, path)?;
+            Err(AdministratorError::Lost("no answer".into()))
+        }
+        fn create_folder(&self, _: &Path) -> Result<PathBuf, AdministratorError> {
+            unreachable!()
+        }
+        fn create_file(&self, _: &Path, _: Option<&Path>) -> Result<PathBuf, AdministratorError> {
+            unreachable!()
+        }
+        fn rename(&self, _: &Path, _: &Path, _: bool) -> Result<PathBuf, AdministratorError> {
+            unreachable!()
+        }
+        fn remove_empty_folder(&self, _: &Path) -> Result<(), AdministratorError> {
+            unreachable!()
+        }
+        fn copy_files(
+            &self,
+            _: Vec<super::super::ProtectedCopy>,
+            _: &std::sync::Arc<super::super::BatchControl>,
+        ) -> Vec<super::super::BatchOutcome> {
+            unreachable!()
+        }
+        fn remove_files(
+            &self,
+            _: Vec<super::super::ProtectedRemoval>,
+            _: &std::sync::Arc<super::super::BatchControl>,
+        ) -> Vec<super::super::BatchOutcome> {
+            unreachable!()
+        }
+        fn replace_file(&self, _: &Path, _: &Path) -> Result<(), AdministratorError> {
+            unreachable!()
+        }
+    }
+    #[test]
+    fn an_item_put_back_without_an_answer_is_restored() {
+        let side = Lost(super::super::windows_administrator::unelevated_side());
+        let fixture = Fixture::new("notes.txt", 2);
+        fixture.select().restore_as(&side).unwrap();
+        assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
+        assert!(!fixture.source.exists() && !fixture.sidecar.exists());
+
+        // Told too late: the next Undo finds it there.
+        let late = Fixture::new("late.txt", 2);
+        let entry = journal(&late);
+        fs::rename(&late.source, &late.original).unwrap();
+        restore_history(vec![late.item.clone()], std::slice::from_ref(&entry), None).unwrap();
+        assert!(entry.is_restored());
+        assert_eq!(fs::read(&late.original).unwrap(), b"selected contents");
     }
     #[test]
     fn native_restore_preserves_object_streams_and_shortcut_names_in_both_formats() {
@@ -628,7 +872,7 @@ mod tests {
             .collect();
         let recorded: Vec<_> = entries.iter().map(journal).collect();
         let items = entries.iter().map(|fixture| fixture.item.clone()).collect();
-        restore_history(items, &recorded).unwrap();
+        restore_history(items, &recorded, None).unwrap();
         assert!(recorded
             .iter()
             .all(crate::models::transaction::HistoryDeletedItem::is_restored));

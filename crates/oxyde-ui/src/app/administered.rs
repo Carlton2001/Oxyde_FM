@@ -1,12 +1,12 @@
 //! Rename, New folder, New file, their Undo and Redo, and the Undo of a copy or a move where
-//! the user's rights do not reach: once refused, Oxyde asks whether to continue as
+//! the user's rights do not reach, and what the Recycle Bin gives back there: once refused, Oxyde asks whether to continue as
 //! administrator, in the window the action comes from, then the system asks in its own way.
 use super::new_item::NewItem;
 use super::*;
 use crate::i18n::Language;
 use crate::platform::{Administrator, AdministratorError};
 use oxyde_core::models::CommandError;
-use oxyde_fs::commands::administered::{self, AdministeredEntry, Replay};
+use oxyde_fs::commands::administered::{self, AdministeredEntry, ClosedItem, Replay};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ pub(crate) enum AdministeredWork {
         entry: AdministeredEntry,
         replay: Replay,
     },
+    /// Out of the Recycle Bin; never empty.
+    Restore { items: Vec<ClosedItem> },
 }
 
 pub(crate) struct AdministratorPrompt {
@@ -53,7 +55,10 @@ pub(crate) enum RenameConsent {
 enum Done {
     Renamed,
     Created(super::new_item::Created),
-    Replayed,
+    /// What came back without all the rights its folder gives.
+    Replayed(Vec<PathBuf>),
+    /// How many are back, then what stays in the bin and why.
+    Restored(usize, Vec<(PathBuf, AdministratorError)>),
 }
 
 impl AdministeredWork {
@@ -63,7 +68,30 @@ impl AdministeredWork {
             Self::Rename { old, .. } => oxyde_core::utils::path_text::decode(old),
             Self::Create { folder, .. } => PathBuf::from(folder),
             Self::Replay { entry, .. } => entry.item.clone(),
+            Self::Restore { items } => items
+                .first()
+                .map(ClosedItem::original_path)
+                .unwrap_or_default(),
         }
+    }
+
+    pub(crate) fn count(&self) -> usize {
+        match self {
+            Self::Restore { items } => items.len(),
+            _ => 1,
+        }
+    }
+
+    /// The folder to show: None where the items have several.
+    pub(crate) fn place(&self) -> Option<PathBuf> {
+        let folder = self.folder();
+        let elsewhere = match self {
+            Self::Restore { items } => items
+                .iter()
+                .any(|item| item.original_path().parent() != Some(&*folder)),
+            _ => false,
+        };
+        (!elsewhere).then_some(folder)
     }
 
     pub(crate) fn folder(&self) -> PathBuf {
@@ -99,7 +127,22 @@ impl AdministeredWork {
                 .create_as_administrator(Path::new(folder), language, side)
                 .map(Done::Created),
             Self::Replay { entry, replay } => {
-                administered::replay(history, &entry.id, *replay, side).map(|()| Done::Replayed)
+                administered::replay(history, &entry.id, *replay, side).map(Done::Replayed)
+            }
+            Self::Restore { items } => {
+                let mut failures = Vec::new();
+                for item in items {
+                    match item.put_back(side) {
+                        Ok(()) => {}
+                        // Another item may have better luck.
+                        Err(
+                            error
+                            @ (AdministratorError::Failed(_) | AdministratorError::Refused(_)),
+                        ) => failures.push((item.original_path(), error)),
+                        Err(error) => return Err(error),
+                    }
+                }
+                Ok(Done::Restored(items.len() - failures.len(), failures))
             }
         }
     }
@@ -192,6 +235,7 @@ impl OxydeApp {
             }
             // The entry stays the last one until it is answered.
             AdministeredWork::Replay { .. } => self.history_operation_in_progress = true,
+            AdministeredWork::Restore { .. } => self.trash_busy = true,
             AdministeredWork::Create { .. } => {}
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -235,6 +279,7 @@ impl OxydeApp {
                 }
             }
             AdministeredWork::Replay { .. } => self.history_operation_in_progress = false,
+            AdministeredWork::Restore { .. } => self.trash_busy = false,
             AdministeredWork::Create { .. } => {}
         }
     }
@@ -356,16 +401,44 @@ impl OxydeApp {
                     .is_some_and(|(_, named, _)| *named == path)
                     .then(|| NamingAgreement::new(path, side, NAMING, cx));
             }
-            (AdministeredWork::Replay { replay, .. }, _) => {
+            (AdministeredWork::Replay { replay, .. }, done) => {
                 self.history_operation_in_progress = false;
                 let message = match replay {
                     Replay::Undo => Message::ToastUndo,
                     Replay::Redo => Message::ToastRedo,
                 };
-                self.toast(ToastKind::Success, message, String::new(), 0, cx);
+                match done {
+                    Done::Replayed(rights) if !rights.is_empty() => {
+                        self.tell_rights_left(&rights, cx)
+                    }
+                    _ => self.toast(ToastKind::Success, message, String::new(), 0, cx),
+                }
                 self.refresh_all_tabs(cx);
             }
-            (AdministeredWork::Create { .. }, _) => {}
+            (AdministeredWork::Restore { .. }, Done::Restored(restored, failures)) => {
+                self.leave_administered(&work);
+                if let Some((path, error)) = failures.first() {
+                    let reason = crate::format::error_detail(&error.to_string(), cx.i18n());
+                    let path = path.to_string_lossy();
+                    let detail = trash_settings::restore_summary(
+                        restored,
+                        failures.len(),
+                        &format!("{path}\n{reason}"),
+                        cx,
+                    );
+                    self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
+                } else {
+                    self.toast(
+                        ToastKind::Success,
+                        Message::ToastRestored,
+                        String::new(),
+                        restored,
+                        cx,
+                    );
+                }
+                self.refresh_all_tabs(cx);
+            }
+            (AdministeredWork::Create { .. } | AdministeredWork::Restore { .. }, _) => {}
         }
     }
 
@@ -394,7 +467,10 @@ impl OxydeApp {
             other => CommandError::Other(other.to_string()),
         };
         // Stopped midway, the folders say what was done.
-        let replayed = matches!(work, AdministeredWork::Replay { .. });
+        let replayed = matches!(
+            work,
+            AdministeredWork::Replay { .. } | AdministeredWork::Restore { .. }
+        );
         if replayed || unnamed || message == Some(Message::AdministratorLost) {
             self.refresh_all_tabs(cx);
         }
@@ -413,7 +489,7 @@ impl OxydeApp {
                     self.toast(ToastKind::Error, Message::ToastFailed, text, 0, cx);
                 }
             }
-            AdministeredWork::Create { .. } => {
+            AdministeredWork::Create { .. } | AdministeredWork::Restore { .. } => {
                 let detail = text.unwrap_or_else(|| error.to_string());
                 self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
             }

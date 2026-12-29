@@ -398,6 +398,9 @@ pub(super) fn ask(
             retry: true,
             anyway: waiting.anyway,
             administrator: false,
+            skips_trash: false,
+            names: Vec::new(),
+            count: 0,
         };
         (
             locked.questions.clone(),

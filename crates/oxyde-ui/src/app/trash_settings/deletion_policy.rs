@@ -113,7 +113,9 @@ impl OxydeApp {
             return false;
         };
         let tab = pane.active_tab();
-        if tab.selected_paths.is_empty() {
+        if self.administrator_deletes_for_good(pane_id, &tab.path) {
+            true
+        } else if tab.selected_paths.is_empty() {
             self.trash_delete_policy.for_path(&tab.path)
         } else {
             tab.selected_paths
@@ -123,35 +125,71 @@ impl OxydeApp {
     }
 }
 
+/// What becomes of a selection to delete.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Deletion {
+    /// One item at least can be recycled.
+    Recycled,
+    /// Every volume deletes permanently by setting, or has no Recycle Bin at all (share,
+    /// SUBST, removable drive).
+    Permanent,
+    /// So do they, or only an administrator can delete there, whose deletions are permanent.
+    Administered,
+}
+
 /// Refresh the warning from Windows immediately before showing confirmation.
 /// Keep the captured selection and Shift intent independent of the current pane.
-/// True when no selected item can be recycled: its volume deletes permanently
-/// by setting, or has no Recycle Bin at all (share, SUBST, removable drive).
-pub(super) fn selection_deletes_permanently(paths: &[String]) -> bool {
-    let mut roots = std::collections::HashMap::new();
-    !paths.is_empty()
+/// `administrator` tells whether one can be asked for. Blocking.
+pub(super) fn deletion_of(paths: &[String], administrator: bool) -> Deletion {
+    let platform = crate::platform::platform();
+    let administrator = administrator && !platform.administrator_recycles();
+    let needs_one = |path: &String| {
+        let item = std::path::Path::new(path);
+        administrator
+            && platform.administrator_reach(crate::platform::ProtectedChange::Remove { item })
+    };
+    let mut administered = false;
+    let mut volumes = volume_policy();
+    let permanent = !paths.is_empty()
         && paths.iter().all(|path| {
-            // A phone has no trash its protocol could use.
-            if crate::platform::platform().is_portable_path(path) {
-                return true;
+            volumes(path) || {
+                let needed = needs_one(path);
+                administered |= needed;
+                needed
             }
-            // Windows decides per drive; elsewhere the item's own path says which mount it is on.
-            let root = if cfg!(windows) {
-                let Some(root) = std::path::Path::new(path).ancestors().last() else {
-                    return false;
-                };
-                root.to_string_lossy().into_owned()
-            } else {
-                path.clone()
+        });
+    match (permanent, administered) {
+        (false, _) => Deletion::Recycled,
+        (true, false) => Deletion::Permanent,
+        (true, true) => Deletion::Administered,
+    }
+}
+
+/// Whether the volume of a path deletes permanently, each asked once.
+fn volume_policy() -> impl FnMut(&String) -> bool {
+    let mut roots = std::collections::HashMap::new();
+    move |path| {
+        // A phone has no trash its protocol could use.
+        if crate::platform::platform().is_portable_path(path) {
+            return true;
+        }
+        // Windows decides per drive; elsewhere the item's own path says which mount it is on.
+        let root = if cfg!(windows) {
+            let Some(root) = std::path::Path::new(path).ancestors().last() else {
+                return false;
             };
-            *roots.entry(root.clone()).or_insert_with(|| {
-                let platform = crate::platform::platform();
-                !platform.has_recycle_bin(std::path::Path::new(&root))
-                    || platform
-                        .recycle_bin_config(root)
-                        .is_ok_and(|config| config.nuke_on_delete)
-            })
+            root.to_string_lossy().into_owned()
+        } else {
+            path.clone()
+        };
+        *roots.entry(root.clone()).or_insert_with(|| {
+            let platform = crate::platform::platform();
+            !platform.has_recycle_bin(std::path::Path::new(&root))
+                || platform
+                    .recycle_bin_config(root)
+                    .is_ok_and(|config| config.nuke_on_delete)
         })
+    }
 }
 
 #[cfg(all(test, target_os = "windows"))]

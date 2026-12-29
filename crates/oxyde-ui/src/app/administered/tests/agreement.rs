@@ -94,6 +94,41 @@ fn an_agreement_ends_by_itself() {
 }
 
 #[::core::prelude::v1::test]
+fn a_restoration_declined_or_left_without_an_answer_frees_the_trash() {
+    with_app(|app, cx| {
+        let window = main_window(app, 1, cx);
+        let work = AdministeredWork::Restore { items: Vec::new() };
+        app.ask_administrator(work.clone(), Some(window), cx);
+        assert!(app.trash_busy);
+        app.answer_administrator(false, cx);
+        assert!(!app.trash_busy);
+        assert!(app.toasts.is_empty());
+        app.ask_administrator(work.clone(), Some(window), cx);
+        app.report_administered(work, AdministratorError::Lost("no answer".into()), cx);
+        assert!(!app.trash_busy);
+        let told = cx.i18n().text(Message::AdministratorLost).to_string();
+        assert!(app.toasts.iter().any(|toast| toast.detail.contains(&told)));
+    });
+}
+
+#[::core::prelude::v1::test]
+fn a_restoration_says_what_stays_in_the_bin_and_why() {
+    with_app(|app, cx| {
+        let work = AdministeredWork::Restore { items: Vec::new() };
+        app.trash_busy = true;
+        let refused = AdministratorError::Refused("5".into());
+        let left = vec![(PathBuf::from("kept.txt"), refused)];
+        app.finish_administered(work, Done::Restored(2, left), Arc::new(Side), cx);
+        assert!(!app.trash_busy);
+        let why = cx.i18n().text(Message::AdministratorRefused).to_string();
+        let [toast] = app.toasts.as_slice() else {
+            panic!("one report");
+        };
+        assert!(toast.detail.contains("kept.txt") && toast.detail.contains(&why));
+    });
+}
+
+#[::core::prelude::v1::test]
 fn an_undo_that_got_no_answer_frees_the_history_and_says_so() {
     with_app(|app, cx| {
         let window = main_window(app, 1, cx);

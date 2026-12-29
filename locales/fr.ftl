@@ -1356,6 +1356,7 @@ redo-move-incomplete = Le déplacement a été interrompu et certains éléments
 undo-recovery-incomplete = L’annulation a été interrompue et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers ont été conservés pour récupération. Vérifiez ces emplacements avant de réessayer : { $detail }.
 undo-staged-output-retained = Opération annulée, mais certaines copies n’ont pas pu être supprimées (un autre programme les utilise peut-être). Supprimez-les vous-même : { $detail }
 undo-left-in-trash = Opération annulée, mais certains éléments restent dans la { -trash } : rien ne prouve que ceux qui s’y trouvent sont ceux qui ont été supprimés. Restaurez-les vous-même depuis la { -trash } : { $detail }
+restore-rights-left = Restauré, mais les droits d’accès donnés par le dossier n’ont pas pu être remis partout : d’autres comptes peuvent ne plus y avoir accès, ou des programmes pouvoir y écrire. Vérifiez les droits de : { $detail }
 preview-unavailable = Impossible de charger cet aperçu. Essayez d’ouvrir le fichier directement.
 preview-image-limit = Cette image dépasse les limites de l’aperçu. Le fichier reste accessible.
 preview-animation-static = Aperçu fixe : l’animation dépasse les limites de l’aperçu.
@@ -1453,6 +1454,7 @@ shell-delete-in-use = Un fichier est utilisé par un autre programme. Fermez-le,
 shell-delete-access-denied = Accès refusé. Vous n’avez pas les droits nécessaires pour supprimer cet élément.
 shell-delete-not-recyclable = Windows ne peut pas mettre cet élément dans la { -trash } : il a été conservé. Utilisez la suppression définitive pour le supprimer.
 shell-delete-destroyed = Windows a supprimé cet élément définitivement au lieu de le mettre dans la { -trash }. Il ne pourra pas être restauré.
+shell-delete-not-in-bin = Cet élément a quitté son dossier, mais il n’est pas dans votre { -trash } : il a été supprimé définitivement, ou il est dans celle d’un autre compte. Annuler ne peut pas le ramener.
 delete-batch-failed = { $failed } élément(s) sur { $total } n’ont pas pu être supprimés.
 delete-items-left = { $count ->
     [one] { $number } élément n’a pas pu être supprimé.
@@ -1512,6 +1514,20 @@ administrator-lost = L’action s’est interrompue. Vérifiez le contenu du dos
 administrator-unnamed = Windows n’a pas indiqué le nom que porte maintenant cet élément. Il se trouve peut-être ici : { $path }, ou sous ce nom suivi d’un numéro.
 administrator-transfer-lost = L’action en tant qu’administrateur s’est interrompue. Une copie incomplète de cet élément peut rester dans la destination.
 administrator-whole = Votre accord vaudra pour toute l’opération.
+administrator-undo-delete = Annuler cette suppression demande les droits d’administrateur.
+administrator-restore = { $count ->
+    [one] Remettre « { $name } » à sa place demande les droits d’administrateur.
+   *[other] Remettre ces { $number } éléments à leur place demande les droits d’administrateur.
+    }
+administrator-recycle = { $count ->
+    [one] Mettre cet élément à la { -trash } demande les droits d’administrateur.
+   *[other] Mettre ces { $number } éléments à la { -trash } demande les droits d’administrateur.
+    }
+administrator-delete = { $count ->
+    [one] Supprimer définitivement cet élément demande les droits d’administrateur.
+   *[other] Supprimer définitivement ces { $number } éléments demande les droits d’administrateur.
+    }
+administrator-no-trash = Ce qu’un administrateur supprime ne va pas dans votre { -trash }.
 transfer-failed-title = Opération interrompue
 transfer-failed-heading = L’opération n’a pas pu aboutir.
 prepare-failed-title = Préparation impossible

@@ -19,6 +19,9 @@ Each selected item goes back to its original path independently; the notice name
 - Nothing is overwritten, and a missing original folder is not recreated. Restoring asks no question: to replace or [keep both](operations.md#keep-both), cut the item and paste it in its folder.
 - Linux: a no-replace rename, then the `.trashinfo` and the KDE `directorysizes` entry are removed. Restoring across file systems is refused.
 - Windows: the payload is moved back after its parents are held and checked (`windows_trash_restore.rs`); a guessed name is never retried.
+- Windows: the bin replaced the inherited rights of the item and of all it holds by its own, for the user alone. Once back, they inherit from their folder again (`windows_inherited_rights.rs`): about 0.7 s for 10,000 files. Rights given to an item itself stay, what inherits nothing is left alone, and no link is followed.
+- What could not be given back is told (`TrashRestoreIssue::Rights`). An item cut from the Trash and pasted keeps the bin's rights.
+- Windows: items whose folder is closed to the user, as those [recycled as administrator](administrator.md#deletions), are asked about once the others are back (`ClosedItem`). Declined, they stay in the bin.
 
 ## Emptying and permanent deletion
 

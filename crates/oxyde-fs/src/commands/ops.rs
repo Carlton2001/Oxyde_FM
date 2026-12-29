@@ -301,12 +301,15 @@ fn recycle_history_paths(paths: Vec<PathBuf>) -> Result<(), CommandError> {
 }
 
 /// A completed undo, with the staged copies it could not remove afterwards
-/// (an antivirus holding them open, for example), and the deleted items left in
-/// the Recycle Bin because their identity was not recorded.
+/// (an antivirus holding them open, for example), the deleted items left in the
+/// Recycle Bin because their identity was not recorded, and those whose rights were
+/// not put back.
 pub struct UndoReport {
     pub transaction: Option<Transaction>,
     pub retained: Vec<PathBuf>,
     pub left_in_trash: Vec<PathBuf>,
+    /// Back without all the rights their folder gives.
+    pub rights_left: Vec<PathBuf>,
 }
 
 pub async fn undo_last_action(
@@ -320,7 +323,7 @@ pub async fn undo_last_action(
 pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoReport, CommandError> {
     let mut retained = Vec::new();
     #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
-    let mut left_in_trash = Vec::new();
+    let (mut left_in_trash, mut rights_left) = (Vec::new(), Vec::new());
     let Some(operation) = history
         .begin_undo()
         .map_err(|error| CommandError::Other(error.to_string()))?
@@ -329,6 +332,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             transaction: None,
             retained,
             left_in_trash,
+            rights_left,
         });
     };
     let mut transaction = Some(operation.transaction().clone());
@@ -368,7 +372,8 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             TransactionType::Delete => {
                 #[cfg(target_os = "windows")]
                 {
-                    left_in_trash = crate::systems::history_delete::undo(&tx.details)?;
+                    let undone = crate::systems::history_delete::undo(&tx.details)?;
+                    (left_in_trash, rights_left) = (undone.left, undone.rights);
                 }
                 #[cfg(not(target_os = "windows"))]
                 match crate::systems::linux_trash_history::journal(&tx.details) {
@@ -413,6 +418,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
         transaction,
         retained,
         left_in_trash,
+        rights_left,
     })
 }
 

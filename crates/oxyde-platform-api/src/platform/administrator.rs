@@ -1,6 +1,6 @@
 //! What an administrator may do in a folder the user cannot write in, once the system has
-//! asked. The elevated side only creates, copies, renames and removes: Oxyde, with the user's
-//! rights, decides, checks the outcome and keeps the history.
+//! asked. The elevated side only creates, copies, renames, recycles and removes: Oxyde, with
+//! the user's rights, decides, checks the outcome and keeps the history.
 use super::{DirectoryAttributes, LinkTarget};
 use std::fs::File;
 use std::io;
@@ -12,11 +12,26 @@ use std::time::{Duration, SystemTime};
 /// A change the user's rights may refuse.
 #[derive(Debug, Clone, Copy)]
 pub enum ProtectedChange<'a> {
-    AddFile { folder: &'a Path },
-    AddFolder { folder: &'a Path },
-    AddLink { folder: &'a Path },
-    Rename { item: &'a Path },
-    Remove { item: &'a Path },
+    AddFile {
+        folder: &'a Path,
+    },
+    AddFolder {
+        folder: &'a Path,
+    },
+    AddLink {
+        folder: &'a Path,
+    },
+    Rename {
+        item: &'a Path,
+    },
+    Remove {
+        item: &'a Path,
+    },
+    /// A folder the user may remove, to recycle whole for what it holds, which they may not.
+    /// The caller knows it was refused.
+    RemoveHolder {
+        item: &'a Path,
+    },
 }
 
 impl<'a> ProtectedChange<'a> {
@@ -26,9 +41,142 @@ impl<'a> ProtectedChange<'a> {
             Self::AddFile { folder } | Self::AddFolder { folder } | Self::AddLink { folder } => {
                 Some(folder)
             }
-            Self::Rename { item } | Self::Remove { item } => item.parent(),
+            Self::Rename { item } | Self::Remove { item } | Self::RemoveHolder { item } => {
+                item.parent()
+            }
         }
     }
+
+    /// The item whose name goes.
+    pub fn taken(&self) -> Option<&'a Path> {
+        match *self {
+            Self::Rename { item } | Self::Remove { item } | Self::RemoveHolder { item } => {
+                Some(item)
+            }
+            Self::AddFile { .. } | Self::AddFolder { .. } | Self::AddLink { .. } => None,
+        }
+    }
+}
+
+/// Folders this computer or its user does not work without, and those above them: no
+/// administrator is asked to delete, move or rename them. What they hold is not concerned. Goes
+/// by the name alone: `leads_to_system_folder` before a change.
+pub fn is_system_folder(path: &Path) -> bool {
+    path.parent().is_none() || takes_one_of(named(), &spelled(path))
+}
+
+/// Whether `is_system_folder` is true of something in `folder`.
+pub fn holds_system_folder(folder: &Path) -> bool {
+    holds_one_of(named(), &spelled(folder))
+}
+
+/// As `is_system_folder`, under whatever name the folder is given. A link to one is only a
+/// link. Blocking.
+pub fn leads_to_system_folder(path: &Path) -> bool {
+    static FOLDERS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    if is_system_folder(path) {
+        return true;
+    }
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let Ok(folder) = std::fs::canonicalize(folder) else {
+        return false;
+    };
+    let folders = FOLDERS.get_or_init(|| {
+        let real = named().iter().filter_map(|it| it.canonicalize().ok());
+        let real = real.map(|it| spelled(&it));
+        named().iter().cloned().chain(real).collect()
+    });
+    if !holds_one_of(folders, &spelled(&folder)) {
+        return false;
+    }
+    let entry = folder.join(name);
+    let itself = match std::fs::symlink_metadata(&entry) {
+        // Windows may know it under a short name too.
+        Ok(found) if !found.is_symlink() => entry.canonicalize().unwrap_or(entry),
+        _ => entry,
+    };
+    takes_one_of(folders, &spelled(&itself))
+}
+
+fn takes_one_of(folders: &[PathBuf], path: &Path) -> bool {
+    folders.iter().any(|folder| folder.starts_with(path))
+}
+
+fn holds_one_of(folders: &[PathBuf], path: &Path) -> bool {
+    let below = |folder: &PathBuf| folder != path && folder.starts_with(path);
+    folders.iter().any(below)
+}
+
+/// The folders, as `spelled` writes them.
+fn named() -> &'static [PathBuf] {
+    static FOLDERS: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+    FOLDERS.get_or_init(|| {
+        let folders = listed().into_iter().filter(|folder| folder.is_absolute());
+        folders.map(|folder| spelled(&folder)).collect()
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn spelled(path: &Path) -> PathBuf {
+    super::hardware_paths::plain_path(path)
+        .trim_end_matches(['\\', '/'])
+        .to_lowercase()
+        .into()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spelled(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+#[cfg(target_os = "windows")]
+fn listed() -> Vec<PathBuf> {
+    let named = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    let windows = named("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+    let users = windows.parent().map(|drive| drive.join("Users"));
+    let own = [
+        "ProgramFiles",
+        "ProgramFiles(x86)",
+        "ProgramW6432",
+        "ProgramData",
+        "USERPROFILE",
+    ];
+    let own = own.into_iter().filter_map(named);
+    let system = ["System32", "SysWOW64", "WinSxS"].map(|name| windows.join(name));
+    own.chain(users).chain(system).chain([windows]).collect()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn listed() -> Vec<PathBuf> {
+    const FOLDERS: [&str; 23] = [
+        "/bin",
+        "/boot",
+        "/dev",
+        "/efi",
+        "/etc",
+        "/home",
+        "/lib",
+        "/lib32",
+        "/lib64",
+        "/nix",
+        "/proc",
+        "/root",
+        "/run",
+        "/sbin",
+        "/sys",
+        "/usr",
+        "/usr/bin",
+        "/usr/lib",
+        "/usr/lib32",
+        "/usr/lib64",
+        "/usr/sbin",
+        "/var",
+        "/var/lib",
+    ];
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    FOLDERS.map(PathBuf::from).into_iter().chain(home).collect()
 }
 
 #[derive(Debug)]
@@ -100,7 +248,7 @@ pub struct ProtectedCopy {
     pub path: PathBuf,
 }
 
-/// A file or a link to remove as administrator: `file` proves which. Opened by the caller, it
+/// An item to remove or recycle as administrator: `file` proves which. Opened by the caller, it
 /// must share its deletion.
 #[derive(Clone)]
 pub struct ProtectedRemoval {
@@ -194,6 +342,23 @@ pub trait Administrator: Send + Sync {
         files: Vec<ProtectedRemoval>,
         control: &Arc<BatchControl>,
     ) -> Vec<BatchOutcome>;
+    /// Sends items to the user's Recycle Bin, folders whole, once each is found to be the one
+    /// proved; as `copy_files` for the outcomes, whose paths are those in the bin. Only where
+    /// `administrator_recycles`.
+    fn recycle(
+        &self,
+        items: Vec<ProtectedRemoval>,
+        _control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let refused = || io::Error::from(io::ErrorKind::Unsupported).into();
+        let outcomes = items.iter().map(|_| BatchOutcome::Failed(refused()));
+        outcomes.collect()
+    }
+    /// Moves an item of the Recycle Bin back, and returns its path, numbered as
+    /// `create_folder`.
+    fn restore(&self, _item: &Path, _path: &Path) -> Result<PathBuf, AdministratorError> {
+        Err(io::Error::from(io::ErrorKind::Unsupported).into())
+    }
     /// The one call that replaces: `path` takes the name `destination`, in the same folder.
     fn replace_file(&self, path: &Path, destination: &Path) -> Result<(), AdministratorError>;
     /// Creates a link, never followed. Only where `AddLink` is in reach.
@@ -217,3 +382,7 @@ pub trait Administrator: Send + Sync {
         Err(io::Error::from(io::ErrorKind::PermissionDenied).into())
     }
 }
+
+#[cfg(test)]
+#[path = "administrator/tests/system_folders.rs"]
+mod tests;

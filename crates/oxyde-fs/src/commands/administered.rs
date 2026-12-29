@@ -1,7 +1,7 @@
-//! New folder, New file and Rename where the user's rights do not reach, done by the
-//! `Administrator` the system granted. Everything but the effect itself keeps the user's
-//! rights: the choice of the names, the proof of the item, the check of what was done, and the
-//! history. Blocking.
+//! New folder, New file and Rename where the user's rights do not reach, and the Undo of what
+//! was done there, by the `Administrator` the system granted. Everything but the effect itself
+//! keeps the user's rights: the choice of the names, the proof of the item, the check of what
+//! was done, and the history. Blocking.
 use crate::models::error::{
     CaseOnlyRenameIgnored, HistoryIdentityIssue, HistoryRenameFailure, NewFolderHistoryFailure,
     NewFolderHistoryIssue,
@@ -11,6 +11,8 @@ use crate::models::transaction::{HistoryFileIdentity, TransactionType};
 use crate::models::{CommandError, HistoryManager, Transaction, TransactionDetails};
 use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
 use crate::systems::administered_undo::{Reach, Undo};
+#[cfg(target_os = "windows")]
+use crate::systems::history_delete;
 use crate::systems::item_rename::same_case_only_entry;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::path_text;
@@ -130,6 +132,53 @@ pub fn rename(
     Ok(now)
 }
 
+/// An item of the Recycle Bin whose own folder is closed to the user, not to an administrator.
+#[derive(Clone)]
+pub struct ClosedItem(trash::TrashItem);
+
+impl ClosedItem {
+    /// None where `error`, met with the user's rights, is not one an administrator overcomes.
+    #[cfg(target_os = "windows")]
+    pub(crate) fn of(item: &trash::TrashItem, error: &str, reach: Reach) -> Option<Self> {
+        use crate::models::error::{TrashRestoreFailure, TrashRestoreIssue};
+        let folder = item.original_parent.as_path();
+        // ERROR_ACCESS_DENIED.
+        let refused = TrashRestoreFailure::from_message(error)
+            == Some(TrashRestoreIssue::Unavailable)
+            && error.contains("(os error 5)");
+        (refused
+            && (reach(ProtectedChange::AddFile { folder })
+                || reach(ProtectedChange::AddFolder { folder }))
+            && crate::systems::history_file_undo::missing(&item.original_path()).ok()?)
+        .then(|| Self(item.clone()))
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(crate) fn here(item: &trash::TrashItem, error: &str) -> Option<Self> {
+        platform()
+            .administrator_recycles()
+            .then(|| Self::of(item, error, &in_reach))?
+    }
+
+    pub fn original_path(&self) -> PathBuf {
+        self.0.original_path()
+    }
+
+    /// Puts it back under its own name, over nothing.
+    #[cfg(target_os = "windows")]
+    pub fn put_back(&self, side: &dyn Administrator) -> Result<(), AdministratorError> {
+        platform()
+            .restore_trash_item_with(&self.0, side)
+            .map_err(history_delete::administrator_error)
+    }
+
+    /// The Trash of Linux is only the user's, and so is what it takes back.
+    #[cfg(not(target_os = "windows"))]
+    pub fn put_back(&self, _side: &dyn Administrator) -> Result<(), AdministratorError> {
+        Err(io::Error::from(io::ErrorKind::Unsupported).into())
+    }
+}
+
 /// What the history would undo or redo with an administrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AdministeredEntry {
@@ -227,6 +276,15 @@ pub fn replayable(
             item,
         }));
     }
+    #[cfg(target_os = "windows")]
+    if let Some(details) = recycled(transaction, replay) {
+        let item = history_delete::closed(details, &in_reach)?;
+        return Ok(item.map(|item| AdministeredEntry {
+            id: transaction.id.clone(),
+            kind: transaction.op_type,
+            item,
+        }));
+    }
     let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
         return Ok(None);
     };
@@ -267,6 +325,15 @@ fn files(transaction: &Transaction, replay: Replay) -> io::Result<Option<Undo>> 
     Undo::plan(transaction.op_type, &transaction.details).map(Some)
 }
 
+/// The Undo of a deletion, where an administrator reaches the user's Recycle Bin.
+#[cfg(target_os = "windows")]
+fn recycled(transaction: &Transaction, replay: Replay) -> Option<&TransactionDetails> {
+    let deleted = transaction.op_type == TransactionType::Delete
+        && replay == Replay::Undo
+        && transaction.undo_block().is_none();
+    (deleted && platform().administrator_recycles()).then_some(&transaction.details)
+}
+
 /// Whether an Undo stopped midway changed something.
 fn advanced(from: &TransactionDetails, to: &TransactionDetails) -> bool {
     let left = |details: &TransactionDetails| -> Vec<_> {
@@ -288,13 +355,14 @@ fn undone(details: &TransactionDetails) -> [usize; 5] {
     ]
 }
 
-/// Replays the entry `id`, if it is still the next one.
+/// Replays the entry `id`, if it is still the next one. Returns what came back without all
+/// the rights its folder gives.
 pub fn replay(
     history: &HistoryManager,
     id: &str,
     replay: Replay,
     side: &dyn Administrator,
-) -> Result<(), AdministratorError> {
+) -> Result<Vec<PathBuf>, AdministratorError> {
     replay_in(history, id, replay, side, &in_reach)
 }
 
@@ -304,7 +372,7 @@ pub(crate) fn replay_in(
     replay: Replay,
     side: &dyn Administrator,
     reach: Reach,
-) -> Result<(), AdministratorError> {
+) -> Result<Vec<PathBuf>, AdministratorError> {
     let operation = replay
         .begin(history)
         .map_err(|error| io::Error::other(error.to_string()))?
@@ -316,7 +384,7 @@ pub(crate) fn replay_in(
         return match undo.run(&mut details, side, reach) {
             Ok(()) => {
                 operation.complete_for_good();
-                Ok(())
+                Ok(Vec::new())
             }
             Err(error) => {
                 if advanced(&transaction.details, &details) {
@@ -325,6 +393,13 @@ pub(crate) fn replay_in(
                 Err(error)
             }
         };
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(details) = recycled(transaction, replay) {
+        // Each item tells the history once it is back: stopped midway, the rest waits there.
+        let undone = history_delete::undo_administered(details, side, reach)?;
+        operation.complete_for_good();
+        return Ok(undone.rights);
     }
     match Step::of(transaction.op_type, &details, replay) {
         Some(Step::RemoveFolder(path)) => {
@@ -373,7 +448,7 @@ pub(crate) fn replay_in(
         None => return Err(io::Error::from(io::ErrorKind::Unsupported).into()),
     }
     operation.complete_with_details(details);
-    Ok(())
+    Ok(Vec::new())
 }
 
 /// The bound folder, both names in it, and whether they are one entry spelled otherwise.

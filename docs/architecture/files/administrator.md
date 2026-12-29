@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-In a folder the user's rights do not reach: New folder, New file and Rename, with their Undo and Redo, then [copies and moves](#copies-and-moves), with their Undo. Deletions, extraction, batch rename, and transfers from an archive or a phone do not ask yet: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
+In a folder the user's rights do not reach: New folder, New file and Rename, with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 
@@ -13,6 +13,7 @@ In a folder the user's rights do not reach: New folder, New file and Rename, wit
 - The first name of an item just created uses the agreement of its creation (`NamingAgreement`): in the same window, within two minutes. Any other change asks again.
 - One question shows at a time, each over its own window. A question about Undo or Redo holds the history until it is answered.
 - An elevated side silent for a minute is given up, and a system prompt after five: the history is free again, and Oxyde says that the folder must be checked, as the change may have been made.
+- Into and out of the Recycle Bin, silence lasts up to an hour, or a minute once cancelled: Windows rewrites the rights of all a folder holds without a word. A process that ends is noticed at once.
 - File choosers never ask: they belong to another application (`with_the_users_rights`). Nor does a rename inside an archive, whose file is written anew.
 
 ## Copies and moves
@@ -46,9 +47,35 @@ Undo ([`administered_undo.rs`](../../../crates/oxyde-fs/src/systems/administered
 - No Undo after a transfer that put a private folder there on Linux: the user can no longer check what is in it. The button says so (`HistoryReach::ClosedBarrier`).
 - There is no Redo: the transfer is done again by hand (`HistoryReach::UndoOnly`). Files put back in a protected folder are new ones, which an older entry of the history no longer recognizes.
 
+## Deletions
+
+A deletion takes what the user's rights allow, then asks once, for all that they refused (`file_ops/delete/administered.rs`). Cancel keeps those items. They are asked about again only if the administrator is lost midway.
+
+| | Trash | Permanent deletion |
+| --- | --- | --- |
+| Windows, administrator of the computer | Goes to the user's own Recycle Bin, folders whole | Permanent |
+| Windows, answered by another account, or maybe | Permanent, said before the prompt | Permanent |
+| Linux | Permanent, said from the first confirmation | Permanent |
+
+- Another account's bin is out of the user's sight. `Platform::administrator_recycles` tells it without asking: the user's own token holds the full rights, and Windows neither keeps an account apart for them (`TypeOfAdminApprovalMode`) nor asks for a password (`ConsentPromptBehaviorAdmin` 1 or 3), where another account may be typed.
+- A question about a permanent deletion is red, and the keyboard is on Cancel. The user having answered "Move to Trash" changes nothing to it.
+- A selected folder that needs an administrator stays whole until the user agrees.
+- Permanent: the list is made before the question, with the user's rights, each item known by its identity. What appears or is replaced meanwhile stays, with the folders holding it, and is reported. So does a folder the user cannot list. A file merely written since goes.
+- Links and junctions go alone, nothing is followed. A mounted volume stays, and so does a folder that is not what it seems (a reparse point other than a link).
+- Recycling checks the selected item only, by its identity, just before the effect. Windows then moves it whole or not at all: an item in use inside keeps it in place, and one that would be destroyed instead is refused.
+- An item that left its place is looked for in the user's bin by its identity, even when the elevated side never answered. Not found there, it has no Undo and is told (`NOT_IN_USERS_BIN`).
+- A folder of the user's that holds a protected one is refused by Windows as a whole. It is asked about whole too (`ProtectedChange::RemoveHolder`). A hidden file, `.oxyde-recycle-<uuid>`, keeps its parent from being emptied and made a link during the change (`Anchor`). On Linux such a folder goes to the trash with the user's own rights.
+- Pause, cancel and the report of what stays are those of other deletions. A permanent one takes about 5 ms per file on Windows.
+
+**System folders** are never asked about, for a deletion, a move nor a rename: roots of volumes, `C:\Windows` with its `System32`, `SysWOW64` and `WinSxS`, `C:\Program Files`, `/usr`, `/etc`, `/var/lib`, the `bin` and `lib` folders of `/usr`, `/home`, `C:\Users` and the user's own folder (`is_system_folder`). What they hold can be, selected for itself.
+
+Actions are hidden by name alone; before a change, the resolved path is compared (`leads_to_system_folder`).
+
+Undo puts recycled items back as administrator where the user may not, each only if the bin still holds that very item and nothing took its name. One already back, its answer lost, counts as restored. So does Restore in the [Trash](trash.md#restoring), which asks once for the selection. There is no Undo of a permanent deletion.
+
 ## The elevated side
 
-It only creates, copies, renames and removes (`Administrator`): Oxyde never runs as administrator and is given nothing read with those rights. See its [limits](../../security/status.md#changes-as-administrator).
+It only creates, copies, renames, recycles, restores and removes (`Administrator`): Oxyde never runs as administrator and is given nothing read with those rights. See its [limits](../../security/status.md#changes-as-administrator).
 
 | | Windows | Linux |
 | --- | --- | --- |
@@ -64,6 +91,6 @@ It only creates, copies, renames and removes (`Administrator`): Oxyde never runs
 
 ## Tests
 
-- `administered/tests/replay.rs`, `file_ops/tests/failures/administered.rs`: a folder closed to the user, opened by a stand-in administrator (`tests/closed_folder.rs`).
+- `administered/tests/replay.rs`, `file_ops/tests/failures/administered.rs` and its `deletion.rs`: a folder closed to the user, opened by a stand-in administrator (`tests/closed_folder.rs`).
 - Windows: the same `IFileOperation`, not elevated. The real prompt needs Windows Sandbox or a virtual machine.
 - Linux: `gvfs_creates_renames_and_removes_as_root` is ignored; it needs a root folder in `OXYDE_ADMIN_TEST_FOLDER` and a polkit rule that agrees.

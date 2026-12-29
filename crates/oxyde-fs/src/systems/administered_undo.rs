@@ -332,7 +332,7 @@ fn still(path: &Path, identity: HistoryFileIdentity) -> io::Result<()> {
 }
 
 /// Whether the administrator's removal of `path` took place.
-fn went(path: &Path) -> io::Result<bool> {
+pub(super) fn went(path: &Path) -> io::Result<bool> {
     if missing(path)? {
         return Ok(true);
     }

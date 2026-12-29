@@ -13,6 +13,8 @@ pub struct OperationProgress {
     pub verification: Verification,
     /// It waits for the user to decide about an item that failed.
     pub asking: bool,
+    /// Something meant for the Trash went for good instead, as the user agreed.
+    pub deleted_for_good: bool,
 }
 
 /// How far a copy secured its data: the stage it is in past its bytes, and the
@@ -56,6 +58,7 @@ impl FileOperation {
             processed_files: self.processed_files,
             verification: self.verification(),
             asking: self.questions.waiting(),
+            deleted_for_good: self.deleted_for_good,
         }
     }
 }

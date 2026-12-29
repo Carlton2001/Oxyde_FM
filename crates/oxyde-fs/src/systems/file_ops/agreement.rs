@@ -3,6 +3,8 @@
 //! ends. Nothing here is held during a call to the system.
 use crate::platform::{platform, Administrator, AdministratorError, BatchOutcome, ProtectedChange};
 use crate::systems::administered_partial::Partial;
+#[cfg(target_os = "windows")]
+use crate::systems::history_delete::PreparedDelete;
 use crate::systems::path_parents::HeldParents;
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -22,6 +24,20 @@ pub(super) trait Authority: Send + Sync {
         cancel: &Arc<AtomicBool>,
     ) -> Result<Arc<dyn Administrator>, AdministratorError> {
         platform().administrator(folder, owner, cancel)
+    }
+    /// Whether what they recycle goes to this user's own bin.
+    #[cfg(target_os = "windows")]
+    fn recycles(&self) -> bool {
+        platform().administrator_recycles()
+    }
+    /// Whether `item`, gone from its place, is in this user's bin.
+    #[cfg(target_os = "windows")]
+    fn binned(&self, item: &PreparedDelete) -> bool {
+        let items = platform().list_trash_items().unwrap_or_else(|error| {
+            log::warn!("The Recycle Bin could not be listed: {error}");
+            Vec::new()
+        });
+        items.iter().any(|found| item.is_at(Path::new(&found.id)))
     }
 }
 
@@ -96,7 +112,9 @@ impl Agreement {
             ProtectedChange::AddFile { folder } => (folder.to_path_buf(), 0),
             ProtectedChange::AddFolder { folder } => (folder.to_path_buf(), 1),
             ProtectedChange::AddLink { folder } => (folder.to_path_buf(), 2),
-            ProtectedChange::Rename { .. } | ProtectedChange::Remove { .. } => {
+            ProtectedChange::Rename { .. }
+            | ProtectedChange::Remove { .. }
+            | ProtectedChange::RemoveHolder { .. } => {
                 return self.authority.reach(change);
             }
         };
@@ -112,6 +130,16 @@ impl Agreement {
     pub(super) fn side_for(&self, change: ProtectedChange<'_>) -> Option<Arc<dyn Administrator>> {
         let side = self.state().side.clone()?;
         self.needed(change).then_some(side)
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(super) fn recycles(&self) -> bool {
+        self.authority.recycles()
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(super) fn binned(&self, item: &PreparedDelete) -> bool {
+        self.authority.binned(item)
     }
 
     pub(super) fn granted(&self) -> bool {

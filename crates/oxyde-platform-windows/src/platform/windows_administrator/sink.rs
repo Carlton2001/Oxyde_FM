@@ -15,7 +15,7 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::UI::Shell::{
     IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
-    COPYENGINE_S_DONT_PROCESS_CHILDREN, SIGDN_FILESYSPATH,
+    COPYENGINE_S_DONT_PROCESS_CHILDREN, SIGDN_FILESYSPATH, TSF_DELETE_RECYCLE_IF_POSSIBLE,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +24,9 @@ pub(super) enum Change {
     Copy,
     Rename,
     Remove,
+    Recycle,
+    /// Out of the Recycle Bin.
+    Restore,
 }
 
 /// One change of a batch, known again when Windows announces it.
@@ -32,8 +35,10 @@ pub(super) enum Awaited {
     Named { name: OsString, size: u64 },
     /// Removes a folder, which holds nothing.
     EmptyFolder,
-    /// Removes this very file.
+    /// Removes this very file, or link.
     File(FileIdentity),
+    /// Recycles this very item, a folder with all it holds.
+    Item(FileIdentity),
 }
 
 struct Item {
@@ -42,7 +47,7 @@ struct Item {
     /// Why it was stopped before its effect.
     kept: Option<ErrorKind>,
     result: Option<HRESULT>,
-    /// The name Windows gave, when it told.
+    /// The name Windows gave, when it told; for the Recycle Bin, the whole path.
     name: Option<OsString>,
 }
 
@@ -118,6 +123,14 @@ impl Receipt {
         self.items.truncate(length);
     }
 
+    /// Which kind of deletion is asked: Windows announces both alike.
+    fn deletion(&self) -> Change {
+        match self.change {
+            Some(Change::Recycle) => Change::Recycle,
+            _ => Change::Remove,
+        }
+    }
+
     pub(super) fn heard(&self) -> Option<Instant> {
         self.heard
     }
@@ -139,9 +152,15 @@ impl Receipt {
         }
         let begun = self.begun;
         let Some(item) = self.items.get_mut(begun) else {
-            // Beyond the changes asked, only what a folder to remove holds is ever met.
-            if let Some(last) = self.items.last_mut().filter(|_| change == Change::Remove) {
-                last.kept.get_or_insert(ErrorKind::DirectoryNotEmpty);
+            // Beyond the changes asked, only what a folder holds is ever met: one to remove is
+            // not empty, and one to recycle cannot go whole.
+            let kept = match change {
+                Change::Remove => ErrorKind::DirectoryNotEmpty,
+                _ => ErrorKind::ResourceBusy,
+            };
+            let deletion = matches!(change, Change::Remove | Change::Recycle);
+            if let Some(last) = self.items.last_mut().filter(|_| deletion) {
+                last.kept.get_or_insert(kept);
             }
             return refused();
         };
@@ -221,7 +240,12 @@ impl Receipt {
                 path(index, item.name.take()).map_or_else(BatchOutcome::Failed, BatchOutcome::Done)
             } else if let Some(kind) = item.kept {
                 unexplained = None;
-                BatchOutcome::Failed(std::io::Error::from(kind).into())
+                BatchOutcome::Failed(match kind {
+                    ErrorKind::Unsupported => super::not_recyclable(
+                        "Windows would delete the item permanently instead of recycling it",
+                    ),
+                    kind => std::io::Error::from(kind).into(),
+                })
             } else if let Some(result) = item.result {
                 unexplained = None;
                 BatchOutcome::Failed(errors::failure(Error::from_hresult(result)))
@@ -259,18 +283,21 @@ fn removable(awaited: &Awaited, path: Option<&Path>) -> Result<(), Option<ErrorK
     let metadata = found.metadata().map_err(|error| Some(error.kind()))?;
     let is = |attribute: FILE_FLAGS_AND_ATTRIBUTES| metadata.file_attributes() & attribute.0 != 0;
     let folder = is(FILE_ATTRIBUTE_DIRECTORY);
+    let same = |expected: &FileIdentity| {
+        let found = super::super::platform().file_identity(&found);
+        if found.is_ok_and(|found| found == *expected) {
+            Ok(())
+        } else {
+            Err(Some(ErrorKind::InvalidData))
+        }
+    };
     match awaited {
         // Itself, no link to one.
         Awaited::EmptyFolder if folder && !is(FILE_ATTRIBUTE_REPARSE_POINT) => Ok(()),
         Awaited::EmptyFolder => Err(Some(ErrorKind::NotADirectory)),
-        Awaited::File(expected) => {
-            let found = super::super::platform().file_identity(&found);
-            if !folder && found.is_ok_and(|found| found == *expected) {
-                Ok(())
-            } else {
-                Err(Some(ErrorKind::InvalidData))
-            }
-        }
+        // A link to a folder is no folder.
+        Awaited::File(_) if metadata.is_dir() => Err(Some(ErrorKind::InvalidData)),
+        Awaited::File(expected) | Awaited::Item(expected) => same(expected),
         Awaited::Named { .. } => Err(None),
     }
 }
@@ -349,9 +376,9 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         _: u32,
         _: Ref<IShellItem>,
         _: Ref<IShellItem>,
-        _: &PCWSTR,
+        name: &PCWSTR,
     ) -> windows::core::Result<()> {
-        Err(Error::from_hresult(E_ABORT))
+        self.begins(Change::Restore, |awaited| named(awaited, name))
     }
     fn PostMoveItem(
         &self,
@@ -359,9 +386,11 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         _: Ref<IShellItem>,
         _: Ref<IShellItem>,
         _: &PCWSTR,
-        _: HRESULT,
-        _: Ref<IShellItem>,
+        result: HRESULT,
+        item: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
+        let name = item.as_ref().and_then(file_name);
+        self.receipt().finish(Change::Restore, result, name);
         Ok(())
     }
     fn PreCopyItem(
@@ -386,9 +415,15 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         self.receipt().finish(Change::Copy, result, name);
         Ok(())
     }
-    fn PreDeleteItem(&self, _: u32, item: Ref<IShellItem>) -> windows::core::Result<()> {
+    fn PreDeleteItem(&self, flags: u32, item: Ref<IShellItem>) -> windows::core::Result<()> {
         let path = item.as_ref().and_then(path);
-        self.begins(Change::Remove, |awaited| {
+        let change = self.receipt().deletion();
+        // Told before the effect: Windows would destroy it instead.
+        let recycled = flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 != 0;
+        self.begins(change, |awaited| {
+            if change == Change::Recycle && !recycled {
+                return Err(Some(ErrorKind::Unsupported));
+            }
             removable(awaited, path.as_deref())
         })
     }
@@ -397,9 +432,12 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         _: u32,
         _: Ref<IShellItem>,
         result: HRESULT,
-        _: Ref<IShellItem>,
+        recycled: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
-        self.receipt().finish(Change::Remove, result, None);
+        let change = self.receipt().deletion();
+        let place = recycled.as_ref().filter(|_| change == Change::Recycle);
+        let place = place.and_then(path).map(Into::into);
+        self.receipt().finish(change, result, place);
         Ok(())
     }
     fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, name: &PCWSTR) -> windows::core::Result<()> {

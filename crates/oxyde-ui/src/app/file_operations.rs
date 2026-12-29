@@ -81,6 +81,9 @@ impl OxydeApp {
                     } else if let Err(error) = &result {
                         this.toast(ToastKind::Error, Message::UndoFailed, format!("{error}"), 0, cx);
                     } else if let Ok(Ok(report)) = &result {
+                        if !report.rights_left.is_empty() {
+                            this.tell_rights_left(&report.rights_left, cx);
+                        }
                         if !report.retained.is_empty() {
                             let locations = report.retained.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("
 ");
@@ -88,7 +91,7 @@ impl OxydeApp {
                         } else if !report.left_in_trash.is_empty() {
                             let locations = report.left_in_trash.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n");
                             this.toast(ToastKind::Error, Message::UndoLeftInTrash, locations, 0, cx);
-                        } else if report.transaction.is_some() {
+                        } else if report.transaction.is_some() && report.rights_left.is_empty() {
                             this.toast(ToastKind::Success, Message::ToastUndo, String::new(), 0, cx);
                         }
                     }
@@ -449,6 +452,7 @@ impl OxydeApp {
                     let op_type = progress.op_type.clone();
                     let status = progress.status.clone();
                     let asking = progress.asking;
+                    let for_good = progress.deleted_for_good;
                     previous = Some(progress);
                     if quiet
                         && matches!(
@@ -570,8 +574,12 @@ impl OxydeApp {
                                     let message = match op_type {
                                         FileOpType::Copy => Message::ToastCopyCompleted,
                                         FileOpType::Move => Message::ToastMoveCompleted,
-                                        FileOpType::Trash => Message::ToastTrashCompleted,
-                                        FileOpType::Delete => Message::ToastDeleteCompleted,
+                                        FileOpType::Trash if !for_good => {
+                                            Message::ToastTrashCompleted
+                                        }
+                                        FileOpType::Trash | FileOpType::Delete => {
+                                            Message::ToastDeleteCompleted
+                                        }
                                         FileOpType::Compress => Message::ToastCompressCompleted,
                                         FileOpType::Extract => Message::ToastExtractCompleted,
                                         FileOpType::Format => Message::ToastFormatCompleted,
@@ -717,6 +725,13 @@ fn delete_retry(
     if oxyde_core::models::error::MountNotEntered::from_message(error).is_some() {
         return None;
     }
+    // Nor asking again for an administrator the system refuses.
+    if matches!(
+        crate::platform::AdministratorError::from_message(error),
+        Some(crate::platform::AdministratorError::Refused(_))
+    ) {
+        return None;
+    }
     let permanent = match op_type {
         FileOpType::Trash => false,
         FileOpType::Delete => true,
@@ -772,3 +787,7 @@ impl OxydeApp {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "file_operations/tests/delete_retry.rs"]
+mod delete_retry_tests;

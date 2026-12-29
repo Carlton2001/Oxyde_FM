@@ -114,7 +114,8 @@ impl RenderOnce for DialogButton {
         .when_some(self.icon, |button, path| {
             let color = match self.variant {
                 ButtonVariant::Secondary => theme.text,
-                ButtonVariant::Primary | ButtonVariant::Danger => theme.text_on_accent,
+                ButtonVariant::Primary => theme.text_on_accent,
+                ButtonVariant::Danger => theme.text_on_danger,
             };
             button.child(
                 svg()

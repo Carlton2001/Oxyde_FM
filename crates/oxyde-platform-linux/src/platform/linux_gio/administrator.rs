@@ -6,8 +6,8 @@
 //! change is therefore named to it: elsewhere, another program of the user could put a link
 //! under that name meanwhile and lead the administrator astray.
 use super::super::{
-    Administrator, AdministratorError, BatchControl, BatchOutcome, DirectoryAttributes, LinkTarget,
-    ProtectedChange, ProtectedCopy, ProtectedRemoval,
+    leads_to_system_folder, Administrator, AdministratorError, BatchControl, BatchOutcome,
+    DirectoryAttributes, LinkTarget, ProtectedChange, ProtectedCopy, ProtectedRemoval,
 };
 use super::library::{gio, GError, Gio, Object};
 use super::{cancellation, failure, file_for_uri, try_mount, Failure, MountRefusal, Owned};
@@ -54,10 +54,15 @@ pub(in super::super) fn reach(change: ProtectedChange<'_>) -> bool {
     let Some(folder) = change.folder().filter(|folder| folder.is_absolute()) else {
         return false;
     };
+    // Nothing goes to the trash as administrator.
+    if matches!(change, ProtectedChange::RemoveHolder { .. }) {
+        return false;
+    }
     !rustix::process::geteuid().is_root()
         && linux_write_access::write_refusal(folder)
             .is_some_and(|error| error.kind() == io::ErrorKind::PermissionDenied)
         && !linux_bulk_expand::skipped_type(folder)
+        && !change.taken().is_some_and(leads_to_system_folder)
         && parents::resolved(folder).is_ok()
         && supported()
 }

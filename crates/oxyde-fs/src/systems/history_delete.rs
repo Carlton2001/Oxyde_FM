@@ -3,18 +3,22 @@ use super::path_parents::HeldParents;
 pub(crate) use crate::models::error::history_delete_failure as failure;
 #[cfg(test)]
 use crate::models::error::HistoryDeleteFailure;
+use crate::models::error::{TrashRestoreFailure, TrashRestoreIssue};
 use crate::{
     models::{
         transaction::{HistoryDeletedItem, HistoryFileIdentity},
         CommandError, TransactionDetails,
     },
-    platform::platform,
+    platform::{platform, Administrator, AdministratorError, ProtectedChange},
 };
 use std::{fs::File, path::Path};
 struct SelectedSource {
     _parents: HeldParents,
     file: File,
 }
+#[cfg(test)]
+#[path = "history_delete/tests/closed.rs"]
+mod closed_tests;
 #[cfg(test)]
 #[path = "history_delete/tests/partial_effects.rs"]
 mod partial_effect_tests;
@@ -101,6 +105,25 @@ impl PreparedDelete {
     }
     pub(super) fn path(&self) -> &Path {
         &self.path
+    }
+    pub(super) fn is_folder(&self) -> bool {
+        self.ordinary_directory
+    }
+    /// This very item, for an administrator to recycle.
+    pub(super) fn removal(&self) -> std::io::Result<crate::platform::ProtectedRemoval> {
+        Ok(crate::platform::ProtectedRemoval {
+            path: self.source._parents.resolved_path(&self.path)?,
+            file: std::sync::Arc::new(self.source.file.try_clone()?),
+            checked: None,
+        })
+    }
+    /// Whether it is now at `place`, as far as its volume tells.
+    pub(super) fn is_at(&self, place: &Path) -> bool {
+        let found = SelectedSource::new(place);
+        found.is_ok_and(|found| {
+            self.identity
+                .is_none_or(|known| known.matches(&found.file).unwrap_or(false))
+        })
     }
     pub(super) fn batch_file(&self) -> Option<(std::path::PathBuf, HistoryFileIdentity)> {
         self.ordinary_file.then_some(())?;
@@ -252,9 +275,26 @@ fn entries(details: &TransactionDetails) -> Result<&[HistoryDeletedItem], Comman
     }
     Ok(entries)
 }
-/// Restores the items whose identity was recorded and returns the others: nothing
-/// proves the item found in the Recycle Bin is the one deleted, so it stays there.
-pub(crate) fn undo(details: &TransactionDetails) -> Result<Vec<std::path::PathBuf>, CommandError> {
+/// What an Undo leaves to tell.
+#[derive(Debug, Default)]
+pub(crate) struct Undone {
+    /// Without a recorded identity: nothing proves the item found in the Recycle Bin is the
+    /// one deleted, so it stays there.
+    pub(crate) left: Vec<std::path::PathBuf>,
+    /// Back without all the rights of their folder.
+    pub(crate) rights: Vec<std::path::PathBuf>,
+}
+impl Undone {
+    fn of(entries: &[HistoryDeletedItem], left: Vec<std::path::PathBuf>) -> Self {
+        let rights = entries.iter().flat_map(HistoryDeletedItem::rights_left);
+        Self {
+            left,
+            rights: rights.map(Into::into).collect(),
+        }
+    }
+}
+/// Restores the items whose identity was recorded.
+pub(crate) fn undo(details: &TransactionDetails) -> Result<Undone, CommandError> {
     let entries = entries(details)?;
     let items = platform()
         .list_trash_items()
@@ -263,9 +303,74 @@ pub(crate) fn undo(details: &TransactionDetails) -> Result<Vec<std::path::PathBu
         .iter()
         .map(crate::commands::ops::item_with_correct_restore_name)
         .collect();
-    undo_with(entries, &mut |journal| {
+    let left = undo_with(entries, &mut |journal| {
         platform().restore_trash_history(items.clone(), journal)
-    })
+    })?;
+    Ok(Undone::of(entries, left))
+}
+/// The first item an administrator has to put back, `reach` telling where the user may not. An
+/// error where a name is taken: nothing is asked for what would then be refused.
+pub(crate) fn closed(
+    details: &TransactionDetails,
+    reach: &dyn Fn(ProtectedChange<'_>) -> bool,
+) -> Result<Option<std::path::PathBuf>, CommandError> {
+    let waits = |entry: &&HistoryDeletedItem| !entry.is_restored() && entry.identity.is_some();
+    let mut first = None;
+    for entry in entries(details)?.iter().filter(waits) {
+        let path = std::path::PathBuf::from(&entry.path);
+        // Put back by an administrator whose answer never came.
+        let home = SelectedSource::new(&path).is_ok_and(|found| {
+            let known = |identity: HistoryFileIdentity| identity.matches(&found.file);
+            entry.identity.is_some_and(|it| known(it).unwrap_or(false))
+        });
+        if home {
+            continue;
+        }
+        if !super::history_file_undo::missing(&path)? {
+            return Err(CommandError::TrashError(
+                TrashRestoreFailure {
+                    issue: TrashRestoreIssue::Conflict,
+                    path: entry.path.clone(),
+                    detail: "the name is taken".into(),
+                }
+                .to_string(),
+            ));
+        }
+        let closed = path.parent().is_some_and(|folder| {
+            reach(ProtectedChange::AddFile { folder })
+                || reach(ProtectedChange::AddFolder { folder })
+        });
+        if closed && first.is_none() {
+            first = Some(path);
+        }
+    }
+    Ok(first)
+}
+/// The administrator's own failure behind `text`, or any other.
+pub(crate) fn administrator_error(text: String) -> AdministratorError {
+    AdministratorError::from_message(&text).unwrap_or_else(|| std::io::Error::other(text).into())
+}
+/// As `undo`, `side` putting back what the user may not.
+pub(crate) fn undo_administered(
+    details: &TransactionDetails,
+    side: &dyn Administrator,
+    reach: &dyn Fn(ProtectedChange<'_>) -> bool,
+) -> Result<Undone, AdministratorError> {
+    let failed = administrator_error;
+    let entries = entries(details).map_err(|error| failed(error.to_string()))?;
+    let items = platform().list_trash_items().map_err(failed)?;
+    let items: Vec<_> = items
+        .iter()
+        .map(crate::commands::ops::item_with_correct_restore_name)
+        .collect();
+    let left = undo_with(entries, &mut |journal| {
+        platform().restore_trash_history_with(items.clone(), journal, side, reach)
+    });
+    let left = left.map_err(|error| failed(error.to_string()))?;
+    for path in &left {
+        log::warn!("{} stays in the Recycle Bin: no identity", path.display());
+    }
+    Ok(Undone::of(entries, left))
 }
 fn undo_with(
     entries: &[HistoryDeletedItem],

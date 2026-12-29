@@ -1,7 +1,7 @@
 //! The items of running operations that failed: each waits for the user, who tries it
 //! again, goes on without it or stops the operation. One is shown at a time.
 use super::*;
-use oxyde_fs::systems::file_ops::{FailedItem, FailureAnswer};
+use oxyde_fs::systems::file_ops::{FailedItem, FailedStep, FailureAnswer};
 
 pub(crate) struct FailedItemPrompt {
     operation: String,
@@ -20,6 +20,10 @@ impl FailedItemPrompt {
     /// The main button.
     pub(super) fn default_focus(&self) -> &FocusHandle {
         let item = &self.item;
+        // Enter never deletes for good.
+        if item.step == FailedStep::Deletion {
+            return &self.cancel;
+        }
         match (item.administrator, item.retry, item.others) {
             (true, ..) => &self.administrator,
             (_, true, _) => &self.retry,
@@ -92,3 +96,7 @@ impl OxydeApp {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "failed_items/tests/focus.rs"]
+mod tests;

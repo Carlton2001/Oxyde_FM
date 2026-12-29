@@ -439,6 +439,9 @@ impl Platform for WindowsPlatform {
     fn awaits_removal(&self, parent: &std::fs::File, path: &std::path::Path) -> bool {
         super::windows_no_reparse::awaits_removal(parent, path)
     }
+    fn is_mounted(&self, _: &std::fs::File, item: &std::fs::File) -> std::io::Result<bool> {
+        super::windows_links::is_volume(item)
+    }
     fn open_source_directory(
         &self,
         parent: &std::fs::File,
@@ -765,7 +768,23 @@ impl Platform for WindowsPlatform {
         items: Vec<trash::TrashItem>,
         journal: &[crate::models::transaction::HistoryDeletedItem],
     ) -> Result<(), String> {
-        super::windows_trash_restore::restore_history(items, journal)
+        super::windows_trash_restore::restore_history(items, journal, None)
+    }
+    fn restore_trash_item_with(
+        &self,
+        item: &trash::TrashItem,
+        side: &dyn super::Administrator,
+    ) -> Result<(), String> {
+        super::windows_trash_restore::restore_item_as(item, side)
+    }
+    fn restore_trash_history_with(
+        &self,
+        items: Vec<trash::TrashItem>,
+        journal: &[crate::models::transaction::HistoryDeletedItem],
+        side: &dyn super::Administrator,
+        closed: &dyn Fn(super::ProtectedChange<'_>) -> bool,
+    ) -> Result<(), String> {
+        super::windows_trash_restore::restore_history(items, journal, Some((side, closed)))
     }
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
         let paths: Vec<_> = items
@@ -1145,6 +1164,9 @@ impl Platform for WindowsPlatform {
         _cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<std::sync::Arc<dyn super::Administrator>, super::AdministratorError> {
         super::windows_administrator::ask(owner)
+    }
+    fn administrator_recycles(&self) -> bool {
+        super::windows_administrator::recycles()
     }
     fn largest_file(&self, folder: &std::fs::File) -> Option<u64> {
         super::windows_drives::largest_file(folder)

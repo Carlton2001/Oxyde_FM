@@ -412,7 +412,7 @@ impl Plan {
         })
     }
 }
-pub(super) fn missing(path: &Path) -> io::Result<bool> {
+pub(crate) fn missing(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(false),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),

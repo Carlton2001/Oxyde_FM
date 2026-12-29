@@ -68,4 +68,20 @@ fn only_missing_rights_lead_to_an_administrator() {
         assert!(!rights_refused(&renaming(code)), "{code}");
     }
     assert!(!rights_refused(&CommandError::IoError("Cancelled".into())));
+    // What the bin gives back to a folder the user may not write in.
+    let restore = |code| {
+        CommandError::TrashError(
+            oxyde_core::models::error::TrashRestoreFailure {
+                issue: oxyde_core::models::error::TrashRestoreIssue::Unavailable,
+                path: "C:/closed/a".into(),
+                detail: format!(
+                    "stage=rename_payload: {}",
+                    std::io::Error::from_raw_os_error(code)
+                ),
+            }
+            .to_string(),
+        )
+    };
+    assert!(rights_refused(&restore(if cfg!(windows) { 5 } else { 13 })));
+    assert!(!rights_refused(&restore(2)));
 }

@@ -48,6 +48,58 @@ fn paste_and_cut_come_back_only_where_an_administrator_can_be_asked() {
 }
 
 #[::core::prelude::v1::test]
+fn folders_the_system_needs_stay_among_what_an_administrator_can_change() {
+    // At the root of a volume or below.
+    let places = if cfg!(windows) {
+        [
+            (r"C:\", r"C:\Windows"),
+            (r"C:\Windows", r"C:\Windows\System32"),
+        ]
+    } else {
+        [("/", "/usr"), ("/usr", "/usr/lib")]
+    };
+    for (root, needed) in places {
+        system_folder_stays(root, needed);
+    }
+}
+
+fn system_folder_stays(root: &'static str, needed: &'static str) {
+    with_app(move |app, cx| {
+        let pane = show(app, true, cx);
+        let other = std::path::Path::new(root).join("other");
+        let other = other.to_string_lossy();
+        let shows = |app: &mut OxydeApp, folder: &str| {
+            let tab = app.state.find_pane_mut(&pane).unwrap().active_tab_mut();
+            tab.path = folder.into();
+            tab.denied_folder = Some(folder.into());
+        };
+        shows(app, root);
+        assert!(app.refuses_changes(&pane, needed));
+        assert!(!app.refuses_changes(&pane, &other));
+        for (selected, locked) in [(needed, true), (&*other, false)] {
+            let tab = app.state.find_pane_mut(&pane).unwrap().active_tab_mut();
+            tab.selected_paths = [selected.to_owned()].into_iter().collect();
+            assert_eq!(OxydeApp::selects_system_folder(tab), locked);
+        }
+        // What it holds is not concerned.
+        shows(app, needed);
+        assert!(!app.refuses_changes(&pane, needed));
+        assert!(!app.refuses_changes(&pane, &inside(needed)[0]));
+    });
+}
+
+#[::core::prelude::v1::test]
+fn a_deletion_says_it_is_permanent_where_the_bin_would_not_get_it() {
+    for reach in [false, true] {
+        with_app(move |app, cx| {
+            let pane = show(app, reach, cx);
+            let recycles = crate::platform::platform().administrator_recycles();
+            assert_eq!(app.pane_delete_is_permanent(&pane), reach && !recycles);
+        });
+    }
+}
+
+#[::core::prelude::v1::test]
 fn a_drag_out_of_a_protected_folder_moves_only_when_asked_to() {
     with_app(|app, cx| {
         show(app, true, cx);

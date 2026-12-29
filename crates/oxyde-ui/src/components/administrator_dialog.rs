@@ -8,7 +8,7 @@ use crate::components::{
     modal::Modal,
 };
 use crate::elements::button::ButtonVariant;
-use crate::format::display_paths;
+use crate::format::{display_paths, format_number};
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::theme::ThemeContext;
 use gpui::prelude::*;
@@ -35,10 +35,12 @@ fn question(work: &AdministeredWork) -> Message {
             (Replay::Undo, TransactionType::Rename) => Message::AdministratorUndoRename,
             (Replay::Undo, TransactionType::Copy) => Message::AdministratorUndoCopy,
             (Replay::Undo, TransactionType::Move) => Message::AdministratorUndoMove,
+            (Replay::Undo, TransactionType::Delete) => Message::AdministratorUndoDelete,
             (Replay::Undo, _) => Message::AdministratorUndoNewFolder,
             (Replay::Redo, TransactionType::Rename) => Message::AdministratorRename,
             (Replay::Redo, _) => Message::AdministratorRedoNewFolder,
         },
+        AdministeredWork::Restore { .. } => Message::AdministratorRestore,
     }
 }
 
@@ -56,16 +58,19 @@ pub(crate) fn render(
     let name = item.file_name().unwrap_or(item.as_os_str());
     let mut named = FluentArgs::new();
     named.set("name", display(&name.to_string_lossy()));
-    let mut place = FluentArgs::new();
-    let folder = prompt.work.folder();
-    place.set("value", display_paths(&folder.to_string_lossy()));
-    let details = vec![
-        confirmation::detail(i18n.text_with_args(Message::TooltipLocation, &place), theme),
-        div()
-            .mt(rems(0.5))
-            .child(confirmation::detail(i18n.text(HINT), theme))
-            .into_any_element(),
-    ];
+    let count = prompt.work.count();
+    named.set("count", count as i64);
+    named.set("number", format_number(count as u64, i18n.language()));
+    let place = prompt.work.place().map(|folder| {
+        let mut place = FluentArgs::new();
+        place.set("value", display_paths(&folder.to_string_lossy()));
+        confirmation::detail(i18n.text_with_args(Message::TooltipLocation, &place), theme)
+    });
+    let hint = div()
+        .mt(rems(0.5))
+        .child(confirmation::detail(i18n.text(HINT), theme))
+        .into_any_element();
+    let details = place.into_iter().chain([hint]).collect();
     let answer = |agreed: bool| {
         let handle = handle.clone();
         move |_: &mut Window, cx: &mut App| {

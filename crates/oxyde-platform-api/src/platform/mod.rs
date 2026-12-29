@@ -2,7 +2,8 @@ mod administrator;
 pub mod file_drag;
 mod file_names;
 pub use administrator::{
-    Administrator, AdministratorError, BatchControl, BatchOutcome, ProtectedChange, ProtectedCopy,
+    holds_system_folder, is_system_folder, leads_to_system_folder, Administrator,
+    AdministratorError, BatchControl, BatchOutcome, ProtectedChange, ProtectedCopy,
     ProtectedRemoval,
 };
 pub use file_drag::{
@@ -222,7 +223,7 @@ impl IoCancellationGuard {
 }
 
 /// The item receipt is independent of a later failure of the native operation.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct ShellDeleteOutcome {
     pub completed: bool,
     pub error: Option<String>,
@@ -1031,6 +1032,9 @@ pub trait Platform: Send + Sync {
     fn awaits_removal(&self, _parent: &std::fs::File, _path: &std::path::Path) -> bool {
         false
     }
+    /// Whether another volume or a folder from elsewhere is mounted at `item`, found in
+    /// `parent`: what it shows is not in that folder.
+    fn is_mounted(&self, parent: &std::fs::File, item: &std::fs::File) -> std::io::Result<bool>;
     /// Read/list an ordinary source directory, preventing its rename on Windows.
     fn open_source_directory(
         &self,
@@ -1437,12 +1441,29 @@ pub trait Platform: Send + Sync {
     ) -> Option<Result<(), String>> {
         None
     }
+    /// An error about `TrashRestoreIssue::Rights` comes with the items back.
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
     #[cfg(target_os = "windows")]
     fn restore_trash_history(
         &self,
         items: Vec<trash::TrashItem>,
         journal: &[crate::models::transaction::HistoryDeletedItem],
+    ) -> Result<(), String>;
+    /// Puts back one item whose folder is closed to the user.
+    #[cfg(target_os = "windows")]
+    fn restore_trash_item_with(
+        &self,
+        item: &trash::TrashItem,
+        side: &dyn Administrator,
+    ) -> Result<(), String>;
+    /// As `restore_trash_history`, `side` moving back what `closed` tells the user may not.
+    #[cfg(target_os = "windows")]
+    fn restore_trash_history_with(
+        &self,
+        items: Vec<trash::TrashItem>,
+        journal: &[crate::models::transaction::HistoryDeletedItem],
+        side: &dyn Administrator,
+        closed: &dyn Fn(ProtectedChange<'_>) -> bool,
     ) -> Result<(), String>;
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
     fn empty_trash(&self) -> Result<(), String>;
@@ -1724,6 +1745,11 @@ pub trait Platform: Send + Sync {
         _cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<std::sync::Arc<dyn Administrator>, AdministratorError> {
         Err(AdministratorError::Unavailable("Unsupported".into()))
+    }
+    /// Whether what an administrator recycles goes to this user's own Recycle Bin, where they
+    /// see it and can restore it. Asks nothing.
+    fn administrator_recycles(&self) -> bool {
+        false
     }
     /// Whether the volume of this folder is still there, asked after a failure: a disk
     /// pulled out or a share gone fails every item. Blocking.

@@ -51,6 +51,21 @@ fn a_place_of_the_user_is_out_of_reach() {
     }));
 }
 
+/// GVfs reaches both folders alike: only what the system needs is refused.
+#[test]
+fn a_folder_the_system_needs_is_out_of_reach_not_what_it_holds() {
+    if rustix::process::geteuid().is_root() || !supported() {
+        return;
+    }
+    let removed = |item| {
+        reach(ProtectedChange::Remove {
+            item: Path::new(item),
+        })
+    };
+    assert!(!removed("/usr") && !removed("/etc"));
+    assert!(removed("/etc/hostname") && removed("/usr/share"));
+}
+
 /// Needs a session bus, GVfs and a polkit rule agreeing without a password, and changes
 /// `OXYDE_ADMIN_TEST_FOLDER`, an empty folder of root's: run by hand.
 #[test]

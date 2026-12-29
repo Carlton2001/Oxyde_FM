@@ -1,5 +1,7 @@
 use super::confirmation::SHOWN_NAMES;
+use super::deletion_policy::{deletion_of, Deletion};
 use super::*;
+use crate::app::administered::AdministeredWork;
 use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 
@@ -35,6 +37,22 @@ fn display_name(path: &str) -> String {
         .file_name()
         .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()))
         .unwrap_or_else(|| path.to_string())
+}
+
+/// What a restoration that did not bring everything back says, `first` being one it left.
+pub(in crate::app) fn restore_summary(
+    restored: usize,
+    failed: usize,
+    first: &str,
+    cx: &App,
+) -> String {
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("restored", restored.to_string());
+    args.set("failed", failed.to_string());
+    let summary = cx
+        .i18n()
+        .text_with_args(Message::TrashRestoreSummary, &args);
+    format!("{summary}\n{first}")
 }
 
 impl OxydeApp {
@@ -114,6 +132,17 @@ impl OxydeApp {
         self.run_trash_action(restore, paths, cx);
     }
 
+    /// Items are back, but not with the rights their folder gives.
+    pub(in crate::app) fn tell_rights_left(
+        &mut self,
+        items: &[std::path::PathBuf],
+        cx: &mut Context<Self>,
+    ) {
+        let paths: Vec<_> = items.iter().map(|path| path.to_string_lossy()).collect();
+        let paths = paths.join("\n");
+        self.toast(ToastKind::Error, Message::RestoreRightsLeft, paths, 0, cx);
+    }
+
     /// Restore or purge trash items; a purge has been confirmed when the preference asks.
     pub(super) fn run_trash_action(
         &mut self,
@@ -125,11 +154,11 @@ impl OxydeApp {
             return;
         }
         let count = paths.len();
+        let window = self.reporting_window();
         self.trash_busy = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let runtime = tokio::runtime::Handle::current();
-            #[cfg_attr(target_os = "windows", allow(unused_mut))]
             let mut result = tokio::task::spawn_blocking(move || {
                 runtime.block_on(async move {
                     if restore {
@@ -153,21 +182,40 @@ impl OxydeApp {
             let on_other_volumes: Vec<(String, String)> = Vec::new();
             let _ = this.update(cx, |this, cx| {
                 this.trash_busy = false;
-                let count = count - on_other_volumes.len();
-                let error = match result {
-                    Ok(Ok(Some(report))) if !report.failures.is_empty() => {
-                        let mut args = crate::i18n::FluentArgs::new();
-                        args.set("restored", report.restored.len().to_string());
-                        args.set("failed", report.failures.len().to_string());
-                        let detail = format!(
-                            "{}\n{}",
-                            cx.i18n()
-                                .text_with_args(Message::TrashRestoreSummary, &args),
-                            report.failures[0].0
-                        );
-                        Some(detail)
+                let closed = match &mut result {
+                    Ok(Ok(Some(report))) if this.offers_administrator() => {
+                        std::mem::take(&mut report.closed)
                     }
-                    Ok(Ok(_)) => None,
+                    _ => Vec::new(),
+                };
+                let rights: Vec<std::path::PathBuf> = match &mut result {
+                    Ok(Ok(Some(report))) => {
+                        let rights = std::mem::take(&mut report.rights);
+                        rights.into_iter().map(Into::into).collect()
+                    }
+                    _ => Vec::new(),
+                };
+                if !rights.is_empty() {
+                    this.tell_rights_left(&rights, cx);
+                }
+                let count = count - on_other_volumes.len() - closed.len() - rights.len();
+                let error = match result {
+                    Ok(Ok(Some(report))) => {
+                        // What an administrator is asked for has not failed yet.
+                        let asked: HashSet<_> = closed
+                            .iter()
+                            .map(|item| item.original_path().to_string_lossy().into_owned())
+                            .collect();
+                        let mut left = report
+                            .failures
+                            .iter()
+                            .filter(|(path, _)| !asked.contains(path));
+                        let first = left.next();
+                        first.map(|(path, _)| {
+                            restore_summary(report.restored.len(), 1 + left.count(), path, cx)
+                        })
+                    }
+                    Ok(Ok(None)) => None,
                     Ok(Err(error)) => Some(error.to_string()),
                     Err(error) => Some(error.to_string()),
                 };
@@ -194,6 +242,10 @@ impl OxydeApp {
                 }
                 for (folder, contents) in by_folder {
                     this.execute_file_move(contents, folder, cx);
+                }
+                if !closed.is_empty() {
+                    let work = AdministeredWork::Restore { items: closed };
+                    this.ask_administrator(work, window, cx);
                 }
                 cx.notify();
             });
@@ -232,12 +284,13 @@ impl OxydeApp {
             let last_copies = self.last_copy_check(pane.active_tab());
             if paths
                 .iter()
-                .any(|path| self.is_read_only_location(&pane_id, path) && !self.only_deletes(path))
+                .any(|path| self.refuses_changes(&pane_id, path) && !self.only_deletes(path))
             {
                 return;
             }
             let shift = self.shift_delete;
             let confirm = self.config.confirm_delete;
+            let administrator = self.offers_administrator();
             self.trash_delete_check_pending = true;
             cx.spawn(async move |this, cx| {
                 if let Some(check) = last_copies {
@@ -254,20 +307,22 @@ impl OxydeApp {
                 // once rather than failing to recycle and asking again.
                 // A volume that does not answer must not hold every later deletion: past the
                 // delay the Recycle Bin is tried, and the Shell warns if it deletes for good.
-                let permanent = shift || {
+                let deletion = if shift {
+                    Deletion::Permanent
+                } else {
                     use futures::FutureExt;
-                    let check = tokio::task::spawn_blocking(move || {
-                        super::deletion_policy::selection_deletes_permanently(&snapshot)
-                    });
+                    let check =
+                        tokio::task::spawn_blocking(move || deletion_of(&snapshot, administrator));
                     let delay = cx.background_executor().timer(POLICY_CHECK_DELAY);
                     futures::select_biased! {
-                        permanent = check.fuse() => permanent.unwrap_or(false),
+                        deletion = check.fuse() => deletion.unwrap_or(Deletion::Recycled),
                         _ = delay.fuse() => {
                             log::warn!("Recycle Bin policy check timed out; trying the Recycle Bin");
-                            false
+                            Deletion::Recycled
                         }
                     }
                 };
+                let permanent = deletion != Deletion::Recycled;
                 let _ = this.update(cx, |this, cx| {
                     this.trash_delete_check_pending = false;
                     if this.pending_trash_delete.is_some() {
@@ -280,7 +335,11 @@ impl OxydeApp {
                     }
                     let names = paths.iter().take(SHOWN_NAMES).map(|path| display_name(path)).collect();
                     let count = paths.len() as u64;
-                    this.prompt_delete(DeleteTarget::Files { permanent }, paths, names, count, permanent, cx);
+                    let target = DeleteTarget::Files {
+                        permanent,
+                        administered: deletion == Deletion::Administered,
+                    };
+                    this.prompt_delete(target, paths, names, count, permanent, cx);
                 });
             }).detach();
         }
@@ -304,7 +363,11 @@ impl OxydeApp {
             paths.into_iter().map(std::path::PathBuf::from).collect(),
             None,
             None,
-        );
+        )
+        .asking_about_failures();
+        if !self.offers_administrator() {
+            op = op.with_the_users_rights();
+        }
         let released = self.suspend_viewers_for_deletion(&op.id, &op.sources, cx);
         self.trash_delete_check_pending = true;
         cx.spawn(move |_, cx: &mut AsyncApp| {

@@ -61,7 +61,10 @@ impl ClosedFolder {
                 descriptor,
             );
             LocalFree(Some(HLOCAL(descriptor.0)));
-            set.unwrap();
+            // Removed meanwhile, it has no rights any more.
+            if self.0.metadata().is_ok() {
+                set.unwrap();
+            }
         }
     }
 }

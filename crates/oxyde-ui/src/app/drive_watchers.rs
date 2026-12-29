@@ -2,6 +2,7 @@ use super::main_windows::presence::FRESH;
 use super::{drive_watchers, OxydeApp, ToastKind};
 use crate::i18n::{I18nContext, Message};
 use crate::paths::paths_match;
+use crate::platform::{holds_system_folder, is_system_folder};
 use gpui::*;
 mod absences;
 mod changes;
@@ -94,9 +95,9 @@ impl OxydeApp {
         in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
     }
 
-    /// Whether nothing can be created, renamed, pasted nor cut at `path` shown in `pane_id`:
-    /// as `is_read_only_location`, except where only the user's rights are missing and the
-    /// system can ask for an administrator's.
+    /// Whether nothing can be created, renamed, pasted, cut nor deleted at `path` shown in
+    /// `pane_id`: as `is_read_only_location`, except where only the user's rights are missing
+    /// and the system can ask for an administrator's.
     pub(crate) fn refuses_changes(&self, pane_id: &str, path: &str) -> bool {
         if !self.is_read_only_location(pane_id, path) {
             return false;
@@ -106,6 +107,8 @@ impl OxydeApp {
             tab.administrator_reach
                 && in_denied_folder(tab.denied_folder.as_deref(), path)
                 && !tab.undeletable_entries.contains(path)
+                // Shown among others, it stays there; shown itself, it can be written in.
+                && (paths_match(path, &tab.path) || !is_system_folder(std::path::Path::new(path)))
         });
         !in_reach
             || !self.offers_administrator()
@@ -123,6 +126,26 @@ impl OxydeApp {
         std::path::Path::new(path)
             .parent()
             .is_some_and(|folder| self.only_deletes_in(&folder.to_string_lossy()))
+    }
+
+    /// Whether what is deleted at `path`, shown in `pane_id`, goes for good because only an
+    /// administrator can delete it.
+    pub(crate) fn administrator_deletes_for_good(&self, pane_id: &str, path: &str) -> bool {
+        self.is_read_only_location(pane_id, path)
+            && !self.refuses_changes(pane_id, path)
+            && !self.only_deletes_in(path)
+            && !crate::platform::platform().administrator_recycles()
+    }
+
+    /// Whether the selection of `tab` holds a folder the system needs, which no administrator
+    /// is asked for.
+    pub(crate) fn selects_system_folder(tab: &crate::workspace::TabState) -> bool {
+        // Few folders hold one: a selection is not looked through elsewhere.
+        holds_system_folder(std::path::Path::new(&tab.path))
+            && tab
+                .selected_paths
+                .iter()
+                .any(|path| is_system_folder(std::path::Path::new(path)))
     }
 
     /// Whether nothing can be written into the folder `path`, wherever it is

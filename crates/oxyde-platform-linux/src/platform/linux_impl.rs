@@ -251,6 +251,11 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<std::fs::File> {
         super::linux_source_selection::open(parent, path, None)
     }
+    fn is_mounted(&self, parent: &std::fs::File, item: &std::fs::File) -> std::io::Result<bool> {
+        use super::linux_mount_place::status_of;
+        // A walk stops at a Btrfs subvolume too, which has a device of its own.
+        Ok(!status_of(parent)?.place.holds(status_of(item)?.place))
+    }
     fn open_source_directory(
         &self,
         parent: &std::fs::File,
@@ -1445,3 +1450,7 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
 }
 
 impl super::NativePlatform for LinuxPlatform {}
+
+#[cfg(test)]
+#[path = "linux_impl/tests/mounted.rs"]
+mod tests;

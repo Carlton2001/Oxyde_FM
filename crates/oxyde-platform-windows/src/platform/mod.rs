@@ -60,6 +60,7 @@ mod windows_icon_persistence;
 mod windows_icon_pixels;
 mod windows_icon_source;
 mod windows_impl;
+mod windows_inherited_rights;
 mod windows_instance;
 mod windows_jump_list;
 mod windows_links;

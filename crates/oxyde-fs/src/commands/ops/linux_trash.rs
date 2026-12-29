@@ -229,6 +229,10 @@ pub async fn purge_recycle_bin(paths: Vec<String>) -> Result<(), CommandError> {
 pub struct TrashRestoreReport {
     pub restored: Vec<String>,
     pub failures: Vec<(String, String)>,
+    /// Always empty: only the Recycle Bin of Windows keeps what an administrator deletes.
+    pub closed: Vec<crate::commands::administered::ClosedItem>,
+    /// Always empty: a rename keeps the rights an item had.
+    pub rights: Vec<String>,
     /// Content and original folder of the items a rename cannot bring back, for a move.
     pub on_other_volumes: Vec<(String, String)>,
 }

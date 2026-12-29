@@ -69,8 +69,13 @@ pub(super) fn source_buffer(paths: &[PathBuf]) -> Result<Vec<u16>, String> {
             .split(|unit| *unit == b'\\' as u16)
             .filter(|part| !part.is_empty())
         {
-            if part.contains(&(b':' as u16)) || matches!(part.last(), Some(32 | 46)) {
+            if part.contains(&(b':' as u16)) {
                 return Err(fail());
+            }
+            if matches!(part.last(), Some(32 | 46)) {
+                let path = path.display();
+                let reason = crate::models::error::SHELL_NAME_UNADDRESSABLE;
+                return Err(format!("{reason}: {path}"));
             }
         }
         buffer.extend(units);
@@ -124,6 +129,15 @@ mod tests {
                 source_buffer(&[PathBuf::from(r"C:\safe"), PathBuf::from(path)]).is_err(),
                 "{path:?}"
             );
+        }
+    }
+
+    #[test]
+    fn says_that_the_shell_cannot_be_told_a_name_ending_with_a_dot_or_a_space() {
+        for path in [r"C:\notes.", r"C:\notes ", r"C:\notes.\file"] {
+            let error = source_buffer(&[path.into()]).unwrap_err();
+            let reason = crate::models::error::SHELL_NAME_UNADDRESSABLE;
+            assert_eq!(error, format!("{reason}: {path}"));
         }
     }
 

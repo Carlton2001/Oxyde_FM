@@ -1,12 +1,12 @@
 //! Changes in folders the user may not write in, by Windows' own file operation run as
 //! administrator: an `IFileOperation` elevated once by UAC, held by one thread for as long as
-//! the `Administrator` lives. It is told what to create, copy, rename or remove, by path, one
-//! change or a batch of one kind at a time; only its receipt for that very change counts. All it
-//! reads is the user's files it copies, held meanwhile.
+//! the `Administrator` lives. It is told what to create, copy, rename, recycle or remove, by
+//! path, one change or a batch of one kind at a time; only its receipt for that very change
+//! counts. All it reads is the user's files it copies, held meanwhile.
 use super::windows_com::ComApartment;
 use super::{
-    Administrator, AdministratorError, BatchControl, BatchOutcome, ProtectedChange, ProtectedCopy,
-    ProtectedRemoval,
+    leads_to_system_folder, Administrator, AdministratorError, BatchControl, BatchOutcome,
+    ProtectedChange, ProtectedCopy, ProtectedRemoval,
 };
 use oxyde_platform_api::systems::path_parents::HeldParents;
 use sink::{Awaited, Change, Receipt, Sink};
@@ -19,17 +19,19 @@ use std::time::Duration;
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_TIMEOUT, HWND};
 use windows::Win32::Storage::FileSystem::{
-    DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_ATTRIBUTES, WRITE_DAC, WRITE_OWNER,
+    DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_HIDDEN,
+    FILE_ATTRIBUTE_NORMAL, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_DELETE_ON_CLOSE,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_WRITE_ATTRIBUTES, WRITE_DAC, WRITE_OWNER,
 };
 use windows::Win32::System::Com::{
     CoGetObject, BIND_OPTS, BIND_OPTS2, BIND_OPTS3, CLSCTX_LOCAL_SERVER,
 };
 use windows::Win32::UI::Shell::{
     IFileOperation, IFileOperationProgressSink, IShellItem, SHCreateItemFromParsingName,
-    FILEOPERATION_FLAGS, FOFX_EARLYFAILURE, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI,
-    FOF_NO_CONNECTED_ELEMENTS, FOF_RENAMEONCOLLISION, FOF_SILENT,
+    COPYENGINE_E_RECYCLE_FORCE_NUKE, FILEOPERATION_FLAGS, FOFX_EARLYFAILURE, FOFX_RECYCLEONDELETE,
+    FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI,
+    FOF_NO_CONNECTED_ELEMENTS, FOF_RENAMEONCOLLISION, FOF_SILENT, FOF_WANTNUKEWARNING,
 };
 
 mod errors;
@@ -42,6 +44,11 @@ const ELEVATED: PCWSTR = w!("Elevation:Administrator!new:{3ad05575-8857-4850-927
 const PROMPT_PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// How long a change may go without a word from the elevated side before it is given up.
 const CHANGE_PATIENCE: Duration = Duration::from_secs(60);
+/// As `CHANGE_PATIENCE`, into and out of the Recycle Bin: Windows gives new rights to all that
+/// a folder holds without a word. A process that ends answers at once, whatever this is.
+const BIN_PATIENCE: Duration = Duration::from_secs(60 * 60);
+/// How often a cancellation is looked for meanwhile.
+const CANCEL_CHECK: Duration = Duration::from_millis(500);
 
 /// Whether the user's rights alone refuse `change`, where Windows can act as administrator.
 /// Not on a share, whose server decides, nor where Oxyde already runs as administrator.
@@ -49,20 +56,68 @@ pub(super) fn reach(change: ProtectedChange<'_>) -> bool {
     let Some(folder) = change.folder() else {
         return false;
     };
-    if !folder.is_absolute() || super::windows_instance::elevated() || !refused(change) {
+    // Every item deleted with the user's rights comes here once refused: a share is not asked.
+    if !folder.is_absolute()
+        || super::windows_instance::elevated()
+        || super::hardware::is_network_path(folder)
+        || !refused(change)
+        || change.taken().is_some_and(leads_to_system_folder)
+    {
         return false;
     }
     let Ok(resolved) = super::windows_final_path::canonicalize(folder) else {
         return false;
     };
+    // Recycling its item keeps such a folder from being empty (`Anchor`).
+    let steady = match change {
+        ProtectedChange::RemoveHolder { .. } => !denied(&resolved, FILE_ADD_FILE.0),
+        _ => false,
+    };
     resolved.is_dir()
-        && !replaceable(&resolved, change)
-        && !super::hardware::is_network_path(folder)
+        && (steady || !replaceable(&resolved, change))
         && !super::hardware::is_network_path(&resolved)
         && !resolved
             .ancestors()
             .last()
             .is_some_and(super::windows_drives::volume_is_read_only)
+}
+
+/// Whether the administrator the system asks for is this very user, with all their rights: the
+/// Recycle Bin is theirs. A standard user is answered by another account, and so is anybody
+/// where Windows keeps an account apart for that, or may be where it asks for a password: which
+/// account was typed is only known afterwards.
+pub(super) fn recycles() -> bool {
+    // The policies may change meanwhile, not the token.
+    static UNLOCKS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *UNLOCKS.get_or_init(super::windows_user_token::unlocks_itself)
+        && !another_may_approve(
+            policy(w!("TypeOfAdminApprovalMode")),
+            policy(w!("ConsentPromptBehaviorAdmin")),
+        )
+}
+
+fn another_may_approve(mode: Option<u32>, consent: Option<u32>) -> bool {
+    mode == Some(2) || matches!(consent, Some(1 | 3))
+}
+
+/// A number among the policies of User Account Control.
+fn policy(name: PCWSTR) -> Option<u32> {
+    use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD};
+    let mut value = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: a number is read in its own place, whose size is given.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System"),
+            name,
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut value).cast()),
+            Some(&mut size),
+        )
+    };
+    read.is_ok().then_some(value)
 }
 
 /// A folder in use refuses its new name with the same error as a missing right: the rights
@@ -74,6 +129,8 @@ fn refused(change: ProtectedChange<'_>) -> bool {
         // Its file operation makes none.
         ProtectedChange::AddLink { .. } => false,
         ProtectedChange::Remove { item } => denied(item, DELETE.0),
+        // What it holds is refused, as the caller found.
+        ProtectedChange::RemoveHolder { .. } => true,
         ProtectedChange::Rename { item } => {
             let right = match std::fs::symlink_metadata(item) {
                 Ok(metadata) if metadata.is_dir() => FILE_ADD_SUBDIRECTORY,
@@ -95,13 +152,41 @@ fn replaceable(folder: &Path, change: ProtectedChange<'_>) -> bool {
     }
     yields(folder, &[FILE_WRITE_ATTRIBUTES.0, FILE_ADD_FILE.0])
         && match change {
-            ProtectedChange::Rename { item } | ProtectedChange::Remove { item } => {
+            ProtectedChange::Rename { item }
+            | ProtectedChange::Remove { item }
+            | ProtectedChange::RemoveHolder { item } => {
                 yields(item, &[DELETE.0, WRITE_DAC.0, WRITE_OWNER.0])
             }
             ProtectedChange::AddFile { .. }
             | ProtectedChange::AddFolder { .. }
             | ProtectedChange::AddLink { .. } => true,
         }
+}
+
+/// Keeps a folder the user could make a link where it is: a file of its own, which nobody can
+/// take away, holds it from being empty, and its parents from moving.
+struct Anchor {
+    _parents: HeldParents,
+    _file: std::fs::File,
+}
+
+impl Anchor {
+    fn new(folder: &Path) -> std::io::Result<Self> {
+        use std::os::windows::fs::OpenOptionsExt;
+        let path = folder.join(format!(".oxyde-recycle-{}", uuid::Uuid::new_v4()));
+        let parents = HeldParents::new(&path)?;
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .attributes(FILE_ATTRIBUTE_HIDDEN.0)
+            .custom_flags(FILE_FLAG_DELETE_ON_CLOSE.0)
+            .open(&path)?;
+        Ok(Self {
+            _parents: parents,
+            _file: file,
+        })
+    }
 }
 
 fn denied(path: &Path, access: u32) -> bool {
@@ -174,6 +259,7 @@ struct Elevated {
     /// One batch at a time: they share the receipt.
     turn: Mutex<()>,
     patience: Duration,
+    bin_patience: Duration,
 }
 
 struct Session {
@@ -234,13 +320,17 @@ impl Elevated {
             receipt,
             turn: Mutex::new(()),
             patience: CHANGE_PATIENCE,
+            bin_patience: BIN_PATIENCE,
         })
     }
 
-    /// Waits for `work` as long as Windows tells of it. Given up, its thread stays with it:
+    /// Waits for `work` as long as Windows tells of it: silent for `silence` at most, and for no
+    /// longer than `patience` once `control` is cancelled. Given up, its thread stays with it:
     /// whether the change was made is not known, but one not begun never will be.
     fn run<R: Send + 'static>(
         &self,
+        silence: Duration,
+        control: Option<&BatchControl>,
         work: impl FnOnce(&Session) -> Result<R, AdministratorError> + Send + 'static,
     ) -> Result<R, AdministratorError> {
         let gone = || AdministratorError::Lost("its thread ended".into());
@@ -253,15 +343,24 @@ impl Elevated {
             }))
             .map_err(|_| gone())?;
         let asked = std::time::Instant::now();
-        let mut wait = self.patience;
+        let mut cancelled = None;
+        let mut wait = silence;
         loop {
-            match answered.recv_timeout(wait) {
+            let watched = control.filter(|_| cancelled.is_none() && silence > self.patience);
+            match answered.recv_timeout(watched.map_or(wait, |_| wait.min(CANCEL_CHECK))) {
                 Ok(result) => return result,
                 Err(mpsc::RecvTimeoutError::Disconnected) => return Err(gone()),
                 Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if watched.is_some_and(BatchControl::cancelled) {
+                        cancelled = Some(std::time::Instant::now());
+                    }
+                    let (since, silence) = match cancelled {
+                        Some(cancelled) => (cancelled, self.patience),
+                        None => (asked, silence),
+                    };
                     let mut receipt = sink::locked(&self.receipt);
-                    let heard = receipt.heard().map_or(asked, |heard| heard.max(asked));
-                    wait = self.patience.saturating_sub(heard.elapsed());
+                    let heard = receipt.heard().map_or(since, |heard| heard.max(since));
+                    wait = silence.saturating_sub(heard.elapsed());
                     if wait.is_zero() {
                         receipt.give_up();
                         return Err(AdministratorError::Lost("no answer".into()));
@@ -321,21 +420,38 @@ impl Elevated {
         let length = paths.len();
         let _turn = self.turn.lock().unwrap_or_else(|error| error.into_inner());
         sink::locked(&self.receipt).forget();
-        let answered = self.run(move |session| {
+        let silence = match change {
+            Change::Recycle | Change::Restore => self.bin_patience,
+            _ => self.patience,
+        };
+        let stopped = control.clone();
+        let answered = self.run(silence, stopped.as_deref(), move |session| {
             sink::locked(&session.receipt).expect(change, awaited, control)?;
-            Ok(session.perform(numbered, length, &mut queue))
+            Ok(session.perform(flags(change, numbered), length, &mut queue))
         });
         let (performed, refused) = match answered {
             Ok((performed, refused)) => (Some(performed), refused),
             Err(error) => (None, Some(error)),
         };
-        let mut outcomes = sink::locked(&self.receipt).outcomes(performed, &|index, name| {
-            given(&paths[index], name, numbered)
-        });
+        let mut outcomes =
+            sink::locked(&self.receipt).outcomes(performed, &|index, name| match change {
+                Change::Recycle => name.map(PathBuf::from).ok_or_else(destroyed),
+                _ => given(&paths[index], name, numbered),
+            });
         follow_with(&mut outcomes, refused);
         outcomes.resize_with(length, || BatchOutcome::NotReached);
         outcomes
     }
+}
+
+/// An item in the bin has its place there.
+fn destroyed() -> AdministratorError {
+    not_recyclable("Windows deleted the item permanently instead of recycling it")
+}
+
+fn not_recyclable(what: &str) -> AdministratorError {
+    let code = COPYENGINE_E_RECYCLE_FORCE_NUKE.0 as u32;
+    std::io::Error::other(format!("{what} (0x{code:08X})")).into()
 }
 
 /// Where the item asked at `path` is, now that Windows gave it `name`. Without one, it may be
@@ -380,7 +496,7 @@ fn named(path: &Path, size: u64) -> Awaited {
 }
 
 /// Never a question nor an error box from the elevated side; the first failure ends it.
-fn flags(numbered: bool) -> FILEOPERATION_FLAGS {
+fn flags(change: Change, numbered: bool) -> FILEOPERATION_FLAGS {
     // The folder of a saved web page is an item like any other.
     let flags = FOF_SILENT
         | FOF_NOCONFIRMATION
@@ -393,7 +509,12 @@ fn flags(numbered: bool) -> FILEOPERATION_FLAGS {
     } else {
         0
     };
-    FILEOPERATION_FLAGS(flags.0 as u32 | taken | FOFX_EARLYFAILURE.0 as u32)
+    let bin = if change == Change::Recycle {
+        FOF_ALLOWUNDO.0 as u32 | FOF_WANTNUKEWARNING.0 as u32 | FOFX_RECYCLEONDELETE.0 as u32
+    } else {
+        0
+    };
+    FILEOPERATION_FLAGS(flags.0 as u32 | taken | bin | FOFX_EARLYFAILURE.0 as u32)
 }
 
 impl Session {
@@ -408,12 +529,12 @@ impl Session {
     /// second.
     fn perform(
         &self,
-        numbered: bool,
+        flags: FILEOPERATION_FLAGS,
         length: usize,
         queue: &mut dyn FnMut(&IFileOperation, usize) -> Result<(), AdministratorError>,
     ) -> (windows::core::Result<()>, Option<AdministratorError>) {
         let mut ready = 0;
-        let mut refused = unsafe { self.operation.SetOperationFlags(flags(numbered)) }
+        let mut refused = unsafe { self.operation.SetOperationFlags(flags) }
             .map_err(errors::failure)
             .err();
         while refused.is_none() && ready < length {
@@ -581,49 +702,43 @@ impl Administrator for Elevated {
         files: Vec<ProtectedRemoval>,
         control: &Arc<BatchControl>,
     ) -> Vec<BatchOutcome> {
-        let length = files.len();
-        let mut awaited = Vec::with_capacity(length);
-        let mut refused = None;
-        // Nobody writes in what was checked until it is gone.
-        let mut guards = Vec::with_capacity(length);
-        for removal in &files {
-            let identity = super::platform().file_identity(&removal.file);
-            match identity.and_then(|identity| {
-                if removal.checked.is_some() {
-                    guards.push(guard(removal)?);
-                }
-                Ok(identity)
-            }) {
-                Ok(identity) => awaited.push(Awaited::File(identity)),
-                Err(error) => {
-                    refused = Some(error);
-                    break;
+        self.delete(Change::Remove, files, control)
+    }
+
+    fn recycle(
+        &self,
+        items: Vec<ProtectedRemoval>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let length = items.len();
+        let mut outcomes = Vec::with_capacity(length);
+        let mut items = items.into_iter().peekable();
+        while let Some(first) = items.next() {
+            // Windows may tell of what a folder holds: it goes alone.
+            let mut batch = vec![first];
+            if !is_folder(&batch[0]) {
+                while let Some(next) = items.next_if(|item| !is_folder(item)) {
+                    batch.push(next);
                 }
             }
+            outcomes.extend(self.delete(Change::Recycle, batch, control));
+            let done = |outcome: &BatchOutcome| matches!(outcome, BatchOutcome::Done(_));
+            if !outcomes.last().is_some_and(done) {
+                break;
+            }
         }
-        let paths: Vec<_> = files[..awaited.len()]
-            .iter()
-            .map(|removal| removal.path.clone())
-            .collect();
-        let mut outcomes = Vec::new();
-        if !paths.is_empty() {
-            let items = paths.clone();
-            let batch = Batch {
-                change: Change::Remove,
-                numbered: false,
-                control: Some(control.clone()),
-                paths,
-                awaited,
-            };
-            outcomes = self.batch(batch, move |operation, index| {
-                let _held = &guards;
-                unsafe { operation.DeleteItem(&item(&items[index])?, None) }
-                    .map_err(errors::failure)
-            });
-        }
-        follow_with(&mut outcomes, refused.map(AdministratorError::from));
         outcomes.resize_with(length, || BatchOutcome::NotReached);
         outcomes
+    }
+
+    fn restore(&self, item: &Path, path: &Path) -> Result<PathBuf, AdministratorError> {
+        let (folder, name) = placed(path)?;
+        let recycled = item.to_path_buf();
+        self.change(path, Change::Restore, true, move |operation| {
+            let folder = folder_item(&folder)?;
+            unsafe { operation.MoveItem(&self::item(&recycled)?, &folder, &name, None) }
+                .map_err(errors::failure)
+        })
     }
 
     fn replace_file(&self, path: &Path, destination: &Path) -> Result<(), AdministratorError> {
@@ -639,6 +754,79 @@ impl Administrator for Elevated {
     }
 }
 
+fn is_folder(removal: &ProtectedRemoval) -> bool {
+    removal.file.metadata().map_or(true, |it| it.is_dir())
+}
+
+impl Elevated {
+    fn delete(
+        &self,
+        change: Change,
+        files: Vec<ProtectedRemoval>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let length = files.len();
+        let mut awaited = Vec::with_capacity(length);
+        let mut refused = None;
+        // Nobody writes in what was checked until it is gone.
+        let mut guards = Vec::with_capacity(length);
+        let mut anchors: HashMap<PathBuf, Anchor> = HashMap::new();
+        for removal in &files {
+            let identity = super::platform().file_identity(&removal.file);
+            match identity.and_then(|identity| {
+                let folder = removal.path.parent().unwrap_or(Path::new(""));
+                let whole = ProtectedChange::RemoveHolder {
+                    item: &removal.path,
+                };
+                if change == Change::Recycle
+                    && !anchors.contains_key(folder)
+                    && replaceable(folder, whole)
+                {
+                    anchors.insert(folder.to_path_buf(), Anchor::new(folder)?);
+                }
+                if removal.checked.is_some() {
+                    guards.push(guard(removal)?);
+                }
+                Ok(identity)
+            }) {
+                Ok(identity) => awaited.push(match change {
+                    Change::Recycle => Awaited::Item(identity),
+                    _ => Awaited::File(identity),
+                }),
+                Err(error) => {
+                    refused = Some(error);
+                    break;
+                }
+            }
+        }
+        let paths: Vec<_> = files[..awaited.len()]
+            .iter()
+            .map(|removal| removal.path.clone())
+            .collect();
+        let mut outcomes = Vec::new();
+        if !paths.is_empty() {
+            let items = paths.clone();
+            let batch = Batch {
+                change,
+                numbered: false,
+                control: Some(control.clone()),
+                paths,
+                awaited,
+            };
+            outcomes = self.batch(batch, move |operation, index| {
+                let _held = (&guards, &anchors);
+                unsafe { operation.DeleteItem(&item(&items[index])?, None) }
+                    .map_err(errors::failure)
+            });
+        }
+        follow_with(&mut outcomes, refused.map(AdministratorError::from));
+        outcomes.resize_with(length, || BatchOutcome::NotReached);
+        outcomes
+    }
+}
+
 #[cfg(test)]
 #[path = "windows_administrator/tests/changes.rs"]
 mod tests;
+#[cfg(test)]
+pub(super) use tests::unelevated_side;

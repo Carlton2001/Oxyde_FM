@@ -278,6 +278,33 @@ mod tests {
         }
     }
     #[test]
+    fn a_deletion_says_that_the_item_is_not_in_the_bin_or_that_its_name_is_refused() {
+        use crate::i18n::{FluentArgs, I18n, Message};
+        use oxyde_core::models::error::{
+            ShellDeleteFailure, NOT_IN_USERS_BIN, SHELL_NAME_UNADDRESSABLE,
+        };
+        let i18n = I18n::for_language(Language::French);
+        let told = |completed, reason: &str| {
+            let failure = ShellDeleteFailure {
+                completed,
+                path: r"C:\dossier\notes.".into(),
+                detail: format!(r"{reason}: C:\dossier\notes."),
+            };
+            error_detail(&failure.to_string(), &i18n)
+        };
+        assert_eq!(
+            told(true, NOT_IN_USERS_BIN),
+            i18n.text(Message::ShellDeleteNotInBin).to_string()
+        );
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(r"C:\dossier\notes."));
+        assert_eq!(
+            told(false, SHELL_NAME_UNADDRESSABLE),
+            i18n.text_with_args(Message::ShellNameUnaddressable, &args)
+                .to_string()
+        );
+    }
+    #[test]
     fn shell_delete_refusals_name_the_cause_in_all_languages() {
         use crate::i18n::{I18n, Message};
         for language in [
@@ -300,6 +327,22 @@ mod tests {
                     detail: format!(
                         "Windows did not confirm deletion of the selected item (0x{code})"
                     ),
+                };
+                assert_eq!(
+                    error_detail(&failure.to_string(), &i18n),
+                    i18n.text(key).to_string()
+                );
+            }
+            // Said by the administrator side.
+            for (code, key) in [
+                (32, Message::ShellDeleteInUse),
+                (5, Message::ShellDeleteAccessDenied),
+                (1117, Message::ShellDeleteUnconfirmed),
+            ] {
+                let failure = oxyde_core::models::error::ShellDeleteFailure {
+                    completed: false,
+                    path: "C:/tmp/a".into(),
+                    detail: format!("refused (os error {code})"),
                 };
                 assert_eq!(
                     error_detail(&failure.to_string(), &i18n),
@@ -1000,6 +1043,14 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     if oxyde_core::models::error::DeleteAccessDenied::from_message(detail) {
         return i18n.text(Message::ShellDeleteAccessDenied).to_string();
     }
+    if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
+    {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path.trim_start_matches(':').trim()));
+        return i18n
+            .text_with_args(Message::ShellNameUnaddressable, &args)
+            .to_string();
+    }
     if let Some(completed) = oxyde_core::models::error::ShellDeleteFailure::from_message(detail) {
         use oxyde_core::models::error::{ShellDeleteCause, ShellDeleteFailure};
         // A refusal Windows explains is actionable; only unexplained ones stay generic.
@@ -1012,6 +1063,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             }
             (false, Some(ShellDeleteCause::NotRecyclable)) => {
                 return i18n.text(Message::ShellDeleteNotRecyclable).to_string()
+            }
+            (true, Some(ShellDeleteCause::NotInBin)) => {
+                return i18n.text(Message::ShellDeleteNotInBin).to_string()
             }
             (true, Some(ShellDeleteCause::NotRecyclable)) => {
                 return i18n.text(Message::ShellDeleteDestroyed).to_string()
@@ -1049,7 +1103,10 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             TrashRestoreIssue::Ambiguous => Message::TrashRestoreAmbiguous,
             TrashRestoreIssue::Changed => Message::TrashRestoreChanged,
             TrashRestoreIssue::Conflict => Message::TrashRestoreConflict,
-            TrashRestoreIssue::Unavailable => Message::TrashRestoreUnavailable,
+            // An item that failed for its rights is told through `RestoreRightsLeft`.
+            TrashRestoreIssue::Unavailable | TrashRestoreIssue::Rights => {
+                Message::TrashRestoreUnavailable
+            }
         };
         return i18n.text(message).to_string();
     }
@@ -1100,14 +1157,6 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         args.set("path", quoted_paths(detail).join(" → "));
         return i18n
             .text_with_args(Message::DeleteItemUnreachable, &args)
-            .to_string();
-    }
-    if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
-    {
-        let mut args = FluentArgs::new();
-        args.set("path", display_paths(path.trim_start_matches(':').trim()));
-        return i18n
-            .text_with_args(Message::ShellNameUnaddressable, &args)
             .to_string();
     }
     if detail.contains(oxyde_core::models::error::LINKS_NOT_HELD) {

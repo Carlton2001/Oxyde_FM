@@ -13,6 +13,7 @@ fn operation(status: OpStatus, processed: u64, total: u64) -> OperationProgress 
         processed_files: 0,
         verification: Default::default(),
         asking: false,
+        deleted_for_good: false,
     }
 }
 

@@ -44,7 +44,12 @@ pub(super) fn leave_holes(file: &File) -> io::Result<()> {
 }
 
 fn keeps_access_rights(path: &Path) -> io::Result<bool> {
-    Ok(volume_flags(&open(path)?)? & FILE_PERSISTENT_ACLS != 0)
+    keeps_rights(&open(path)?)
+}
+
+/// Whether the volume of `file` gives each item access rights.
+pub(super) fn keeps_rights(file: &File) -> io::Result<bool> {
+    Ok(volume_flags(file)? & FILE_PERSISTENT_ACLS != 0)
 }
 
 fn open(path: &Path) -> io::Result<File> {

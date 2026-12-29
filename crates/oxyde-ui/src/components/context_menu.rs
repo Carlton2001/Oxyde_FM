@@ -169,6 +169,8 @@ const ADMINISTERED_ACTIONS: &[Message] = &[
     Message::NewFolder,
     Message::NewFile,
     Message::Rename,
+    Message::Delete,
+    Message::TrashDeletePermanent,
 ];
 
 /// With `deletable`, the deletion stays; with `changeable`, the administered actions do.

@@ -4,6 +4,11 @@ use std::fs;
 use windows::Win32::System::Com::CoCreateInstance;
 use windows::Win32::UI::Shell::FileOperation;
 
+/// For what only knows the trait.
+pub(in super::super) fn unelevated_side() -> Arc<dyn Administrator> {
+    Arc::new(unelevated())
+}
+
 pub(super) fn unelevated() -> Elevated {
     Elevated::start(|| unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_LOCAL_SERVER) })
         .unwrap()
@@ -229,7 +234,7 @@ fn a_side_that_no_longer_answers_is_given_up_and_begins_nothing_more() {
     side.patience = Duration::from_millis(200);
     let (release, released) = mpsc::channel::<()>();
     let error = side
-        .run(move |_| {
+        .run(side.patience, None, move |_| {
             let _ = released.recv();
             Ok(())
         })
@@ -241,8 +246,27 @@ fn a_side_that_no_longer_answers_is_given_up_and_begins_nothing_more() {
     assert!(matches!(error, AdministratorError::Lost(_)), "{error:?}");
     drop(release);
     side.patience = CHANGE_PATIENCE;
-    side.run(|_| Ok(())).unwrap();
+    side.run(side.patience, None, |_| Ok(())).unwrap();
     assert!(!folder.exists());
+
+    // The Recycle Bin is waited for far longer, but not once cancelled.
+    side.patience = Duration::from_millis(200);
+    let control = BatchControl::default();
+    let silent = |_: &Session| {
+        std::thread::sleep(Duration::from_millis(900));
+        Ok(())
+    };
+    side.run(BIN_PATIENCE, Some(&control), silent).unwrap();
+    control
+        .cancel
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let (release, released) = mpsc::channel::<()>();
+    let error = side.run(BIN_PATIENCE, Some(&control), move |_| {
+        let _ = released.recv();
+        Ok(())
+    });
+    assert!(matches!(error, Err(AdministratorError::Lost(_))));
+    drop(release);
 
     let error = Elevated::start_within(Duration::from_millis(50), || {
         std::thread::sleep(Duration::from_millis(500));
@@ -338,6 +362,38 @@ fn a_folder_the_user_could_make_a_link_is_out_of_reach() {
     closed.set(CLOSED);
     drop(closed);
     for link in [emptied, template] {
+        fs::remove_dir(link).unwrap();
+    }
+}
+
+/// Recycled whole for what it holds, an item leaves behind a folder of the user.
+#[test]
+fn a_folder_whose_item_is_recycled_cannot_become_a_link_meanwhile() {
+    use super::super::windows_reparse_tests::{junction, Retarget};
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("folder");
+    let elsewhere = root.path().join("elsewhere");
+    fs::create_dir(&folder).unwrap();
+    fs::create_dir(&elsewhere).unwrap();
+    let template = root.path().join("template");
+    junction(&template, &elsewhere);
+    let item = folder.join("item");
+    if !super::super::windows_instance::elevated() {
+        assert!(reach(ProtectedChange::RemoveHolder { item: &item }));
+        let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+        assert!(!reach(ProtectedChange::RemoveHolder { item: &windows }));
+    }
+    let anchor = Anchor::new(&folder).unwrap();
+    let link = Retarget::new(&folder, &template);
+    assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| link.apply())).is_err());
+    assert!(fs::rename(&folder, root.path().join("moved")).is_err());
+    let held = folder.join(&names(&folder)[0]);
+    assert!(fs::remove_file(held).is_err());
+    drop(anchor);
+    assert!(names(&folder).is_empty());
+    link.apply();
+    assert!(fs::symlink_metadata(&folder).unwrap().is_symlink());
+    for link in [folder, template] {
         fs::remove_dir(link).unwrap();
     }
 }
@@ -447,13 +503,14 @@ fn a_cancelled_batch_begins_nothing_more_and_the_operation_still_serves() {
 fn a_paused_batch_waits_without_being_given_up() {
     let root = tempfile::tempdir().unwrap();
     let mut side = unelevated();
-    side.patience = Duration::from_millis(300);
+    // Windows takes a second to begin while the other tests use it.
+    side.patience = Duration::from_secs(4);
     let files = copies(root.path(), &["a.txt"]);
     let control = Arc::new(BatchControl::default());
     let pause = control.pause.clone();
     pause.store(true, std::sync::atomic::Ordering::Relaxed);
     let resumed = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(900));
+        std::thread::sleep(Duration::from_millis(5500));
         pause.store(false, std::sync::atomic::Ordering::Relaxed);
     });
     let outcomes = side.copy_files(files, &control);
@@ -619,4 +676,206 @@ fn a_copy_done_without_a_name_is_not_taken_for_the_one_asked() {
             other => panic!("{other:?}"),
         }
     }
+}
+
+fn proved(path: &Path) -> ProtectedRemoval {
+    ProtectedRemoval {
+        file: Arc::new(entry(path).unwrap()),
+        checked: None,
+        path: path.to_path_buf(),
+    }
+}
+
+/// Never in the user's bin once the test ends.
+struct Recycled(PathBuf);
+
+impl Drop for Recycled {
+    fn drop(&mut self) {
+        let name = self.0.file_name().unwrap().to_string_lossy();
+        let record = self.0.with_file_name(name.replacen("$R", "$I", 1));
+        let _ = fs::remove_file(record);
+        let _ = fs::remove_file(&self.0);
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn recycled(outcomes: Vec<BatchOutcome>) -> Vec<Recycled> {
+    let place = |outcome| match outcome {
+        BatchOutcome::Done(path) => Recycled(path),
+        outcome => panic!("{outcome:?}"),
+    };
+    outcomes.into_iter().map(place).collect()
+}
+
+#[test]
+fn recycled_items_go_whole_to_the_bin_tell_where_and_come_back() {
+    use super::super::windows_reparse_tests::junction;
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let control = Arc::new(BatchControl::default());
+    let folder = root.path().join("folder");
+    fs::create_dir_all(folder.join("inside")).unwrap();
+    fs::write(folder.join("inside/a.txt"), b"a").unwrap();
+    let (first, last) = (root.path().join("first.txt"), root.path().join("last.txt"));
+    fs::write(&first, b"first").unwrap();
+    fs::write(&last, b"last").unwrap();
+    let target = root.path().join("target");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("kept.txt"), b"kept").unwrap();
+    let link = root.path().join("link");
+    junction(&link, &target);
+    let paths = [&first, &folder, &link, &last];
+    let proofs: Vec<_> = paths.iter().map(|path| proved(path)).collect();
+    let bin = recycled(side.recycle(proofs.clone(), &control));
+    assert_eq!(names(root.path()), ["target"]);
+    assert_eq!(names(&target), ["kept.txt"]);
+    for (item, proof) in bin.iter().zip(&proofs) {
+        let identity = |file: &fs::File| super::super::platform().file_identity(file).unwrap();
+        assert_eq!(identity(&entry(&item.0).unwrap()), identity(&proof.file));
+    }
+    drop(proofs);
+    assert_eq!(side.restore(&bin[1].0, &folder).unwrap(), folder);
+    assert_eq!(fs::read(folder.join("inside/a.txt")).unwrap(), b"a");
+    // A name taken meanwhile is never replaced.
+    fs::write(&first, b"another").unwrap();
+    let made = side.restore(&bin[0].0, &first).unwrap();
+    assert_ne!(made, first);
+    assert_eq!(fs::read(&made).unwrap(), b"first");
+    assert_eq!(fs::read(&first).unwrap(), b"another");
+    drop(bin);
+    assert_eq!(names(&target), ["kept.txt"]);
+}
+
+#[test]
+fn a_folder_that_could_become_a_link_is_held_while_its_item_is_recycled() {
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let item = folder.join("item.txt");
+    fs::write(&item, b"item").unwrap();
+    let control = Arc::new(BatchControl::default());
+    let pause = control.pause.clone();
+    pause.store(true, std::sync::atomic::Ordering::Relaxed);
+    let seen = std::thread::spawn(move || {
+        let held = |name: &String| name.starts_with(".oxyde-recycle-");
+        let held = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(50));
+            names(&folder).iter().any(held)
+        });
+        pause.store(false, std::sync::atomic::Ordering::Relaxed);
+        (held, folder)
+    });
+    let _bin = recycled(unelevated().recycle(vec![proved(&item)], &control));
+    let (held, folder) = seen.join().unwrap();
+    assert!(held);
+    assert!(names(&folder).is_empty());
+}
+
+#[test]
+fn a_folder_in_use_or_another_item_is_not_recycled() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let control = Arc::new(BatchControl::default());
+    let folder = root.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let inside = folder.join("inside.txt");
+    fs::write(&inside, b"kept").unwrap();
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&inside)
+        .unwrap();
+    let after = root.path().join("after.txt");
+    fs::write(&after, b"kept").unwrap();
+    let outcomes = side.recycle(vec![proved(&folder), proved(&after)], &control);
+    assert!(
+        matches!(
+            &outcomes[..],
+            [BatchOutcome::Failed(_), BatchOutcome::NotReached]
+        ),
+        "{outcomes:?}"
+    );
+    drop(held);
+    assert_eq!(fs::read(&inside).unwrap(), b"kept");
+    let proof = proved(&after);
+    fs::rename(&after, root.path().join("moved.txt")).unwrap();
+    fs::write(&after, b"another").unwrap();
+    let mut outcomes = side.recycle(vec![proof], &control);
+    let BatchOutcome::Failed(error) = outcomes.remove(0) else {
+        panic!("another item went");
+    };
+    assert_eq!(kind(error), std::io::ErrorKind::InvalidData);
+    assert_eq!(fs::read(&after).unwrap(), b"another");
+}
+
+#[test]
+fn only_the_link_is_removed() {
+    use super::super::windows_reparse_tests::junction;
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let target = root.path().join("target");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("kept.txt"), b"kept").unwrap();
+    let link = root.path().join("link");
+    junction(&link, &target);
+    let control = Arc::new(BatchControl::default());
+    let outcomes = side.remove_files(vec![proved(&link)], &control);
+    assert_eq!(done(&outcomes), [true], "{outcomes:?}");
+    assert_eq!(names(root.path()), ["target"]);
+    assert_eq!(names(&target), ["kept.txt"]);
+}
+
+#[test]
+fn a_system_folder_is_out_of_reach_but_not_what_it_holds() {
+    if super::super::windows_instance::elevated() {
+        return;
+    }
+    let windows = PathBuf::from(std::env::var_os("SystemRoot").unwrap());
+    let remove = |item: &Path| reach(ProtectedChange::Remove { item });
+    assert!(!remove(&windows) && !remove(&windows.join(r"..\Windows")));
+    assert!(!remove(windows.ancestors().last().unwrap()));
+    assert!(!remove(&windows.join("System32")) && !remove(&windows.join("WinSxS")));
+    assert!(remove(&windows.join("explorer.exe")));
+}
+
+#[test]
+fn where_another_account_may_be_typed_nothing_goes_to_the_bin() {
+    for (mode, consent, another) in [
+        (None, None, false),
+        (Some(1), Some(5), false),
+        (Some(0), Some(2), false),
+        (Some(2), Some(5), true),
+        (Some(1), Some(1), true),
+        (None, Some(3), true),
+    ] {
+        assert_eq!(another_may_approve(mode, consent), another);
+    }
+}
+
+#[test]
+fn a_volume_is_told_from_a_link_to_a_folder() {
+    use super::super::windows_reparse_tests::junction;
+    let root = tempfile::tempdir().unwrap();
+    let (folder, link) = (root.path().join("folder"), root.path().join("link"));
+    fs::create_dir(&folder).unwrap();
+    junction(&link, &folder);
+    let volume = |path: &Path| super::super::windows_links::is_volume(&entry(path).unwrap());
+    assert!(!volume(&folder).unwrap() && !volume(&link).unwrap());
+    // As Windows mounts one.
+    let drive = std::env::var("SystemDrive").unwrap();
+    let told = std::process::Command::new("mountvol")
+        .args([&format!("{drive}\\"), "/L"])
+        .output()
+        .unwrap();
+    let mounted = root.path().join("mounted");
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&mounted)
+        .arg(String::from_utf8_lossy(&told.stdout).trim())
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    assert!(volume(&mounted).unwrap());
+    fs::remove_dir(&mounted).unwrap();
 }

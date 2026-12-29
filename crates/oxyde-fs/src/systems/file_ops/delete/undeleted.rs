@@ -20,6 +20,8 @@ struct Record {
     inside: bool,
     /// The removal of a selected folder ended early.
     unfinished: bool,
+    /// The selected items they belong to.
+    selected: std::collections::HashSet<usize>,
     named: Vec<Left>,
 }
 
@@ -53,6 +55,15 @@ impl Undeleted {
         Ok(())
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.lock().unwrap().count == 0
+    }
+
+    /// Whether something of the item selected at `index` stays.
+    pub(super) fn concerns(&self, index: usize) -> bool {
+        self.0.lock().unwrap().selected.contains(&index)
+    }
+
     /// The rest of a selected folder stays too.
     pub(in super::super) fn ended_early(&self) {
         self.0.lock().unwrap().unfinished = true;
@@ -69,6 +80,7 @@ impl Undeleted {
     ) {
         let mut record = self.0.lock().unwrap();
         record.count += 1;
+        record.selected.insert(index);
         record.inside |= path != selected;
         if record.named.len() >= DeleteBatchFailure::NAMED {
             return;
@@ -107,7 +119,7 @@ impl Undeleted {
     }
 }
 
-fn failure(path: &Path, error: &io::Error, alone: bool) -> String {
+pub(super) fn failure(path: &Path, error: &io::Error, alone: bool) -> String {
     match error.kind() {
         ErrorKind::PermissionDenied => DeleteAccessDenied {
             path: path.to_string_lossy().into_owned(),

@@ -115,6 +115,9 @@ pub struct HistoryDeletedItem {
     restored: std::sync::Arc<std::sync::atomic::AtomicBool>,
     #[cfg(target_os = "windows")]
     partial: std::sync::Arc<std::sync::Mutex<Vec<HistoryDeletedItem>>>,
+    /// Back from the Recycle Bin without all the rights its folder gives.
+    #[cfg(target_os = "windows")]
+    rights_left: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The freedesktop trash entry holding the item, its content path; Redo files the
     /// item under a new one.
     #[cfg(not(target_os = "windows"))]
@@ -152,6 +155,7 @@ impl HistoryDeletedItem {
             identity,
             restored: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
             partial: Default::default(),
+            rights_left: Default::default(),
         }
     }
     pub fn is_restored(&self) -> bool {
@@ -160,6 +164,19 @@ impl HistoryDeletedItem {
     pub fn set_restored(&self, value: bool) {
         self.restored
             .store(value, std::sync::atomic::Ordering::Release);
+    }
+    pub fn set_rights_left(&self, value: bool) {
+        self.rights_left
+            .store(value, std::sync::atomic::Ordering::Release);
+    }
+    /// The items among it and its separately recycled contents whose rights were left.
+    pub fn rights_left(&self) -> Vec<String> {
+        let left = self.rights_left.load(std::sync::atomic::Ordering::Acquire);
+        let own = left.then(|| self.path.clone());
+        let held = self.partial();
+        own.into_iter()
+            .chain(held.iter().flat_map(Self::rights_left))
+            .collect()
     }
     pub fn remember_partial(&self, effects: Vec<Self>) {
         self.partial

@@ -14,6 +14,9 @@ fn item(name: &str) -> FailedItem {
         retry: true,
         anyway: false,
         administrator: false,
+        skips_trash: false,
+        names: Vec::new(),
+        count: 0,
     }
 }
 

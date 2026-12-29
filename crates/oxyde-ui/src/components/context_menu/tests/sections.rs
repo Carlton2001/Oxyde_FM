@@ -277,6 +277,7 @@ fn a_protected_folder_keeps_only_what_an_administrator_can_be_asked_for() {
             text(Message::Paste),
             text(Message::PasteIntoFolder),
             text(Message::Rename),
+            text(Message::Delete),
         ]
     );
 }

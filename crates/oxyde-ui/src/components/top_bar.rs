@@ -189,13 +189,15 @@ pub fn render_top_bar(
     // an administrator can still be asked for.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
     let refuses_changes = view.refuses_changes(&pane_id, &current_path);
-    let keeps_entries = read_only && !view.only_deletes_in(&current_path);
-    // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
+    let keeps_entries = refuses_changes && !view.only_deletes_in(&current_path);
+    // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed, nor the
+    // folders the system needs.
     let selection_locked = !active_tab.undeletable_entries.is_empty()
         && active_tab
             .selected_paths
             .iter()
-            .any(|path| active_tab.undeletable_entries.contains(path));
+            .any(|path| active_tab.undeletable_entries.contains(path))
+        || read_only && crate::app::OxydeApp::selects_system_folder(active_tab);
 
     let undo_tooltip = history_state.undo.map(|operation| {
         super::history_actions::operation_label(_cx.i18n(), Message::UndoOperation, operation)

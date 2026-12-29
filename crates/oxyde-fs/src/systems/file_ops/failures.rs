@@ -198,6 +198,9 @@ impl Failures {
             retry: !hopeless && !changed && administered.is_none(),
             anyway: false,
             administrator: administered.is_some(),
+            skips_trash: false,
+            names: Vec::new(),
+            count: 0,
         };
         let ask = |owner| {
             let folder = administered.and_then(|change| change.folder());

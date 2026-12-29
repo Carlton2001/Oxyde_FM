@@ -1688,6 +1688,7 @@ redo-move-incomplete = Das Verschieben wurde angehalten und einige Elemente konn
 undo-recovery-incomplete = Das Rückgängigmachen wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten. Prüfen Sie diese Orte vor einem erneuten Versuch: { $detail }.
 undo-staged-output-retained = Vorgang rückgängig gemacht, aber einige Kopien konnten nicht entfernt werden (möglicherweise werden sie von einem anderen Programm verwendet). Löschen Sie sie selbst: { $detail }
 undo-left-in-trash = Vorgang rückgängig gemacht, aber einige Elemente bleiben im Papierkorb: Nichts belegt, dass die dort gefundenen Elemente die gelöschten sind. Stellen Sie sie selbst aus dem Papierkorb wieder her: { $detail }
+restore-rights-left = Wiederhergestellt, aber die vom Ordner vergebenen Zugriffsrechte konnten nicht überall wiederhergestellt werden: Andere Konten haben womöglich keinen Zugriff mehr, oder Programme können dort schreiben. Prüfen Sie die Rechte von: { $detail }
 preview-unavailable = Diese Vorschau konnte nicht geladen werden. Versuchen Sie, die Datei direkt zu öffnen.
 preview-image-limit = Dieses Bild überschreitet die Vorschaugrenzen. Die Datei bleibt zugänglich.
 preview-animation-static = Standbild: Die Animation überschreitet die Vorschaugrenzen.
@@ -1785,6 +1786,7 @@ shell-delete-in-use = Eine Datei wird von einem anderen Programm verwendet. Schl
 shell-delete-access-denied = Zugriff verweigert. Sie haben keine Berechtigung, dieses Element zu löschen.
 shell-delete-not-recyclable = Windows kann dieses Element nicht in den { -trash } verschieben; es wurde beibehalten. Verwenden Sie endgültiges Löschen, um es zu löschen.
 shell-delete-destroyed = Windows hat dieses Element endgültig gelöscht, statt es in den { -trash } zu verschieben. Es kann nicht wiederhergestellt werden.
+shell-delete-not-in-bin = Dieses Element hat seinen Ordner verlassen, ist aber nicht in Ihrem { -trash }: Es wurde endgültig gelöscht oder liegt im { -trash } eines anderen Kontos. Rückgängig kann es nicht zurückholen.
 delete-batch-failed = { $failed } von { $total } Elementen konnten nicht gelöscht werden.
 delete-items-left = { $count ->
     [one] { $number } Element konnte nicht gelöscht werden.
@@ -1844,6 +1846,20 @@ administrator-lost = Die Aktion wurde unterbrochen. Prüfen Sie den Inhalt des O
 administrator-unnamed = Windows hat nicht angegeben, welchen Namen dieses Element jetzt trägt. Es befindet sich möglicherweise hier: { $path }, oder unter diesem Namen mit einer Nummer.
 administrator-transfer-lost = Der Administratorprozess antwortet nicht mehr. Eine unvollständige Kopie dieses Elements kann im Ziel zurückbleiben.
 administrator-whole = Ihre Zustimmung gilt für den gesamten Vorgang.
+administrator-undo-delete = Um dieses Löschen rückgängig zu machen, sind Administratorrechte erforderlich.
+administrator-restore = { $count ->
+    [one] Um „{ $name }“ am ursprünglichen Ort wiederherzustellen, sind Administratorrechte erforderlich.
+   *[other] Um diese { $number } Elemente am ursprünglichen Ort wiederherzustellen, sind Administratorrechte erforderlich.
+    }
+administrator-recycle = { $count ->
+    [one] Um dieses Element in den { -trash } zu verschieben, sind Administratorrechte erforderlich.
+   *[other] Um diese { $number } Elemente in den { -trash } zu verschieben, sind Administratorrechte erforderlich.
+    }
+administrator-delete = { $count ->
+    [one] Um dieses Element endgültig zu löschen, sind Administratorrechte erforderlich.
+   *[other] Um diese { $number } Elemente endgültig zu löschen, sind Administratorrechte erforderlich.
+    }
+administrator-no-trash = Was ein Administrator löscht, landet nicht in Ihrem { -trash }.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

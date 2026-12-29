@@ -1,11 +1,17 @@
 //! Indexed selection and independent, bounded restoration of Recycle Bin entries.
 use super::*;
+use crate::commands::administered::ClosedItem;
+use crate::models::error::{TrashRestoreFailure, TrashRestoreIssue};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Default)]
 pub struct TrashRestoreReport {
     pub restored: Vec<String>,
     pub failures: Vec<(String, String)>,
+    /// The failures an administrator could overcome.
+    pub closed: Vec<ClosedItem>,
+    /// Those restored without all the rights their folder gives.
+    pub rights: Vec<String>,
 }
 
 fn restore_selected(
@@ -39,11 +45,11 @@ fn restore_selected(
                 .map(|matches| matches[0])
         });
         let Some(index) = selected else {
-            let error = crate::models::error::TrashRestoreFailure {
+            let error = TrashRestoreFailure {
                 issue: if originals.contains_key(&key) {
-                    crate::models::error::TrashRestoreIssue::Ambiguous
+                    TrashRestoreIssue::Ambiguous
                 } else {
-                    crate::models::error::TrashRestoreIssue::Unavailable
+                    TrashRestoreIssue::Unavailable
                 },
                 path: path.clone(),
                 detail: "Selection does not identify exactly one trash item".into(),
@@ -65,6 +71,12 @@ fn restore_selected(
             Ok(()) => {
                 log::debug!(target: "oxyde::trash_restore", "stage=item_completed id={:?} destination={original:?} wall_s={:.6}", item.id, started.elapsed().as_secs_f64());
                 report.restored.push(original);
+            }
+            Err(error)
+                if TrashRestoreFailure::from_message(&error) == Some(TrashRestoreIssue::Rights) =>
+            {
+                report.restored.push(original.clone());
+                report.rights.push(original);
             }
             Err(error) => {
                 log::warn!(target: "oxyde::trash_restore", "stage=item_failed id={:?} destination={original:?} wall_s={:.6} error={error}", item.id, started.elapsed().as_secs_f64());
@@ -117,9 +129,13 @@ pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreRepo
         .map(item_with_correct_restore_name)
         .collect();
     info!(target: "oxyde::trash_restore", "stage=names_resolved wall_s={:.6}", started.elapsed().as_secs_f64());
-    let report = restore_selected(items, paths, |item| {
-        crate::platform::platform().restore_trash_items(vec![item])
+    let mut closed = Vec::new();
+    let mut report = restore_selected(items, paths, |item| {
+        crate::platform::platform()
+            .restore_trash_items(vec![item.clone()])
+            .inspect_err(|error| closed.extend(ClosedItem::here(&item, error)))
     });
+    report.closed = closed;
     info!(target: "oxyde::trash_restore", "stage=end restored={} failed={} wall_s={:.6}", report.restored.len(), report.failures.len(), started.elapsed().as_secs_f64());
     Ok(report)
 }

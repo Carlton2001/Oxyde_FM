@@ -4,9 +4,11 @@ use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+mod administered;
 #[cfg(target_os = "windows")]
 mod trash_batch;
 pub(super) mod undeleted;
+use administered::{Left, Protected, Settled};
 use undeleted::Undeleted;
 
 impl FileOperationManager {
@@ -61,6 +63,7 @@ impl FileOperationManager {
         let processed_files_atomic = Arc::new(AtomicUsize::new(0));
         let error_captured = Arc::new(Mutex::new(None));
         let undeleted = Arc::new(Undeleted::default());
+        let protected = Arc::new(Protected::new(op));
 
         {
             let mut locked = op.lock().unwrap();
@@ -86,6 +89,7 @@ impl FileOperationManager {
             let idx = current_index.clone();
             let idle = idle.clone();
             let undeleted = undeleted.clone();
+            let protected = protected.clone();
             let operation = op.clone();
 
             let handle = std::thread::spawn(move || {
@@ -124,6 +128,12 @@ impl FileOperationManager {
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
 
+                    // Whole until the user agrees: emptied first, it would be half deleted if
+                    // they do not.
+                    let folder = std::fs::symlink_metadata(src).is_ok_and(|found| found.is_dir());
+                    if folder && protected.hold(i, src, src) {
+                        continue;
+                    }
                     operation.lock().unwrap().item_started(src);
                     let workers = if turbo.load(Ordering::Relaxed) {
                         tree_workers
@@ -158,6 +168,11 @@ impl FileOperationManager {
                         &checkpoint,
                         &|path, error| {
                             emptied.store(false, Ordering::Relaxed);
+                            if error.kind() == std::io::ErrorKind::PermissionDenied
+                                && protected.hold(i, src, path)
+                            {
+                                return Ok(());
+                            }
                             undeleted.keep(i, src, path, error, alone)
                         },
                     );
@@ -183,12 +198,22 @@ impl FileOperationManager {
                         {
                             return Ok(());
                         }
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::PermissionDenied
+                                && protected.hold(i, src, src) =>
+                        {
+                            false
+                        }
                         Err(error) => {
                             // Keep going with the rest of the selection.
                             let _ = undeleted.keep(i, src, src, error, alone);
                             false
                         }
                     };
+                    // Counted once the user has decided.
+                    if protected.holds(i) {
+                        continue;
+                    }
                     let mut operation = operation.lock().unwrap();
                     if gone {
                         operation.item_complete(src);
@@ -244,7 +269,95 @@ impl FileOperationManager {
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(());
         }
+        let alone = undeleted.is_empty() && portable.is_ok();
+        let known = |index| undeleted.concerns(index);
+        let Some(left) = Self::delete_protected(op, &real_sources_arc, &protected, alone, &known)
+        else {
+            return Ok(());
+        };
+        for left in left {
+            undeleted.left(left.selected, &left.root, &left.path, &left.error, || {
+                undeleted::failure(&left.path, &left.error, total_items == 1)
+            });
+        }
         undeleted.outcome(total_items).and(portable)
+    }
+
+    /// Has the user agree to delete for good what `protected` holds, and counts the selected
+    /// items of `sources` concerned. Returns what stays; None when the operation ends there,
+    /// stopped, or the user keeping them while all the rest went (`alone`). `known` tells the
+    /// items already reported.
+    fn delete_protected(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: &[PathBuf],
+        protected: &Protected,
+        alone: bool,
+        known: &dyn Fn(usize) -> bool,
+    ) -> Option<Vec<Left>> {
+        let concerned = protected.selected();
+        let settled = protected.remove();
+        let ends = match &settled {
+            Settled::Stopped => true,
+            Settled::Declined(_) => alone,
+            Settled::Done(_) => false,
+        };
+        let mut left = match settled {
+            Settled::Stopped => Vec::new(),
+            Settled::Declined(left) | Settled::Done(left) => left,
+        };
+        for index in concerned {
+            let source = &sources[index];
+            let gone = administered::gone(source);
+            if gone || !ends {
+                let mut operation = op.lock().unwrap();
+                if gone {
+                    operation.item_complete(source);
+                } else {
+                    operation.item_failed(source);
+                }
+                operation.processed_files += 1;
+            }
+            if !gone && !known(index) && !left.iter().any(|left| left.selected == index) {
+                left.push(Left {
+                    selected: index,
+                    root: source.clone(),
+                    path: source.clone(),
+                    error: administered::not_empty(),
+                });
+            }
+        }
+        if ends {
+            op.lock()
+                .unwrap()
+                .cancel_flag
+                .store(true, Ordering::Relaxed);
+            return None;
+        }
+        Some(left)
+    }
+
+    /// As `delete_protected` for a selection that goes to the Trash otherwise, one line per
+    /// selected item in `failures`. False when the operation ends there.
+    fn delete_instead(
+        op: &Arc<Mutex<FileOperation>>,
+        sources: &[PathBuf],
+        protected: &Protected,
+        failures: &mut Vec<(PathBuf, String)>,
+    ) -> bool {
+        let alone = failures.is_empty();
+        let concerned = !protected.selected().is_empty();
+        let Some(left) = Self::delete_protected(op, sources, protected, alone, &|_| false) else {
+            return false;
+        };
+        op.lock().unwrap().deleted_for_good = concerned;
+        let mut named = std::collections::HashSet::new();
+        for left in left {
+            if named.insert(left.selected) {
+                let failure = undeleted::failure(&left.path, &left.error, sources.len() == 1);
+                failures.push((left.root, failure));
+            }
+        }
+        true
     }
 
     pub(super) fn perform_trash(
@@ -341,12 +454,14 @@ impl FileOperationManager {
         #[cfg(not(target_os = "windows"))]
         let refused_count = 0;
         op.lock().unwrap().total_files = real_sources.len() + refused_count;
+        let protected = Protected::new(op);
         #[cfg(target_os = "windows")]
         {
             let result = Self::perform_selected_trash(
                 op,
                 selected,
                 refused,
+                &protected,
                 crate::platform::ShellDeleteControl {
                     cancel: cancel_flag,
                     pause: pause_flag,
@@ -363,7 +478,7 @@ impl FileOperationManager {
         {
             // A refused item must not prevent the rest of the selection from being trashed.
             let mut failures = Vec::new();
-            for source in &real_sources {
+            for (index, source) in real_sources.iter().enumerate() {
                 if cancel_flag.load(Ordering::Relaxed) {
                     return Ok(());
                 }
@@ -379,6 +494,9 @@ impl FileOperationManager {
                 // Each entry is journaled as it reaches the trash: Undo restores those even
                 // when another item fails.
                 let outcome = platform().shell_delete_tracked(source, None);
+                if !outcome.completed && protected.hold(index, source, source) {
+                    continue;
+                }
                 let mut locked = match outcome.error {
                     None if outcome.completed => {
                         let mut locked = op.lock().unwrap();
@@ -398,7 +516,9 @@ impl FileOperationManager {
                 };
                 locked.processed_files += 1;
             }
-            if cancel_flag.load(Ordering::Relaxed) {
+            if cancel_flag.load(Ordering::Relaxed)
+                || !Self::delete_instead(op, &real_sources, &protected, &mut failures)
+            {
                 return Ok(());
             }
             crate::models::error::DeleteBatchFailure::summarize(real_sources.len(), failures)

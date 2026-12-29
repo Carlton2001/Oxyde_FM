@@ -37,6 +37,13 @@ impl Closed {
         self.root.path().join("closed")
     }
 
+    /// Where its administrators recycle.
+    pub(crate) fn bin(&self) -> PathBuf {
+        let bin = self.root.path().join("bin");
+        fs::create_dir_all(&bin).unwrap();
+        bin
+    }
+
     #[cfg(target_os = "windows")]
     pub(crate) fn set(&self, closed: bool) {
         use crate::platform::windows_closed_folder_tests::{CLOSED, OPEN};
@@ -47,7 +54,11 @@ impl Closed {
     pub(crate) fn set(&self, closed: bool) {
         use std::os::unix::fs::PermissionsExt;
         let mode = if closed { 0o555 } else { 0o755 };
-        fs::set_permissions(self.folder(), fs::Permissions::from_mode(mode)).unwrap();
+        let set = fs::set_permissions(self.folder(), fs::Permissions::from_mode(mode));
+        // Removed meanwhile, it has no rights any more.
+        if self.folder().exists() {
+            set.unwrap();
+        }
     }
 
     pub(crate) fn opened<R>(&self, run: impl FnOnce() -> R) -> R {
@@ -98,7 +109,7 @@ pub(crate) struct Side {
     changes: AtomicUsize,
     /// Takes this name just before the next change.
     pub(crate) rival: Mutex<Option<&'static str>>,
-    /// Its next copy does not hold what its source does.
+    /// Its next copy does not hold what its source does, or it recycles into the bin of another account.
     pub(crate) spoiled: Mutex<bool>,
     /// A folder above was moved during a removal.
     pub(crate) moved: AtomicBool,
@@ -207,7 +218,10 @@ impl Side {
 /// As Windows may do: the name stays as long as any handle holds the file.
 #[cfg(windows)]
 fn remove(path: &Path) -> io::Result<()> {
-    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::fs::{FileTypeExt, OpenOptionsExt};
+    if fs::symlink_metadata(path)?.file_type().is_symlink_dir() {
+        return fs::remove_dir(path);
+    }
     const DELETE: u32 = 0x0001_0000;
     const DELETE_ON_CLOSE: u32 = 0x0400_0000;
     const THE_LINK_ITSELF: u32 = 0x0020_0000;
@@ -308,6 +322,27 @@ impl Administrator for Side {
                 }
                 remove(&removal.path)?;
                 Ok(removal.path.clone())
+            })
+        })
+    }
+    fn recycle(
+        &self,
+        items: Vec<ProtectedRemoval>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let bin = self.closed.bin();
+        Self::each(items, control, |item| {
+            self.change(&item.path, || {
+                let name = item.path.file_name().unwrap();
+                let another = std::mem::take(&mut *self.spoiled.lock().unwrap());
+                let bin = if another {
+                    self.closed.root.path()
+                } else {
+                    bin.as_path()
+                };
+                fs::rename(&item.path, bin.join(name))?;
+                // Nothing tells whose bin it is.
+                Ok(self.closed.bin().join(name))
             })
         })
     }

@@ -1,5 +1,6 @@
 //! Bounded flat-file batches; directories keep their descendant-aware receipts.
 use super::*;
+use crate::models::error::{ShellDeleteCause, ShellDeleteFailure};
 use crate::platform::ShellDeleteControl;
 use crate::systems::file_ops::FILE_OPS_LOG_TARGET;
 use crate::systems::history_delete::PreparedDelete;
@@ -50,6 +51,7 @@ impl FileOperationManager {
         op: &Arc<Mutex<FileOperation>>,
         selected: Vec<PreparedDelete>,
         refused: Vec<(std::path::PathBuf, String)>,
+        protected: &Protected,
         control: ShellDeleteControl,
     ) -> Result<(), String> {
         let started = std::time::Instant::now();
@@ -61,6 +63,12 @@ impl FileOperationManager {
         let total = selected.len() + refused.len();
         // Roots refused while preparing are reported alongside the batch failures.
         let mut failures = refused;
+        // Windows would refuse them, each taking its batch with it.
+        let (mut held, selected): (Vec<_>, Vec<_>) = selected
+            .into_iter()
+            .partition(|item| protected.needs(item.path()));
+        // Folders refused for what they hold.
+        let mut holders = std::collections::HashSet::new();
         while index < selected.len() {
             if control.cancel.load(Ordering::Relaxed) {
                 break;
@@ -106,10 +114,23 @@ impl FileOperationManager {
                 locked.deleted_items.push(deleted);
             };
             let batch_failures = if files.is_empty() {
-                match selected[index].recycle_controlled(control.clone(), &mut completed) {
+                let item = &selected[index];
+                let journaled = || op.lock().unwrap().deleted_items.len();
+                let before = journaled();
+                match item.recycle_controlled(control.clone(), &mut completed) {
                     Ok(_) => Vec::new(),
                     Err(failure) => {
-                        vec![(selected[index].path().to_path_buf(), failure.to_string())]
+                        let failure = failure.to_string();
+                        let whole = item.is_folder()
+                            && journaled() == before
+                            && ShellDeleteFailure::cause(&failure)
+                                == Some(ShellDeleteCause::AccessDenied);
+                        if whole && protected.needs_whole(item.path()) {
+                            holders.insert(index);
+                            Vec::new()
+                        } else {
+                            vec![(item.path().to_path_buf(), failure)]
+                        }
                     }
                 }
             } else {
@@ -138,10 +159,74 @@ impl FileOperationManager {
             "trash_batches op={} selected={} batches={} batch_size={} cancelled={} wall_s={:.6}",
             op.lock().unwrap().id, selected.len(), batches, batch_size,
             control.cancel.load(Ordering::Relaxed), started.elapsed().as_secs_f64());
-        if control.cancel.load(Ordering::Relaxed) {
+        held.extend(
+            selected
+                .into_iter()
+                .enumerate()
+                .filter_map(|(index, item)| holders.contains(&index).then_some(item)),
+        );
+        if control.cancel.load(Ordering::Relaxed)
+            || !Self::trash_protected(op, held, protected, &mut failures)
+        {
             return Ok(());
         }
         crate::models::error::DeleteBatchFailure::summarize(total, failures)
+    }
+}
+
+impl FileOperationManager {
+    /// Has the user agree to recycle `held` as administrator or, where their bin would not get
+    /// it, to delete it for good. False when the operation ends there.
+    fn trash_protected(
+        op: &Arc<Mutex<FileOperation>>,
+        held: Vec<PreparedDelete>,
+        protected: &Protected,
+        failures: &mut Vec<(std::path::PathBuf, String)>,
+    ) -> bool {
+        if held.is_empty() {
+            return true;
+        }
+        if !protected.recycles() {
+            let sources: Vec<_> = held.iter().map(|item| item.path().to_path_buf()).collect();
+            // Their folders are free again.
+            drop(held);
+            for (index, source) in sources.iter().enumerate() {
+                protected.keep(index, source);
+            }
+            return Self::delete_instead(op, &sources, protected, failures);
+        }
+        let alone = failures.is_empty();
+        let mut settled = |path: &std::path::Path, gone: bool| {
+            let mut operation = op.lock().unwrap();
+            if gone {
+                operation.item_complete(path);
+            } else {
+                operation.item_failed(path);
+            }
+            operation.processed_files += 1;
+        };
+        let mut completed = |deleted| op.lock().unwrap().deleted_items.push(deleted);
+        match protected.recycle(held, &mut completed, &mut settled) {
+            Settled::Stopped => false,
+            Settled::Declined(_) if alone => {
+                op.lock()
+                    .unwrap()
+                    .cancel_flag
+                    .store(true, Ordering::Relaxed);
+                false
+            }
+            Settled::Declined(left) => {
+                for (path, _) in &left {
+                    settled(path, false);
+                }
+                failures.extend(left);
+                true
+            }
+            Settled::Done(left) => {
+                failures.extend(left);
+                true
+            }
+        }
     }
 }
 

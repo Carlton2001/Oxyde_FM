@@ -25,7 +25,7 @@ The engine picks `HistoryReach` from the archive contract's virtual path checks.
 | Reach | Used for |
 | --- | --- |
 | `UndoAndRedo` | Ordinary reversible actions |
-| `UndoOnly` | Copies from an archive or a phone into a real folder, transfers [done as administrator](administrator.md#copies-and-moves) |
+| `UndoOnly` | Copies from an archive or a phone into a real folder, transfers and deletions [done as administrator](administrator.md) |
 | `Barrier` | Other transfers touching an archive (into it, inside it, a move out): Undo stops there, disabled with its reason (`UndoArchiveUnavailable`), rather than undoing an older action |
 | `ClosedBarrier` | Transfers as administrator that put a [private folder](administrator.md#copies-and-moves) out of the user's sight: same stop (`UndoClosedUnavailable`) |
 | `PortableBarrier` | Transfers to a [phone](../system/volumes.md#phones-and-cameras) and moves from it: same stop (`UndoPortableUnavailable`) |
@@ -42,7 +42,7 @@ The journal records what each operation did (items created, moved or copied, wit
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
 - Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low. FAT and exFAT give a renamed file another identity: Undo then follows the new one.
 - One Undo or Redo runs at a time; further presses are ignored.
-- A rename, a new folder, a copy or a move that the user's rights refuse to undo is [offered as administrator](administrator.md), its proofs checked first. So is the Redo of the first two.
+- A rename, a new folder, a copy, a move or a deletion that the user's rights refuse to undo is [offered as administrator](administrator.md), its proofs checked first. So is the Redo of the first two.
 - A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`).
 
 ### Proof of a copy

@@ -7,6 +7,8 @@ use crate::systems::file_ops::agreement::Authority;
 use std::collections::VecDeque;
 use std::sync::atomic::AtomicUsize;
 
+#[path = "administered/deletion.rs"]
+mod deletion;
 #[path = "administered/undo.rs"]
 mod undo;
 
@@ -23,6 +25,8 @@ struct System {
     answers: Mutex<VecDeque<Answer>>,
     asked: AtomicUsize,
     meanwhile: Option<Meanwhile>,
+    /// What they recycle goes to the user's bin.
+    recycles: bool,
 }
 
 impl System {
@@ -32,6 +36,7 @@ impl System {
             answers: Mutex::new(answers.into_iter().collect()),
             asked: AtomicUsize::new(0),
             meanwhile: None,
+            recycles: true,
         })
     }
 
@@ -45,9 +50,15 @@ impl Authority for System {
         if let Some(meanwhile) = &self.meanwhile {
             meanwhile(change);
         }
+        // The folder that holds the closed one is the user's.
+        if let ProtectedChange::RemoveHolder { item } = change {
+            return item == self.closed.root.path();
+        }
         let links = cfg!(unix) || !matches!(change, ProtectedChange::AddLink { .. });
         let folder = change.folder().unwrap();
-        let closed = self.closed.folder().canonicalize().unwrap();
+        let Ok(closed) = self.closed.folder().canonicalize() else {
+            return false;
+        };
         links && folder.canonicalize().unwrap().starts_with(closed)
     }
 
@@ -60,6 +71,17 @@ impl Authority for System {
         self.asked.fetch_add(1, Ordering::Relaxed);
         let answer = self.answers.lock().unwrap().pop_front();
         answer.expect("asked once more").map(|side| side as _)
+    }
+
+    #[cfg(windows)]
+    fn recycles(&self) -> bool {
+        self.recycles
+    }
+
+    #[cfg(windows)]
+    fn binned(&self, item: &crate::systems::history_delete::PreparedDelete) -> bool {
+        let there = fs::read_dir(self.closed.bin()).unwrap();
+        there.flatten().any(|found| item.is_at(&found.path()))
     }
 }
 

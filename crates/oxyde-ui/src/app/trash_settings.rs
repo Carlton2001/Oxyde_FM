@@ -13,6 +13,7 @@ mod render;
 #[cfg(target_os = "windows")]
 mod settings;
 
+pub(super) use actions::restore_summary;
 pub(crate) use confirmation::render_delete_confirmation;
 pub(crate) use deletion_policy::{read_drive_policy, DeletePolicy};
 #[cfg(not(target_os = "windows"))]
@@ -97,8 +98,9 @@ fn emptied_outcome<E: ToString>(
 /// What a confirmed delete prompt runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DeleteTarget {
-    /// Selected files of a folder, sent to the trash or deleted.
-    Files { permanent: bool },
+    /// Selected files of a folder, sent to the trash or deleted; `administered` when only an
+    /// administrator can, whose deletions are permanent.
+    Files { permanent: bool, administered: bool },
     /// Items listed in the trash view, purged; `all` when every listed item is.
     TrashItems { all: bool },
     /// The trash of every volume, emptied from its Properties.

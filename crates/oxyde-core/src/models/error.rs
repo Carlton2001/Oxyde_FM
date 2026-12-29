@@ -99,6 +99,8 @@ pub enum TrashRestoreIssue {
     Changed,
     Conflict,
     Unavailable,
+    /// It is back, but not with all the rights its folder gives.
+    Rights,
 }
 #[derive(Clone, Debug)]
 pub struct TrashRestoreFailure {
@@ -113,6 +115,7 @@ impl fmt::Display for TrashRestoreFailure {
             TrashRestoreIssue::Changed => "changed",
             TrashRestoreIssue::Conflict => "conflict",
             TrashRestoreIssue::Unavailable => "unavailable",
+            TrashRestoreIssue::Rights => "rights",
         };
         write!(f, "Trash restore [{issue}]: {}: {}", self.path, self.detail)
     }
@@ -127,6 +130,7 @@ impl TrashRestoreFailure {
             "changed" => Some(TrashRestoreIssue::Changed),
             "conflict" => Some(TrashRestoreIssue::Conflict),
             "unavailable" => Some(TrashRestoreIssue::Unavailable),
+            "rights" => Some(TrashRestoreIssue::Rights),
             _ => None,
         }
     }
@@ -230,6 +234,9 @@ pub const ITEM_LISTED_BUT_UNREACHABLE: &str = "the item is still listed but cann
 pub const SHELL_NAME_UNADDRESSABLE: &str =
     "The Windows Shell cannot address a name ending with a dot or a space";
 
+/// An item recycled as administrator that is not found in the user's own bin.
+pub const NOT_IN_USERS_BIN: &str = "Not found in the Recycle Bin of the user";
+
 /// Why Windows refused an item, recognized from the HRESULT in its message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellDeleteCause {
@@ -238,23 +245,33 @@ pub enum ShellDeleteCause {
     /// Windows could not recycle the item: kept when refused or declined, destroyed
     /// when the failure still reports a completed deletion.
     NotRecyclable,
+    /// It went, but the user's bin does not hold it (`NOT_IN_USERS_BIN`).
+    NotInBin,
 }
 
 impl ShellDeleteFailure {
     pub fn cause(message: &str) -> Option<ShellDeleteCause> {
+        if message.contains(NOT_IN_USERS_BIN) {
+            return Some(ShellDeleteCause::NotInBin);
+        }
         let codes = message.match_indices("(0x").filter_map(|(at, _)| {
             message
                 .get(at + 3..at + 11)
                 .and_then(|hex| u32::from_str_radix(hex, 16).ok())
         });
-        for code in codes {
+        // As the standard library words a Win32 error.
+        let system = message.split("(os error ").skip(1).filter_map(|rest| {
+            let code: u32 = rest.split_once(')')?.0.parse().ok()?;
+            Some(0x8007_0000 | code)
+        });
+        for code in codes.chain(system) {
             match code {
                 // COPYENGINE_E_SHARING_VIOLATION_SRC/DEST, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
                 0x8027_0027 | 0x8027_0028 | 0x8007_0020 | 0x8007_0021 => {
                     return Some(ShellDeleteCause::InUse)
                 }
-                // COPYENGINE_E_ACCESS_DENIED_SRC/DEST, E_ACCESSDENIED.
-                0x8027_0021 | 0x8027_0022 | 0x8007_0005 => {
+                // COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_ACCESS_DENIED_SRC/DEST, E_ACCESSDENIED.
+                0x8027_0002 | 0x8027_0021 | 0x8027_0022 | 0x8007_0005 => {
                     return Some(ShellDeleteCause::AccessDenied)
                 }
                 // COPYENGINE_E_RECYCLE_*, and COPYENGINE_S_USER_IGNORED: with confirmations

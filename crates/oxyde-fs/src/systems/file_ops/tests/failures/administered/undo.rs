@@ -19,6 +19,7 @@ fn undo(files: &Files, history: &HistoryManager, side: &Side) -> Result<(), Admi
     replay_in(history, &id, Replay::Undo, side, &|change| {
         system.reach(change)
     })
+    .map(drop)
 }
 
 fn moved(error: AdministratorError) -> HistoryMoveIssue {

@@ -1350,6 +1350,7 @@ redo-move-incomplete = The move stopped and some items could not return to their
 undo-recovery-incomplete = Undo stopped and some items could not return to their original locations. Files or folders have been kept for recovery. Check these locations before retrying: { $detail }.
 undo-staged-output-retained = Operation undone, but some copies could not be removed (another program may be using them). Delete them yourself: { $detail }
 undo-left-in-trash = Operation undone, but some items stay in the { -trash }: nothing proves the items found there are the ones deleted. Restore them yourself from the { -trash }: { $detail }
+restore-rights-left = Restored, but the access rights given by the folder could not be put back everywhere: other accounts may lack access, or programs may be able to write there. Check the rights of: { $detail }
 preview-unavailable = This preview could not be loaded. Try opening the file directly.
 preview-image-limit = This image exceeds the preview limits. The file remains accessible.
 preview-animation-static = Still preview: the animation exceeds the preview limits.
@@ -1447,6 +1448,7 @@ shell-delete-in-use = A file is in use by another program. Close it, then try ag
 shell-delete-access-denied = Access denied. You do not have permission to delete this item.
 shell-delete-not-recyclable = Windows cannot move this item to the { -trash }, so it was kept. Use permanent deletion to delete it.
 shell-delete-destroyed = Windows deleted this item permanently instead of moving it to the { -trash }. It cannot be restored.
+shell-delete-not-in-bin = This item left its folder, but it is not in your { -trash }: it was deleted for good, or it is in the { -trash } of another account. Undo cannot bring it back.
 delete-batch-failed = { $failed } of { $total } items could not be deleted.
 delete-items-left = { $count ->
     [one] { $number } item could not be deleted.
@@ -1506,6 +1508,20 @@ administrator-lost = The action was interrupted. Check what the folder contains 
 administrator-unnamed = Windows did not say which name this item now has. It may be here: { $path }, or under that name followed by a number.
 administrator-transfer-lost = The administrator side no longer answers. An incomplete copy of this item may remain in the destination.
 administrator-whole = Your agreement will apply to the whole operation.
+administrator-undo-delete = Undoing this deletion requires administrator rights.
+administrator-restore = { $count ->
+    [one] Putting “{ $name }” back in its place requires administrator rights.
+   *[other] Putting these { $number } items back in their place requires administrator rights.
+    }
+administrator-recycle = { $count ->
+    [one] Moving this item to the { -trash } requires administrator rights.
+   *[other] Moving these { $number } items to the { -trash } requires administrator rights.
+    }
+administrator-delete = { $count ->
+    [one] Permanently deleting this item requires administrator rights.
+   *[other] Permanently deleting these { $number } items requires administrator rights.
+    }
+administrator-no-trash = What an administrator deletes does not go to your { -trash }.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
 prepare-failed-title = Could not prepare
