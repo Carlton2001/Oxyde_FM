@@ -54,6 +54,7 @@ fn independent_tar_parser_verifies_long_names_empty_members_and_exact_selected_p
     assert_eq!(found[2].hash, Some(blake3::hash(b"safe")));
     assert_eq!(found[3].hash, None);
     let mut verifier = Verifier::new(found);
+    assert_eq!(verifier.sizes().collect::<Vec<_>>(), [4]);
     for id in 0..4 {
         verifier
             .entry(&entry(&verifier.records[id], id as u64))

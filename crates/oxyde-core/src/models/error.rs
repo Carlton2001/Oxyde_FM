@@ -390,6 +390,55 @@ impl fmt::Display for FilesNotGiven {
 }
 impl std::error::Error for FilesNotGiven {}
 
+/// A volume without the room a transfer needs, told before its first effect when the
+/// volume says so, or once it is full.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NotEnoughSpace {
+    /// A folder of the volume.
+    pub folder: String,
+    /// Where the volume is mounted, when it is known.
+    pub mount: Option<String>,
+    /// None when they do not explain it: a quota, a volume that compresses.
+    pub amounts: Option<SpaceAmounts>,
+}
+/// Bytes a transfer still writes on a volume, and those it has left: always fewer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SpaceAmounts {
+    pub needed: u64,
+    pub free: u64,
+}
+impl NotEnoughSpace {
+    const MARKER: &str = "Not enough space: ";
+    pub fn new(folder: &std::path::Path, needed: u64, free: u64) -> Self {
+        Self {
+            folder: folder.to_string_lossy().into_owned(),
+            mount: None,
+            amounts: (needed > free).then_some(SpaceAmounts { needed, free }),
+        }
+    }
+    pub fn mounted(mut self, mount: Option<&std::path::Path>) -> Self {
+        self.mount = mount.map(|mount| mount.to_string_lossy().into_owned());
+        self
+    }
+    /// What follows the report, such as what else went wrong, is ignored.
+    pub fn from_message(message: &str) -> Option<Self> {
+        let report = message.strip_prefix(Self::MARKER)?;
+        let mut values = serde_json::Deserializer::from_str(report).into_iter();
+        values.next()?.ok()
+    }
+}
+impl fmt::Display for NotEnoughSpace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}{}",
+            Self::MARKER,
+            serde_json::to_string(self).map_err(|_| fmt::Error)?
+        )
+    }
+}
+impl std::error::Error for NotEnoughSpace {}
+
 /// Selected Recycle Bin items that were restored or purged by someone else meanwhile.
 #[derive(Clone, Debug)]
 pub struct TrashSelectionUnavailable {

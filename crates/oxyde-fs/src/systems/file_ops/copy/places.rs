@@ -47,6 +47,11 @@ impl<'a> Batch<'a> {
         }
     }
 
+    /// The folders of the destination on another volume than its own. No folder stays open.
+    pub(super) fn mounted(self) -> Vec<PathBuf> {
+        self.taken.into_inner().mounted
+    }
+
     /// Takes `place` for an item. False when another one of the transfer has it.
     fn take(&self, place: &Path, is_directory: bool) -> Result<bool, String> {
         let checkpoint =

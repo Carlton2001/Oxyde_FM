@@ -10,6 +10,7 @@ use crate::models::error::{
 use crate::models::FileEntry;
 use crate::platform::PortableSession;
 use crate::systems::file_ops::decisions::{Decisions, Taken};
+use crate::systems::file_ops::space::Filling;
 use crate::systems::given_names::Reason;
 use crate::utils::portable_path;
 use std::collections::HashMap;
@@ -33,20 +34,25 @@ struct Plan<'a> {
     emptied: Vec<String>,
     files: Vec<Transferred>,
     bytes: u64,
+    room: Filling,
     places: Places,
 }
 
 impl Plan<'_> {
-    /// What becomes of `entry`, whose name leads to `destination`.
+    /// What becomes of `entry`, whose name leads to `destination`, and the size of what is
+    /// already there.
     fn taken(
         &self,
         devices: &mut Devices,
         entry: &FileEntry,
         destination: &str,
-    ) -> io::Result<Taken> {
-        let existing = devices.entry(destination)?.map(|existing| existing.is_dir);
+    ) -> io::Result<(Taken, u64)> {
+        let existing = devices.entry(destination)?;
+        let there = existing.as_ref().map_or(0, |existing| existing.size);
+        let existing = existing.map(|existing| existing.is_dir);
         let source = Path::new(&entry.path);
-        self.decisions.taken(source, entry.is_dir, existing)
+        let taken = self.decisions.taken(source, entry.is_dir, existing)?;
+        Ok((taken, there))
     }
 
     /// Adds `source` and all it holds. Where it goes, and whether something was left out.
@@ -56,6 +62,7 @@ impl Plan<'_> {
         devices: &mut Devices,
         source: FileEntry,
         mut root: String,
+        is_move: bool,
     ) -> io::Result<(String, bool)> {
         let mut skipped = false;
         let mut selected = true;
@@ -64,8 +71,8 @@ impl Plan<'_> {
         let mut pending = vec![(source, root.clone(), fresh)];
         while let Some((entry, place, mut fresh)) = pending.pop() {
             run.checkpoint()?;
-            let taken = match fresh {
-                true => Taken::Free,
+            let (taken, there) = match fresh {
+                true => (Taken::Free, 0),
                 false => self.taken(devices, &entry, &place)?,
             };
             match taken {
@@ -104,11 +111,18 @@ impl Plan<'_> {
                 }
             } else {
                 self.bytes += entry.size;
+                let replace = taken == Taken::Replace && !named;
+                // Its source leaves the device before the next file comes.
+                let left = is_move && same_device(&entry.path, &destination);
+                let freed = [(replace, there), (left, entry.size)];
+                let freed = freed.iter().filter(|(freed, _)| *freed);
+                self.room
+                    .write(entry.size, freed.map(|(_, size)| size).sum());
                 self.files.push(Transferred {
                     source: entry.path,
                     destination,
                     modified: entry.modified,
-                    replace: taken == Taken::Replace && !named,
+                    replace,
                 });
             }
         }
@@ -127,7 +141,7 @@ impl Plan<'_> {
         let planned = self.folders.len() + self.files.len();
         let (path, is_dir) = (PathBuf::from(&source.path), source.is_dir);
         let (destination, skipped) = self
-            .add(run, devices, source, destination)
+            .add(run, devices, source, destination, is_move)
             .map_err(|error| failure(error, || format!("Cannot read {path:?}")))?;
         run.op.lock().unwrap().item_plan(
             &path,
@@ -156,6 +170,7 @@ pub(super) fn run(
         emptied: Vec::new(),
         files: Vec::new(),
         bytes: 0,
+        room: Filling::default(),
         places: Places::new(run),
     };
     // How many sources have each name.
@@ -198,7 +213,7 @@ pub(super) fn run(
                 .give(given, &destination, entry.is_dir, Reason::BesideSource)
                 .map_err(reading)?;
         } else if is_move && same_device(path, target) {
-            let taken = plan.taken(devices, &entry, &destination).map_err(reading)?;
+            let (taken, _) = plan.taken(devices, &entry, &destination).map_err(reading)?;
             // Folders of one name merge.
             let merges = entry.is_dir && names.get(&destination.to_lowercase()) > Some(&1);
             let free = taken == Taken::Free && !merges && decisions.whole(source);
@@ -242,7 +257,7 @@ pub(super) fn run(
             }
         }
     }
-    fits(devices, target, plan.bytes)?;
+    fits(run, devices, target, &plan.room)?;
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 

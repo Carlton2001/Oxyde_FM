@@ -74,6 +74,22 @@ impl UnmountedVolume {
     }
 }
 
+/// What a transfer reckons with before it writes in a folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VolumeSpace {
+    /// Bytes the user may still write there, quotas included.
+    pub free: u64,
+    /// The same for all the folders of the volume.
+    pub volume: u64,
+    /// A file written in the folder may take less than its size.
+    pub compresses: bool,
+    /// A file of the volume may be copied there without writing its content again, by the
+    /// file system or by the server.
+    pub shares_blocks: bool,
+    /// The holes of a sparse file stay holes in its copy.
+    pub keeps_holes: bool,
+}
+
 /// Where writes are refused, read in the background and consulted while rendering.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WriteProtection {
@@ -265,6 +281,19 @@ pub trait Volumes: Send + Sync {
     /// The programs that would keep `root` from being formatted now; blocks briefly.
     fn format_users(&self, _root: &str) -> VolumeUsers {
         VolumeUsers::default()
+    }
+    /// The room in `folder`; None when its volume does not tell, or tells what cannot be
+    /// relied on. A server out of reach may keep it waiting without end.
+    fn space(&self, _folder: &std::path::Path) -> Option<VolumeSpace> {
+        None
+    }
+    /// Where the volume holding `folder` is mounted, which may wait as `space` does.
+    fn mounted_at(&self, _folder: &std::path::Path) -> Option<std::path::PathBuf> {
+        None
+    }
+    /// The bytes the file at `path`, not followed if it is a link, takes on its volume.
+    fn occupied(&self, _path: &std::path::Path) -> Option<u64> {
+        None
     }
     fn physical_disk_id(&self, path: &std::path::Path) -> u64;
     fn is_ssd(&self, path: &std::path::Path) -> bool;

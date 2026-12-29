@@ -38,7 +38,7 @@ unsafe extern "system" {
 }
 
 /// Asks the volume holding `file` for one of its information classes.
-fn volume_information<T>(file: &File, information: &mut T, class: u32) -> bool {
+pub(super) fn volume_information<T>(file: &File, information: &mut T, class: u32) -> bool {
     let mut status = IoStatusBlock {
         status: 0,
         information: 0,
@@ -92,6 +92,12 @@ pub(super) fn shares_device_flush(file: &File) -> bool {
 pub(super) fn holds_links(file: &File) -> bool {
     const FILE_SUPPORTS_REPARSE_POINTS: u32 = 0x80;
     file_system(file).is_none_or(|it| it.attributes & FILE_SUPPORTS_REPARSE_POINTS != 0)
+}
+
+/// Whether files of the volume may share their blocks, as on ReFS and Dev Drives.
+pub(super) fn shares_blocks(file: &File) -> bool {
+    const FILE_SUPPORTS_BLOCK_REFCOUNTING: u32 = 0x0800_0000;
+    file_system(file).is_some_and(|it| it.attributes & FILE_SUPPORTS_BLOCK_REFCOUNTING != 0)
 }
 
 #[repr(C)]

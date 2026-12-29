@@ -21,6 +21,9 @@ pub use disks::{disk_description, physical_disk};
 pub(crate) use path_breaks::breakable_paths;
 pub use volume_names::{given_volume_name, VolumeNames};
 #[cfg(test)]
+#[path = "format/tests/space.rs"]
+mod space_tests;
+#[cfg(test)]
 #[path = "format/tests/transfer_collision.rs"]
 mod transfer_collision_tests;
 impl gpui::Global for DateFormatPreference {}
@@ -843,9 +846,40 @@ pub fn files_not_given(
     (i18n.text_with_args(heading, &args), cause)
 }
 
+/// What a transfer needs, what its volume has left, then what is missing.
+pub fn space_amounts(
+    amounts: oxyde_core::models::error::SpaceAmounts,
+    i18n: &crate::i18n::I18n,
+) -> [gpui::SharedString; 3] {
+    use crate::i18n::{FluentArgs, Message};
+    let missing = amounts.needed.saturating_sub(amounts.free);
+    [
+        (Message::SpaceNeeded, amounts.needed),
+        (Message::SpaceFree, amounts.free),
+        (Message::SpaceMissing, missing),
+    ]
+    .map(|(message, bytes)| {
+        let mut args = FluentArgs::new();
+        args.set("size", format_size(bytes, false, true, i18n.language()));
+        i18n.text_with_args(message, &args)
+    })
+}
+
 pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     use crate::i18n::{FluentArgs, Message};
     use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
+    if let Some(missing) = oxyde_core::models::error::NotEnoughSpace::from_message(detail) {
+        let mut text = i18n.text(Message::SystemErrorDiskFull).to_string();
+        for line in missing
+            .amounts
+            .iter()
+            .flat_map(|it| space_amounts(*it, i18n))
+        {
+            text.push('\n');
+            text.push_str(&line);
+        }
+        return text;
+    }
     if let Some(left) = oxyde_core::models::error::FilesNotGiven::from_message(detail) {
         let (heading, cause) = files_not_given(&left, i18n);
         return format!("{heading}\n{cause}");

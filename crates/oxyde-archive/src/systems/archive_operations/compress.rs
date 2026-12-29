@@ -1,5 +1,7 @@
 use crate::systems::archive_workspace::Rebuild;
-use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager, OpStatus};
+use crate::systems::file_ops::{
+    Announced, FileOpType, FileOperation, FileOperationManager, OpStatus,
+};
 #[cfg(not(test))]
 use crate::systems::kept_handles::HandleRoom;
 #[cfg(not(test))]
@@ -34,7 +36,10 @@ pub(in crate::systems) fn compress(
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
     crate::systems::archive_recovery::scope(|| {
-        compress_prepared(op, sources, destination, &mut || Ok(()))?;
+        FileOperationManager::with_room(op, || {
+            let (sources, destination) = (sources.clone(), destination.clone());
+            compress_prepared(op, sources, destination, &mut || Ok(()))
+        })?;
         if let Some(destination) = &op.lock().unwrap().destination {
             crate::systems::archive_recovery::published(destination);
             crate::systems::archive_index::forget(destination);
@@ -181,6 +186,20 @@ fn compress_impl(
     let total_bytes = entries.iter().map(|entry| entry.source.size()).sum();
     log::info!(target: "oxyde::archive_timing", "archive_compress_plan entries={} source_bytes={} wall_s={:.6}", entries.len(), total_bytes, timing_started.elapsed().as_secs_f64());
     after_plan().map_err(|error| error.to_string())?;
+    // How much the other formats compress is not known.
+    if crate::utils::archive::ArchiveFormat::from_path(&requested)
+        == Some(crate::utils::archive::ArchiveFormat::Tar)
+    {
+        let mut announced = Announced::default();
+        let sizes = entries.iter().map(|entry| entry.source.size());
+        sizes.for_each(|size| announced.add(size));
+        let folder = destination_parents.resolved_directory();
+        FileOperationManager::with_room(op, || {
+            announced
+                .check(op, folder)
+                .map_err(|missing| missing.to_string())
+        })?;
+    }
     // Created under its final name after planning, so it never lists itself.
     #[cfg_attr(test, allow(unused_mut))]
     let mut output = loop {
@@ -220,7 +239,9 @@ fn compress_impl(
             &budget,
             op,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            FileOperationManager::stopped_by(op, destination_parents.resolved_directory(), &e)
+        })?;
     }
     #[cfg(test)]
     {

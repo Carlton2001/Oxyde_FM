@@ -1,5 +1,7 @@
 //! What an operation asks about an item that failed: its name, its folders and the cause,
-//! then Cancel, Skip all, Skip or Retry. The last button holds the keyboard first.
+//! then Cancel, Skip all, Skip or Retry. The last button holds the keyboard first. A volume
+//! without enough room is named instead, with what is missing, and Continue anyway as long as
+//! it is not full.
 use crate::app::OxydeApp;
 use crate::components::{
     confirmation::{self, Tone},
@@ -7,16 +9,100 @@ use crate::components::{
     modal::Modal,
 };
 use crate::elements::button::ButtonVariant;
-use crate::format::{breakable_paths, display_paths, error_detail};
+use crate::format::{breakable_paths, display_paths, drive_name, error_detail, space_amounts};
 use crate::i18n::{FluentArgs, I18nContext, Message};
-use crate::theme::ThemeContext;
+use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
+use oxyde_core::models::error::NotEnoughSpace;
 use oxyde_core::utils::path_text::display;
-use oxyde_fs::systems::file_ops::{FailedStep, FailureAnswer};
+use oxyde_fs::systems::file_ops::{FailedItem, FailedStep, FailureAnswer};
 use std::path::Path;
 
 const ICON: &str = "icons/triangle-exclamation-point.svg";
+
+fn folder(message: Message, folder: &Path, theme: OxydeTheme, cx: &App) -> AnyElement {
+    let mut args = FluentArgs::new();
+    args.set("path", display_paths(&folder.to_string_lossy()));
+    confirmation::detail(cx.i18n().text_with_args(message, &args), theme)
+}
+
+fn failed(item: &FailedItem, theme: OxydeTheme, cx: &App) -> (SharedString, Vec<AnyElement>) {
+    let i18n = cx.i18n();
+    let name = item.source.file_name().unwrap_or(item.source.as_os_str());
+    let mut args = FluentArgs::new();
+    args.set("name", display(&name.to_string_lossy()));
+    let question = i18n.text_with_args(
+        match item.step {
+            FailedStep::Copy => Message::FailedItemCopy,
+            FailedStep::Move => Message::FailedItemMove,
+            FailedStep::Removal => Message::FailedItemRemoval,
+        },
+        &args,
+    );
+    let parent = |message, path: &Path| folder(message, path.parent().unwrap_or(path), theme, cx);
+    let cause = confirmation::panel(theme, theme.error, i18n.text(Message::DeleteFailureCause))
+        .child(
+            div()
+                .text_color(theme.error)
+                .child(breakable_paths(error_detail(&item.cause, i18n))),
+        );
+    let details = vec![
+        parent(Message::OpsFrom, &item.source),
+        parent(Message::OpsTo, &item.destination),
+        cause.into_any_element(),
+    ];
+    (question, details)
+}
+
+/// Before the first effect, or once the volume is full.
+fn out_of_room(
+    app: &OxydeApp,
+    item: &FailedItem,
+    missing: &NotEnoughSpace,
+    theme: OxydeTheme,
+    cx: &App,
+) -> (SharedString, Vec<AnyElement>) {
+    let i18n = cx.i18n();
+    let volume = match app.places.without_room(missing) {
+        Some(drive) => Some(drive_name(drive, cx)),
+        None => missing.mount.as_deref().map(|mount| {
+            let mount = display_paths(mount);
+            // `C:\Photos\` and `\\server\share\`, not `D:\` nor `/`.
+            let short = mount.trim_end_matches(std::path::MAIN_SEPARATOR);
+            let root = short.is_empty() || short.ends_with(':');
+            if root {
+                mount
+            } else {
+                short.to_owned()
+            }
+        }),
+    };
+    let question = match volume {
+        Some(volume) => {
+            let mut args = FluentArgs::new();
+            args.set("drive", volume);
+            i18n.text_with_args(Message::SpaceLacking, &args)
+        }
+        None => i18n.text(Message::SystemErrorDiskFull),
+    };
+    let source = item.source.parent().unwrap_or(&item.source);
+    let mut details = vec![
+        folder(Message::OpsFrom, source, theme, cx),
+        folder(Message::OpsTo, &item.destination, theme, cx),
+    ];
+    if let Some(amounts) = missing.amounts {
+        let [needed, free, lacking] = space_amounts(amounts, i18n);
+        let panel = confirmation::panel(theme, theme.error, i18n.text(Message::SpaceOnVolume))
+            .child(needed)
+            .child(free)
+            .child(div().text_color(theme.error).child(lacking));
+        details.push(panel.into_any_element());
+    }
+    let hint = confirmation::detail(i18n.text(Message::SpaceHint), theme);
+    details.push(div().mt(rems(0.5)).child(hint).into_any_element());
+    (question, details)
+}
 
 pub(crate) fn render(
     app: &OxydeApp,
@@ -29,34 +115,10 @@ pub(crate) fn render(
     let theme = *cx.theme();
     let i18n = cx.i18n();
     let item = &prompt.item;
-    let name = item.source.file_name().unwrap_or(item.source.as_os_str());
-    let mut args = FluentArgs::new();
-    args.set("name", display(&name.to_string_lossy()));
-    let question = i18n.text_with_args(
-        match item.step {
-            FailedStep::Copy => Message::FailedItemCopy,
-            FailedStep::Move => Message::FailedItemMove,
-            FailedStep::Removal => Message::FailedItemRemoval,
-        },
-        &args,
-    );
-    let folder = |message, path: &Path| {
-        let folder = path.parent().unwrap_or(path);
-        let mut args = FluentArgs::new();
-        args.set("path", display_paths(&folder.to_string_lossy()));
-        confirmation::detail(i18n.text_with_args(message, &args), theme)
+    let (question, details) = match NotEnoughSpace::from_message(&item.cause) {
+        Some(missing) => out_of_room(app, item, &missing, theme, cx),
+        None => failed(item, theme, cx),
     };
-    let cause = confirmation::panel(theme, theme.error, i18n.text(Message::DeleteFailureCause))
-        .child(
-            div()
-                .text_color(theme.error)
-                .child(breakable_paths(error_detail(&item.cause, i18n))),
-        );
-    let details = vec![
-        folder(Message::OpsFrom, &item.source),
-        folder(Message::OpsTo, &item.destination),
-        cause.into_any_element(),
-    ];
     let answers = |answer: Option<FailureAnswer>| {
         let handle = handle.clone();
         move |_: &mut Window, cx: &mut App| {
@@ -106,6 +168,16 @@ pub(crate) fn render(
                 &prompt.skip,
                 Some(FailureAnswer::Skip),
             ));
+    }
+    if item.anyway {
+        order.push(prompt.anyway.clone());
+        modal = modal.button(button(
+            "failed-item-anyway",
+            Message::SpaceAnyway,
+            ButtonVariant::Secondary,
+            &prompt.anyway,
+            Some(FailureAnswer::Anyway),
+        ));
     }
     if item.retry {
         order.push(prompt.retry.clone());

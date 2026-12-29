@@ -75,3 +75,25 @@ fn a_real_time_device_is_read_from_the_options_of_xfs() {
         .collect();
     assert_eq!(found, [("/".into(), false), ("/data".into(), true)]);
 }
+
+#[test]
+fn a_filesystem_has_one_number_and_says_when_it_compresses() {
+    let table = "\
+22 1 0:35 /@ / rw,relatime shared:1 - btrfs /dev/nvme0n1p3 rw,compress=zstd:1,ssd,subvol=/@
+23 22 0:35 /@home /home rw,relatime shared:2 - btrfs /dev/nvme0n1p3 rw,compress=zstd:1,ssd,subvol=/@home
+24 22 8:17 / /mnt/key rw,relatime - ext4 /dev/sdb1 rw
+";
+    let found: Vec<_> = entries(table)
+        .into_iter()
+        .map(|entry| (entry.device, entry.compresses))
+        .collect();
+    let number = rustix::fs::makedev;
+    assert_eq!(
+        found,
+        [
+            (number(0, 35), true),
+            (number(0, 35), true),
+            (number(8, 17), false)
+        ]
+    );
+}

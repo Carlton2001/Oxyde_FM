@@ -12,6 +12,7 @@ fn item(name: &str) -> FailedItem {
         cause: "refused".into(),
         others: true,
         retry: true,
+        anyway: false,
     }
 }
 

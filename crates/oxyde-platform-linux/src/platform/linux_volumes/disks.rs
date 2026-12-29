@@ -92,7 +92,7 @@ fn removed(source: &Path, sys: &Path) -> bool {
 }
 
 /// The deepest mount holding the path; a later mount on the same point hides earlier ones.
-fn deepest<'a>(path: &Path, entries: &'a [MountEntry]) -> Option<&'a MountEntry> {
+pub(super) fn deepest<'a>(path: &Path, entries: &'a [MountEntry]) -> Option<&'a MountEntry> {
     entries
         .iter()
         .filter(|entry| path.starts_with(&entry.point))

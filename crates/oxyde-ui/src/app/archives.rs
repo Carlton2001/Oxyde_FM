@@ -299,7 +299,8 @@ impl OxydeApp {
                         sources,
                         Some(destination),
                         None,
-                    );
+                    )
+                    .asking_about_failures();
                     operation.compression_quality =
                         this.archive_quality_for_path(operation.destination.as_ref().unwrap());
                     operation.archive_qualities = this.archive_qualities();

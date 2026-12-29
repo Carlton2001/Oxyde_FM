@@ -13,6 +13,7 @@ use std::{
 };
 
 mod mounted;
+pub(super) use mounted::volume_path;
 
 #[repr(C)]
 struct UnicodeString {

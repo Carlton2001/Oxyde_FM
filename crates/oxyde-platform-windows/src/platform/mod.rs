@@ -103,6 +103,7 @@ mod windows_user_token;
 mod windows_viewer_applications;
 mod windows_viewer_controls;
 mod windows_viewer_media;
+mod windows_volume_space;
 mod windows_volumes;
 mod windows_window_owner;
 mod windows_worker_budget;

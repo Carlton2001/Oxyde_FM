@@ -2,13 +2,14 @@
 use super::names::{beside, Places};
 use super::{copying, failure, text, Devices, Run};
 use crate::models::error::{
-    SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, OVERLAPPING_SOURCES,
+    NotEnoughSpace, SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, OVERLAPPING_SOURCES,
     PORTABLE_HOLDS_NO_LINK,
 };
 use crate::platform::{NewPortableFile, PortableSession, TrashTransferEntry};
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::file_ops::decisions::{Decisions, Taken};
+use crate::systems::file_ops::space::{self, Filling};
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{
     FoundLink, SelectedEntry, SelectedFile, SelectedLink, SelectionParents, SourceWalk,
@@ -34,6 +35,7 @@ struct Plan<'a> {
     /// The links a move takes nowhere, which leave with their folder.
     quiet: Vec<FoundLink>,
     bytes: u64,
+    room: Filling,
     places: Places,
 }
 
@@ -100,10 +102,13 @@ impl Plan<'_> {
             let place = relative.components().fold(to.clone(), |path, name| {
                 portable_path::child(&path, &name.as_os_str().to_string_lossy())
             });
+            let mut there = 0;
             let taken = if fresh {
                 Taken::Free
             } else {
-                let existing = devices.entry(&place)?.map(|existing| existing.is_dir);
+                let existing = devices.entry(&place)?;
+                there = existing.as_ref().map_or(0, |existing| existing.size);
+                let existing = existing.map(|existing| existing.is_dir);
                 self.decisions
                     .taken(entry.path(), entry.is_dir(), existing)?
             };
@@ -140,10 +145,13 @@ impl Plan<'_> {
             } else {
                 let source = entry.into_file()?;
                 self.bytes += source.size;
+                let replace = taken == Taken::Replace && !named;
+                self.room
+                    .write(source.size, if replace { there } else { 0 });
                 self.files.push(Outgoing {
                     source,
                     destination,
-                    replace: taken == Taken::Replace && !named,
+                    replace,
                 });
             }
         }
@@ -171,6 +179,7 @@ pub(super) fn run(
         files: Vec::new(),
         quiet: Vec::new(),
         bytes: 0,
+        room: Filling::default(),
         places: Places::new(run),
     };
     let mut destinations = Vec::with_capacity(sources.len());
@@ -209,7 +218,7 @@ pub(super) fn run(
     }
     // Their handles would keep the emptied folders of a move from being removed.
     drop(parents);
-    fits(devices, target, plan.bytes)?;
+    fits(run, devices, target, &plan.room)?;
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 
@@ -248,18 +257,33 @@ pub(super) fn folder(devices: &mut Devices, target: &str) -> Result<(), String> 
     found.map_err(|error| failure(error, || format!("Cannot hold destination {target:?}")))
 }
 
-/// A device out of room may only say so at the end of a long file.
-pub(super) fn fits(devices: &mut Devices, target: &str, bytes: u64) -> Result<(), String> {
-    let free = devices
-        .holding(target)
-        .and_then(|device| device.free_bytes(target));
-    match free {
-        Ok(Some(free)) if free < bytes => Err("error_disk_full".into()),
-        Ok(_) => Ok(()),
-        Err(error) => {
-            log::debug!("Free space unknown on the device: {error}");
-            Ok(())
-        }
+/// Waits until the device has the room the transfer needs, which it may only say at the end of
+/// a long file. An error when nobody makes it.
+pub(super) fn fits(
+    run: &Run,
+    devices: &mut Devices,
+    target: &str,
+    room: &Filling,
+) -> Result<(), String> {
+    loop {
+        let known = run.op.lock().unwrap().questions.room_made();
+        let free = devices
+            .holding(target)
+            .and_then(|device| device.free_bytes(target));
+        let missing = match free {
+            Ok(Some(free)) if free < room.most() => {
+                NotEnoughSpace::new(Path::new(target), room.most(), free)
+            }
+            Ok(_) => return Ok(()),
+            Err(error) => {
+                log::debug!("Free space unknown on the device: {error}");
+                return Ok(());
+            }
+        };
+        let waiting = space::Waiting::full(known);
+        space::ask(&run.op, missing, None, Path::new(target), waiting, &|| {
+            false
+        })?;
     }
 }
 

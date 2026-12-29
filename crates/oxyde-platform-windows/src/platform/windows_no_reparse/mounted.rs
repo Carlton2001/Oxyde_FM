@@ -69,7 +69,7 @@ fn until_nul(buffer: &[u16]) -> PathBuf {
 }
 
 /// The folder where the volume holding `dos` is mounted, e.g. `C:\Data\`.
-fn volume_path(dos: &Path) -> Option<PathBuf> {
+pub(in crate::platform) fn volume_path(dos: &Path) -> Option<PathBuf> {
     let name = wide(dos);
     let mut buffer = vec![0u16; name.len() + 1];
     unsafe { GetVolumePathNameW(PCWSTR(name.as_ptr()), &mut buffer) }.ok()?;

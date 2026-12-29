@@ -16,7 +16,10 @@ pub(in crate::systems) fn extract(
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
     crate::systems::archive_recovery::scope(|| {
-        extract_with_limits(op, sources, destination, ArchiveLimits::EXTRACTION)?;
+        FileOperationManager::with_room(op, || {
+            let (sources, destination) = (sources.clone(), destination.clone());
+            extract_with_limits(op, sources, destination, ArchiveLimits::EXTRACTION)
+        })?;
         FileOperationManager::archive_publication_finished(op);
         Ok(())
     })
@@ -156,7 +159,9 @@ pub(in crate::systems) fn extract_prepared(
             Some(op),
             Durability::Kept,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            FileOperationManager::stopped_by(op, target_parents.resolved_directory(), &e)
+        })?;
         if let Some(name) = stream {
             let published = publish_stream_member(&mut tree, &target_parents, &name)
                 .map_err(|e| e.to_string())?;

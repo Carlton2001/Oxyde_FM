@@ -23,10 +23,12 @@ mod new_folder;
 pub(crate) mod portable;
 mod questions;
 mod scheduler;
+mod space;
 mod summaries;
 pub use crate::systems::copy_stages::CopyStage;
 pub use copy::with_copy_workers_for_benchmark;
 pub use questions::{FailedItem, FailedStep, FailureAnswer};
+pub use space::Announced;
 pub use summaries::{OperationDetail, OperationProgress, OperationSummary, Verification};
 pub(crate) mod history_redo;
 pub use history_redo::RedoCopyPanel;
@@ -395,7 +397,6 @@ impl FileOperation {
     }
 
     /// Counts the work again from zero, for a step that reports its bytes afresh.
-    #[cfg(not(test))]
     pub fn restart_progress(&mut self) {
         self.processed_files = 0;
         self.processed_bytes = 0;

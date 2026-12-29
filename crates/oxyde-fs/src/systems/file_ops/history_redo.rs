@@ -2,7 +2,7 @@
 //! the others, with its progress, pause, Turbo and Cancel; the Redo keeps its checks,
 //! its folders and its rollback, and waits for it. It records no history entry: the
 //! Redo moves its own.
-use super::{FileOpType, FileOperation, FileOperationManager, OpStatus};
+use super::{space, FileOpType, FileOperation, FileOperationManager, OpStatus};
 use crate::models::content::{CopiedContent, SharedCopy};
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::{CommandError, HistoryManager};
@@ -62,7 +62,8 @@ impl RedoCopyPanel {
             files: Mutex::new(Some(files)),
             result: Mutex::new(None),
         }));
-        let mut operation = FileOperation::new(FileOpType::Copy, sources, destination, None);
+        let mut operation = FileOperation::new(FileOpType::Copy, sources, destination, None)
+            .asking_about_failures();
         operation.redo_copy = Some(job.clone());
         operation.set_turbo(self.turbo);
         let id = self
@@ -105,7 +106,9 @@ impl FileOperationManager {
                 .sum();
             locked.status = OpStatus::Running;
         }
-        let result = copy_files(files, &mut Shown { op, reported: 0 });
+        let result = make_room(op, &files)
+            .map_err(CommandError::IoError)
+            .and_then(|()| copy_files(files, &mut Shown { op, reported: 0 }));
         // All or nothing: a failed copy removed what it had published.
         {
             let mut locked = op.lock().unwrap();
@@ -122,6 +125,34 @@ impl FileOperationManager {
         *job.0.result.lock().unwrap() = Some(result);
         status
     }
+}
+
+/// Waits until the volume has the room for `files`, before the first is copied.
+fn make_room(op: &Arc<Mutex<FileOperation>>, files: &RedoCopyFiles) -> Result<(), String> {
+    let (total, folder) = {
+        let locked = op.lock().unwrap();
+        (locked.total_bytes, locked.destination.clone())
+    };
+    let Some(folder) = folder else {
+        return Ok(());
+    };
+    let target = space::Target {
+        op,
+        folder: &folder,
+        mounted: Vec::new(),
+        is_move: false,
+    };
+    target.make_room(total, || {
+        files
+            .iter()
+            .map(|(source, destination, _)| space::Incoming {
+                source: source.clone(),
+                volume: None,
+                size: source.metadata().map_or(0, |found| found.len()),
+                destination,
+                replaces: false,
+            })
+    })
 }
 
 /// What the copy tells while it runs; an error stops it, and it removes what it published.

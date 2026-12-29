@@ -1,8 +1,8 @@
 use super::fake::{Phone, STORAGE};
 use super::*;
-use crate::models::error::FilesNotGiven;
+use crate::models::error::{FilesNotGiven, NotEnoughSpace};
 use crate::models::{ConflictEntry, HistoryManager};
-use crate::systems::file_ops::{FileOpType, ItemOutcome};
+use crate::systems::file_ops::{space::pretended, FileOpType, ItemOutcome};
 use std::fs;
 
 pub(super) struct Outcome {
@@ -535,8 +535,58 @@ fn what_does_not_fit_on_a_phone_is_refused_before_it_is_sent() {
     let source = disk.path().join("long.bin");
     fs::write(&source, long()).unwrap();
     let outcome = copy(&[source.to_str().unwrap()], STORAGE);
-    assert_eq!(outcome.result.unwrap_err(), "error_disk_full");
+    let error = outcome.result.unwrap_err();
+    let missing = NotEnoughSpace::from_message(&error).expect(&error);
+    assert_eq!(
+        missing,
+        NotEnoughSpace::new(Path::new(STORAGE), 25_500, 25_499)
+    );
     assert!(!phone.requests().contains(&"write"));
+}
+
+#[test]
+fn what_a_phone_gives_back_on_the_way_makes_room_for_the_rest() {
+    let phone = Phone::plug();
+    // It moves nothing by itself: each file is copied, then leaves.
+    phone.without_moves();
+    let album = phone.folder("Album");
+    phone.file("Album/a.bin", &long());
+    phone.file("Album/b.bin", &long());
+    let target = phone.folder("Cible");
+    phone.with_free(25_500);
+    moved(&[&album], &target).done();
+    assert_eq!(
+        phone.tree(),
+        [
+            "Cible/",
+            "Cible/Album/",
+            "Cible/Album/a.bin",
+            "Cible/Album/b.bin"
+        ]
+    );
+}
+
+#[test]
+fn what_does_not_fit_on_the_computer_is_not_received() {
+    let phone = Phone::plug();
+    let source = phone.file("long.bin", &long());
+    let disk = tempfile::tempdir().unwrap();
+    let space = |free| crate::platform::VolumeSpace {
+        free,
+        volume: 7_002,
+        compresses: false,
+        shares_blocks: false,
+        keeps_holes: false,
+    };
+    pretended::tell(disk.path(), Some(space(25_499)));
+    let error = copy(&[&source], disk.path().to_str().unwrap()).result;
+    let missing = NotEnoughSpace::from_message(&error.unwrap_err()).unwrap();
+    let amounts = missing.amounts.unwrap();
+    assert_eq!((amounts.needed, amounts.free), (25_500, 25_499));
+    assert!(tree(disk.path()).is_empty());
+    pretended::tell(disk.path(), Some(space(25_500)));
+    copy(&[&source], disk.path().to_str().unwrap()).done();
+    assert_eq!(tree(disk.path()), ["long.bin"]);
 }
 
 #[test]

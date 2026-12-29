@@ -289,6 +289,9 @@ impl FileOperationManager {
                         left_out::after(&error, || device.answers())
                     });
                     processed_bytes.fetch_sub(received.unwrap_or_default(), Ordering::Relaxed);
+                    // A full volume tells the room that the rest needs.
+                    operation.lock().unwrap().processed_bytes =
+                        processed_bytes.load(Ordering::Relaxed);
                     let message = match after {
                         After::Others if !into_archive && !from_view => {
                             let mut operation = operation.lock().unwrap();
@@ -301,7 +304,7 @@ impl FileOperationManager {
                             crate::models::error::PORTABLE_DEVICE_GONE.to_string()
                         }
                         After::Others | After::Stop => {
-                            if failures.will_wait() && !stopped() {
+                            if failures.will_wait(&error) && !stopped() {
                                 finish_batch(batch)?;
                             }
                             let failure = Failure {
@@ -401,6 +404,7 @@ impl FileOperationManager {
                             let id = operation.lock().unwrap().id.clone();
                             super::super::item_outcomes::copy_progress_test_hook(&id, src, bytes);
                             left_out::pretended::read(src, bytes)?;
+                            super::super::space::pretended::written(dest, bytes)?;
                         }
                         processed_bytes.fetch_add(bytes.saturating_sub(copied), Ordering::Relaxed);
                         copied = bytes;

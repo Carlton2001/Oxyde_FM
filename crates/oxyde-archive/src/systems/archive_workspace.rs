@@ -253,13 +253,15 @@ impl ArchiveWorkspace {
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
     ) -> Result<Self, String> {
-        Self::open_controlled(
-            archive,
-            &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
-            ArchiveLimits::WORKSPACE,
-            Some(op),
-            durability,
-        )
+        FileOperationManager::with_room(op, || {
+            Self::open_controlled(
+                archive.clone(),
+                &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
+                ArchiveLimits::WORKSPACE,
+                Some(op),
+                durability,
+            )
+        })
     }
     #[cfg(all(test, target_os = "windows"))]
     fn open_with_checkpoint(

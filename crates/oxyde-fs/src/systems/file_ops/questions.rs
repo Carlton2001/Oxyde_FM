@@ -31,6 +31,8 @@ pub struct FailedItem {
     pub others: bool,
     /// Trying again may succeed.
     pub retry: bool,
+    /// The volume is only expected to lack room: the user may know better.
+    pub anyway: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +41,8 @@ pub enum FailureAnswer {
     Skip,
     /// This item and the next ones that fail.
     SkipAll,
+    /// Without comparing with the free space any more.
+    Anyway,
 }
 
 /// Where an operation asks and the interface answers.
@@ -53,6 +57,10 @@ struct Desk {
     /// Somebody answers. Without, a failure stops the operation.
     attended: bool,
     asked: u64,
+    /// The answers given about a volume out of room.
+    room_made: u64,
+    /// The free space no longer decides.
+    insists: bool,
     shown: Option<FailedItem>,
     answer: Option<FailureAnswer>,
     skips_all: bool,
@@ -102,6 +110,46 @@ impl Questions {
         item: FailedItem,
         stopped: &dyn Fn() -> bool,
     ) -> Option<FailureAnswer> {
+        let desk = self.turn(stopped)?;
+        if desk.skips_all {
+            return Some(FailureAnswer::Skip);
+        }
+        let (mut desk, answer) = self.put(desk, item, stopped);
+        desk.skips_all |= answer == Some(FailureAnswer::SkipAll);
+        answer
+    }
+
+    /// The answers given so far about a volume out of room.
+    pub(super) fn room_made(&self) -> u64 {
+        self.desk().room_made
+    }
+
+    /// Whether the user wants the operation to go on whatever the free space told.
+    pub(super) fn insists(&self) -> bool {
+        self.desk().insists
+    }
+
+    /// Waits until the user has made the room `item` needs, which skipping the others does
+    /// not settle. An answer given since the operation had `known` ones is worth for it too:
+    /// all the workers of a full volume fail together.
+    pub(super) fn ask_for_room(
+        &self,
+        item: FailedItem,
+        known: u64,
+        stopped: &dyn Fn() -> bool,
+    ) -> Option<()> {
+        let desk = self.turn(stopped)?;
+        if desk.room_made == known {
+            let (mut desk, answer) = self.put(desk, item, stopped);
+            desk.insists |= answer? == FailureAnswer::Anyway;
+            desk.room_made += 1;
+        }
+        Some(())
+    }
+
+    /// Waits until no other question is shown. None without anybody to answer, or when the
+    /// operation `stopped`.
+    fn turn(&self, stopped: &dyn Fn() -> bool) -> Option<MutexGuard<'_, Desk>> {
         let mut desk = self.desk();
         if !desk.attended {
             return None;
@@ -109,12 +157,15 @@ impl Questions {
         while desk.shown.is_some() && !stopped() {
             desk = self.wait(desk);
         }
-        if stopped() {
-            return None;
-        }
-        if desk.skips_all {
-            return Some(FailureAnswer::Skip);
-        }
+        (!stopped()).then_some(desk)
+    }
+
+    fn put<'a>(
+        &self,
+        mut desk: MutexGuard<'a, Desk>,
+        item: FailedItem,
+        stopped: &dyn Fn() -> bool,
+    ) -> (MutexGuard<'a, Desk>, Option<FailureAnswer>) {
         desk.asked += 1;
         let question = desk.asked;
         desk.shown = Some(FailedItem { question, ..item });
@@ -122,10 +173,9 @@ impl Questions {
             desk = self.wait(desk);
         }
         let answer = desk.answer.take();
-        desk.skips_all |= answer == Some(FailureAnswer::SkipAll);
         desk.shown = None;
         self.changed.notify_all();
-        answer
+        (desk, answer)
     }
 
     /// False when `question` no longer waits.

@@ -14,6 +14,7 @@ use crate::systems::file_ops::copy::Destinations;
 use crate::systems::file_ops::decisions::{Decisions, Taken};
 use crate::systems::file_ops::left_out::{self, After};
 use crate::systems::file_ops::retry::moved_folders;
+use crate::systems::file_ops::space;
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use crate::systems::given_names::{follow, on_disk, GivenNames, Reason};
 use crate::utils::portable_path;
@@ -212,9 +213,26 @@ pub(super) fn run(
         );
     }
     // No folder of the destination stays open while it changes.
+    let mounted = std::mem::take(&mut places.mounted);
     drop(places);
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
+    let writing = space::Target {
+        op: &run.op,
+        folder: &target,
+        mounted,
+        // Nothing of a device is renamed here.
+        is_move: false,
+    };
+    writing.make_room(plan.bytes, || {
+        plan.files.iter().map(|file| space::Incoming {
+            source: PathBuf::from(&file.source),
+            volume: None,
+            size: file.size,
+            destination: &file.destination,
+            replaces: file.replace,
+        })
+    })?;
 
     let another = |source: &str, taken: &Path, error: &io::Error| {
         let place = (Path::new(source), taken);
@@ -261,6 +279,7 @@ pub(super) fn run(
         run.op.lock().unwrap().device_left(files, &target);
         PORTABLE_DEVICE_GONE.to_string()
     };
+    let largest = platform().largest_file(tree.directory());
     for file in &plan.files {
         let source = Path::new(&file.source);
         run.checkpoint().map_err(|error| error.to_string())?;
@@ -268,8 +287,17 @@ pub(super) fn run(
         let before = run.op.lock().unwrap().processed_bytes;
         let mut file = file.clone();
         let copied = loop {
+            let known = run.op.lock().unwrap().questions.room_made();
             let copied = receive(run, &mut devices, &tree, &file, is_move);
             let refused = copied.as_ref().err();
+            // One its volume cannot hold is answered as a full disk too.
+            let holds = |size| largest.is_none_or(|largest| size <= largest);
+            if refused.is_some_and(|error| space::full(error) && holds(file.size)) {
+                run.op.lock().unwrap().processed_bytes = before;
+                let folder = file.destination.parent().unwrap_or(&target);
+                space::refill(&run.op, folder, (source, file.size), known, &|| false)?;
+                continue;
+            }
             match refused.and_then(|error| another(&file.source, &file.destination, error)) {
                 Some(next) => file.destination = next,
                 None => break copied,

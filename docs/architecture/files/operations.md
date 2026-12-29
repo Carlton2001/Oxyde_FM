@@ -98,7 +98,7 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 - One mechanism serves planning, folders, links, renames, copy workers and the removal of the sources: `file_ops/failures.rs` decides, `file_ops/questions.rs` holds the question. The interface polls `failed_item` and answers with `answer_failure` (`app/failed_items.rs`, `components/failed_item_dialog.rs`).
 - One question shows at a time, all operations included. The other workers of a Turbo copy go on meanwhile. The duration leaves the wait out, and the operation shows "Waiting for an answer".
 - Asked only when the interface queued the transfer (`FileOperation::asking_about_failures`), its retries included. Nobody answers a Redo, a history check or a benchmark: a failure stops them. So does one in a transfer to or from an archive, complete or refused.
-- Never asked, the operation stops at once: a full disk or quota, a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities.
+- Never asked, the operation stops at once: a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities.
 - Asked without Retry, which could not succeed: a special file, a kind of [link](links.md) that cannot be made again, a link going to a volume that holds none. Alone, such an item is refused at once.
 - A file over 4 GiB on FAT is answered as a full disk by the system: `Platform::largest_file` tells it apart, and only that file is asked about. A name the target refuses, such as `a:b` on FAT, is an invalid argument for Linux: `failures.rs::refused_name` words it.
 - A folder that cannot be listed or created counts as one item, with what it holds. A selected item alone is retried or cancelled, not skipped.
@@ -107,6 +107,22 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 - A worker finishes its batch of [flushed copies](#durability) before it asks: only the item in question waits, on both sides. A source is removed only if its copy still has its name at the destination (`Platform::leads_to`), checked after any pause; otherwise the source stays and is listed as left out.
 - On Windows, the handle kept on the copy fixes its name, except on a server: a program inside a WSL distribution can delete it. One replaced there goes unnoticed, as WSL finds what a handle holds by its name.
 - What was skipped leaves no partial file; in a move, its source and the folders holding it stay. Undo and Redo cover what was done.
+
+## Free space
+
+Once planned and before its first effect, a transfer is compared with the free space of its volumes (`file_ops/space.rs`). When it cannot fit, the dialog of [items that fail](#items-that-fail) names the volume and tells what is needed, available and missing, with Retry, once some room is made, Continue anyway, as in Nautilus, and Cancel.
+
+**A copy that would fit is not questioned.** What is uncertain counts for nothing, and the volume that fills up on the way asks the same question, without a partial file nor Continue anyway; Retry goes on from there. One exception: a server that compresses (ZFS or Btrfs on a NAS) tells its free space, not that it compresses. Continue anyway settles it: the operation no longer compares anything (`Questions::insists`).
+
+- Each volume counts apart, those mounted below the target included. The check runs when the operation starts, and again at each Retry: what other operations still have to write there is not deducted.
+- Free means for this user, quotas included (`Volumes::space`: `f_bavail`, `FileFsFullSizeInformation`).
+- A file under 4 KiB decides nothing, as NTFS may hold it in its file table, but is part of the amount shown. A hole counts for nothing where it stays a hole (Linux); `CopyFileEx` writes it in full.
+- A replaced file gives its room back once the new one is written: both must fit for a moment. Items skipped or left out are not counted, nor are links.
+- On one volume, a move needs nothing, nor does a copy where files can share their blocks: Btrfs, XFS, ReFS, and the copies a server makes by itself.
+- Not checked: a volume or folder that compresses (such as Btrfs with `compress`, the default of Fedora, or a marked NTFS folder, through ntfs-3g too), ZFS, bcachefs, overlays, FUSE other than sshfs, GVfs and NTFS or exFAT, a server without file identities (WebDAV), one that tells 0 or contradicts itself, one silent for 5 s (`patiently`, off the operation's thread), a list that takes over 20 s to count.
+- Archives: extraction of ZIP, 7z and plain TAR, creation of a plain TAR, and transfers out of an archive. A compressed TAR and a RAR are listed while they are written, and what other formats save is unknown: they only ask once the volume is full, then start again from the beginning. A transfer into an archive stops there.
+- Phones and cameras through the Windows interface: checked both ways, without Continue anyway towards the device, which may only tell that it is full at the end of a long file. A Redo of a copy is checked; Undo and the Redo of a move are not.
+- Only the interface's operations ask. The others stop with the same report (`NotEnoughSpace`).
 
 ## Read-only files on Windows
 

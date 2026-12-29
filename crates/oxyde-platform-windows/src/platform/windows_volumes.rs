@@ -1,6 +1,7 @@
 //! Windows volume domain: assembles drives, hardware queries and disk images.
 use super::{
-    DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, Volumes, WriteProtection,
+    DriveActions, MountedDiskImage, UnmountedVolume, VolumeError, VolumeSpace, Volumes,
+    WriteProtection,
 };
 use crate::commands::volume_format::{
     FormatFailure, FormatProgress, FormatRequest, FormatTarget, VolumeUsers,
@@ -88,6 +89,18 @@ impl Volumes for WindowsVolumes {
 
     fn format_users(&self, root: &str) -> VolumeUsers {
         super::windows_format::format_users(root)
+    }
+
+    fn space(&self, folder: &std::path::Path) -> Option<VolumeSpace> {
+        super::windows_volume_space::space(folder)
+    }
+
+    fn mounted_at(&self, folder: &std::path::Path) -> Option<std::path::PathBuf> {
+        super::windows_no_reparse::volume_path(folder)
+    }
+
+    fn occupied(&self, path: &std::path::Path) -> Option<u64> {
+        super::windows_volume_space::occupied(path)
     }
 
     fn physical_disk_id(&self, path: &std::path::Path) -> u64 {

@@ -28,6 +28,10 @@ impl HistoryFileIdentity {
         Ok(Self { identity, created })
     }
 
+    pub fn volume(&self) -> u64 {
+        self.identity.volume()
+    }
+
     /// Derived from the path (WebDAV): a rename changes it.
     pub fn follows_path(&self) -> bool {
         self.identity.is_path()

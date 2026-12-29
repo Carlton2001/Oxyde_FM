@@ -11,6 +11,7 @@ Drives and partitions: listing, mount, unmount, eject, images. On Linux they beh
 | Listing | `list`, `roots`, `mount_points`, `unmounted`, `portable`, `watch`, `polls`, `write_protection` |
 | Actions | `actions`, `mount`, `unlock`, `save_password`, `open_unlock_window`, `unmount`, `eject`, `format`, `format_target`, `format_users`, `format_volume` |
 | Hardware | `is_ssd`, `is_internal_ssd`, `physical_disk_id` |
+| [Free space](../files/operations.md#free-space) of a folder | `space`, `mounted_at`, and `occupied` for a file |
 | Images | `mounted_disk_images`, `mount_disk_image`, `unmount_disk_image` |
 
 - A `DriveInfo` is identified by path; `file_system`, `device` and the disk model show in Properties.
@@ -38,6 +39,7 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 | `inventory.rs` | Pure mapping to `DriveInfo`, tested on fixtures |
 | `actions.rs` | Unlock, mount, unmount and eject, polkit dialogs |
 | `layers.rs` | What an unlocked or LVM volume lies on |
+| `space.rs` | Free space a transfer can rely on, by file system |
 | `secrets.rs` | Passwords of encrypted volumes in the keyring |
 | `format.rs` | Opens GNOME Disks |
 | `holders.rs` | Names processes holding a busy volume |

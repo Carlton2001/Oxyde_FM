@@ -15,7 +15,7 @@ use self::places::{Batch, Folder, Places};
 use super::archives::archive_operations;
 use super::decisions::Decisions;
 use super::failures::{Failure, Failures, Next, Refusal};
-use super::{FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
+use super::{space, FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::error::FilesNotGiven;
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
@@ -721,7 +721,7 @@ impl FileOperationManager {
 
         Self::archive_checkpoint(op)?;
         // No folder of the destination stays open while it changes.
-        drop(batch);
+        let mounted = batch.mounted();
 
         // All that the transfer will keep open, set aside before it creates anything.
         let kept_files = if deferred_moves.is_some() {
@@ -763,6 +763,23 @@ impl FileOperationManager {
                 OpStatus::Running
             };
         }
+
+        let target = space::Target {
+            op,
+            folder: &target_dir,
+            mounted,
+            is_move,
+        };
+        target.make_room(total_bytes, || {
+            let files = planned.files.iter();
+            files.map(|(file, destination, replaces)| space::Incoming {
+                source: file.resolved_path(),
+                volume: Some(file.volume()),
+                size: file.size,
+                destination,
+                replaces: *replaces,
+            })
+        })?;
 
         // 3. Perform Copy (for remaining or non-move ops)
         let processed_bytes_atomic = Arc::new(AtomicU64::new(0));

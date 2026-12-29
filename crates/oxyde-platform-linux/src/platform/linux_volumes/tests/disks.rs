@@ -8,6 +8,8 @@ fn entry(point: &str, fs_type: &str, source: &str) -> MountEntry {
         source: source.into(),
         read_only: false,
         real_time_device: false,
+        device: 0,
+        compresses: false,
     }
 }
 

@@ -9,6 +9,8 @@ use std::collections::HashMap;
 use std::fs;
 use std::time::Duration;
 
+#[path = "failures/full_volume.rs"]
+mod full_volume;
 #[path = "failures/kept_both.rs"]
 mod kept_both;
 #[path = "failures/removals.rs"]

@@ -2,7 +2,7 @@
 //! and notifications.
 use super::{
     DriveActions, MountedDiskImage, PasswordSave, UnmountedVolume, VeraCryptOptions, VolumeError,
-    Volumes, WriteProtection,
+    VolumeSpace, Volumes, WriteProtection,
 };
 use crate::models::DriveInfo;
 
@@ -25,6 +25,7 @@ mod mounts;
 mod protection;
 mod secrets;
 mod signals;
+mod space;
 mod udisks;
 mod usb;
 mod watch;
@@ -113,6 +114,18 @@ impl Volumes for LinuxVolumes {
             }
         }
         drives
+    }
+
+    fn space(&self, folder: &std::path::Path) -> Option<VolumeSpace> {
+        space::space(folder)
+    }
+
+    fn mounted_at(&self, folder: &std::path::Path) -> Option<std::path::PathBuf> {
+        space::mounted_at(folder)
+    }
+
+    fn occupied(&self, path: &std::path::Path) -> Option<u64> {
+        space::occupied(path)
     }
 
     fn mount_points(&self) -> Vec<String> {

@@ -58,6 +58,9 @@ impl SelectedFile {
     pub fn parents(&self) -> io::Result<HeldParents> {
         self.parent.parents()
     }
+    pub fn volume(&self) -> u64 {
+        self.identity.volume()
+    }
     pub fn resolved_path(&self) -> PathBuf {
         self.parent.resolved.join(self.path.file_name().unwrap())
     }

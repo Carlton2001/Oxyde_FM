@@ -7,6 +7,8 @@ fn entry(point: &str, read_only: bool) -> MountEntry {
         source: "/dev/vda3".into(),
         read_only,
         real_time_device: false,
+        device: 0,
+        compresses: false,
     }
 }
 

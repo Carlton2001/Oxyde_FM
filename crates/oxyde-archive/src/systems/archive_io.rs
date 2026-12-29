@@ -1,6 +1,6 @@
 //! Parent-owned files and destinations for the headless archive codecs.
 use super::archive_owned_tree::OwnedTree;
-use super::file_ops::{FileOperation, FileOperationManager};
+use super::file_ops::{Announced, FileOperation, FileOperationManager};
 use super::output_completion::Completion;
 use super::output_durability::Durability;
 use crate::{
@@ -137,6 +137,17 @@ pub(crate) fn decode(
     } else {
         None
     };
+    // What it holds is compared with the room before anything is written, as soon as it is
+    // listed: a compressed TAR and a RAR only list it as they go.
+    let mut announced = Announced::default();
+    let room = |announced: &Announced, folder: &Path| match op {
+        Some(op) => announced.check(op, folder).map_err(io::Error::other),
+        None => Ok(()),
+    };
+    if let Some(verifier) = &fidelity {
+        verifier.sizes().for_each(|size| announced.add(size));
+        room(&announced, target.path())?;
+    }
     let mut limits = limits(budget.limits());
     limits.seconds = budget.remaining()?.as_secs().saturating_add(1);
     let mut state = ExtractionState::new(
@@ -251,10 +262,14 @@ pub(crate) fn decode(
                             == relative_archive_path(selected.unwrap())?
                     {
                         op.total_bytes += entry.size;
+                        if fidelity.is_none() {
+                            announced.add(entry.size);
+                        }
                     }
                 }
             }
             Message::Begin { id } => {
+                announced.begin();
                 let entry = state.entry(*id)?;
                 let path = target.path().join(relative_archive_path(&entry.name)?);
                 if let Some(op) = op {
@@ -301,6 +316,7 @@ pub(crate) fn decode(
                 completion.finish(target, &mut file_finished)?;
                 target.check_at(target.path())?;
             }
+            Message::ManifestEnd if fidelity.is_none() => room(&announced, target.path())?,
             Message::ManifestEnd => {}
             _ => return Err(invalid()),
         }

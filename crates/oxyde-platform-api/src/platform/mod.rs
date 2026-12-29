@@ -27,8 +27,8 @@ pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
 pub use volumes::{
-    DriveActions, PasswordForm, UnmountedVolume, VeraCryptOptions, VolumeError, Volumes,
-    WriteProtection,
+    DriveActions, PasswordForm, UnmountedVolume, VeraCryptOptions, VolumeError, VolumeSpace,
+    Volumes, WriteProtection,
 };
 
 #[derive(Debug)]

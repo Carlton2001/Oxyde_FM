@@ -477,6 +477,11 @@ impl Verifier {
             active: None,
         }
     }
+    /// Of the files whose content is wanted.
+    pub fn sizes(&self) -> impl Iterator<Item = u64> + '_ {
+        let wanted = self.records.iter().filter(|record| record.hash.is_some());
+        wanted.map(|record| record.size)
+    }
     pub fn entry(&mut self, entry: &Entry) -> io::Result<()> {
         let expected = self.records.get(self.seen).ok_or_else(failure)?;
         if entry.id != self.seen as u64

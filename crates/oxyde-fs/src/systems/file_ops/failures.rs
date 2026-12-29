@@ -1,8 +1,9 @@
 //! What a transfer does when one of its items fails. The user decides whether it is tried
-//! again or left out, as in Explorer and Nautilus, unless every item would fail: a full
-//! disk, a volume gone, a destination that refuses writes stop the transfer at once.
+//! again or left out, as in Explorer and Nautilus, unless every item would fail: a volume
+//! gone or a destination that refuses writes stop the transfer at once, and a full disk waits
+//! for some room (`space`).
 use super::questions::{FailedItem, FailedStep, FailureAnswer, Questions};
-use super::{left_out, FileOperation};
+use super::{left_out, space, FileOperation};
 use crate::models::error::{
     SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
     LINKS_NOT_HELD, MOVED_SOURCE_CHANGED,
@@ -91,9 +92,10 @@ impl Failures {
         !self.whole && self.questions.attended()
     }
 
-    /// Whether the next failure would wait for the user.
-    pub(super) fn will_wait(&self) -> bool {
-        !self.whole && self.questions.will_wait()
+    /// Whether `error` would wait for the user.
+    pub(super) fn will_wait(&self, error: &io::Error) -> bool {
+        let waits = self.questions.will_wait() || self.questions.attended() && space::full(error);
+        !self.whole && waits
     }
 
     /// The user's decision about an item that failed, recorded when it is left out. An error
@@ -115,8 +117,9 @@ impl Failures {
                 mut message,
             },
         } = failure;
+        let known = self.questions.room_made();
         let stopped = || self.cancel.load(Ordering::Relaxed) || stopped();
-        if !self.asks() || stopped() {
+        if stopped() {
             return Err(message);
         }
         let too_large = error.kind() == ErrorKind::StorageFull
@@ -126,6 +129,18 @@ impl Failures {
         } else {
             refused_name(&error, destination, reading)
         };
+        let out_of_room = precise.is_none() && !reading && space::full(&error);
+        if out_of_room {
+            let folder = destination.parent().unwrap_or(&self.target);
+            if !self.asks() {
+                return Err(space::filled(&self.operation, folder).to_string());
+            }
+            space::refill(&self.operation, folder, (source, size), known, &stopped)?;
+            return Ok(Next::Again);
+        }
+        if !self.asks() {
+            return Err(message);
+        }
         // Tried again, it would fail as surely.
         let text = error.to_string();
         let hopeless =
@@ -151,13 +166,14 @@ impl Failures {
             cause: cause(&error, &message),
             others,
             retry: !hopeless && !changed,
+            anyway: false,
         };
         let answer = self.questions.ask(item, &stopped);
         let mut operation = self.operation.lock().unwrap();
         operation.waited(since, paused);
         match answer {
             None => Err(message),
-            Some(FailureAnswer::Retry) => Ok(Next::Again),
+            Some(FailureAnswer::Retry | FailureAnswer::Anyway) => Ok(Next::Again),
             Some(FailureAnswer::Skip | FailureAnswer::SkipAll) => {
                 let folder = left_out::folder_in(&self.target, destination);
                 operation.leave_out(source, folder, size, message);

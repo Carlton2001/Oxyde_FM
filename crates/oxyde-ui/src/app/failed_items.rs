@@ -11,6 +11,7 @@ pub(crate) struct FailedItemPrompt {
     pub(crate) cancel: FocusHandle,
     pub(crate) skip_all: FocusHandle,
     pub(crate) skip: FocusHandle,
+    pub(crate) anyway: FocusHandle,
     pub(crate) retry: FocusHandle,
 }
 
@@ -59,6 +60,7 @@ impl OxydeApp {
                 cancel: cx.focus_handle(),
                 skip_all: cx.focus_handle(),
                 skip: cx.focus_handle(),
+                anyway: cx.focus_handle(),
                 retry: cx.focus_handle(),
             });
         }

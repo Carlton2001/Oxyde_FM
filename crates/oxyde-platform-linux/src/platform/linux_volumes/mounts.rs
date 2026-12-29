@@ -9,6 +9,10 @@ pub(super) struct MountEntry {
     pub read_only: bool,
     /// An XFS filesystem keeps the content of some files on another device, `rtdev`.
     pub real_time_device: bool,
+    /// The number of the filesystem, which its Btrfs subvolumes share.
+    pub device: u64,
+    /// The filesystem compresses what it is given.
+    pub compresses: bool,
 }
 
 /// Every mount of this process's namespace, in kernel order; empty when unreadable.
@@ -28,8 +32,11 @@ fn entries(table: &str) -> Vec<MountEntry> {
         .lines()
         .filter_map(|line| {
             let (mount, filesystem) = line.split_once(" - ")?;
-            let mut mount = mount.split(' ').skip(4);
+            let mut mount = mount.split(' ').skip(2);
             let mut filesystem = filesystem.split(' ');
+            let (major, minor) = mount.next()?.split_once(':')?;
+            let device = rustix::fs::makedev(major.parse().ok()?, minor.parse().ok()?);
+            mount.next()?;
             let point = unescape(mount.next()?);
             let options = mount.next()?;
             let fs_type = unescape(filesystem.next()?);
@@ -41,12 +48,17 @@ fn entries(table: &str) -> Vec<MountEntry> {
             let real_time_device = own_options
                 .split(',')
                 .any(|option| option.starts_with("rtdev="));
+            let compresses = own_options
+                .split(',')
+                .any(|option| option.starts_with("compress"));
             Some(MountEntry {
                 point,
                 fs_type,
                 source,
                 read_only,
                 real_time_device,
+                device,
+                compresses,
             })
         })
         .filter(|entry| entry.point.starts_with('/'))

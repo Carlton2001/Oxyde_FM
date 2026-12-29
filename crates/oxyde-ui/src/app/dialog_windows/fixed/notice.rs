@@ -12,7 +12,7 @@ use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
 use oxyde_core::models::error::{
-    ArchiveRecoveryFailure, DeleteBatchFailure, FilesNotGiven, MountNotEntered,
+    ArchiveRecoveryFailure, DeleteBatchFailure, FilesNotGiven, MountNotEntered, NotEnoughSpace,
 };
 
 impl OxydeApp {
@@ -92,6 +92,8 @@ fn asked_again(cause: &str) -> Message {
     // The originals have other names than the photos the device converted.
     if cause.contains(oxyde_core::models::error::DEVICE_CONVERSION) {
         Message::FilesNotGivenOriginalsHint
+    } else if NotEnoughSpace::from_message(cause).is_some() {
+        Message::SpaceHint
     } else {
         Message::FilesNotGivenHint
     }

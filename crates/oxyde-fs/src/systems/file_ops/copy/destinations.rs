@@ -7,11 +7,12 @@ use std::{
     ffi::OsString,
     fs::File,
     io,
-    path::{Component, Path},
+    path::{Component, Path, PathBuf},
 };
 
 struct Node {
     directory: Option<File>,
+    volume: u64,
     rules: FileNameRules,
     children: HashMap<OsString, usize>,
     file: bool,
@@ -25,6 +26,8 @@ pub(in crate::systems::file_ops) struct Destinations<'a> {
     root: HeldParents,
     nodes: Vec<Node>,
     directories: HashMap<FileIdentity, usize>,
+    /// The existing folders on another volume than the one holding them.
+    pub(in crate::systems::file_ops) mounted: Vec<PathBuf>,
     settles: Settles<'a>,
 }
 
@@ -78,11 +81,13 @@ impl<'a> Destinations<'a> {
             root,
             nodes: vec![Node {
                 directory: Some(directory),
+                volume: identity.volume(),
                 rules,
                 children: HashMap::new(),
                 file: false,
             }],
             directories: HashMap::from([(identity, 0)]),
+            mounted: Vec::new(),
             settles,
         })
     }
@@ -156,11 +161,17 @@ impl<'a> Destinations<'a> {
                 known
             } else {
                 let child = self.nodes.len();
-                let rules = self.nodes[index].rules;
+                let Node { rules, volume, .. } = self.nodes[index];
                 if let Some(existing) = &existing {
                     self.directories.insert(existing.identity, child);
+                    if existing.identity.volume() != volume {
+                        self.mounted.push(current.clone());
+                    }
                 }
                 self.nodes.push(Node {
+                    volume: existing
+                        .as_ref()
+                        .map_or(volume, |existing| existing.identity.volume()),
                     rules: existing.as_ref().map_or(rules, |existing| existing.rules),
                     directory: existing.map(|existing| existing.file),
                     children: HashMap::new(),
@@ -205,6 +216,7 @@ impl<'a> Destinations<'a> {
         let child = self.nodes.len();
         self.nodes.push(Node {
             directory: None,
+            volume: self.nodes[index].volume,
             rules: self.nodes[index].rules,
             children: HashMap::new(),
             file: true,

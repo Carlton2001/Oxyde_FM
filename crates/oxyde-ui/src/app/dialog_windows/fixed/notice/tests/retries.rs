@@ -1,9 +1,10 @@
 use super::{notice, RetriedWork};
 use crate::i18n::{I18n, Language, Message};
 use oxyde_core::models::error::{
-    DeleteBatchFailure, FilesNotGiven, DEVICE_CONVERSION, PORTABLE_DEVICE_GONE,
+    DeleteBatchFailure, FilesNotGiven, NotEnoughSpace, DEVICE_CONVERSION, PORTABLE_DEVICE_GONE,
 };
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperation};
+use std::path::Path;
 
 fn transfer() -> RetriedWork {
     let operation = FileOperation::new(FileOpType::Copy, Vec::new(), None, None);
@@ -60,6 +61,11 @@ fn a_transfer_offered_again_is_never_worded_as_a_deletion() {
             )
         );
         assert_eq!(shown(PORTABLE_DEVICE_GONE, None, &i18n).1, None);
+        let full = NotEnoughSpace::new(Path::new("/a"), 2, 1).to_string();
+        assert_eq!(
+            shown(&full, Some(&transfer()), &i18n).1,
+            hint(Message::SpaceHint)
+        );
         assert_eq!(
             shown("busy", Some(&deletion()), &i18n),
             (
@@ -70,6 +76,7 @@ fn a_transfer_offered_again_is_never_worded_as_a_deletion() {
         for message in [
             Message::FilesNotGivenHint,
             Message::FilesNotGivenOriginalsHint,
+            Message::SpaceHint,
         ] {
             let label = text(Message::Retry);
             assert!(text(message).contains(label.as_ref()), "{message:?}");
