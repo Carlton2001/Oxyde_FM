@@ -25,8 +25,9 @@ The engine picks `HistoryReach` from the archive contract's virtual path checks.
 | Reach | Used for |
 | --- | --- |
 | `UndoAndRedo` | Ordinary reversible actions |
-| `UndoOnly` | Copies from an archive or a phone into a real folder |
+| `UndoOnly` | Copies from an archive or a phone into a real folder, transfers [done as administrator](administrator.md#copies-and-moves) |
 | `Barrier` | Other transfers touching an archive (into it, inside it, a move out): Undo stops there, disabled with its reason (`UndoArchiveUnavailable`), rather than undoing an older action |
+| `ClosedBarrier` | Transfers as administrator that put a [private folder](administrator.md#copies-and-moves) out of the user's sight: same stop (`UndoClosedUnavailable`) |
 | `PortableBarrier` | Transfers to a [phone](../system/volumes.md#phones-and-cameras) and moves from it: same stop (`UndoPortableUnavailable`) |
 
 The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_operations/transfer.rs) forgets effects recorded at temporary view paths and keeps those written into real folders.
@@ -36,12 +37,12 @@ The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_o
 The journal records what each operation did (items created, moved or copied, with identities and proofs of content), not its request.
 
 - Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
-- A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. Redo copies it again and leaves the source.
+- A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. If the source holds something else since, Undo is refused and names the copy: it goes back once the user has put that source elsewhere. Redo copies it again and leaves the source.
 - A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
 - Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low. FAT and exFAT give a renamed file another identity: Undo then follows the new one.
 - One Undo or Redo runs at a time; further presses are ignored.
-- A rename or a new folder that the user's rights refuse to undo or redo is [offered as administrator](administrator.md), its proofs checked first.
+- A rename, a new folder, a copy or a move that the user's rights refuse to undo is [offered as administrator](administrator.md), its proofs checked first. So is the Redo of the first two.
 - A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`).
 
 ### Proof of a copy

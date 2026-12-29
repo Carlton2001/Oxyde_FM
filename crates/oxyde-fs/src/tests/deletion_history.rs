@@ -37,6 +37,7 @@ impl Fixture {
                 renamed_item_identity: None,
                 moved_directory_identities: None,
                 new_folder_identity: None,
+                undo_left: Vec::new(),
                 moved_file_identities: None,
                 copied_directory_identities: None,
                 copied_file_identities: None,

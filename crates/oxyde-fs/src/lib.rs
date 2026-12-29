@@ -29,6 +29,10 @@ fn install_test_platform() {
     systems::file_ops::archives::install(&systems::file_ops::archives::WithoutArchives);
 }
 
+#[cfg(test)]
+#[path = "tests/closed_folder.rs"]
+mod closed_folder;
+
 #[cfg(all(test, windows))]
 #[path = "tests/mod.rs"]
 mod native_tests;

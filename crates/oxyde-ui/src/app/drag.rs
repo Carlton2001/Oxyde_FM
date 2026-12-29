@@ -438,7 +438,9 @@ impl OxydeApp {
         self.drag_tree_expand = None;
         self.drag_target_refused = false;
         // The next drag, or an external one, must not inherit this source's read-only copy.
-        self.drag_source_read_only = false;
+        if std::mem::take(&mut self.drag_source_read_only) {
+            self.update_drag_copy_mode(cx);
+        }
         self.set_file_drag_new_tab(false, cx);
         let mut needs_notify = false;
         let workspace_layout_changed = matches!(
@@ -477,7 +479,20 @@ impl OxydeApp {
     pub(crate) fn refuses_drop(&self, target: &str) -> bool {
         matches!(target, "trash://" | "__network_vincinity__")
             || target.starts_with("search://")
-            || self.is_read_only_path(target)
+            || self.refuses_writes(target)
+    }
+
+    /// Whether `target` takes none of `paths`.
+    fn refuses_drop_of(&self, paths: &[String], target: &str) -> bool {
+        self.refuses_drop(target)
+            || !droppable(paths)
+            || self.needs_administrator(target) && self.only_for_the_user(paths)
+    }
+
+    /// A drag out of a protected `folder` copies, unless the user asks for a move: a slip of
+    /// the pointer takes nothing away from the system.
+    fn copies_from(&self, folder: Option<&str>) -> bool {
+        folder.is_some_and(|folder| self.needs_administrator(folder))
     }
 
     pub(crate) fn note_drag_target(
@@ -486,15 +501,17 @@ impl OxydeApp {
         target: &str,
         cx: &mut Context<Self>,
     ) -> bool {
-        let refused = self.refuses_drop(target) || !droppable(paths);
-        let default_copy = paths
-            .first()
-            .is_some_and(|path| drives_differ(path, target));
+        let refused = self.refuses_drop_of(paths, target);
         // The items of a drag share one folder: the first one tells for all.
-        let source_read_only = paths
+        let source = paths
             .first()
             .and_then(|path| std::path::Path::new(path).parent())
-            .is_some_and(|parent| self.is_read_only_path(&parent.to_string_lossy()));
+            .map(|parent| parent.to_string_lossy());
+        let source_read_only = source.as_deref().is_some_and(|it| self.refuses_writes(it));
+        let default_copy = paths
+            .first()
+            .is_some_and(|path| drives_differ(path, target))
+            || self.copies_from(source.as_deref());
         if self.drag_source_read_only != source_read_only {
             self.drag_source_read_only = source_read_only;
             self.update_drag_copy_mode(cx);
@@ -588,7 +605,7 @@ impl OxydeApp {
         target: String,
         cx: &mut Context<Self>,
     ) {
-        if self.refuses_drop(&target) || !droppable(&paths) {
+        if self.refuses_drop_of(&paths, &target) {
             return;
         }
         let paths = actionable_drop_paths(paths, &target);

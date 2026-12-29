@@ -351,6 +351,11 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                     "A transfer with a portable device cannot be undone".to_string(),
                 ))
             }
+            Some(crate::models::transaction::UndoBlock::Closed) => {
+                return Err(CommandError::Other(
+                    "A transfer into a folder closed to its user cannot be undone".to_string(),
+                ))
+            }
             None => {}
         }
         match tx.op_type {

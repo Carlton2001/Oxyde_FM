@@ -41,6 +41,46 @@ pub(super) fn verified_outputs(
     Ok(outputs)
 }
 
+/// Refuses to remove a copy that a move left beside its source, unless the source still holds
+/// what was moved. The sources that are gone went before: their copy goes back.
+pub(super) fn still_doubled(
+    outputs: &[(PathBuf, Proof)],
+    hashes: &HashMap<PathBuf, &String>,
+    details: &TransactionDetails,
+) -> io::Result<()> {
+    let sources: HashMap<&Path, &Path> = details
+        .copied_files
+        .iter()
+        .flatten()
+        .map(|(source, copy)| (Path::new(copy), Path::new(source)))
+        .collect();
+    let shared: HashMap<&Path, &SharedCopy> = details
+        .shared_copies
+        .iter()
+        .flatten()
+        .map(|copy| (copy.path.as_path(), copy))
+        .collect();
+    for (path, _) in outputs {
+        let Some(source) = sources.get(path.as_path()) else {
+            continue;
+        };
+        let same = fs::symlink_metadata(source)?.is_file()
+            && match (hashes.get(path), shared.get(path.as_path())) {
+                (Some(moved), _) => hash_file(source)? == **moved,
+                (None, Some(copy)) => {
+                    let mut source = platform().open_archive_source(source, false)?;
+                    FileStamp::of(&source)? == Some(copy.content.source)
+                        || hash(&mut source)? == hash_file(path)?
+                }
+                (None, None) => false,
+            };
+        if !same {
+            return Err(super::last_copy(path));
+        }
+    }
+    Ok(())
+}
+
 fn ordinary_file(path: &Path) -> io::Result<()> {
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(io::Error::other(format!(

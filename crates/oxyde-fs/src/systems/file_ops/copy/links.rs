@@ -6,7 +6,7 @@ use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
 use super::planned::step;
 use crate::models::error::LINKS_NOT_HELD;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
-use crate::platform::platform;
+use crate::platform::{platform, ProtectedChange, ProtectedRemoval};
 use crate::systems::{
     destination_tree::DestinationTree, given_names::GivenNames, link_moves::SourceKept,
     source_selection::SelectedLink,
@@ -42,6 +42,12 @@ fn nowhere(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::AlreadyExists || error.to_string().contains(LINKS_NOT_HELD)
 }
 
+/// What an administrator would have to do for `link` to leave. Not one Windows takes for a
+/// folder, whose removal could reach what it leads to.
+fn removal(link: &SelectedLink) -> Option<ProtectedChange<'_>> {
+    (!link.target().is_directory()).then_some(ProtectedChange::Remove { item: link.path() })
+}
+
 impl FileOperationManager {
     /// Each link with its destination and whether it replaces one.
     pub(super) fn transfer_links(
@@ -57,7 +63,14 @@ impl FileOperationManager {
         for (mut link, mut destination, replace) in links {
             Self::archive_checkpoint(op)?;
             loop {
-                match Self::transfer_link(op, tree, &link, &destination, replace, is_move) {
+                match Self::transfer_link(
+                    op,
+                    tree,
+                    &link,
+                    &destination,
+                    (replace, is_move),
+                    failures,
+                ) {
                     Ok(published) => {
                         let transferred = if is_move { Kept::Moved } else { Kept::Copied };
                         Self::record_link(
@@ -101,6 +114,13 @@ impl FileOperationManager {
                             destination = next;
                             continue;
                         }
+                        let holder = destination.parent().unwrap_or(&destination);
+                        let add = ProtectedChange::AddLink { folder: holder };
+                        let change = if failures.closed(add) {
+                            Some(add)
+                        } else {
+                            removal(&link).filter(|_| is_move)
+                        };
                         let failure = Failure {
                             step: step(op),
                             source: link.path(),
@@ -109,6 +129,7 @@ impl FileOperationManager {
                             size: 0,
                             others: failures.several(),
                             refusal,
+                            change,
                         };
                         if failures.decide(failure, &|| false)? == Next::Again {
                             link = link.again();
@@ -142,8 +163,10 @@ impl FileOperationManager {
                 size: 0,
                 others: true,
                 refusal: Refusal::new(error, message),
+                change: removal(link),
             };
             let next = failures.decide(failure, &|| false)?;
+            Self::archive_checkpoint(op)?;
             let there = platform().leads_to(destination, created).unwrap_or(false);
             if next == Next::LeftOut {
                 if !there {
@@ -158,7 +181,28 @@ impl FileOperationManager {
                 op.lock().unwrap().copy_gone(source, destination, folder);
                 return Ok(Kept::Gone);
             }
-            match link.remove() {
+            let side = removal(link).and_then(|change| failures.administrator(change));
+            let removed = match side {
+                Some(side) => {
+                    let agreement = failures.agreement();
+                    let proof = link.proof();
+                    let removed = proof
+                        .map_err(|error| agreement.refusal(error.into()))
+                        .and_then(|proof| {
+                            let link = ProtectedRemoval {
+                                path: source.to_path_buf(),
+                                file: Arc::new(proof),
+                                checked: None,
+                            };
+                            let mut removed = side.remove_files(vec![link], &Arc::default());
+                            agreement.outcome(removed.pop()).map(drop)
+                        });
+                    // It may be gone without its answer.
+                    removed.or_else(|error| link.gone().then_some(()).ok_or(error))
+                }
+                None => link.remove(),
+            };
+            match removed {
                 Ok(()) => return Ok(Kept::Moved),
                 Err(again) => error = again,
             }
@@ -170,8 +214,8 @@ impl FileOperationManager {
         tree: &DestinationTree,
         link: &SelectedLink,
         destination: &Path,
-        replace_existing: bool,
-        is_move: bool,
+        (replace_existing, is_move): (bool, bool),
+        failures: &Failures,
     ) -> Result<File, Refused> {
         let source = link.path();
         op.lock().unwrap().item_started(source);
@@ -182,6 +226,11 @@ impl FileOperationManager {
                 &mut |created| Self::record_created_copy_directory(op, tree, created, is_move),
             )
             .map_err(|error| {
+                // Raw, it would be tried again without a word.
+                let error = match failures.agreement().granted() {
+                    true => failures.agreement().refusal(error.into()),
+                    false => error,
+                };
                 let message = format!("Cannot hold destination {destination:?}: {error}");
                 Refused::Whole(Refusal::new(error, message))
             })?;
@@ -192,6 +241,45 @@ impl FileOperationManager {
             };
             Refused::Whole(Refusal::new(error, message))
         };
+        let holder = destination.parent().unwrap_or(destination);
+        let adds = failures.administrator(ProtectedChange::AddLink { folder: holder });
+        let removes = removal(link)
+            .filter(|_| is_move)
+            .and_then(|change| failures.administrator(change));
+        if adds.is_some() || removes.is_some() {
+            link.verify()
+                .map_err(|error| transferred("hold", failures.agreement().refusal(error.into())))?;
+            let created = match adds {
+                Some(side) => super::administered::create_link(
+                    &*side,
+                    failures.agreement(),
+                    parents.directory(),
+                    destination,
+                    link.target(),
+                    replace_existing,
+                ),
+                None => platform().create_link(
+                    parents.directory(),
+                    destination,
+                    link.target(),
+                    replace_existing,
+                ),
+            };
+            let created = created
+                .map_err(|error| transferred("copy", failures.agreement().refusal(error.into())))?;
+            if !is_move {
+                return Ok(created);
+            }
+            // Asked about, or removed by the administrator, once the new one is recorded.
+            let removed = match removes {
+                Some(_) => Err(io::ErrorKind::PermissionDenied.into()),
+                None => link.remove(),
+            };
+            return match removed {
+                Ok(()) => Ok(created),
+                Err(error) => Err(Refused::Source(created, error)),
+            };
+        }
         if is_move {
             link.move_to(parents.directory(), destination, replace_existing)
                 .map_err(|error| match error.downcast::<SourceKept>() {

@@ -1,5 +1,6 @@
 use super::super::headless_tests::{main_window, with_app, with_app_until};
 use super::*;
+use crate::platform::{BatchControl, BatchOutcome, ProtectedCopy, ProtectedRemoval};
 use std::sync::Weak;
 
 struct Side;
@@ -15,6 +16,15 @@ impl Administrator for Side {
         unreachable!()
     }
     fn remove_empty_folder(&self, _: &Path) -> Result<(), AdministratorError> {
+        unreachable!()
+    }
+    fn copy_files(&self, _: Vec<ProtectedCopy>, _: &Arc<BatchControl>) -> Vec<BatchOutcome> {
+        unreachable!()
+    }
+    fn remove_files(&self, _: Vec<ProtectedRemoval>, _: &Arc<BatchControl>) -> Vec<BatchOutcome> {
+        unreachable!()
+    }
+    fn replace_file(&self, _: &Path, _: &Path) -> Result<(), AdministratorError> {
         unreachable!()
     }
 }

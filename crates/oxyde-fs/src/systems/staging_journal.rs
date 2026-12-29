@@ -86,7 +86,7 @@ pub fn enable() {
     ENABLED.store(true, Ordering::Relaxed);
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]
 enum Record {
     /// A file written under its own name, or as the temporary of a replacement.
@@ -96,6 +96,10 @@ enum Record {
         /// Absent where the file system keeps no creation date: the identity alone
         /// does not prove the file, whose number a later one may reuse.
         created: Option<SystemTime>,
+        /// Its length and modification date when a start first named it, in a folder closed to
+        /// the user: from then on it is theirs, and nothing removes it.
+        #[serde(default)]
+        told: Option<(u64, SystemTime)>,
     },
     /// A staging folder of an earlier version.
     Folder {
@@ -115,6 +119,7 @@ impl Record {
 }
 
 /// A written file's note, removed once the file is kept or cleaned.
+#[derive(Debug)]
 pub(crate) struct Entry {
     lock: Option<File>,
     path: PathBuf,
@@ -142,6 +147,13 @@ impl Entry {
         if let Err(error) = result {
             log::warn!("Cannot update output note {}: {error}", self.path.display());
         }
+    }
+}
+
+impl Entry {
+    /// Lets the next start find the note: its file stays when this process ends.
+    pub(crate) fn leave(self) {
+        std::mem::forget(self);
     }
 }
 
@@ -201,6 +213,7 @@ fn write_file(
         file: path.to_path_buf(),
         identity,
         created,
+        told: None,
     };
     write(folder, &format!("file-{}", uuid::Uuid::new_v4()), &record)
 }
@@ -262,6 +275,9 @@ pub struct Recovered {
     pub removed: Vec<PathBuf>,
     /// Left in place: changed since, unproven, or a folder holding more than its output.
     pub kept: Vec<PathBuf>,
+    /// Partial files an administrator wrote, which the user's rights could not remove at first.
+    /// Named ones are only named again, as the user may have completed them since.
+    pub closed: Vec<PathBuf>,
 }
 
 /// Removes the partial files and staging folders of ended processes. Blocking: call
@@ -291,39 +307,8 @@ fn recover_in(folder: &Path) -> Recovered {
             .read_to_string(&mut text)
             .ok()
             .and_then(|_| serde_json::from_str::<Record>(&text).ok());
-        if let Some(record) = record {
-            let cleaned = match &record {
-                Record::File {
-                    file,
-                    identity,
-                    created,
-                } => clean_file(file, *identity, *created),
-                Record::Folder {
-                    path,
-                    directory,
-                    pin,
-                } => clean_folder(path, *directory, *pin),
-            };
-            let target = record.path().to_path_buf();
-            match cleaned {
-                Ok(Cleaned::Removed) => recovered.removed.push(target),
-                Ok(Cleaned::Gone) => {}
-                // A USB key unplugged since: the note waits for a start that reaches it,
-                // unless it has waited long enough for the volume to be given up.
-                Ok(Cleaned::Unreachable) if !expired(&path) => {
-                    log::info!(
-                        "Interrupted output out of reach for now: {}",
-                        target.display()
-                    );
-                    drop(lock);
-                    continue;
-                }
-                Ok(Cleaned::Unreachable) => {}
-                Err(error) => {
-                    log::warn!("Interrupted output kept at {}: {error}", target.display());
-                    recovered.kept.push(target);
-                }
-            }
+        if record.is_some_and(|record| settle(record, &mut lock, &path, &mut recovered)) {
+            continue;
         }
         drop(Entry {
             lock: Some(lock),
@@ -334,15 +319,83 @@ fn recover_in(folder: &Path) -> Recovered {
     recovered
 }
 
-/// How long a note waits for its unreachable volume to come back.
-const UNREACHABLE_KEPT: std::time::Duration = std::time::Duration::from_secs(90 * 24 * 60 * 60);
+/// Settles what the `note` left by an ended process holds. Whether a later start still needs it.
+fn settle(mut record: Record, lock: &mut File, note: &Path, recovered: &mut Recovered) -> bool {
+    let target = record.path().to_path_buf();
+    if let Record::File {
+        told: Some(told), ..
+    } = record
+    {
+        return match seen(&record) {
+            Some(now) if now == told && !expired(note) => {
+                // Its name alone passes for a whole file.
+                recovered.closed.push(target);
+                true
+            }
+            None if !parent_reachable(&target) => !expired(note),
+            _ => {
+                log::info!("No longer named: {}", target.display());
+                false
+            }
+        };
+    }
+    let cleaned = match &record {
+        Record::File {
+            file,
+            identity,
+            created,
+            ..
+        } => clean_file(file, *identity, *created),
+        Record::Folder {
+            path,
+            directory,
+            pin,
+        } => clean_folder(path, *directory, *pin),
+    };
+    match cleaned {
+        Ok(Cleaned::Removed) => recovered.removed.push(target),
+        Ok(Cleaned::Gone) => {}
+        // A USB key unplugged since: the note waits for a start that reaches it,
+        // unless it has waited long enough for the volume to be given up.
+        Ok(Cleaned::Unreachable) if !expired(note) => {
+            log::info!(
+                "Interrupted output out of reach for now: {}",
+                target.display()
+            );
+            return true;
+        }
+        Ok(Cleaned::Unreachable) => {}
+        Err(error) => {
+            log::warn!("Interrupted output kept at {}: {error}", target.display());
+            let refused = error.kind() == io::ErrorKind::PermissionDenied && !expired(note);
+            let Some(now) = refused.then(|| seen(&record)).flatten() else {
+                recovered.kept.push(target);
+                return false;
+            };
+            recovered.closed.push(target);
+            if let Record::File { told, .. } = &mut record {
+                *told = Some(now);
+            }
+            // Without it, a later start could not tell whether it was completed since.
+            let stored = store(lock, &record);
+            if let Err(error) = &stored {
+                log::warn!("Cannot update {}: {error}", note.display());
+            }
+            return stored.is_ok();
+        }
+    }
+    false
+}
+
+/// How long a note waits for its unreachable volume to come back, or for an administrator.
+const NOTE_KEPT: std::time::Duration = std::time::Duration::from_secs(90 * 24 * 60 * 60);
 
 fn expired(note: &Path) -> bool {
     std::fs::metadata(note)
         .and_then(|metadata| metadata.modified())
         .ok()
         .and_then(|written| written.elapsed().ok())
-        .is_some_and(|age| age > UNREACHABLE_KEPT)
+        .is_some_and(|age| age > NOTE_KEPT)
 }
 
 enum Cleaned {
@@ -351,6 +404,29 @@ enum Cleaned {
     Gone,
     /// Neither the item nor its parent can be reached (volume unplugged).
     Unreachable,
+}
+
+/// The length and the modification date of the noted file, read without any right on it. None
+/// when it is not the one created.
+fn seen(record: &Record) -> Option<(u64, SystemTime)> {
+    let Record::File {
+        file: path,
+        identity,
+        created: Some(created),
+        ..
+    } = record
+    else {
+        return None;
+    };
+    let found = || {
+        let parents = super::path_parents::HeldParents::new(path)?;
+        let file = platform().track_source_item(parents.directory(), path)?;
+        let metadata = file.metadata()?;
+        let same = (platform().file_identity(&file)?, metadata.created()?);
+        Ok::<_, io::Error>((same, (metadata.len(), metadata.modified()?)))
+    };
+    let (same, state) = found().ok()?;
+    (same == (*identity, *created)).then_some(state)
 }
 
 fn parent_reachable(path: &Path) -> bool {

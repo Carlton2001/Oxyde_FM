@@ -71,7 +71,7 @@ impl OxydeApp {
         if cut
             && paths
                 .iter()
-                .any(|path| self.is_read_only_location(&self.state.active_pane_id, path))
+                .any(|path| self.refuses_changes(&self.state.active_pane_id, path))
         {
             return;
         }
@@ -135,7 +135,7 @@ impl OxydeApp {
             return;
         };
         let target_dir = pane.active_tab().path.clone();
-        if self.is_read_only_location(&self.state.active_pane_id, &target_dir) {
+        if self.refuses_changes(&self.state.active_pane_id, &target_dir) {
             return;
         }
         self.execute_coller_into(target_dir, cx);
@@ -146,7 +146,7 @@ impl OxydeApp {
     pub(crate) fn execute_coller_into(&mut self, target_dir: String, cx: &mut Context<Self>) {
         if target_dir.starts_with("search://")
             || target_dir == "trash://"
-            || self.is_read_only_path(&target_dir)
+            || self.refuses_writes(&target_dir)
         {
             return;
         }

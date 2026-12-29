@@ -318,9 +318,11 @@ path-error-server-no-answer = The server did not answer in time. Try again once 
 undo-failed = Could not undo: { $detail }
 undo-copy-identity-changed = This item no longer matches the original copied object: { $detail }. Undo stopped to preserve your files.
 undo-copy-unverified = The history cannot verify the identity of this copy: { $detail }. Your files have been preserved.
+undo-copy-last = The source no longer exists or has changed, this copy is the last one: { $detail }. It has been kept.
 undo-overwrite-unavailable = This copy cannot be undone because it replaced existing files.
 undo-archive-unavailable = This archive operation cannot be undone.
 undo-portable-unavailable = Transfers to a phone, and deletions on it, cannot be undone.
+undo-closed-unavailable = This transfer cannot be undone: it includes a folder that now only an administrator can open.
 redo-failed = Could not redo: { $detail }
 redo-copy-source-changed = The source has changed since the copy: { $detail }. Redo stopped to preserve your files.
 redo-copy-unverified = The history cannot verify this copy: { $detail }. Start a new copy from the source folder.
@@ -1304,6 +1306,10 @@ interrupted-output-removed = { $count ->
     [one] Removed the partial file of an interrupted operation in { $detail }
    *[other] Removed { $number } partial files of interrupted operations in { $detail }
 }
+interrupted-output-closed = { $count ->
+    [one] A partial file was left, to be removed as administrator: { $detail }
+   *[other] { $number } partial files were left, to be removed as administrator: { $detail }
+}
 archive-recovery-notice = Retained files
 archive-recovery-completed = The action completed, but some files or folders were kept. Check these locations before deleting them: { $locations }
 archive-recovery-stopped = The action did not complete. Some files or folders were kept, including results already published. Check these locations before trying again: { $locations }
@@ -1489,12 +1495,17 @@ administrator-new-file = Creating a file here requires administrator rights.
 administrator-undo-rename = Giving “{ $name }” its previous name back requires administrator rights.
 administrator-undo-new-folder = Undoing the creation of “{ $name }” requires administrator rights.
 administrator-redo-new-folder = Creating “{ $name }” again requires administrator rights.
+administrator-undo-copy = Undoing this copy requires administrator rights.
+administrator-undo-move = Undoing this move requires administrator rights.
 administrator-hint-windows = If you continue, Windows will ask for your consent, or for an administrator’s password.
 administrator-hint-linux = If you continue, you may be asked for an administrator’s password.
 administrator-continue = Continue
 administrator-unavailable = Administrator rights could not be obtained.
 administrator-refused = This location refuses the change, even to an administrator.
 administrator-lost = The action was interrupted. Check what the folder contains before trying again.
+administrator-unnamed = Windows did not say which name this item now has. It may be here: { $path }, or under that name followed by a number.
+administrator-transfer-lost = The administrator side no longer answers. An incomplete copy of this item may remain in the destination.
+administrator-whole = Your agreement will apply to the whole operation.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
 prepare-failed-title = Could not prepare

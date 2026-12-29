@@ -39,6 +39,10 @@ library! { Gio from "libgio-2.0.so.0" {
     g_file_move: fn(Object, Object, c_uint, Object, Option<ProgressCallback>, *mut c_void, *mut *mut GError) -> c_int;
     g_file_make_directory: fn(Object, Object, *mut *mut GError) -> c_int;
     g_file_create: fn(Object, c_uint, Object, *mut *mut GError) -> Object;
+    g_file_read: fn(Object, Object, *mut *mut GError) -> Object;
+    g_file_make_symbolic_link: fn(Object, *const c_char, Object, *mut *mut GError) -> c_int;
+    g_file_set_attribute_uint32: fn(Object, *const c_char, u32, c_uint, Object, *mut *mut GError) -> c_int;
+    g_file_set_attribute_uint64: fn(Object, *const c_char, u64, c_uint, Object, *mut *mut GError) -> c_int;
     g_output_stream_write_all: fn(Object, *const c_void, usize, *mut usize, Object, *mut *mut GError) -> c_int;
     g_output_stream_close: fn(Object, Object, *mut *mut GError) -> c_int;
     g_vfs_get_default: fn() -> Object;

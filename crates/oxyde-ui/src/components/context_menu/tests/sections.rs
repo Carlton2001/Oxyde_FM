@@ -272,7 +272,9 @@ fn a_protected_folder_keeps_only_what_an_administrator_can_be_asked_for() {
             text(Message::NewItem),
             text(Message::NewFolder),
             text(Message::NewFile),
+            text(Message::Cut),
             text(Message::Copy),
+            text(Message::Paste),
             text(Message::PasteIntoFolder),
             text(Message::Rename),
         ]

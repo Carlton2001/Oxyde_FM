@@ -8,20 +8,25 @@ use oxyde_platform_api::systems::path_parents::HeldParents;
 use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 
 const BLOCK: usize = 1 << 20;
 const FILE_OPEN: u32 = 1;
 
 pub(super) struct HeldSource {
-    _parents: HeldParents,
+    _parents: Arc<HeldParents>,
     file: File,
     path: PathBuf,
 }
 
 impl HeldSource {
     pub(super) fn new(source: &Path) -> io::Result<Self> {
-        let parents = HeldParents::new(source)?;
+        Self::below(Arc::new(HeldParents::new(source)?), source)
+    }
+
+    /// `parents` holds the folder of `source`.
+    pub(super) fn below(parents: Arc<HeldParents>, source: &Path) -> io::Result<Self> {
         let path = parents.resolved_path(source)?;
         let name = path
             .file_name()

@@ -2,13 +2,14 @@
 //! again or left out, as in Explorer and Nautilus, unless every item would fail: a volume
 //! gone or a destination that refuses writes stop the transfer at once, and a full disk waits
 //! for some room (`space`).
-use super::questions::{FailedItem, FailedStep, FailureAnswer, Questions};
+use super::agreement::{lost, Agreement};
+use super::questions::{FailedItem, FailedStep, FailureAnswer, Prompt, Questions};
 use super::{left_out, space, FileOperation};
 use crate::models::error::{
     SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
     LINKS_NOT_HELD, MOVED_SOURCE_CHANGED,
 };
-use crate::platform::platform;
+use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,6 +47,8 @@ pub(super) struct Failure<'a> {
     /// Others can go on without it.
     pub(super) others: bool,
     pub(super) refusal: Refusal,
+    /// The change the user's rights may have refused. None once an administrator tried it.
+    pub(super) change: Option<ProtectedChange<'a>>,
 }
 
 /// What becomes of the item that failed.
@@ -59,6 +62,7 @@ pub(super) enum Next {
 pub(super) struct Failures {
     operation: Arc<Mutex<FileOperation>>,
     questions: Arc<Questions>,
+    agreement: Arc<Agreement>,
     cancel: Arc<AtomicBool>,
     target: PathBuf,
     /// The size no file may exceed there, answered as a full disk.
@@ -80,6 +84,7 @@ impl Failures {
         Self {
             operation: operation.clone(),
             questions: locked.questions.clone(),
+            agreement: locked.agreement.clone(),
             cancel: locked.cancel_flag.clone(),
             target: target.to_path_buf(),
             largest,
@@ -90,6 +95,23 @@ impl Failures {
     /// Whether a failure is asked about. Without, it stops the transfer.
     pub(super) fn asks(&self) -> bool {
         !self.whole && self.questions.attended()
+    }
+
+    pub(super) fn agreement(&self) -> &Agreement {
+        &self.agreement
+    }
+
+    /// Whether the user could be asked to make `change` as administrator.
+    pub(super) fn closed(&self, change: ProtectedChange<'_>) -> bool {
+        self.asks() && self.agreement.needed(change)
+    }
+
+    /// The administrator to make `change` with, where the user agreed to one.
+    pub(super) fn administrator(
+        &self,
+        change: ProtectedChange<'_>,
+    ) -> Option<Arc<dyn Administrator>> {
+        (!self.whole).then(|| self.agreement.side_for(change))?
     }
 
     /// Whether `error` would wait for the user.
@@ -116,6 +138,7 @@ impl Failures {
                 mut error,
                 mut message,
             },
+            change,
         } = failure;
         let known = self.questions.room_made();
         let stopped = || self.cancel.load(Ordering::Relaxed) || stopped();
@@ -141,6 +164,11 @@ impl Failures {
         if !self.asks() {
             return Err(message);
         }
+        let refused = error.kind() == ErrorKind::PermissionDenied || lost(&error);
+        let administered = change.filter(|change| refused && self.agreement.needed(*change));
+        if administered.is_some() && self.agreement.granted() {
+            return Ok(Next::Again);
+        }
         // Tried again, it would fail as surely.
         let text = error.to_string();
         let hopeless =
@@ -152,7 +180,9 @@ impl Failures {
         } else if let Some(code) = precise {
             error = io::Error::from_raw_os_error(code);
             message = format!("Cannot copy {source:?} to {destination:?}: {error}");
-        } else if (hopeless && !others) || self.concerns_all(&error, source, reading) {
+        } else if (hopeless && !others)
+            || self.concerns_all(&error, source, reading || administered.is_some())
+        {
             return Err(message);
         }
         log::warn!("Waiting for an answer: {message}");
@@ -165,15 +195,34 @@ impl Failures {
             destination: destination.to_path_buf(),
             cause: cause(&error, &message),
             others,
-            retry: !hopeless && !changed,
+            retry: !hopeless && !changed && administered.is_none(),
             anyway: false,
+            administrator: administered.is_some(),
         };
-        let answer = self.questions.ask(item, &stopped);
+        let ask = |owner| {
+            let folder = administered.and_then(|change| change.folder());
+            let agreed = self
+                .agreement
+                .ask(folder.unwrap_or(&self.target), owner, &self.cancel);
+            agreed.map_err(|error| match error {
+                // The question is asked again as it was.
+                AdministratorError::Declined => cause(&error_denied(), ""),
+                error => error.to_string(),
+            })
+        };
+        let granted = || self.agreement.granted();
+        let prompt = administered.is_some().then_some(Prompt {
+            granted: &granted,
+            ask: &ask,
+        });
+        let answer = self.questions.ask(item, prompt, &stopped);
         let mut operation = self.operation.lock().unwrap();
         operation.waited(since, paused);
         match answer {
             None => Err(message),
-            Some(FailureAnswer::Retry | FailureAnswer::Anyway) => Ok(Next::Again),
+            Some(
+                FailureAnswer::Retry | FailureAnswer::Anyway | FailureAnswer::Administrator { .. },
+            ) => Ok(Next::Again),
             Some(FailureAnswer::Skip | FailureAnswer::SkipAll) => {
                 let folder = left_out::folder_in(&self.target, destination);
                 operation.leave_out(source, folder, size, message);
@@ -186,9 +235,11 @@ impl Failures {
         }
     }
 
-    /// Whether the plan holds several items.
+    /// Whether the operation holds several items. A folder that could not move whole is planned
+    /// alone.
     pub(super) fn several(&self) -> bool {
-        self.operation.lock().unwrap().total_files > 1
+        let operation = self.operation.lock().unwrap();
+        operation.total_files > 1 || operation.sources.len() > 1
     }
 
     /// Whether the other items would fail as this one did.
@@ -241,6 +292,10 @@ fn refused_name(error: &io::Error, destination: &Path, reading: bool) -> Option<
 #[cfg(target_os = "windows")]
 fn refused_name(_: &io::Error, _: &Path, _: bool) -> Option<i32> {
     None
+}
+
+fn error_denied() -> io::Error {
+    ErrorKind::PermissionDenied.into()
 }
 
 /// Whether a source already copied is no longer what was copied: its removal would be

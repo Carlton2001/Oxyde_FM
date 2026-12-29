@@ -185,10 +185,10 @@ pub fn render_top_bar(
     let folder = special_path_label.is_none() && !crate::paths::is_network_listing(&current_path);
     // Entries a paste can read: not servers, devices nor shares by URI.
     let copyable = !is_trash_path && !crate::paths::is_network_place(&current_path);
-    // Nothing can be written here: write actions hide, New folder stays disabled
-    // unless an administrator can still be asked for.
+    // Nothing can be written here: write actions hide, and New folder stays disabled, unless
+    // an administrator can still be asked for.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
-    let refuses_names = view.refuses_names(&pane_id, &current_path);
+    let refuses_changes = view.refuses_changes(&pane_id, &current_path);
     let keeps_entries = read_only && !view.only_deletes_in(&current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
     let selection_locked = !active_tab.undeletable_entries.is_empty()
@@ -310,12 +310,13 @@ pub fn render_top_bar(
                         Some(oxyde_fs::models::transaction::UndoBlock::Overwrite) => _cx.i18n().text(Message::UndoOverwriteUnavailable).to_string(),
                         Some(oxyde_fs::models::transaction::UndoBlock::Archive) => _cx.i18n().text(Message::UndoArchiveUnavailable).to_string(),
                         Some(oxyde_fs::models::transaction::UndoBlock::Portable) => _cx.i18n().text(Message::UndoPortableUnavailable).to_string(),
+                        Some(oxyde_fs::models::transaction::UndoBlock::Closed) => _cx.i18n().text(Message::UndoClosedUnavailable).to_string(),
                         None => undo_tooltip.clone().unwrap_or_default(),
                     }, 1),
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),
-                (selected && !view.trash_busy && !read_only && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
+                (selected && !view.trash_busy && !refuses_changes && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
                 (selected && copyable, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
-                (folder && view.clipboard_has_files && !read_only, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
+                (folder && view.clipboard_has_files && !refuses_changes, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
                 (selected && !is_trash_path && !keeps_entries && !selection_locked,
                     "delete-btn", if permanent_delete { "icons/trash-off.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),
@@ -327,7 +328,7 @@ pub fn render_top_bar(
             ] {
                 if !visible || (action_bar && !matches!(action, 0 | 8 | 9 | 10 | 12)) { continue; }
                 let enabled = (action != 0 || parent_path.is_some())
-                    && (action != 11 || !refuses_names)
+                    && (action != 11 || !refuses_changes)
                     && (action != 12 || located.is_some())
                     && (action != 1 || can_undo)
                     && (!matches!(action, 1 | 2) || !view.history_operation_in_progress)

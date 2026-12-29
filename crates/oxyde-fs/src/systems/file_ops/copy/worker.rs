@@ -8,7 +8,7 @@ use super::super::{
 };
 use crate::models::content::{CopiedContent, SharedCopy};
 use crate::models::error::MOVED_COPY_GONE;
-use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
+use crate::platform::{follow_turbo_priority, platform, ProtectedChange, ThreadPriority};
 use crate::systems::archive_move_sources::ArchiveMoveSources;
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_durability::Pending;
@@ -18,7 +18,7 @@ use crate::systems::given_names::GivenNames;
 use crate::systems::source_reading::Compare;
 use crate::systems::source_selection::SelectedFile;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -56,25 +56,62 @@ struct Turn {
     destination: Option<PathBuf>,
 }
 
+/// What a copy recorded was for.
+#[derive(Clone, Copy)]
+pub(super) struct Transferred {
+    pub(super) is_move: bool,
+    pub(super) replaces: bool,
+    /// An archive's rebuild removes its source, once published.
+    pub(super) deferred: bool,
+}
+
 /// A move's copy kept, whose source waits for the copy to reach the device.
-struct WaitingMove {
-    source: PathBuf,
-    destination: PathBuf,
-    held: CopiedSource,
-    output: CopiedFile,
+pub(super) struct WaitingMove {
+    pub(super) source: PathBuf,
+    pub(super) destination: PathBuf,
+    pub(super) held: CopiedSource,
+    pub(super) output: CopiedFile,
+    /// Only an administrator may remove the source.
+    pub(super) closed: bool,
+    /// The source, removed already.
+    pub(super) gone: bool,
 }
 
 impl WaitingMove {
     /// Verifies then removes the source.
-    fn finish(&mut self, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
-        self.held.remove_copied(&self.output, &mut || checkpoint())
+    fn finish(
+        &mut self,
+        failures: &Failures,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+    ) -> io::Result<()> {
+        if self.gone {
+            return Ok(());
+        }
+        if !self.closed {
+            return self.held.remove_copied(&self.output, &mut || checkpoint());
+        }
+        let change = ProtectedChange::Remove { item: &self.source };
+        let side = failures
+            .administrator(change)
+            .ok_or(io::ErrorKind::PermissionDenied)?;
+        let removal = self.held.release(&self.output, &mut || checkpoint());
+        removal
+            .and_then(|removal| {
+                let mut left = side.remove_files(vec![removal.clone()], &Arc::default());
+                let removed = failures.agreement().outcome(left.pop()).map(drop);
+                self.held.settle(&removal.file, removed)
+            })
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::PermissionDenied => failures.agreement().refusal(error.into()),
+                _ => error,
+            })
     }
 }
 
 /// Moves whose copies are flushed together, then whose sources are removed.
-struct MoveBatch {
+pub(super) struct MoveBatch {
     moves: std::collections::VecDeque<WaitingMove>,
-    volumes: Pending,
+    pub(super) volumes: Pending,
     bytes: u64,
     started: Option<std::time::Instant>,
 }
@@ -85,7 +122,7 @@ impl MoveBatch {
     const BYTES: u64 = 256 << 20;
     const AGE: std::time::Duration = std::time::Duration::from_secs(1);
 
-    fn new(volumes: Pending) -> Self {
+    pub(super) fn new(volumes: Pending) -> Self {
         Self {
             moves: Default::default(),
             volumes,
@@ -94,7 +131,69 @@ impl MoveBatch {
         }
     }
 
-    fn full(&self) -> bool {
+    pub(super) fn push(&mut self, waiting: WaitingMove) {
+        let length = waiting.output.file.metadata();
+        self.bytes += length.map_or(0, |metadata| metadata.len());
+        self.started.get_or_insert_with(std::time::Instant::now);
+        self.moves.push_back(waiting);
+    }
+
+    /// Removes together the sources that only an administrator may remove. What refuses is
+    /// left to be asked about in turn.
+    fn remove_closed(&mut self, failures: &Failures, checkpoint: &dyn Fn() -> io::Result<()>) {
+        let mut released = Vec::new();
+        let mut removals = Vec::new();
+        let mut side = None;
+        for waiting in self.moves.iter_mut().filter(|waiting| waiting.closed) {
+            let change = ProtectedChange::Remove {
+                item: &waiting.source,
+            };
+            side = failures.administrator(change);
+            if side.is_none() {
+                break;
+            }
+            match waiting.held.release(&waiting.output, &mut || checkpoint()) {
+                Ok(removal) => {
+                    removals.push(removal);
+                    released.push(waiting);
+                }
+                Err(error) => log::info!("{} waits: {error}", waiting.source.display()),
+            }
+        }
+        // A pause while the last ones were let go left time for the copies of the first ones.
+        let there: Vec<_> = released
+            .iter()
+            .map(|waiting| match waiting.output.at_its_destination() {
+                Ok(true) => Ok(()),
+                Ok(false) => Err(io::Error::other(MOVED_COPY_GONE)),
+                Err(error) => Err(error),
+            })
+            .collect();
+        let going = removals.iter().zip(&there);
+        let going = going.filter(|(_, there)| there.is_ok());
+        let going: Vec<_> = going.map(|(removal, _)| removal.clone()).collect();
+        // One that would be asked about is released again on its own.
+        let outcomes = match side {
+            Some(side) => side.remove_files(going, &Arc::default()),
+            None => Vec::new(),
+        };
+        let mut outcomes = outcomes.into_iter();
+        for ((waiting, removal), there) in released.into_iter().zip(removals).zip(there) {
+            let settled = match there {
+                Ok(()) => {
+                    let removed = failures.agreement().outcome(outcomes.next()).map(drop);
+                    waiting.held.settle(&removal.file, removed)
+                }
+                Err(error) => waiting.held.keep(&removal.file).and(Err(error)),
+            };
+            match settled {
+                Ok(()) => waiting.gone = true,
+                Err(error) => log::info!("{} stays: {error}", waiting.source.display()),
+            }
+        }
+    }
+
+    pub(super) fn full(&self) -> bool {
         self.moves.len() >= Self::FILES
             || self.bytes >= Self::BYTES
             || self
@@ -276,7 +375,8 @@ impl FileOperationManager {
                 let failed = |batch: &mut MoveBatch,
                               error: std::io::Error,
                               message: String,
-                              received: Option<u64>| {
+                              received: Option<u64>,
+                              change: Option<ProtectedChange<'_>>| {
                     // A selection can gather files of several devices.
                     let other = match &device {
                         Some(device) if device.holds(src) => None,
@@ -319,6 +419,7 @@ impl FileOperationManager {
                                 size: selected.size,
                                 others: failures.several(),
                                 refusal: Refusal::new(error, message),
+                                change,
                             };
                             match failures.decide(failure, &stopped) {
                                 Ok(next) => return Ok(next),
@@ -329,18 +430,26 @@ impl FileOperationManager {
                     error_share.lock().unwrap().get_or_insert(message.clone());
                     Err(message)
                 };
+                let removal = (is_move && deferred_moves.is_none())
+                    .then_some(ProtectedChange::Remove { item: src });
+                let closed = removal.is_some_and(|it| failures.administrator(it).is_some());
                 let source_guard = if is_move || deferred_moves.is_some() {
-                    let opened = CopiedSource::open_selected(selected).and_then(|source| {
-                        // Refused before its copy, which would be left beside it.
-                        let stays = deferred_moves.is_none().then(|| source.stays());
-                        stays.flatten().map_or(Ok(source), Err)
-                    });
+                    let opened = if closed {
+                        CopiedSource::open_to_read(selected)
+                    } else {
+                        CopiedSource::open_selected(selected).and_then(|source| {
+                            // Refused before its copy, which would be left beside it.
+                            let stays = deferred_moves.is_none().then(|| source.stays());
+                            stays.flatten().map_or(Ok(source), Err)
+                        })
+                    };
                     match opened {
                         Ok(source) => Some(source),
                         Err(error) => {
                             let message = format!("Cannot hold move source {:?}: {error}", src);
                             let message = device_conversion::explain(message, &error, src);
-                            again = retry(failed(&mut batch, error, message, None)?);
+                            let change = removal.filter(|_| !closed);
+                            again = retry(failed(&mut batch, error, message, None, change)?);
                             continue;
                         }
                     }
@@ -353,7 +462,7 @@ impl FileOperationManager {
                         Err(error) => {
                             let message = format!("Cannot hold copy source {:?}: {error}", src);
                             let message = device_conversion::explain(message, &error, src);
-                            again = retry(failed(&mut batch, error, message, None)?);
+                            again = retry(failed(&mut batch, error, message, None, None)?);
                             continue;
                         }
                     }
@@ -474,7 +583,7 @@ impl FileOperationManager {
                         };
                         // The user may have to repair it: nothing holds it meanwhile.
                         drop((source_guard, copy_source));
-                        again = retry(failed(&mut batch, error, message, Some(copied))?);
+                        again = retry(failed(&mut batch, error, message, Some(copied), None)?);
                         continue;
                     }
                 };
@@ -499,63 +608,16 @@ impl FileOperationManager {
                 #[cfg(all(target_os = "windows", not(test)))]
                 Self::capture_archive_creation(&operation, dest, &output.file, false)
                     .map_err(|error| error.to_string())?;
-                let copied_identity =
-                    match crate::models::transaction::HistoryFileIdentity::from_file(&output.file) {
-                        Ok(identity) => Some(identity),
-                        Err(error) => {
-                            log::warn!(
-                                target: FILE_OPS_LOG_TARGET,
-                                "Copy identity unavailable for {}: {error}",
-                                dest.display()
-                            );
-                            None
-                        }
-                    };
-                let moved_identity = if is_move {
-                    crate::models::transaction::HistoryMoveIdentity::from_file(&output.file)
-                        .map_err(|error| {
-                            log::warn!(
-                                target: FILE_OPS_LOG_TARGET,
-                                "Move identity unavailable for {}: {error}",
-                                dest.display()
-                            )
-                        })
-                        .ok()
-                } else {
-                    None
-                };
-                let mut journal = operation.lock().unwrap();
-                if *replace_existing {
-                    journal.overwritten_files.push(dest.clone());
-                } else {
-                    journal.created_files.push(dest.clone());
-                }
-                journal.copied_files.push((src.to_path_buf(), dest.clone()));
-                journal.item_effect(src);
-                if !is_move && deferred_moves.is_none() {
-                    journal.item_done(src);
-                }
-                if let Some(identity) = moved_identity {
-                    journal.moved_file_identities.push((dest.clone(), identity));
-                }
-                match &output.content {
-                    CopiedContent::Hash(hash) => {
-                        journal
-                            .copied_file_hashes
-                            .push((dest.clone(), hash.clone()));
-                    }
-                    CopiedContent::Shared(content) => journal.shared_copies.push(SharedCopy {
-                        source: src.to_path_buf(),
-                        path: dest.clone(),
-                        content: *content,
-                    }),
-                }
-                if let Some(identity) = copied_identity {
-                    journal
-                        .copied_file_identities
-                        .push((dest.clone(), identity));
-                }
-                drop(journal);
+                Self::record_copy(
+                    &operation,
+                    (src, dest),
+                    &output,
+                    Transferred {
+                        is_move,
+                        replaces: *replace_existing,
+                        deferred: deferred_moves.is_some(),
+                    },
+                );
                 if let Some(mut source) = source_guard {
                     source.read_beside_copy(output.source.take());
                     if let (Some(moves), Some(kept)) = (&deferred_moves, kept) {
@@ -569,14 +631,13 @@ impl FileOperationManager {
                         processed_files.fetch_add(1, Ordering::Relaxed);
                         continue;
                     }
-                    let bytes = output.file.metadata().map_or(0, |metadata| metadata.len());
-                    batch.bytes += bytes;
-                    batch.started.get_or_insert_with(std::time::Instant::now);
-                    batch.moves.push_back(WaitingMove {
+                    batch.push(WaitingMove {
                         source: src.to_path_buf(),
                         destination: dest.clone(),
                         held: source,
                         output,
+                        closed,
+                        gone: false,
                     });
                     if batch.full() {
                         finish_batch(&mut batch)?;
@@ -613,10 +674,77 @@ impl FileOperationManager {
         result.and(finished)
     }
 
+    /// Records the copy of `src` published as `dest`, for the history and the summary.
+    pub(super) fn record_copy(
+        operation: &Mutex<FileOperation>,
+        (src, dest): (&Path, &Path),
+        output: &CopiedFile,
+        transferred: Transferred,
+    ) {
+        use crate::models::transaction::{HistoryFileIdentity, HistoryMoveIdentity};
+        let copied_identity = HistoryFileIdentity::from_file(&output.file)
+            .map_err(|error| {
+                log::warn!(
+                    target: FILE_OPS_LOG_TARGET,
+                    "Copy identity unavailable for {}: {error}",
+                    dest.display()
+                )
+            })
+            .ok();
+        let Transferred {
+            is_move,
+            replaces,
+            deferred,
+        } = transferred;
+        let moved_identity = if is_move {
+            HistoryMoveIdentity::from_file(&output.file)
+                .map_err(|error| {
+                    log::warn!(
+                        target: FILE_OPS_LOG_TARGET,
+                        "Move identity unavailable for {}: {error}",
+                        dest.display()
+                    )
+                })
+                .ok()
+        } else {
+            None
+        };
+        let dest = dest.to_path_buf();
+        let mut journal = operation.lock().unwrap();
+        if replaces {
+            journal.overwritten_files.push(dest.clone());
+        } else {
+            journal.created_files.push(dest.clone());
+        }
+        journal.copied_files.push((src.to_path_buf(), dest.clone()));
+        journal.item_effect(src);
+        if !is_move && !deferred {
+            journal.item_done(src);
+        }
+        if let Some(identity) = moved_identity {
+            journal.moved_file_identities.push((dest.clone(), identity));
+        }
+        match &output.content {
+            CopiedContent::Hash(hash) => {
+                journal
+                    .copied_file_hashes
+                    .push((dest.clone(), hash.clone()));
+            }
+            CopiedContent::Shared(content) => journal.shared_copies.push(SharedCopy {
+                source: src.to_path_buf(),
+                path: dest.clone(),
+                content: *content,
+            }),
+        }
+        if let Some(identity) = copied_identity {
+            journal.copied_file_identities.push((dest, identity));
+        }
+    }
+
     /// Flushes the batch's copies, then verifies and removes each source in order. A source
     /// refused stays beside its copy: the user is asked about it once the others are gone.
     /// One whose copy is no longer there stays too.
-    fn finish_moves(
+    pub(super) fn finish_moves(
         batch: &mut MoveBatch,
         destination_tree: &DestinationTree,
         operation: &Mutex<FileOperation>,
@@ -666,9 +794,10 @@ impl FileOperationManager {
             Ok(())
         };
         let copy_gone = |error: &io::Error| error.to_string() == MOVED_COPY_GONE;
+        batch.remove_closed(failures, checkpoint);
         let mut refused = Vec::new();
         while let Some(mut waiting) = batch.moves.pop_front() {
-            match waiting.finish(checkpoint) {
+            match waiting.finish(failures, checkpoint) {
                 Ok(()) => removed(waiting),
                 Err(error) if copy_gone(&error) => gone(waiting, error).inspect_err(|_| {
                     batch.moves.clear();
@@ -690,6 +819,7 @@ impl FileOperationManager {
                 let WaitingMove {
                     source,
                     destination,
+                    closed,
                     ..
                 } = &waiting;
                 let message = format!("Copied destination, but cannot remove {source:?}: {error}");
@@ -701,6 +831,7 @@ impl FileOperationManager {
                     size: 0,
                     others: true,
                     refusal: Refusal::new(error, message),
+                    change: closed.then_some(ProtectedChange::Remove { item: source }),
                 };
                 if failures.decide(failure, stopped)? == Next::LeftOut {
                     let there = waiting.output.at_its_destination().unwrap_or(true);
@@ -713,7 +844,7 @@ impl FileOperationManager {
                     }
                     break;
                 }
-                match waiting.finish(checkpoint) {
+                match waiting.finish(failures, checkpoint) {
                     Ok(()) => {
                         removed(waiting);
                         break;

@@ -8,14 +8,16 @@ use crate::models::error::{
 };
 use crate::models::history::HistoryOperation;
 use crate::models::transaction::{HistoryFileIdentity, TransactionType};
-use crate::models::{CommandError, HistoryManager, TransactionDetails};
+use crate::models::{CommandError, HistoryManager, Transaction, TransactionDetails};
 use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
+use crate::systems::administered_undo::{Reach, Undo};
 use crate::systems::item_rename::same_case_only_entry;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::path_text;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Creates a folder in `folder` under the first of `names` that is free.
 pub fn create_folder(
@@ -218,6 +220,13 @@ pub fn replayable(
     if transaction.batch_rename.is_some() {
         return Ok(None);
     }
+    if let Some(undo) = files(transaction, replay)? {
+        return Ok(undo.closed(&in_reach).map(|item| AdministeredEntry {
+            id: transaction.id.clone(),
+            kind: transaction.op_type,
+            item,
+        }));
+    }
     let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
         return Ok(None);
     };
@@ -245,12 +254,56 @@ pub fn replayable(
     }))
 }
 
+/// The Undo of a copy or a move. Their Redo keeps the user's rights: it would be another
+/// transfer, to ask for as such.
+fn files(transaction: &Transaction, replay: Replay) -> io::Result<Option<Undo>> {
+    let transfer = matches!(
+        transaction.op_type,
+        TransactionType::Copy | TransactionType::Move
+    );
+    if !transfer || replay == Replay::Redo || transaction.undo_block().is_some() {
+        return Ok(None);
+    }
+    Undo::plan(transaction.op_type, &transaction.details).map(Some)
+}
+
+/// Whether an Undo stopped midway changed something.
+fn advanced(from: &TransactionDetails, to: &TransactionDetails) -> bool {
+    let left = |details: &TransactionDetails| -> Vec<_> {
+        details.undo_left.iter().map(Arc::as_ptr).collect()
+    };
+    undone(from) != undone(to) || left(from) != left(to)
+}
+
+fn undone(details: &TransactionDetails) -> [usize; 5] {
+    fn count<T>(list: &Option<Vec<T>>) -> usize {
+        list.as_ref().map_or(0, Vec::len)
+    }
+    [
+        count(&details.moved_files),
+        count(&details.created_files),
+        count(&details.moved_links),
+        count(&details.created_links),
+        count(&details.renamed_dirs),
+    ]
+}
+
 /// Replays the entry `id`, if it is still the next one.
 pub fn replay(
     history: &HistoryManager,
     id: &str,
     replay: Replay,
     side: &dyn Administrator,
+) -> Result<(), AdministratorError> {
+    replay_in(history, id, replay, side, &in_reach)
+}
+
+pub(crate) fn replay_in(
+    history: &HistoryManager,
+    id: &str,
+    replay: Replay,
+    side: &dyn Administrator,
+    reach: Reach,
 ) -> Result<(), AdministratorError> {
     let operation = replay
         .begin(history)
@@ -259,6 +312,20 @@ pub fn replay(
         .ok_or_else(|| io::Error::other("Another action came first in the history"))?;
     let transaction = operation.transaction();
     let mut details = transaction.details.clone();
+    if let Some(undo) = files(transaction, replay)? {
+        return match undo.run(&mut details, side, reach) {
+            Ok(()) => {
+                operation.complete_for_good();
+                Ok(())
+            }
+            Err(error) => {
+                if advanced(&transaction.details, &details) {
+                    operation.leave(details);
+                }
+                Err(error)
+            }
+        };
+    }
     match Step::of(transaction.op_type, &details, replay) {
         Some(Step::RemoveFolder(path)) => {
             checked_removal(&path, details.new_folder_identity)?

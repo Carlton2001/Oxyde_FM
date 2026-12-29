@@ -10,11 +10,12 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 | --- | --- |
 | Read-only volume (innermost mount) | `Volumes::write_protection` |
 | Folder refusing the user | `Platform::folder_denies_writes`, off the UI thread (`TabState::denied_folder`) |
-| Archive Oxyde cannot rewrite | `is_read_only_location`, `is_read_only_path` (`app/drive_watchers.rs`) |
+| Archive Oxyde cannot rewrite | `is_read_only_location`, `refuses_writes` (`app/drive_watchers.rs`) |
 | Phone or camera that takes no file | `WriteProtection`; Delete stays where the device allows it |
 | Network listing or network place | `paths::is_network_listing`, `is_network_place` |
 
-- Where only the user's rights are missing, New and Rename stay: they [ask for an administrator](../files/administrator.md) (`refuses_names`, `TabState::administrator_reach`).
+- Where only the user's rights are missing, New, Rename, Cut, Paste and drops stay: they [ask for an administrator](../files/administrator.md) (`refuses_changes`, `TabState::administrator_reach`). Not for items of an archive or a phone (`only_for_the_user`), nor in a file chooser.
+- A drag out of such a folder copies, and moves with Shift.
 - A folder that cannot be listed says why: protected, or refused by its server (`TabLoadStatus::at`).
 - Listed subfolders refusing writes are probed after the list shows, for drops, and [less often while the folder keeps changing](../files/watchers.md#subfolders-of-a-changing-folder); never inside shares or on Linux pseudo and FUSE mounts.
 - A server's share takes paste and drops only once known writable; until then it is refused.

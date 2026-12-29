@@ -156,6 +156,7 @@ impl TabState {
             denied_folder: None,
             administrator_reach: false,
             denied_subfolders: Default::default(),
+            reachable_subfolders: Default::default(),
             undeletable_entries: Default::default(),
             subfolder_checks: Default::default(),
             files: Default::default(),

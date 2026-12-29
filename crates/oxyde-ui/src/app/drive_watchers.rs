@@ -64,6 +64,14 @@ fn in_denied_folder(denied: Option<&str>, path: &str) -> bool {
     })
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writes {
+    Allowed,
+    /// Only the user's rights are missing, and the system can ask for an administrator's.
+    Administrator,
+    Refused,
+}
+
 impl OxydeApp {
     /// Whether nothing can be written at `path` shown in `pane_id`: its volume
     /// refuses writes, the pane browses an archive Oxyde cannot rewrite, or the
@@ -86,10 +94,10 @@ impl OxydeApp {
         in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
     }
 
-    /// Whether no name can be given nor changed at `path` shown in `pane_id`: as
-    /// `is_read_only_location`, except where only the user's rights are missing and the system
-    /// can ask for an administrator's.
-    pub(crate) fn refuses_names(&self, pane_id: &str, path: &str) -> bool {
+    /// Whether nothing can be created, renamed, pasted nor cut at `path` shown in `pane_id`:
+    /// as `is_read_only_location`, except where only the user's rights are missing and the
+    /// system can ask for an administrator's.
+    pub(crate) fn refuses_changes(&self, pane_id: &str, path: &str) -> bool {
         if !self.is_read_only_location(pane_id, path) {
             return false;
         }
@@ -120,28 +128,73 @@ impl OxydeApp {
     /// Whether nothing can be written into the folder `path`, wherever it is
     /// shown: its volume refuses writes, it lies in an archive a tab browses
     /// and Oxyde cannot rewrite, or a tab listing it, or its parent, found its
-    /// permissions refuse the user. A folder no tab lists, as in the sidebar, is not
-    /// checked here: the operation reports it. Nothing is written into a network place.
-    pub(crate) fn is_read_only_path(&self, path: &str) -> bool {
-        if crate::paths::is_network_place(path) {
+    /// permissions refuse the user, where the system can ask for no administrator. A folder no
+    /// tab lists, as in the sidebar, is not checked here: the operation reports it. Nothing is
+    /// written into a network place.
+    pub(crate) fn refuses_writes(&self, path: &str) -> bool {
+        self.writes_into(path) == Writes::Refused
+    }
+
+    /// Whether writing into the folder `path`, or taking from it, needs an administrator.
+    pub(crate) fn needs_administrator(&self, path: &str) -> bool {
+        self.writes_into(path) == Writes::Administrator
+    }
+
+    fn writes_into(&self, path: &str) -> Writes {
+        if crate::paths::is_network_place(path) || on_read_only_volume(path, &self.write_protection)
+        {
+            return Writes::Refused;
+        }
+        let (mut in_fixed_archive, mut denied, mut in_reach) = (false, false, false);
+        self.visit_tabs(|tab| {
+            in_fixed_archive |= tab.archive_root.as_deref().is_some_and(|root| {
+                fixed_archive(root) && path_on_drive(path, &root.to_string_lossy())
+            });
+            if tab
+                .denied_folder
+                .as_deref()
+                .is_some_and(|folder| paths_match(path, folder))
+            {
+                denied = true;
+                in_reach |= tab.administrator_reach;
+            }
+            if tab.denied_subfolders.contains(path) {
+                denied = true;
+                in_reach |= tab.reachable_subfolders.contains(path);
+            }
+        });
+        match (in_fixed_archive, denied) {
+            (true, _) => Writes::Refused,
+            (false, false) => Writes::Allowed,
+            (false, true) if in_reach && self.offers_administrator() => Writes::Administrator,
+            (false, true) => Writes::Refused,
+        }
+    }
+
+    /// Whether an administrator cannot write `paths`: what a phone or an archive holds is not
+    /// copied as files are.
+    pub(crate) fn only_for_the_user(&self, paths: &[String]) -> bool {
+        let platform = crate::platform::platform();
+        if paths.iter().any(|path| platform.is_portable_path(path)) {
             return true;
         }
-        let mut refused = false;
-        let mut visit = |pane: &crate::workspace::PaneState| {
-            refused |= pane.tabs.iter().any(|tab| {
-                tab.archive_root.as_deref().is_some_and(|root| {
-                    fixed_archive(root) && path_on_drive(path, &root.to_string_lossy())
-                }) || tab
-                    .denied_folder
-                    .as_deref()
-                    .is_some_and(|folder| paths_match(path, folder))
-                    || tab.denied_subfolders.contains(path)
+        let mut in_archive = false;
+        self.visit_tabs(|tab| {
+            in_archive |= tab.archive_root.as_deref().is_some_and(|root| {
+                let root = root.to_string_lossy();
+                paths
+                    .iter()
+                    .any(|path| path_on_drive(path, &root) && !paths_match(path, &root))
             });
-        };
+        });
+        in_archive
+    }
+
+    fn visit_tabs(&self, mut visit: impl FnMut(&crate::workspace::TabState)) {
+        let mut visit = |pane: &crate::workspace::PaneState| pane.tabs.iter().for_each(&mut visit);
         for workspace in self.workspaces() {
             workspace.layout.visit_panes(&mut visit);
         }
-        refused || on_read_only_volume(path, &self.write_protection)
     }
 }
 
@@ -1116,6 +1169,10 @@ fn redirect_tabs(
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "drive_watchers/tests/polling.rs"]
 mod polling_tests;
+
+#[cfg(test)]
+#[path = "drive_watchers/tests/protected.rs"]
+mod protected_tests;
 
 #[cfg(test)]
 #[path = "drive_watchers/tests/read_only.rs"]

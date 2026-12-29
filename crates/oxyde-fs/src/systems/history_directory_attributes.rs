@@ -39,6 +39,10 @@ impl RecordedDirectories {
         )
     }
 
+    pub fn get(&self, folder: &Path) -> Option<&DirectoryAttributes> {
+        self.0.get(folder)
+    }
+
     /// Runs once the recreated folders are complete, deepest first. A refused
     /// attribute leaves the folder as it is and does not fail the history action.
     pub fn apply<'a>(

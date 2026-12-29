@@ -2,6 +2,7 @@
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOpType, FileOperation};
+use crate::platform::ProtectedChange;
 use crate::systems::given_names::follow;
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{SelectedFile, SelectedLink};
@@ -44,6 +45,7 @@ impl Planned {
         failures: &Failures,
         (source, destination): (&Path, &Path),
         refusal: Refusal,
+        change: Option<ProtectedChange<'_>>,
         source_directories: &mut SourceDirectories,
     ) -> Result<Next, String> {
         let apart = |path: &Path| !path.starts_with(source);
@@ -64,6 +66,7 @@ impl Planned {
                 size: 0,
                 others,
                 refusal,
+                change,
             },
             &|| false,
         )?;

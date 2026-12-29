@@ -380,7 +380,7 @@ pub(super) fn oxyde_context_menu_items_raw(
     if is_dir
         && !entry.is_navigable_archive()
         && view.context_action_paths(&path).len() == 1
-        && !view.is_read_only_path(&path)
+        && !view.refuses_writes(&path)
     {
         let h = h_app.clone();
         let target = path.clone();

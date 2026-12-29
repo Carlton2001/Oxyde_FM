@@ -105,6 +105,11 @@ impl Pending {
                 .push(file);
             return Ok(());
         }
+        self.record_volume(file)
+    }
+
+    /// Remembers the whole volume holding `file`.
+    pub fn record_volume(&self, file: &File) -> io::Result<()> {
         let volume = volume(file)?;
         let file = file.try_clone()?;
         let previous = {

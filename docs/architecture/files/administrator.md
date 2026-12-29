@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-New folder, New file and Rename, with their Undo and Redo, in a folder the user's rights do not reach. Copies, moves, deletions, extraction and batch rename do not ask yet: their actions stay [hidden there](../interface/file-views.md#read-only-locations).
+In a folder the user's rights do not reach: New folder, New file and Rename, with their Undo and Redo, then [copies and moves](#copies-and-moves), with their Undo. Deletions, extraction, batch rename, and transfers from an archive or a phone do not ask yet: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 
@@ -13,11 +13,42 @@ New folder, New file and Rename, with their Undo and Redo, in a folder the user'
 - The first name of an item just created uses the agreement of its creation (`NamingAgreement`): in the same window, within two minutes. Any other change asks again.
 - One question shows at a time, each over its own window. A question about Undo or Redo holds the history until it is answered.
 - An elevated side silent for a minute is given up, and a system prompt after five: the history is free again, and Oxyde says that the folder must be checked, as the change may have been made.
-- File choosers never ask: they belong to another application. Nor does a rename inside an archive, whose file is written anew.
+- File choosers never ask: they belong to another application (`with_the_users_rights`). Nor does a rename inside an archive, whose file is written anew.
+
+## Copies and moves
+
+A transfer starts with the user's rights. The first item that needs an administrator raises the dialog of [items that fail](operations.md#items-that-fail), with Continue in place of Retry; Skip leaves it out as any other. Conflicts and the check of the free space come before, unchanged.
+
+- One agreement per operation (`file_ops/agreement.rs`), whatever its items and workers, dropped when it ends. Declined, the same question comes back. Two operations ask each for theirs.
+- Files go in batches of 64 or 16 MiB, on the operation's own thread before the workers start (`copy/administered.rs`). Oxyde holds each source, the elevated side writes, then Oxyde reads the copy back and [compares it](operations.md#comparison-with-the-source) with the user's rights (`administered/kept.rs`). A copy only its owner may read is read through the elevated side.
+- What differs is removed. A replacement is written beside the old file and takes its name once verified: until then the old file stays. A name taken meanwhile is told, never numbered.
+- A move removes a source, by whoever may, only once its copy is verified, and still in place after any wait. A folder that cannot be renamed whole moves item by item.
+- Folders, links (Linux) and the removal of the sources use the same agreement. What the user just created takes what they put there without it.
+- Reading is never done as administrator: a file that only root or the administrators can read fails as any unreadable one.
+- An elevated side that ends midway (`AdministratorError::Lost`) leaves at most one incomplete file, known by its identity (`administered_partial.rs`). The next administrator of the same operation removes it, unless something wrote it since. If there is none, or if Oxyde ends, [the next starts name it](operations.md#interrupted-operations).
+- An item it removed before it could say so counts as removed. So does one another program still holds, whose name stays until then on Windows (`Platform::awaits_removal`).
+- Windows tells the name of each item it creates. Should it not (`AdministratorError::Unnamed`), Oxyde removes nothing and says where the item may be: under the name asked, it could be another program's.
+- A share on Windows: the administrator may be unknown to its server, so each source first comes to a private temporary folder.
+
+| | Windows | Linux |
+| --- | --- | --- |
+| Small files | About 5 ms each | About 7 ms each, half of it for dates and rights |
+| Kept from the source | Dates, attributes and streams of files; nothing for folders | Dates and mode |
+| Copies | Flushed by Windows when it sees fit: the user may not | Flushed with their volume |
+| Private folders (no right for others) | Take the rights of the folder | Closed to the user too, as they belong to root |
+| Links | Skip only | Created; those of a move are removed |
+
+Undo ([`administered_undo.rs`](../../../crates/oxyde-fs/src/systems/administered_undo.rs)) asks first, and only when the user's rights are refused. It checks every item before the first change:
+
+- A copy goes only if it still holds what was copied, and a moved item goes back only where nothing took its place. A copy whose source is gone is the only one left: it stays (`HistoryCopyIssue::OnlyCopy`). So does the one of a move, once its source no longer holds the same bytes.
+- A moved file is copied back and verified before the one in the protected folder goes.
+- Stopped midway, it keeps what is left to undo, and the next one first removes the incomplete file an elevated side left (`TransactionDetails::undo_left`). It cannot be cancelled and shows no progress.
+- No Undo after a transfer that put a private folder there on Linux: the user can no longer check what is in it. The button says so (`HistoryReach::ClosedBarrier`).
+- There is no Redo: the transfer is done again by hand (`HistoryReach::UndoOnly`). Files put back in a protected folder are new ones, which an older entry of the history no longer recognizes.
 
 ## The elevated side
 
-It only creates, renames and removes (`Administrator`): Oxyde never runs as administrator and is given nothing read with those rights. See its [limits](../../security/status.md#changes-as-administrator).
+It only creates, copies, renames and removes (`Administrator`): Oxyde never runs as administrator and is given nothing read with those rights. See its [limits](../../security/status.md#changes-as-administrator).
 
 | | Windows | Linux |
 | --- | --- | --- |
@@ -33,6 +64,6 @@ It only creates, renames and removes (`Administrator`): Oxyde never runs as admi
 
 ## Tests
 
-- `administered/tests/replay.rs`: a folder closed to the user, opened by a stand-in administrator.
+- `administered/tests/replay.rs`, `file_ops/tests/failures/administered.rs`: a folder closed to the user, opened by a stand-in administrator (`tests/closed_folder.rs`).
 - Windows: the same `IFileOperation`, not elevated. The real prompt needs Windows Sandbox or a virtual machine.
 - Linux: `gvfs_creates_renames_and_removes_as_root` is ignored; it needs a root folder in `OXYDE_ADMIN_TEST_FOLDER` and a polkit rule that agrees.

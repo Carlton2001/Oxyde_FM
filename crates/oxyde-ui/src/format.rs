@@ -4,6 +4,9 @@ pub use oxyde_config::models::preferences::DateFormat;
 use oxyde_config::models::preferences::Language;
 pub struct DateFormatPreference(pub DateFormat);
 #[cfg(test)]
+#[path = "format/tests/administrator.rs"]
+mod administrator_tests;
+#[cfg(test)]
 #[path = "format/tests/counts.rs"]
 mod counts_tests;
 mod disks;
@@ -880,6 +883,23 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             text.push_str(&line);
         }
         return text;
+    }
+    if let Some(error) = crate::platform::AdministratorError::from_message(detail) {
+        use crate::platform::AdministratorError;
+        if let AdministratorError::Unnamed(path) = &error {
+            let mut args = crate::i18n::FluentArgs::new();
+            args.set("path", path.as_str());
+            return i18n
+                .text_with_args(Message::AdministratorUnnamed, &args)
+                .to_string();
+        }
+        return i18n
+            .text(match error {
+                AdministratorError::Refused(_) => Message::AdministratorRefused,
+                AdministratorError::Lost(_) => Message::AdministratorTransferLost,
+                _ => Message::AdministratorUnavailable,
+            })
+            .to_string();
     }
     if let Some(left) = oxyde_core::models::error::FilesNotGiven::from_message(detail) {
         let (heading, cause) = files_not_given(&left, i18n);

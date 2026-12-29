@@ -115,6 +115,7 @@ mod tests {
             renamed_item_identity: None,
             moved_directory_identities: None,
             new_folder_identity: create(path).unwrap(),
+            undo_left: Vec::new(),
             moved_file_identities: None,
             paths: vec![path.to_string_lossy().into_owned()],
             target_dir: None,

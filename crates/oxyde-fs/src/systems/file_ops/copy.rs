@@ -1,3 +1,4 @@
+mod administered;
 mod concurrency;
 mod destinations;
 mod directories;
@@ -18,7 +19,7 @@ use super::failures::{Failure, Failures, Next, Refusal};
 use super::{space, FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::error::FilesNotGiven;
 use crate::models::ConflictAction;
-use crate::platform::{follow_turbo_priority, platform, ThreadPriority};
+use crate::platform::{follow_turbo_priority, platform, ProtectedChange, ThreadPriority};
 use crate::systems::given_names::{on_disk, GivenNames, Reason};
 use crate::systems::kept_handles::HandleRoom;
 use crate::systems::transfer_naming::target_in;
@@ -362,6 +363,7 @@ impl FileOperationManager {
                     size: 0,
                     others: sources.len() > 1,
                     refusal: Refusal::new(error, message),
+                    change: None,
                 };
                 if failures.decide(failure, &|| false)? == Next::LeftOut {
                     break None;
@@ -577,6 +579,7 @@ impl FileOperationManager {
                             size: 0,
                             others: path != src || sources.len() > 1,
                             refusal: Refusal::new(error, message),
+                            change: None,
                         };
                         if failures.decide(failure, &|| false)? == Next::Again {
                             walker.again();
@@ -647,6 +650,7 @@ impl FileOperationManager {
                             size: 0,
                             others: entry.path() != src || sources.len() > 1,
                             refusal: Refusal::new(error, message),
+                            change: None,
                         };
                         if failures.decide(failure, &|| false)? == Next::LeftOut {
                             break;
@@ -768,7 +772,11 @@ impl FileOperationManager {
             op,
             folder: &target_dir,
             mounted,
-            is_move,
+            // What an administrator brings there is always copied.
+            is_move: is_move
+                && !failures.closed(ProtectedChange::AddFile {
+                    folder: &target_dir,
+                }),
         };
         target.make_room(total_bytes, || {
             let files = planned.files.iter();
@@ -886,6 +894,27 @@ impl FileOperationManager {
         } else {
             planned.files
         };
+        // Alone, and first: an administrator is asked for once.
+        let durability = {
+            let locked = op.lock().unwrap();
+            let items =
+                files_to_process.len() + locked.created_dirs.len() + locked.created_links.len();
+            Arc::new(crate::systems::copy_durability::Pending::for_items(items))
+        };
+        let files_to_process = Self::copy_closed_files(
+            administered::Inputs {
+                op,
+                tree: &destination_tree,
+                names: &names,
+                failures: &failures,
+                attributes: &directory_sources,
+                processed: (&processed_bytes_atomic, &processed_files_atomic),
+                stages: &copy_stages,
+                durability: &durability,
+                is_move,
+            },
+            files_to_process,
+        )?;
         let num_tasks = files_to_process.len();
         let files_to_process_arc = Arc::new(files_to_process);
         let current_index = Arc::new(AtomicUsize::new(0));
@@ -916,11 +945,6 @@ impl FileOperationManager {
         };
 
         let error_captured = Arc::new(Mutex::new(None));
-        let durability = {
-            let locked = op.lock().unwrap();
-            let items = num_tasks + locked.created_dirs.len() + locked.created_links.len();
-            Arc::new(crate::systems::copy_durability::Pending::for_items(items))
-        };
 
         // Never sent on: it disconnects when the last worker ends, even by a panic.
         let (working, ended) = std::sync::mpsc::channel::<()>();
@@ -1053,7 +1077,7 @@ impl FileOperationManager {
             &processed_files_atomic,
             is_move,
         )?;
-        Self::restore_created_directories(op, &destination_tree, &directory_sources);
+        Self::restore_created_directories(op, &destination_tree, &directory_sources, &failures);
         {
             let _writing = copy_stages.enter(crate::systems::copy_stages::CopyStage::Writing);
             // A move flushed its files before their folders took their attributes, and the

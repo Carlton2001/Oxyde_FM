@@ -1,9 +1,11 @@
 //! What an operation asks about an item that failed: its name, its folders and the cause,
 //! then Cancel, Skip all, Skip or Retry. The last button holds the keyboard first. A volume
 //! without enough room is named instead, with what is missing, and Continue anyway as long as
-//! it is not full.
+//! it is not full. Where only the user's rights are missing, Continue takes the place of Retry:
+//! the system then asks for an administrator.
 use crate::app::OxydeApp;
 use crate::components::{
+    administrator_dialog,
     confirmation::{self, Tone},
     dialog,
     modal::Modal,
@@ -47,11 +49,16 @@ fn failed(item: &FailedItem, theme: OxydeTheme, cx: &App) -> (SharedString, Vec<
                 .text_color(theme.error)
                 .child(breakable_paths(error_detail(&item.cause, i18n))),
         );
-    let details = vec![
+    let mut details = vec![
         parent(Message::OpsFrom, &item.source),
         parent(Message::OpsTo, &item.destination),
         cause.into_any_element(),
     ];
+    if item.administrator {
+        let hint = [administrator_dialog::HINT, Message::AdministratorWhole]
+            .map(|message| confirmation::detail(i18n.text(message), theme));
+        details.push(div().mt(rems(0.5)).children(hint).into_any_element());
+    }
     (question, details)
 }
 
@@ -160,7 +167,7 @@ pub(crate) fn render(
             .button(button(
                 "failed-item-skip",
                 Message::ConflictSkip,
-                if item.retry {
+                if item.retry || item.administrator {
                     ButtonVariant::Secondary
                 } else {
                     ButtonVariant::Primary
@@ -188,6 +195,27 @@ pub(crate) fn render(
             &prompt.retry,
             Some(FailureAnswer::Retry),
         ));
+    }
+    if item.administrator {
+        order.push(prompt.administrator.clone());
+        let handle = handle.clone();
+        modal = modal.button(
+            dialog::button(
+                "failed-item-administrator",
+                i18n.text(Message::AdministratorContinue),
+                ButtonVariant::Primary,
+            )
+            .focus(&prompt.administrator)
+            // Windows marks a shield the buttons that ask for an administrator.
+            .when(cfg!(target_os = "windows"), |button| {
+                button.icon(administrator_dialog::ICON)
+            })
+            .on_press(move |window: &mut Window, cx: &mut App| {
+                let owner = crate::app::drive_format::native_owner(window);
+                let answer = Some(FailureAnswer::Administrator { owner });
+                handle.update(cx, |app, cx| app.answer_failed_item(answer, cx))
+            }),
+        );
     }
     let cancel = answers(None);
     div()

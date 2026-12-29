@@ -37,6 +37,8 @@ pub struct TransactionDetails {
         Option<Vec<(std::path::PathBuf, crate::platform::DirectoryAttributes)>>,
     pub renamed_dirs: Option<Vec<HistoryRenamedDirectory>>,
     pub new_folder_identity: Option<HistoryFileIdentity>,
+    /// What an Undo whose administrator stopped answering left incomplete.
+    pub undo_left: Vec<std::sync::Arc<crate::systems::administered_partial::Partial>>,
 }
 
 /// A link a transfer created or moved as a link, from `source` to
@@ -75,13 +77,17 @@ pub enum HistoryReach {
     #[default]
     UndoAndRedo,
     /// A copy out of an archive: it read a temporary view of the archive, which Redo
-    /// could not find again. Undone, the entry is dropped.
+    /// could not find again. Or a transfer made as administrator, which Redo does not ask for.
+    /// Undone, the entry is dropped.
     UndoOnly,
     /// Another transfer touching an archive, which history does not reverse: the entry
     /// keeps Undo from reaching an older action.
     Barrier,
     /// The same for a transfer that changed a phone or a camera.
     PortableBarrier,
+    /// The same for a transfer whose copy, made as administrator, holds a folder that only its
+    /// owner may enter: Undo could not check what is in it.
+    ClosedBarrier,
 }
 
 /// Why the last entry cannot be undone.
@@ -91,6 +97,7 @@ pub enum UndoBlock {
     Overwrite,
     Archive,
     Portable,
+    Closed,
 }
 
 impl Transaction {
@@ -113,6 +120,7 @@ impl Transaction {
         match self.reach {
             HistoryReach::Barrier => return Some(UndoBlock::Archive),
             HistoryReach::PortableBarrier => return Some(UndoBlock::Portable),
+            HistoryReach::ClosedBarrier => return Some(UndoBlock::Closed),
             HistoryReach::UndoAndRedo | HistoryReach::UndoOnly => {}
         }
         (matches!(&self.op_type, TransactionType::Copy)

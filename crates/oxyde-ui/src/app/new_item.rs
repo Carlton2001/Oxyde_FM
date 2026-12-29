@@ -274,7 +274,7 @@ impl OxydeApp {
         let folder = pane.active_tab().path.clone();
         if folder.starts_with("search://")
             || Self::location_is_virtual(&folder)
-            || self.refuses_names(pane_id, &folder)
+            || self.refuses_changes(pane_id, &folder)
         {
             return;
         }

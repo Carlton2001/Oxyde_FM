@@ -154,10 +154,23 @@ fn drop_effect(
     modifiers: Modifiers,
     app: &OxydeApp,
 ) -> FileDropEffect {
-    if app.refuses_drop(target) {
+    if app.refuses_drop_of(paths, target) {
         return FileDropEffect::None;
     }
-    choose_effect(paths, target, modifiers, &app.external_drop)
+    let state = &app.external_drop;
+    let effect = choose_effect(paths, target, modifiers, state);
+    let source = paths
+        .first()
+        .and_then(|path| std::path::Path::new(path).parent())
+        .map(|parent| parent.to_string_lossy());
+    let asked = cfg!(target_os = "windows") && super::drag_copy_override(modifiers).is_some();
+    let copies = source.as_deref().is_some_and(|folder| {
+        app.refuses_writes(folder) || !asked && app.needs_administrator(folder)
+    });
+    if effect == FileDropEffect::Move && state.can_copy && copies {
+        return FileDropEffect::Copy;
+    }
+    effect
 }
 
 pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {

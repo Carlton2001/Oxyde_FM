@@ -87,6 +87,11 @@ impl FileOperationManager {
             Err(join_err) => OpStatus::Error(format!("Task execution failed: {}", join_err)),
         };
 
+        // The agreement was for this operation alone.
+        let agreement = op.lock().unwrap().agreement.clone();
+        agreement.end();
+        let closed = agreement.closed_to_user();
+
         let mut locked = op.lock().unwrap();
         locked.duration_ms = locked
             .active_duration()
@@ -120,6 +125,9 @@ impl FileOperationManager {
             // sources were a temporary view of the archive. History reverses no other
             // transfer touching an archive: its entry only keeps Undo from going further.
             let reach = match (from_archive, into_archive, &locked.op_type) {
+                (false, false, _) if closed => HistoryReach::ClosedBarrier,
+                // Redo has no administrator to ask for.
+                (false, false, _) if agreement.used() => HistoryReach::UndoOnly,
                 (false, false, _) => portable_reach(&locked),
                 (true, false, FileOpType::Copy) => HistoryReach::UndoOnly,
                 _ => HistoryReach::Barrier,
@@ -140,7 +148,10 @@ impl FileOperationManager {
                 }
             };
 
-            let barrier = matches!(reach, HistoryReach::Barrier | HistoryReach::PortableBarrier);
+            let barrier = matches!(
+                reach,
+                HistoryReach::Barrier | HistoryReach::PortableBarrier | HistoryReach::ClosedBarrier
+            );
             let has_undoable_effects = barrier
                 || match locked.op_type {
                     FileOpType::Copy => {
@@ -201,6 +212,7 @@ impl FileOperationManager {
                             .collect(),
                     ),
                     new_folder_identity: None,
+                    undo_left: Vec::new(),
                     moved_file_identities: Some(
                         locked
                             .moved_file_identities
@@ -307,18 +319,22 @@ impl FileOperationManager {
                 };
 
                 let tx = match reach {
-                    HistoryReach::Barrier | HistoryReach::PortableBarrier => {
+                    HistoryReach::Barrier
+                    | HistoryReach::PortableBarrier
+                    | HistoryReach::ClosedBarrier => {
                         Transaction::new(t_type, TransactionDetails::default())
                     }
                     // Nothing to redo from: the view of the archive is gone.
-                    HistoryReach::UndoOnly => Transaction::new(
+                    HistoryReach::UndoOnly if !agreement.used() => Transaction::new(
                         t_type,
                         TransactionDetails {
                             copied_files: Some(Vec::new()),
                             ..details
                         },
                     ),
-                    HistoryReach::UndoAndRedo => Transaction::new(t_type, details),
+                    HistoryReach::UndoOnly | HistoryReach::UndoAndRedo => {
+                        Transaction::new(t_type, details)
+                    }
                 };
                 history_manager.push(tx.with_reach(reach));
             }

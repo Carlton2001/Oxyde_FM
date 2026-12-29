@@ -1,13 +1,14 @@
 //! The directories of a transfer: created before their content, given the attributes of their
 //! sources once it is in place, their sources removed after a move.
+use super::super::agreement::lost;
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
 use super::planned::Planned;
-use crate::platform::DirectoryAttributes;
+use crate::platform::{AdministratorError, DirectoryAttributes, ProtectedChange};
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::given_names::{follow, GivenNames};
-use crate::systems::source_directories::SourceDirectories;
+use crate::systems::source_directories::{Settled, SourceDirectories};
 use std::{
     collections::{HashMap, HashSet},
     io,
@@ -47,7 +48,26 @@ impl FileOperationManager {
                     Self::record_created_copy_directory(op, tree, created, is_move)
                 };
                 let checkpoint = &mut || Self::archive_checkpoint(op).map_err(io::Error::other);
-                let refused = if names.gave(&directory) {
+                let holder = directory
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_default();
+                let change = ProtectedChange::AddFolder { folder: &holder };
+                let side = failures.administrator(change);
+                let refused = if let Some(side) = &side {
+                    let new = names.gave(&directory);
+                    let made =
+                        tree.administered_directory(&**side, &directory, new, checkpoint, record);
+                    made.map(|created| {
+                        if created {
+                            failures.agreement().folder_created(&directory);
+                        }
+                    })
+                    .map_err(|error| {
+                        let error = failures.agreement().refusal(error);
+                        (error, "Cannot create directory")
+                    })
+                } else if names.gave(&directory) {
                     let reserved = tree.reserve_copy_directory(&directory, checkpoint, record);
                     reserved.map_err(|error| (error, "Cannot create new copy directory"))
                 } else {
@@ -83,6 +103,7 @@ impl FileOperationManager {
                     failures,
                     (source, &directory),
                     Refusal::new(error, message),
+                    Some(change),
                     source_directories,
                 )?;
                 if next == Next::LeftOut {
@@ -123,7 +144,35 @@ impl FileOperationManager {
                         Ok(())
                     }
                 },
-                &mut |directory, destination, error| {
+                &mut |directory, destination, error, held| {
+                    let change = ProtectedChange::Remove { item: directory };
+                    let refused = error.kind() == io::ErrorKind::PermissionDenied;
+                    let side = failures.administrator(change).filter(|_| refused);
+                    let mut administered = None;
+                    let error = match side.map(|side| {
+                        // Held by its identity until the call: another put there stays.
+                        held()?;
+                        side.remove_empty_folder(directory)
+                    }) {
+                        Some(Ok(())) => return Ok(Settled::Removed),
+                        Some(Err(AdministratorError::Failed(left)))
+                            if left.kind() == io::ErrorKind::DirectoryNotEmpty =>
+                        {
+                            return Ok(Settled::Left);
+                        }
+                        Some(Err(error)) => {
+                            let error = failures.agreement().refusal(error);
+                            // It may be gone without its answer.
+                            if held().is_err_and(|it| it.kind() == io::ErrorKind::NotFound) {
+                                return Ok(Settled::Removed);
+                            }
+                            if !lost(&error) {
+                                administered = Some(());
+                            }
+                            error
+                        }
+                        None => error,
+                    };
                     let message = error.to_string();
                     let failure = Failure {
                         step: FailedStep::Removal,
@@ -133,14 +182,17 @@ impl FileOperationManager {
                         size: 0,
                         others: true,
                         refusal: Refusal::new(error, message),
+                        change: administered.is_none().then_some(change),
                     };
-                    let next = failures.decide(failure, &|| false);
-                    if next == Ok(Next::LeftOut) {
-                        // Counted from now on: its content went without it.
-                        op.lock().unwrap().total_files += 1;
+                    match failures.decide(failure, &|| false) {
+                        Ok(Next::Again) => Ok(Settled::Again),
+                        Ok(Next::LeftOut) => {
+                            // Counted from now on: its content went without it.
+                            op.lock().unwrap().total_files += 1;
+                            Ok(Settled::Left)
+                        }
+                        Err(message) => Err(io::Error::other(message)),
                     }
-                    next.map(|next| next == Next::Again)
-                        .map_err(io::Error::other)
                 },
                 &mut |directory, destination| {
                     let mut journal = op.lock().unwrap();
@@ -164,6 +216,7 @@ impl FileOperationManager {
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         sources: &HashMap<PathBuf, DirectoryAttributes>,
+        failures: &Failures,
     ) {
         let created = op.lock().unwrap().created_dirs.clone();
         let mut created: Vec<_> = created
@@ -178,7 +231,19 @@ impl FileOperationManager {
                 .map(|(path, source)| (path.clone(), (*source).clone())),
         );
         for (path, source) in created {
-            if let Err(error) = tree.restore_directory(&path, source) {
+            let restored = if failures.agreement().created(&path) {
+                // None once it is gone: the folder keeps what it was created with.
+                let folder = path.parent().unwrap_or(&path);
+                match failures.administrator(ProtectedChange::AddFolder { folder }) {
+                    Some(side) => side
+                        .restore_folder(&path, source)
+                        .map_err(|error| failures.agreement().refusal(error)),
+                    None => Ok(()),
+                }
+            } else {
+                tree.restore_directory(&path, source)
+            };
+            if let Err(error) = restored {
                 log::warn!(
                     target: FILE_OPS_LOG_TARGET,
                     "Directory attributes not kept for {}: {error}",

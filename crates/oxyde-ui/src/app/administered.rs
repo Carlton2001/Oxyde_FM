@@ -1,6 +1,6 @@
-//! Rename, New folder, New file and their Undo and Redo where the user's rights do not
-//! reach: once refused, Oxyde asks whether to continue as administrator, in the window the
-//! action comes from, then the system asks in its own way.
+//! Rename, New folder, New file, their Undo and Redo, and the Undo of a copy or a move where
+//! the user's rights do not reach: once refused, Oxyde asks whether to continue as
+//! administrator, in the window the action comes from, then the system asks in its own way.
 use super::new_item::NewItem;
 use super::*;
 use crate::i18n::Language;
@@ -158,6 +158,8 @@ fn failure_message(error: &AdministratorError) -> Option<Message> {
         AdministratorError::Unavailable(_) => Some(Message::AdministratorUnavailable),
         AdministratorError::Refused(_) => Some(Message::AdministratorRefused),
         AdministratorError::Lost(_) => Some(Message::AdministratorLost),
+        // Its words name the item.
+        AdministratorError::Unnamed(_) => None,
         AdministratorError::Declined | AdministratorError::Failed(_) => None,
     }
 }
@@ -381,13 +383,19 @@ impl OxydeApp {
         }
         log::warn!("Failed as administrator: {error}");
         let message = failure_message(&error);
-        let text = message.map(|message| cx.i18n().text(message).to_string());
+        let unnamed = matches!(error, AdministratorError::Unnamed(_));
+        let text = if unnamed {
+            Some(crate::format::error_detail(&error.to_string(), cx.i18n()))
+        } else {
+            message.map(|message| cx.i18n().text(message).to_string())
+        };
         let error = match error {
             AdministratorError::Failed(error) => CommandError::from(error),
             other => CommandError::Other(other.to_string()),
         };
-        // Stopped midway, the folder says what was done.
-        if message == Some(Message::AdministratorLost) {
+        // Stopped midway, the folders say what was done.
+        let replayed = matches!(work, AdministeredWork::Replay { .. });
+        if replayed || unnamed || message == Some(Message::AdministratorLost) {
             self.refresh_all_tabs(cx);
         }
         match &work {
@@ -397,9 +405,9 @@ impl OxydeApp {
                     self.rename_error =
                         Some(message.unwrap_or_else(|| crate::errors::rename_message(&error)));
                     self.rename_shake_id = self.rename_shake_id.wrapping_add(1);
-                    !self.inline_rename
+                    !self.inline_rename && !unnamed
                 } else {
-                    message != Some(Message::AdministratorLost)
+                    message != Some(Message::AdministratorLost) && !unnamed
                 };
                 if let Some(text) = text.filter(|_| !told) {
                     self.toast(ToastKind::Error, Message::ToastFailed, text, 0, cx);

@@ -100,3 +100,123 @@ fn gvfs_creates_renames_and_removes_as_root() {
     side.remove_empty_folder(&bare).unwrap();
     assert!(!bare.exists());
 }
+
+fn tracked(path: &Path) -> File {
+    use rustix::fs::{Mode, OFlags};
+    rustix::fs::open(path, OFlags::PATH | OFlags::NOFOLLOW, Mode::empty())
+        .unwrap()
+        .into()
+}
+
+/// As `gvfs_creates_renames_and_removes_as_root`.
+#[test]
+#[ignore]
+fn gvfs_copies_replaces_links_and_removes_as_root() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = PathBuf::from(std::env::var_os("OXYDE_ADMIN_TEST_FOLDER").unwrap()).join("batch");
+    let side = ask(folder.parent().unwrap(), &Default::default()).unwrap();
+    side.create_folder(&folder).unwrap();
+    let mine = tempfile::tempdir().unwrap();
+    let copy = |name: &str, mode: u32| {
+        let source = mine.path().join(name);
+        std::fs::write(&source, name).unwrap();
+        std::fs::set_permissions(&source, std::fs::Permissions::from_mode(mode)).unwrap();
+        ProtectedCopy {
+            private: false,
+            file: Arc::new(File::open(&source).unwrap()),
+            source,
+            path: folder.join(name),
+        }
+    };
+    let begun = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let told = begun.clone();
+    let control = Arc::new(BatchControl {
+        begun: Some(Box::new(move |path| {
+            told.lock().unwrap().push(path.to_path_buf());
+        })),
+        ..Default::default()
+    });
+    let modes = [
+        ("plain", 0o644, 0o644),
+        ("shared", 0o664, 0o644),
+        ("secret", 0o600, 0o600),
+        ("program", 0o6755, 0o755),
+        // Out of a folder others may not enter.
+        ("kept", 0o644, 0o600),
+    ];
+    let mut files: Vec<_> = modes.iter().map(|it| copy(it.0, it.1)).collect();
+    files[4].private = true;
+    let outcomes = side.copy_files(files.clone(), &control);
+    for ((name, _, mode), (outcome, copy)) in modes.iter().zip(outcomes.iter().zip(&files)) {
+        assert!(matches!(outcome, BatchOutcome::Done(_)), "{outcome:?}");
+        let made = std::fs::metadata(folder.join(name)).unwrap();
+        assert_eq!(made.mode() & 0o7777, *mode, "{name}");
+        assert_eq!(made.uid(), 0);
+        let source = copy.file.metadata().unwrap();
+        assert_eq!(made.mtime(), source.mtime(), "{name}");
+        assert_eq!(
+            made.mtime_nsec() / 1000,
+            source.mtime_nsec() / 1000,
+            "{name}"
+        );
+    }
+    assert_eq!(begun.lock().unwrap().len(), 5);
+    let secret = folder.join("secret");
+    File::open(&secret).unwrap_err();
+    let mut read = Vec::new();
+    side.read(&secret, &mut |block| {
+        read.extend_from_slice(block);
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(read, b"secret");
+    // Taken: the next ones wait, and nothing is replaced.
+    let outcomes = side.copy_files(vec![copy("plain", 0o644), copy("late", 0o644)], &control);
+    assert!(matches!(outcomes[0], BatchOutcome::Failed(_)));
+    assert!(matches!(outcomes[1], BatchOutcome::NotReached));
+    side.replace_file(&folder.join("shared"), &folder.join("plain"))
+        .unwrap();
+    assert_eq!(std::fs::read(folder.join("plain")).unwrap(), b"shared");
+    let link = folder.join("link");
+    let target = LinkTarget::new(b"plain".to_vec(), 0);
+    side.create_link(&link, &target).unwrap();
+    assert_eq!(std::fs::read_link(&link).unwrap(), Path::new("plain"));
+    let removal = |name: &str, proof: &str| ProtectedRemoval {
+        path: folder.join(name),
+        file: Arc::new(tracked(&folder.join(proof))),
+        checked: None,
+    };
+    let outcomes = side.remove_files(vec![removal("plain", "program")], &control);
+    assert!(matches!(outcomes[0], BatchOutcome::Failed(_)));
+    let mut written = removal("program", "program");
+    written.checked = Some((1, std::time::SystemTime::UNIX_EPOCH));
+    let outcomes = side.remove_files(vec![written], &control);
+    assert!(matches!(outcomes[0], BatchOutcome::Failed(_)));
+    let all = ["link", "plain", "secret", "program", "kept"].map(|name| removal(name, name));
+    for outcome in side.remove_files(all.into(), &control) {
+        assert!(matches!(outcome, BatchOutcome::Done(_)), "{outcome:?}");
+    }
+    // Given up in the middle of a file, and told so.
+    let big = mine.path().join("big");
+    File::create(&big).unwrap().set_len(4 << 30).unwrap();
+    let copy = ProtectedCopy {
+        private: false,
+        file: Arc::new(File::open(&big).unwrap()),
+        source: big,
+        path: folder.join("big"),
+    };
+    let control = Arc::new(BatchControl::default());
+    let cancelled = control.clone();
+    let canceller = std::thread::spawn(move || {
+        while cancelled.bytes.load(Ordering::Relaxed) == 0 {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        cancelled.cancel.store(true, Ordering::Relaxed);
+    });
+    let outcomes = side.copy_files(vec![copy], &control);
+    canceller.join().unwrap();
+    assert!(!matches!(outcomes[0], BatchOutcome::Done(_)));
+    assert!(control.bytes.load(Ordering::Relaxed) < 4 << 30);
+    // Not even the backup GIO can make of a file replaced.
+    side.remove_empty_folder(&folder).unwrap();
+}

@@ -43,6 +43,7 @@ impl OxydeApp {
                 oxyde_fs::models::transaction::UndoBlock::Portable => {
                     Message::UndoPortableUnavailable
                 }
+                oxyde_fs::models::transaction::UndoBlock::Closed => Message::UndoClosedUnavailable,
             };
             self.toast(ToastKind::Info, message, String::new(), 0, cx);
             cx.notify();
@@ -273,7 +274,13 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         // Menus and keys already refuse these; drops reach here directly.
-        if paths.is_empty() || self.is_read_only_path(&target_dir) {
+        if paths.is_empty() || self.refuses_writes(&target_dir) {
+            return;
+        }
+        if self.needs_administrator(&target_dir) && self.only_for_the_user(&paths) {
+            let denied = cx.i18n().text(Message::SystemErrorAccessDenied).to_string();
+            self.report_notice((Message::PrepareFailed, denied), None);
+            cx.notify();
             return;
         }
         // Nothing leaves a read-only location: a move from there is a copy.
@@ -281,7 +288,7 @@ impl OxydeApp {
             && !paths.iter().any(|path| {
                 std::path::Path::new(path)
                     .parent()
-                    .is_some_and(|parent| self.is_read_only_path(&parent.to_string_lossy()))
+                    .is_some_and(|parent| self.refuses_writes(&parent.to_string_lossy()))
             });
         let Some(handle) = self.handle.clone() else {
             return;
@@ -382,6 +389,9 @@ impl OxydeApp {
         op.archive_qualities = self.archive_qualities();
         op.copy_name_suffix = cx.i18n().text(Message::CopyNameSuffix).to_string();
         op.set_turbo(self.config.default_turbo_mode);
+        if !self.offers_administrator() {
+            op = op.with_the_users_rights();
+        }
         let folder = std::path::PathBuf::from(&target_dir);
         let created = self.track_created_items(&[&folder], 1, false);
         let op_id = self

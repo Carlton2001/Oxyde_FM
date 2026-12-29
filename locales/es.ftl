@@ -453,10 +453,12 @@ path-error-server-no-answer = El servidor no respondió a tiempo. Inténtelo de 
 undo-failed = No se pudo deshacer: { $detail }
 undo-copy-identity-changed = Este elemento ya no corresponde al objeto copiado originalmente: { $detail }. Se detuvo Deshacer para conservar sus archivos.
 undo-copy-unverified = El historial no permite verificar la identidad de esta copia: { $detail }. Se han conservado sus archivos.
+undo-copy-last = El origen ya no existe o ha cambiado, esta copia es la última: { $detail }. Se ha conservado.
 
 undo-overwrite-unavailable = Esta copia no se puede deshacer porque ha reemplazado archivos existentes.
 undo-archive-unavailable = Esta operación con un archivo comprimido no se puede deshacer.
 undo-portable-unavailable = Las transferencias a un teléfono y las eliminaciones en él no se pueden deshacer.
+undo-closed-unavailable = Esta transferencia no se puede deshacer: incluye una carpeta que ahora solo un administrador puede abrir.
 
 redo-failed = No se pudo rehacer: { $detail }
 redo-copy-source-changed = El origen ha cambiado desde la copia: { $detail }. Se detuvo Rehacer para conservar sus archivos.
@@ -1642,6 +1644,10 @@ interrupted-output-removed = { $count ->
     [one] Se eliminó el archivo parcial de una operación interrumpida en { $detail }
    *[other] Se eliminaron { $number } archivos parciales de operaciones interrumpidas en { $detail }
 }
+interrupted-output-closed = { $count ->
+    [one] Ha quedado un archivo parcial, que debe eliminarse como administrador: { $detail }
+   *[other] Han quedado { $number } archivos parciales, que deben eliminarse como administrador: { $detail }
+}
 archive-recovery-notice = Archivos conservados
 archive-recovery-completed = La acción ha terminado, pero se han conservado algunos archivos o carpetas. Compruebe estas ubicaciones antes de eliminarlos: { $locations }
 archive-recovery-stopped = La acción no se ha completado. Se han conservado algunos archivos o carpetas, incluidos resultados ya publicados. Compruebe estas ubicaciones antes de volver a intentarlo: { $locations }
@@ -1827,12 +1833,17 @@ administrator-new-file = Crear un archivo aquí requiere permisos de administrad
 administrator-undo-rename = Devolver a «{ $name }» su nombre anterior requiere permisos de administrador.
 administrator-undo-new-folder = Deshacer la creación de «{ $name }» requiere permisos de administrador.
 administrator-redo-new-folder = Volver a crear «{ $name }» requiere permisos de administrador.
+administrator-undo-copy = Deshacer esta copia requiere permisos de administrador.
+administrator-undo-move = Deshacer este movimiento requiere permisos de administrador.
 administrator-hint-windows = Si continúa, Windows le pedirá su consentimiento o la contraseña de un administrador.
 administrator-hint-linux = Si continúa, es posible que se le pida la contraseña de un administrador.
 administrator-continue = Continuar
 administrator-unavailable = No se han podido obtener los permisos de administrador.
 administrator-refused = Esta ubicación rechaza el cambio, incluso a un administrador.
 administrator-lost = La acción se ha interrumpido. Compruebe el contenido de la carpeta antes de volver a intentarlo.
+administrator-unnamed = Windows no ha indicado qué nombre tiene ahora este elemento. Puede que esté aquí: { $path }, o con ese nombre seguido de un número.
+administrator-transfer-lost = El proceso de administrador ya no responde. Puede quedar una copia incompleta de este elemento en el destino.
+administrator-whole = Su consentimiento se aplicará a toda la operación.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
 prepare-failed-title = No se pudo preparar

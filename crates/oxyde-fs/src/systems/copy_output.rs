@@ -293,7 +293,7 @@ impl Drop for Output {
 }
 
 /// Indexers, antivirus scanners and sync clients may hold a new file a moment.
-fn with_sharing_retries(mut open: impl FnMut() -> io::Result<File>) -> io::Result<File> {
+pub(super) fn with_sharing_retries(mut open: impl FnMut() -> io::Result<File>) -> io::Result<File> {
     const SHARING_VIOLATION: i32 = 32;
     let mut attempts = 0;
     loop {
@@ -311,7 +311,7 @@ fn with_sharing_retries(mut open: impl FnMut() -> io::Result<File>) -> io::Resul
     }
 }
 
-fn random_suffix() -> String {
+pub(super) fn random_suffix() -> String {
     uuid::Uuid::new_v4().simple().to_string()[..6].to_string()
 }
 

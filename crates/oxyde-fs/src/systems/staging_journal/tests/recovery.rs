@@ -289,3 +289,64 @@ fn an_emptied_note_left_by_an_ended_process_is_removed_without_a_report() {
     assert!(path.exists());
     assert!(!note.exists());
 }
+
+#[test]
+fn a_partial_file_of_an_administrator_is_told_until_it_goes() {
+    use crate::closed_folder::{everywhere_at_home, Closed};
+    if everywhere_at_home() {
+        return;
+    }
+    let closed = Closed::new();
+    let notes = closed.root.path().join("notes");
+    let (left, other) = closed.opened(|| {
+        let (path, entry) = partial(&closed.folder(), &notes, "left");
+        end(entry);
+        let (other, entry) = partial(&closed.folder(), &notes, "other");
+        end(entry);
+        // Another file took the name since.
+        std::fs::rename(&other, closed.folder().join("moved")).unwrap();
+        std::fs::write(&other, b"other").unwrap();
+        (path, other)
+    });
+    let recovered = recover_in(&notes);
+    assert_eq!(recovered.closed, std::slice::from_ref(&left));
+    assert_eq!(recovered.kept, std::slice::from_ref(&other));
+    assert!(left.exists() && other.exists());
+    let again = recover_in(&notes);
+    assert_eq!(again.closed, std::slice::from_ref(&left));
+    assert!(again.kept.is_empty());
+    closed.opened(|| std::fs::remove_file(&left).unwrap());
+    assert!(recover_in(&notes).closed.is_empty());
+    assert_eq!(noted(&notes), 0);
+}
+
+/// Once named, it may be the user's: completed under the same identity, or simply wanted.
+#[test]
+fn a_partial_file_once_told_is_never_removed() {
+    use crate::closed_folder::{everywhere_at_home, Closed};
+    if everywhere_at_home() {
+        return;
+    }
+    let closed = Closed::new();
+    let notes = closed.root.path().join("notes");
+    let [completed, as_it_was] = closed.opened(|| {
+        ["completed", "as it was"].map(|name| {
+            let (path, entry) = partial(&closed.folder(), &notes, name);
+            end(entry);
+            path
+        })
+    });
+    assert_eq!(recover_in(&notes).closed.len(), 2);
+    closed.append("completed", b", and the rest");
+    // Then the user is given the folder.
+    closed.set(false);
+    for _ in 0..2 {
+        let recovered = recover_in(&notes);
+        assert!(recovered.removed.is_empty() && recovered.kept.is_empty());
+        assert_eq!(recovered.closed, std::slice::from_ref(&as_it_was));
+        assert_eq!(noted(&notes), 1);
+    }
+    let whole = std::fs::read(&completed).unwrap();
+    assert_eq!(whole, b"partial copy, and the rest");
+    assert_eq!(std::fs::read(&as_it_was).unwrap(), b"partial copy");
+}

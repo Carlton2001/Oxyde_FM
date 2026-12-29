@@ -453,10 +453,12 @@ path-error-server-no-answer = Il server non ha risposto in tempo. Riprova quando
 undo-failed = Impossibile annullare: { $detail }
 undo-copy-identity-changed = Questo elemento non corrisponde più all’oggetto copiato originale: { $detail }. L’annullamento è stato interrotto per preservare i file.
 undo-copy-unverified = La cronologia non consente di verificare l’identità di questa copia: { $detail }. I file sono stati conservati.
+undo-copy-last = L’origine non esiste più o è cambiata, questa copia è l’ultima: { $detail }. È stata conservata.
 
 undo-overwrite-unavailable = Questa copia non può essere annullata perché ha sostituito file esistenti.
 undo-archive-unavailable = Questa operazione su un archivio non può essere annullata.
 undo-portable-unavailable = I trasferimenti verso un telefono e le eliminazioni al suo interno non possono essere annullati.
+undo-closed-unavailable = Questo trasferimento non può essere annullato: include una cartella che ora solo un amministratore può aprire.
 
 redo-failed = Impossibile ripetere: { $detail }
 redo-copy-source-changed = L’origine è cambiata dopo la copia: { $detail }. La ripetizione è stata interrotta per preservare i file.
@@ -1642,6 +1644,10 @@ interrupted-output-removed = { $count ->
     [one] Rimosso il file parziale di un’operazione interrotta in { $detail }
    *[other] Rimossi { $number } file parziali di operazioni interrotte in { $detail }
 }
+interrupted-output-closed = { $count ->
+    [one] È rimasto un file parziale, da eliminare come amministratore: { $detail }
+   *[other] Sono rimasti { $number } file parziali, da eliminare come amministratore: { $detail }
+}
 archive-recovery-notice = File conservati
 archive-recovery-completed = L’azione è terminata, ma alcuni file o cartelle sono stati conservati. Controlla questi percorsi prima di eliminarli: { $locations }
 archive-recovery-stopped = L’azione non è stata completata. Alcuni file o cartelle sono stati conservati, inclusi risultati già pubblicati. Controlla questi percorsi prima di riprovare: { $locations }
@@ -1827,12 +1833,17 @@ administrator-new-file = Creare un file qui richiede i diritti di amministratore
 administrator-undo-rename = Ridare a «{ $name }» il nome precedente richiede i diritti di amministratore.
 administrator-undo-new-folder = Annullare la creazione di «{ $name }» richiede i diritti di amministratore.
 administrator-redo-new-folder = Creare di nuovo «{ $name }» richiede i diritti di amministratore.
+administrator-undo-copy = Annullare questa copia richiede i diritti di amministratore.
+administrator-undo-move = Annullare questo spostamento richiede i diritti di amministratore.
 administrator-hint-windows = Se continui, Windows chiederà il tuo consenso o la password di un amministratore.
 administrator-hint-linux = Se continui, potrebbe esserti chiesta la password di un amministratore.
 administrator-continue = Continua
 administrator-unavailable = Non è stato possibile ottenere i diritti di amministratore.
 administrator-refused = Questa posizione rifiuta la modifica, anche a un amministratore.
 administrator-lost = L’azione si è interrotta. Controlla il contenuto della cartella prima di riprovare.
+administrator-unnamed = Windows non ha indicato quale nome ha ora questo elemento. Potrebbe trovarsi qui: { $path }, o con quel nome seguito da un numero.
+administrator-transfer-lost = Il processo di amministratore non risponde più. Una copia incompleta di questo elemento può restare nella destinazione.
+administrator-whole = Il tuo consenso varrà per tutta l’operazione.
 transfer-failed-title = Operazione interrotta
 transfer-failed-heading = L’operazione non è stata completata.
 prepare-failed-title = Impossibile preparare

@@ -13,7 +13,17 @@ use std::{
 };
 
 type BeforeRemove<'a> = dyn FnMut(&Path, &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> + 'a;
-type Refused<'a> = dyn FnMut(&Path, &Path, io::Error) -> io::Result<bool> + 'a;
+type Refused<'a> =
+    dyn FnMut(&Path, &Path, io::Error, &dyn Fn() -> io::Result<()>) -> io::Result<Settled> + 'a;
+
+/// What became of a folder that could not be removed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Settled {
+    Again,
+    Left,
+    /// By an administrator.
+    Removed,
+}
 
 struct Entry {
     path: PathBuf,
@@ -199,14 +209,14 @@ impl SourceDirectories {
         self.remove_empty_but(
             &HashSet::new(),
             checkpoint,
-            &mut |_, _, error| Err(error),
+            &mut |_, _, error, _| Err(error),
             removed,
         )
     }
 
     /// As `remove_empty`, leaving the folders `kept`, which still hold something. `refused` is
-    /// told of one that cannot go, with its place in the destination: true tries again, false
-    /// leaves it.
+    /// told of one that cannot go, with its place in the destination, and can check that its
+    /// name still leads to it.
     pub fn remove_empty_but(
         mut self,
         kept: &HashSet<PathBuf>,
@@ -255,7 +265,7 @@ impl SourceDirectories {
             matches,
             checkpoint,
             before_remove,
-            &mut |_, _, error| Err(error),
+            &mut |_, _, error, _| Err(error),
             removed,
         )
     }
@@ -318,10 +328,21 @@ impl SourceDirectories {
                                 entry.path
                             ),
                         );
-                        if refused(&entry.path, &entry.destination, error)? {
-                            continue;
+                        let itself = || {
+                            let found = platform().track_source_item(&entry.parent, &entry.path)?;
+                            if platform().file_identity(&found)? == entry.identity {
+                                Ok(())
+                            } else {
+                                Err(io::Error::other("Source directory changed"))
+                            }
+                        };
+                        match refused(&entry.path, &entry.destination, error, &itself)? {
+                            Settled::Again => continue,
+                            Settled::Left => left.push(entry.path.clone()),
+                            Settled::Removed => {
+                                removed(&entry.path, &entry.destination, entry.identity)?;
+                            }
                         }
-                        left.push(entry.path.clone());
                     }
                 }
                 break;

@@ -13,6 +13,7 @@ fn item(name: &str) -> FailedItem {
         others: true,
         retry: true,
         anyway: false,
+        administrator: false,
     }
 }
 
@@ -37,7 +38,7 @@ fn next_question(questions: &Questions, known: u64) -> FailedItem {
 #[test]
 fn nobody_is_asked_when_nobody_answers() {
     let questions = Questions::default();
-    assert_eq!(questions.ask(item("a"), &|| false), None);
+    assert_eq!(questions.ask(item("a"), None, &|| false), None);
     assert!(!questions.waiting());
 }
 
@@ -48,7 +49,7 @@ fn workers_that_fail_together_ask_one_after_the_other() {
         let asked: Vec<_> = ["a", "b", "c"]
             .map(|name| {
                 let questions = questions.clone();
-                scope.spawn(move || questions.ask(item(name), &|| false))
+                scope.spawn(move || questions.ask(item(name), None, &|| false))
             })
             .into();
         let mut known = 0;
@@ -74,7 +75,7 @@ fn skipping_all_answers_the_questions_that_wait_and_the_next_ones() {
     std::thread::scope(|scope| {
         let asked = ["a", "b"].map(|name| {
             let questions = questions.clone();
-            scope.spawn(move || questions.ask(item(name), &|| false))
+            scope.spawn(move || questions.ask(item(name), None, &|| false))
         });
         let first = next_question(&questions, 0);
         assert!(questions.answer(first.question, FailureAnswer::SkipAll));
@@ -83,7 +84,7 @@ fn skipping_all_answers_the_questions_that_wait_and_the_next_ones() {
         assert_eq!(answers, [FailureAnswer::SkipAll, FailureAnswer::Skip]);
     });
     assert_eq!(
-        questions.ask(item("c"), &|| false),
+        questions.ask(item("c"), None, &|| false),
         Some(FailureAnswer::Skip)
     );
     // An answer given late changes nothing.
@@ -95,7 +96,8 @@ fn a_stopped_operation_waits_for_no_answer() {
     let questions = attended();
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
-        let asked = scope.spawn(|| questions.ask(item("a"), &|| stop.load(Ordering::Relaxed)));
+        let asked =
+            scope.spawn(|| questions.ask(item("a"), None, &|| stop.load(Ordering::Relaxed)));
         next_question(&questions, 0);
         stop.store(true, Ordering::Relaxed);
         assert_eq!(asked.join().unwrap(), None);

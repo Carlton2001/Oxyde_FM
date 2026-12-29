@@ -210,6 +210,7 @@ impl FileOperation {
             self.requested_destination.clone(),
             resolutions,
         );
+        retry.agreement = Arc::new(self.agreement.anew());
         retry.compression_quality = self.compression_quality.clone();
         retry.archive_qualities = self.archive_qualities.clone();
         retry.archive_context = self.archive_context.clone();

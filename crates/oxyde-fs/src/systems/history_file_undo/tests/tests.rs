@@ -432,6 +432,7 @@ impl Fixture {
             renamed_item_identity: None,
             moved_directory_identities: None,
             new_folder_identity: None,
+            undo_left: Vec::new(),
             moved_file_identities: Some(vec![(
                 name(&destination),
                 crate::models::transaction::HistoryMoveIdentity::from_file(
@@ -1291,4 +1292,48 @@ fn copy_undo_reports_the_staged_outputs_it_cannot_remove() {
     assert!(!retained.is_empty());
     assert!(retained.iter().all(|path| path.exists()), "{retained:?}");
     assert!(!fixture.destination.exists());
+}
+
+/// A move left a copy beside its source, whose name leads to other bytes since.
+#[test]
+fn a_copy_left_by_a_move_stays_unless_its_source_still_holds_the_same() {
+    for shared in [false, true] {
+        for (now, same) in [("partial content", true), ("written since", false)] {
+            let mut fixture = Fixture::new();
+            let source = fixture.root.path().join("refused.txt");
+            fs::write(&source, "partial content").unwrap();
+            let name = |path: &Path| path.to_string_lossy().into_owned();
+            let details = &mut fixture.details;
+            details.copied_files = Some(vec![(name(&source), name(&fixture.partial))]);
+            if shared {
+                let stamp = |path: &Path| FileStamp::of(&fs::File::open(path).unwrap()).unwrap();
+                let (Some(from), Some(copy)) = (stamp(&source), stamp(&fixture.partial)) else {
+                    continue;
+                };
+                let hashes = details.copied_file_hashes.as_mut().unwrap();
+                hashes.retain(|(path, _)| *path != name(&fixture.partial));
+                details.shared_copies = Some(vec![crate::models::content::SharedCopy {
+                    source: source.clone(),
+                    path: fixture.partial.clone(),
+                    content: crate::models::content::SharedContent { source: from, copy },
+                }]);
+            }
+            fs::remove_file(&source).unwrap();
+            fs::write(&source, now).unwrap();
+            let undone = undo(&mut fixture.details);
+            assert_eq!(fs::read(&source).unwrap(), now.as_bytes());
+            if same {
+                undone.unwrap();
+                assert!(!fixture.partial.exists());
+                assert_eq!(fs::read(&fixture.original).unwrap(), b"moved content");
+                continue;
+            }
+            let last = crate::models::error::HistoryCopyIssue::OnlyCopy;
+            assert!(matches!(
+                undone.unwrap_err(),
+                CommandError::HistoryCopy(failure) if failure.issue == last
+            ));
+            fixture.unchanged();
+        }
+    }
 }

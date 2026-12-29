@@ -33,6 +33,8 @@ pub struct FailedItem {
     pub retry: bool,
     /// The volume is only expected to lack room: the user may know better.
     pub anyway: bool,
+    /// The user's rights refuse it, and an administrator could do it: the system would ask.
+    pub administrator: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,19 @@ pub enum FailureAnswer {
     SkipAll,
     /// Without comparing with the free space any more.
     Anyway,
+    /// As administrator, for the whole operation: the system asks over the native window
+    /// `owner`.
+    Administrator {
+        owner: Option<u64>,
+    },
+}
+
+/// The agreement of an administrator a question may ask for.
+pub(super) struct Prompt<'a> {
+    /// Another thread got it meanwhile.
+    pub(super) granted: &'a dyn Fn() -> bool,
+    /// Has the system ask, and waits; an error to show when it is not given.
+    pub(super) ask: &'a dyn Fn(Option<u64>) -> Result<(), String>,
 }
 
 /// Where an operation asks and the interface answers.
@@ -64,6 +79,8 @@ struct Desk {
     shown: Option<FailedItem>,
     answer: Option<FailureAnswer>,
     skips_all: bool,
+    /// The system is asking in its turn: no other question meanwhile.
+    prompting: bool,
 }
 
 impl Questions {
@@ -107,16 +124,38 @@ impl Questions {
     /// without anybody to answer, or when the operation `stopped` meanwhile.
     pub(super) fn ask(
         &self,
-        item: FailedItem,
+        mut item: FailedItem,
+        prompt: Option<Prompt<'_>>,
         stopped: &dyn Fn() -> bool,
     ) -> Option<FailureAnswer> {
-        let desk = self.turn(stopped)?;
-        if desk.skips_all {
-            return Some(FailureAnswer::Skip);
+        let mut desk = self.turn(stopped)?;
+        loop {
+            if desk.skips_all {
+                return Some(FailureAnswer::Skip);
+            }
+            if prompt.as_ref().is_some_and(|prompt| (prompt.granted)()) {
+                return Some(FailureAnswer::Retry);
+            }
+            let answer;
+            (desk, answer) = self.put(desk, item.clone(), stopped);
+            desk.skips_all |= answer == Some(FailureAnswer::SkipAll);
+            let (Some(FailureAnswer::Administrator { owner }), Some(prompt)) = (answer, &prompt)
+            else {
+                return answer;
+            };
+            desk.prompting = true;
+            // The interface reads the desk: it is not held while the system asks.
+            drop(desk);
+            let agreed = (prompt.ask)(owner);
+            desk = self.desk();
+            desk.prompting = false;
+            self.changed.notify_all();
+            match agreed {
+                Ok(()) => return Some(FailureAnswer::Retry),
+                Err(_) if stopped() => return None,
+                Err(cause) => item.cause = cause,
+            }
         }
-        let (mut desk, answer) = self.put(desk, item, stopped);
-        desk.skips_all |= answer == Some(FailureAnswer::SkipAll);
-        answer
     }
 
     /// The answers given so far about a volume out of room.
@@ -154,7 +193,7 @@ impl Questions {
         if !desk.attended {
             return None;
         }
-        while desk.shown.is_some() && !stopped() {
+        while (desk.shown.is_some() || desk.prompting) && !stopped() {
             desk = self.wait(desk);
         }
         (!stopped()).then_some(desk)

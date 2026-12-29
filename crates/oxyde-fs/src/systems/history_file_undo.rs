@@ -11,7 +11,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 mod outputs;
-use outputs::{verified_file, verified_outputs};
+use outputs::{still_doubled, verified_file, verified_outputs};
 
 trait UndoIo {
     /// Returns the proof the file has at `to`, where `identity` follows it.
@@ -89,7 +89,7 @@ struct Plan {
     source_attributes: super::history_directory_attributes::RecordedDirectories,
 }
 /// Accept only the created link itself, still pointing where it was copied to point.
-fn verified_link(link: &HistoryLink, current: &fs::File) -> io::Result<()> {
+pub(super) fn verified_link(link: &HistoryLink, current: &fs::File) -> io::Result<()> {
     let identity = link.identity.snapshot().ok_or_else(|| {
         io::Error::other(crate::models::error::HistoryIdentityFailure {
             issue: crate::models::error::HistoryIdentityIssue::Unverified,
@@ -101,6 +101,24 @@ fn verified_link(link: &HistoryLink, current: &fs::File) -> io::Result<()> {
         Some(Ok(target)) if target == link.target && identity.matches(current)? => Ok(()),
         Some(Err(error)) => Err(error),
         _ => Err(super::file_copy::identity_changed(&link.path)),
+    }
+}
+/// Refuses to undo the last item that holds what was moved, its source replaced or changed.
+pub(super) fn last_copy(copy: &Path) -> io::Error {
+    io::Error::other(crate::models::error::HistoryCopyFailure {
+        issue: crate::models::error::HistoryCopyIssue::OnlyCopy,
+        path: copy.to_string_lossy().into_owned(),
+    })
+}
+/// A link that a move left beside its source goes only if the source still is that link.
+pub(super) fn link_doubled(link: &HistoryLink) -> io::Result<()> {
+    let parents = HeldParents::new(&link.source)?;
+    let source = parents.resolved_path(&link.source)?;
+    let source = platform().track_source_item(parents.directory(), &source)?;
+    match platform().source_link_target(&source, &source.metadata()?) {
+        Some(Err(error)) => Err(error),
+        Some(Ok(target)) if target == link.target => Ok(()),
+        _ => Err(last_copy(&link.path)),
     }
 }
 impl Plan {
@@ -281,6 +299,7 @@ impl Plan {
             let parents = HeldParents::new(&link.path)?;
             let current = platform().track_source_item(parents.directory(), &link.path)?;
             verified_link(link, &current)?;
+            link_doubled(link)?;
             links.push(link.clone());
         }
         for link in moved_links.iter().rev() {
@@ -304,6 +323,7 @@ impl Plan {
             )?;
         }
         let discard = verified_outputs(created, &hashes, details, &moved_targets)?;
+        still_doubled(&discard, &hashes, details)?;
         let identities: HashMap<_, _> = details
             .copied_file_identities
             .as_deref()
@@ -392,7 +412,7 @@ impl Plan {
         })
     }
 }
-fn missing(path: &Path) -> io::Result<bool> {
+pub(super) fn missing(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(_) => Ok(false),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
@@ -400,7 +420,7 @@ fn missing(path: &Path) -> io::Result<bool> {
     }
 }
 /// The sources, now missing, and the copies a move left beside them.
-fn only_copies(
+pub(super) fn only_copies(
     details: &TransactionDetails,
     moved: &[(String, String)],
     created: &[String],
@@ -416,7 +436,7 @@ fn only_copies(
     }
     Ok(only)
 }
-fn sorted_directories(paths: &[String]) -> Vec<PathBuf> {
+pub(super) fn sorted_directories(paths: &[String]) -> Vec<PathBuf> {
     let mut paths: Vec<_> = paths
         .iter()
         .map(PathBuf::from)
@@ -758,6 +778,11 @@ impl Drop for Journal {
 }
 /// Undoes a move; returns the staged outputs left behind after it completed.
 pub(crate) fn undo(details: &mut TransactionDetails) -> Result<Vec<PathBuf>, CommandError> {
+    // Refused where an administrator is needed, who is then asked for.
+    for left in &details.undo_left {
+        left.discard_as_user()?;
+    }
+    details.undo_left.clear();
     let returned = returned_unread(details)?;
     let retained = undo_with(&NativeIo, details).map_err(|error| {
         match CommandError::from(error) {

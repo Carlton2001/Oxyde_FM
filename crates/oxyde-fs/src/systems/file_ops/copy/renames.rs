@@ -2,19 +2,30 @@
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
+use crate::platform::ProtectedChange;
 use crate::systems::copy_stages::CopyStages;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::given_names::GivenNames;
 use crate::systems::source_selection::SelectedFile;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// A file, its destination, and whether it replaces one.
 type PlannedFile = (SelectedFile, PathBuf, bool);
 
+fn closed(error: &io::Error, source: &Path, destination: &Path, failures: &Failures) -> bool {
+    error.kind() == io::ErrorKind::PermissionDenied
+        && (destination
+            .parent()
+            .is_some_and(|folder| failures.closed(ProtectedChange::AddFile { folder }))
+            || failures.closed(ProtectedChange::Remove { item: source }))
+}
+
 impl FileOperationManager {
-    /// The files that go to another volume, which are copied instead.
+    /// The files that go to another volume, or that only an administrator may put there or
+    /// take away, which are copied instead.
     ///
     /// A rename preserves the file itself and does not read its contents. The file system
     /// determines volume boundaries (including mount points), rather than the UI's disk
@@ -69,7 +80,10 @@ impl FileOperationManager {
                         locked.processed_bytes = processed_bytes.load(Ordering::Relaxed);
                         locked.processed_files = processed_files.load(Ordering::Relaxed);
                     }
-                    Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                    Err(error)
+                        if error.kind() == std::io::ErrorKind::CrossesDevices
+                            || closed(&error, source.path(), &destination, failures) =>
+                    {
                         remaining.push((source, destination, replace));
                     }
                     Err(error) => {
@@ -91,6 +105,7 @@ impl FileOperationManager {
                             size: source.size,
                             others: failures.several(),
                             refusal: Refusal::new(error, message),
+                            change: None,
                         };
                         if failures.decide(failure, &|| false)? == Next::Again {
                             let planned = source.size;

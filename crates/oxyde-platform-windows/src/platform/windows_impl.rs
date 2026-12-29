@@ -436,6 +436,9 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<std::fs::File> {
         super::windows_source_selection::track(parent, path)
     }
+    fn awaits_removal(&self, parent: &std::fs::File, path: &std::path::Path) -> bool {
+        super::windows_no_reparse::awaits_removal(parent, path)
+    }
     fn open_source_directory(
         &self,
         parent: &std::fs::File,

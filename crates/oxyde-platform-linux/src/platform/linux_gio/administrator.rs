@@ -5,15 +5,20 @@
 //! The daemon follows the path it is given. Only a folder whose every parent the user cannot
 //! change is therefore named to it: elsewhere, another program of the user could put a link
 //! under that name meanwhile and lead the administrator astray.
-use super::super::{Administrator, AdministratorError, ProtectedChange};
+use super::super::{
+    Administrator, AdministratorError, BatchControl, BatchOutcome, DirectoryAttributes, LinkTarget,
+    ProtectedChange, ProtectedCopy, ProtectedRemoval,
+};
 use super::library::{gio, GError, Gio, Object};
 use super::{cancellation, failure, file_for_uri, try_mount, Failure, MountRefusal, Owned};
 use super::{RemoteAnswer, CANCELLED};
-use std::ffi::{c_uint, CStr};
+use std::ffi::{c_uint, CStr, CString};
+use std::fs::{File, Metadata};
 use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -32,7 +37,11 @@ const CLOSED: i32 = 18;
 const READ_ONLY: i32 = 21;
 const BROKEN_PIPE: i32 = 44;
 /// `G_FILE_COPY_NOFOLLOW_SYMLINKS | G_FILE_COPY_NO_FALLBACK_FOR_MOVE`: renamed or refused.
-const MOVE: c_uint = 2 | 8;
+const MOVE: c_uint = 4 | 16;
+/// `MOVE` and `G_FILE_COPY_OVERWRITE`.
+const REPLACE: c_uint = 1 | MOVE;
+const CREATE_PRIVATE: c_uint = 1;
+const NOFOLLOW: c_uint = 1;
 const BLOCK: usize = 1 << 20;
 /// How long polkit's question may wait for its answer.
 const PROMPT_PATIENCE: Duration = Duration::from_secs(5 * 60);
@@ -236,7 +245,13 @@ impl Gvfs {
         })
     }
 
-    fn fill(&self, stream: &Owned, contents: &mut dyn Read) -> Result<(), AdministratorError> {
+    /// `written` is told of each block, and may stop there.
+    fn fill(
+        &self,
+        stream: &Owned,
+        contents: &mut dyn Read,
+        written: &mut dyn FnMut(usize) -> io::Result<()>,
+    ) -> Result<(), AdministratorError> {
         let mut block = vec![0u8; BLOCK];
         loop {
             let read = match contents.read(&mut block) {
@@ -245,20 +260,228 @@ impl Gvfs {
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error.into()),
             };
-            let mut written = 0usize;
+            let mut sent = 0usize;
             // SAFETY: a live stream, and `read` bytes of the block.
             self.change(|cancellable, error| unsafe {
                 (self.gio.g_output_stream_write_all)(
                     stream.1,
                     block.as_ptr().cast(),
                     read,
-                    &mut written,
+                    &mut sent,
                     cancellable,
                     error,
                 )
             })?;
+            written(read)?;
         }
         Ok(())
+    }
+
+    /// Creates `file`, at `path`, with what `contents` holds: all of it, or nothing.
+    fn write_new(
+        &self,
+        file: &Owned,
+        path: &Path,
+        private: bool,
+        contents: Option<&mut dyn Read>,
+        begun: &dyn Fn(&Path),
+        written: &mut dyn FnMut(usize) -> io::Result<()>,
+    ) -> Result<(), AdministratorError> {
+        let flags = if private { CREATE_PRIVATE } else { 0 };
+        let (stream, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+            // SAFETY: a live file; creation refuses a taken name. The stream is released here.
+            Owned::new(self.gio, unsafe {
+                (self.gio.g_file_create)(file.1, flags, cancellable, error)
+            })
+        })?;
+        let Some(stream) = stream else {
+            return Err(match refusal {
+                Some(failure) => changed(failure),
+                None => io::Error::other("Unknown failure").into(),
+            });
+        };
+        begun(path);
+        let filled = contents.map_or(Ok(()), |contents| self.fill(&stream, contents, written));
+        // SAFETY: a live stream, closed whatever was written.
+        let closed = self.change(|cancellable, error| unsafe {
+            (self.gio.g_output_stream_close)(stream.1, cancellable, error)
+        });
+        filled.and(closed).map_err(|error| {
+            // Created by this very call: a file cut short is not left behind.
+            let partial = Self {
+                gio: self.gio,
+                cancel: Default::default(),
+            };
+            let Err(left) = partial.delete(file) else {
+                return error;
+            };
+            log::warn!("Cannot remove the partial {}: {left}", path.display());
+            // GVfs ended in the middle of a write only breaks its stream: what is left tells.
+            match error {
+                AdministratorError::Lost(_) => error,
+                error => AdministratorError::Lost(error.to_string()),
+            }
+        })
+    }
+
+    fn copy(
+        &self,
+        copy: &ProtectedCopy,
+        folder: &Path,
+        control: &BatchControl,
+    ) -> Result<(), AdministratorError> {
+        let name = copy
+            .path
+            .file_name()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let metadata = copy.file.metadata()?;
+        let kept = if copy.private { 0o700 } else { 0o777 };
+        let mode = mode(&metadata) & kept;
+        // Whom the source keeps out must not read its copy meanwhile either.
+        let private = mode & 0o044 != 0o044;
+        let file = self.file(&folder.join(name))?;
+        let before = control.bytes.load(Ordering::Relaxed);
+        self.write_new(
+            &file,
+            &copy.path,
+            private,
+            Some(&mut FromStart(&copy.file, 0)),
+            &|path| {
+                if let Some(begun) = &control.begun {
+                    begun(path);
+                }
+            },
+            &mut |bytes| {
+                control.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
+                if control.proceeds(&mut || {}) {
+                    Ok(())
+                } else {
+                    Err(io::ErrorKind::Interrupted.into())
+                }
+            },
+        )
+        .inspect_err(|_| control.bytes.store(before, Ordering::Relaxed))?;
+        let made = if private { 0o600 } else { 0o644 };
+        self.dress(&file, &copy.path, (mode != made).then_some(mode), &metadata);
+        Ok(())
+    }
+
+    /// Gives `file` the mode and the date of its source, where its volume keeps them.
+    fn dress(&self, file: &Owned, path: &Path, mode: Option<u32>, source: &Metadata) {
+        let small = |name: &CStr, value: u32| {
+            // SAFETY: a live file, a name that ends with a null.
+            self.change(|cancellable, error| unsafe {
+                (self.gio.g_file_set_attribute_uint32)(
+                    file.1,
+                    name.as_ptr(),
+                    value,
+                    NOFOLLOW,
+                    cancellable,
+                    error,
+                )
+            })
+        };
+        let mut kept = mode.map_or(Ok(()), |mode| small(c"unix::mode", mode));
+        if let Ok(seconds) = u64::try_from(source.mtime()) {
+            // SAFETY: as above.
+            kept = kept.and(self.change(|cancellable, error| unsafe {
+                (self.gio.g_file_set_attribute_uint64)(
+                    file.1,
+                    c"time::modified".as_ptr(),
+                    seconds,
+                    NOFOLLOW,
+                    cancellable,
+                    error,
+                )
+            }));
+            kept = kept.and(small(
+                c"time::modified-usec",
+                source.mtime_nsec() as u32 / 1000,
+            ));
+        }
+        if let Err(error) = kept {
+            log::warn!("Attributes not kept for {}: {error}", path.display());
+        }
+    }
+
+    fn remove(&self, removal: &ProtectedRemoval) -> Result<(), AdministratorError> {
+        let path = self.entry(&removal.path)?;
+        let (found, expected) = (std::fs::symlink_metadata(&path)?, removal.file.metadata()?);
+        if found.is_dir()
+            || (found.dev(), found.ino()) != (expected.dev(), expected.ino())
+            || !removal.unchanged(&found)
+        {
+            return Err(io::Error::from(io::ErrorKind::InvalidData).into());
+        }
+        self.delete(&self.file(&path)?)
+    }
+
+    /// Renamed in its folder, neither copied nor followed: `flags` tell whether over a taken
+    /// name.
+    fn give_name(
+        &self,
+        path: &Path,
+        destination: &Path,
+        flags: c_uint,
+    ) -> Result<(), AdministratorError> {
+        let source = self.entry(path)?;
+        let name = destination
+            .file_name()
+            .filter(|_| path.parent() == destination.parent())
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let target = self.file(&source.with_file_name(name))?;
+        let source = self.file(&source)?;
+        // SAFETY: two live files.
+        self.change(|cancellable, error| unsafe {
+            (self.gio.g_file_move)(
+                source.1,
+                target.1,
+                flags,
+                cancellable,
+                None,
+                std::ptr::null_mut(),
+                error,
+            )
+        })
+    }
+
+    /// `run` on each item, up to the first that fails or the cancellation.
+    fn each<T>(
+        items: Vec<T>,
+        control: &BatchControl,
+        mut run: impl FnMut(&T) -> Result<PathBuf, AdministratorError>,
+    ) -> Vec<BatchOutcome> {
+        let mut stopped = false;
+        let outcome = |item: &T| {
+            if stopped || !control.proceeds(&mut || {}) {
+                return BatchOutcome::NotReached;
+            }
+            match run(item) {
+                Ok(path) => BatchOutcome::Done(path),
+                Err(error) => {
+                    stopped = true;
+                    BatchOutcome::Failed(error)
+                }
+            }
+        };
+        items.iter().map(outcome).collect()
+    }
+}
+
+/// The mode of a file root owns, copied from one of the user: never another's to change, nor
+/// run with root's rights.
+fn mode(source: &Metadata) -> u32 {
+    source.mode() & 0o755
+}
+
+/// Read by position: others share the handle.
+struct FromStart<'a>(&'a File, u64);
+
+impl Read for FromStart<'_> {
+    fn read(&mut self, block: &mut [u8]) -> io::Result<usize> {
+        let read = self.0.read_at(block, self.1)?;
+        self.1 += read as u64;
+        Ok(read)
     }
 }
 
@@ -287,38 +510,10 @@ impl Administrator for Gvfs {
         contents: Option<&Path>,
     ) -> Result<PathBuf, AdministratorError> {
         // Opened with the user's rights, and first: root never reads it.
-        let mut contents = contents.map(std::fs::File::open).transpose()?;
+        let mut contents = contents.map(File::open).transpose()?;
         let file = self.file(&self.entry(path)?)?;
-        let (stream, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
-            // SAFETY: a live file; creation refuses a taken name. The stream is released here.
-            Owned::new(self.gio, unsafe {
-                (self.gio.g_file_create)(file.1, 0, cancellable, error)
-            })
-        })?;
-        let Some(stream) = stream else {
-            return Err(match refusal {
-                Some(failure) => changed(failure),
-                None => io::Error::other("Unknown failure").into(),
-            });
-        };
-        let filled = contents
-            .as_mut()
-            .map_or(Ok(()), |contents| self.fill(&stream, contents));
-        // SAFETY: a live stream, closed whatever was written.
-        let closed = self.change(|cancellable, error| unsafe {
-            (self.gio.g_output_stream_close)(stream.1, cancellable, error)
-        });
-        if let Err(error) = filled.and(closed) {
-            // Created by this very call: a file cut short is not left behind.
-            let partial = Self {
-                gio: self.gio,
-                cancel: Default::default(),
-            };
-            if let Err(left) = partial.delete(&file) {
-                log::warn!("Cannot remove the partial {}: {left}", path.display());
-            }
-            return Err(error);
-        }
+        let contents = contents.as_mut().map(|contents| contents as &mut dyn Read);
+        self.write_new(&file, path, false, contents, &|_| {}, &mut |_| Ok(()))?;
         Ok(path.to_path_buf())
     }
 
@@ -328,25 +523,7 @@ impl Administrator for Gvfs {
         destination: &Path,
         _case_only: bool,
     ) -> Result<PathBuf, AdministratorError> {
-        let source = self.entry(path)?;
-        let name = destination
-            .file_name()
-            .filter(|_| path.parent() == destination.parent())
-            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
-        let target = self.file(&source.with_file_name(name))?;
-        let source = self.file(&source)?;
-        // SAFETY: two live files; neither is copied nor followed, and a taken name is refused.
-        self.change(|cancellable, error| unsafe {
-            (self.gio.g_file_move)(
-                source.1,
-                target.1,
-                MOVE,
-                cancellable,
-                None,
-                std::ptr::null_mut(),
-                error,
-            )
-        })?;
+        self.give_name(path, destination, MOVE)?;
         Ok(destination.to_path_buf())
     }
 
@@ -358,6 +535,109 @@ impl Administrator for Gvfs {
         }
         let file = self.file(&path)?;
         self.delete(&file)
+    }
+
+    fn copy_files(
+        &self,
+        files: Vec<ProtectedCopy>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        // Checked and agreed once for the files of one folder.
+        let mut folder: Option<(PathBuf, PathBuf)> = None;
+        Self::each(files, control, |copy| {
+            let parent = copy.path.parent().unwrap_or(Path::new(""));
+            if folder.as_ref().is_none_or(|(known, _)| known != parent) {
+                let resolved = parents::resolved(parent)?;
+                self.authorized(&resolved)?;
+                folder = Some((parent.to_path_buf(), resolved));
+            }
+            if let Some((_, resolved)) = &folder {
+                self.copy(copy, resolved, control)?;
+            }
+            Ok(copy.path.clone())
+        })
+    }
+
+    fn remove_files(
+        &self,
+        files: Vec<ProtectedRemoval>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        // Also once the operation is cancelled: `control` tells for these.
+        let side = Self {
+            gio: self.gio,
+            cancel: control.cancel.clone(),
+        };
+        Self::each(files, control, |removal| {
+            side.remove(removal)?;
+            Ok(removal.path.clone())
+        })
+    }
+
+    fn replace_file(&self, path: &Path, destination: &Path) -> Result<(), AdministratorError> {
+        self.give_name(path, destination, REPLACE)
+    }
+
+    fn create_link(&self, path: &Path, target: &LinkTarget) -> Result<(), AdministratorError> {
+        let value = CString::new(target.data())
+            .map_err(|_| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let file = self.file(&self.entry(path)?)?;
+        // SAFETY: a live file, a string that lives for the call; a taken name is refused.
+        self.change(|cancellable, error| unsafe {
+            (self.gio.g_file_make_symbolic_link)(file.1, value.as_ptr(), cancellable, error)
+        })
+    }
+
+    fn restore_folder(
+        &self,
+        path: &Path,
+        source: &DirectoryAttributes,
+    ) -> Result<(), AdministratorError> {
+        let entry = self.entry(path)?;
+        if !std::fs::symlink_metadata(&entry)?.is_dir() {
+            return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
+        }
+        let mode = mode(&source.metadata) | 0o700;
+        self.dress(&self.file(&entry)?, path, Some(mode), &source.metadata);
+        Ok(())
+    }
+
+    fn read(
+        &self,
+        path: &Path,
+        each: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ) -> Result<(), AdministratorError> {
+        let file = self.file(&self.entry(path)?)?;
+        let (stream, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+            // SAFETY: a live file. The stream is released here.
+            Owned::new(self.gio, unsafe {
+                (self.gio.g_file_read)(file.1, cancellable, error)
+            })
+        })?;
+        let stream = stream.ok_or_else(|| match refusal {
+            Some(failure) => changed(failure),
+            None => io::Error::other("Unknown failure").into(),
+        })?;
+        let mut block = vec![0u8; BLOCK];
+        loop {
+            let (read, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+                // SAFETY: a live stream, and a block of that size.
+                unsafe {
+                    (self.gio.g_input_stream_read)(
+                        stream.1,
+                        block.as_mut_ptr().cast(),
+                        BLOCK,
+                        cancellable,
+                        error,
+                    )
+                }
+            })?;
+            match (read, refusal) {
+                (_, Some(failure)) => return Err(changed(failure)),
+                (0, None) => return Ok(()),
+                (read, None) => each(&block[..usize::try_from(read).unwrap_or_default()])?,
+            }
+        }
     }
 }
 

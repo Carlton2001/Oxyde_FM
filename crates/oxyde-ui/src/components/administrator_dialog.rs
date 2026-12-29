@@ -19,6 +19,13 @@ use oxyde_fs::models::transaction::TransactionType;
 
 pub(crate) const ICON: &str = "icons/shield.svg";
 
+/// What the system asks next.
+pub(super) const HINT: Message = if cfg!(target_os = "windows") {
+    Message::AdministratorHintWindows
+} else {
+    Message::AdministratorHintLinux
+};
+
 fn question(work: &AdministeredWork) -> Message {
     match work {
         AdministeredWork::Rename { .. } => Message::AdministratorRename,
@@ -26,6 +33,8 @@ fn question(work: &AdministeredWork) -> Message {
         AdministeredWork::Create { .. } => Message::AdministratorNewFile,
         AdministeredWork::Replay { entry, replay } => match (replay, entry.kind) {
             (Replay::Undo, TransactionType::Rename) => Message::AdministratorUndoRename,
+            (Replay::Undo, TransactionType::Copy) => Message::AdministratorUndoCopy,
+            (Replay::Undo, TransactionType::Move) => Message::AdministratorUndoMove,
             (Replay::Undo, _) => Message::AdministratorUndoNewFolder,
             (Replay::Redo, TransactionType::Rename) => Message::AdministratorRename,
             (Replay::Redo, _) => Message::AdministratorRedoNewFolder,
@@ -50,16 +59,11 @@ pub(crate) fn render(
     let mut place = FluentArgs::new();
     let folder = prompt.work.folder();
     place.set("value", display_paths(&folder.to_string_lossy()));
-    let hint = i18n.text(if cfg!(target_os = "windows") {
-        Message::AdministratorHintWindows
-    } else {
-        Message::AdministratorHintLinux
-    });
     let details = vec![
         confirmation::detail(i18n.text_with_args(Message::TooltipLocation, &place), theme),
         div()
             .mt(rems(0.5))
-            .child(confirmation::detail(hint, theme))
+            .child(confirmation::detail(i18n.text(HINT), theme))
             .into_any_element(),
     ];
     let answer = |agreed: bool| {

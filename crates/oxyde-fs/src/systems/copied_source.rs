@@ -3,12 +3,11 @@ use super::file_copy::CopiedFile;
 use super::source_reading::{SourceRead, State};
 use crate::models::content::{CopiedContent, FileStamp};
 use crate::models::error::{MOVED_COPY_GONE, MOVED_SOURCE_CHANGED};
-use crate::platform::platform;
+use crate::platform::{platform, ProtectedRemoval};
 use std::fs::File;
 use std::io;
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub(super) struct CopiedSource {
     /// None once removed.
@@ -18,6 +17,9 @@ pub(super) struct CopiedSource {
     /// The hash read beside the copy, with the state that shows the file unchanged
     /// since: removal then needs no second read.
     early: Option<SourceRead>,
+    /// Held without the right to remove it: opened again for that, or let go for an
+    /// administrator to do it.
+    reading: bool,
 }
 impl CopiedSource {
     #[cfg(test)]
@@ -33,6 +35,7 @@ impl CopiedSource {
             path: path.into(),
             _parents: parents,
             early: None,
+            reading: false,
         })
     }
     pub fn open_selected(selected: &super::source_selection::SelectedFile) -> io::Result<Self> {
@@ -47,7 +50,28 @@ impl CopiedSource {
             path,
             _parents: parents,
             early: None,
+            reading: false,
         })
+    }
+    /// As `open_selected`, for what reads it by its path meanwhile, or a source the user may not
+    /// remove. No program can write in it either on Windows.
+    pub fn open_to_read(selected: &super::source_selection::SelectedFile) -> io::Result<Self> {
+        let parents = selected.parents()?;
+        let path = selected.resolved_path();
+        let file = platform()
+            .open_archive_source(&path, false)
+            .map_err(|error| selected.open_error(error))?;
+        selected.verify(&file)?;
+        Ok(Self {
+            file: Some(file),
+            path,
+            _parents: parents,
+            early: None,
+            reading: true,
+        })
+    }
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
     }
     pub fn file(&self) -> &File {
         self.file.as_ref().expect("a source is held until removed")
@@ -147,6 +171,9 @@ impl CopiedSource {
         if self.file.is_none() {
             return Err(self.changed());
         }
+        if self.reading {
+            self.hold_to_remove()?;
+        }
         // The copied file remains held throughout verification/deletion; it
         // cannot be replaced or written through an incompatible Windows handle.
         self.verify_copy(output, checkpoint)?;
@@ -168,6 +195,91 @@ impl CopiedSource {
                 error
             }
         })
+    }
+}
+
+impl CopiedSource {
+    /// Opens it again with the right to remove it. A write in between shows in its state.
+    fn hold_to_remove(&mut self) -> io::Result<()> {
+        let identity = platform().file_identity(self.file())?;
+        self.file = None;
+        let opened = self._parents.open_file(&self.path);
+        self.reading = opened.is_err();
+        let file = match opened {
+            Ok(file) => file,
+            Err(error) => {
+                self.hold_again(identity)?;
+                return Err(error);
+            }
+        };
+        let same = platform().file_identity(&file)? == identity;
+        self.file = Some(file);
+        same.then_some(()).ok_or_else(|| self.changed())
+    }
+
+    fn hold_again(&mut self, identity: crate::platform::FileIdentity) -> io::Result<()> {
+        let file = platform().open_archive_source(&self.path, false)?;
+        if platform().file_identity(&file)? != identity {
+            return Err(self.changed());
+        }
+        self.file = Some(file);
+        self.reading = true;
+        Ok(())
+    }
+
+    /// Lets go of this source, checked as `remove_copied` does, for an administrator to remove
+    /// it. `settle` tells what came of it.
+    pub fn release(
+        &mut self,
+        output: &CopiedFile,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<ProtectedRemoval> {
+        if self.file.is_none() {
+            return Err(self.changed());
+        }
+        self.verify_copy(output, checkpoint)?;
+        checkpoint()?;
+        if !output.at_its_destination()? {
+            return Err(io::Error::other(MOVED_COPY_GONE));
+        }
+        let metadata = self.file().metadata()?;
+        let proof = platform().track_source_item(self._parents.directory(), &self.path)?;
+        if platform().file_identity(&proof)? != platform().file_identity(self.file())? {
+            return Err(self.changed());
+        }
+        self.file = None;
+        Ok(ProtectedRemoval {
+            path: self.path.clone(),
+            file: Arc::new(proof),
+            checked: Some((metadata.len(), metadata.modified()?)),
+        })
+    }
+
+    /// Holds this source again unless `proof`, the file let go, is gone: whatever `removed`
+    /// tells, as an administrator may disappear between the removal and its answer.
+    pub fn settle(&mut self, proof: &File, removed: io::Result<()>) -> io::Result<()> {
+        let folder = self._parents.directory();
+        if gone(folder, &self.path) {
+            return Ok(());
+        }
+        self.keep(proof)?;
+        removed?;
+        Err(io::Error::other("The system did not remove the file"))
+    }
+
+    /// Holds this source again: `proof`, the file let go, was not to be removed after all.
+    pub fn keep(&mut self, proof: &File) -> io::Result<()> {
+        self.hold_again(platform().file_identity(proof)?)
+    }
+}
+
+/// Whether no file has this name in `folder` any more, which still answers.
+pub(super) fn gone(folder: &File, path: &Path) -> bool {
+    match platform().track_source_item(folder, path) {
+        Ok(_) => false,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => folder.metadata().is_ok(),
+        // Held by a program, or by the proof of what it was: it goes with the last handle.
+        Err(_) => platform().awaits_removal(folder, path),
     }
 }
 

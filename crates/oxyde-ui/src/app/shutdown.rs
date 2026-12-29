@@ -69,13 +69,28 @@ pub fn finish_pending_cleanup() {
 
 impl super::OxydeApp {
     /// At start, removes the partial output an ended Oxyde left in its staging
-    /// folders (`staging_journal`), then says where.
+    /// folders (`staging_journal`), then says where, and names what only an administrator
+    /// can remove.
     pub fn recover_interrupted_operations(&mut self, cx: &mut gpui::Context<Self>) {
         cx.spawn(async move |this, cx| {
             let recovered = cx
                 .background_executor()
                 .spawn(async { oxyde_fs::systems::staging_journal::recover() })
                 .await;
+            if !recovered.closed.is_empty() {
+                let left = recovered.closed.iter();
+                let left: Vec<_> = left.map(|path| path.to_string_lossy()).collect();
+                let left = crate::format::display_paths(&left.join(", "));
+                let _ = this.update(cx, |this, cx| {
+                    this.toast(
+                        super::toasts::ToastKind::Error,
+                        crate::i18n::Message::InterruptedOutputClosed,
+                        left,
+                        recovered.closed.len(),
+                        cx,
+                    );
+                });
+            }
             if recovered.removed.is_empty() {
                 return;
             }

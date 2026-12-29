@@ -397,6 +397,7 @@ pub(super) fn ask(
             others: false,
             retry: true,
             anyway: waiting.anyway,
+            administrator: false,
         };
         (
             locked.questions.clone(),

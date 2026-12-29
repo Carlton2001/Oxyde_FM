@@ -1,3 +1,5 @@
+pub(crate) mod administered_partial;
+pub(crate) mod administered_undo;
 pub mod archive_move_sources;
 pub mod archive_recovery;
 mod copied_source;

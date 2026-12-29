@@ -13,15 +13,18 @@ pub(crate) struct FailedItemPrompt {
     pub(crate) skip: FocusHandle,
     pub(crate) anyway: FocusHandle,
     pub(crate) retry: FocusHandle,
+    pub(crate) administrator: FocusHandle,
 }
 
 impl FailedItemPrompt {
     /// The main button.
     pub(super) fn default_focus(&self) -> &FocusHandle {
-        match (self.item.retry, self.item.others) {
-            (true, _) => &self.retry,
-            (false, true) => &self.skip,
-            (false, false) => &self.cancel,
+        let item = &self.item;
+        match (item.administrator, item.retry, item.others) {
+            (true, ..) => &self.administrator,
+            (_, true, _) => &self.retry,
+            (_, false, true) => &self.skip,
+            (_, false, false) => &self.cancel,
         }
     }
 }
@@ -62,6 +65,7 @@ impl OxydeApp {
                 skip: cx.focus_handle(),
                 anyway: cx.focus_handle(),
                 retry: cx.focus_handle(),
+                administrator: cx.focus_handle(),
             });
         }
         cx.notify();

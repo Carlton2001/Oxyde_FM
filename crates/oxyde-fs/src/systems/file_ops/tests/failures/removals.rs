@@ -112,12 +112,26 @@ mod unix {
         assert_eq!(run.left().names, ["a", "b"]);
         assert!(run.operation.left_out_retry().is_none());
 
+        // The copies are all that is left of what was moved: they stay, until the user puts
+        // the sources elsewhere.
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let refused = runtime.block_on(crate::commands::ops::undo_last_action(&run.history));
+        let last = crate::models::error::HistoryCopyIssue::OnlyCopy;
+        assert!(matches!(
+            refused,
+            Err(crate::models::CommandError::HistoryCopy(failure)) if failure.issue == last
+        ));
+        assert_eq!(content(files.root.path()), sources);
+        assert_eq!(content(files.target.path()).len(), 5);
+        let elsewhere = tempfile::tempdir().unwrap();
+        for name in ["a", "b"] {
+            let source = files.root.path().join(name);
+            fs::copy(&source, elsewhere.path().join(name)).unwrap();
+            fs::remove_file(source).unwrap();
+        }
         undo(&run);
-        assert!(content(files.target.path()).is_empty());
-        let mut back = content(files.root.path());
-        assert_eq!(back.len(), 5);
-        back.retain(|name, _| sources.contains_key(name));
-        assert_eq!(back, sources);
+        assert_eq!(files.places(), ["abcde", ""]);
+        assert_eq!(content(elsewhere.path()), sources);
     }
 
     #[test]

@@ -1,13 +1,18 @@
-//! What Windows reports of the one change asked: anything else is refused before it happens.
-use super::super::AdministratorError;
+//! What Windows reports of the changes asked, one after the other: anything else is refused
+//! before it happens.
+use super::super::{AdministratorError, BatchControl, BatchOutcome, FileIdentity};
 use super::errors;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use windows::core::{implement, Error, Ref, HRESULT, PCWSTR};
 use windows::Win32::Foundation::{E_ABORT, S_OK};
-use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT};
+use windows::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES,
+};
 use windows::Win32::UI::Shell::{
     IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem,
     COPYENGINE_S_DONT_PROCESS_CHILDREN, SIGDN_FILESYSPATH,
@@ -21,19 +26,52 @@ pub(super) enum Change {
     Remove,
 }
 
-#[derive(Default)]
-pub(super) struct Receipt {
-    awaited: Option<Change>,
+/// One change of a batch, known again when Windows announces it.
+pub(super) enum Awaited {
+    /// Gives this name; `size` bytes are copied.
+    Named { name: OsString, size: u64 },
+    /// Removes a folder, which holds nothing.
+    EmptyFolder,
+    /// Removes this very file.
+    File(FileIdentity),
+}
+
+struct Item {
+    awaited: Awaited,
     announced: bool,
-    /// Why a removal was stopped before its effect.
-    kept: Option<std::io::ErrorKind>,
-    /// Nobody waits for the change any more: nothing begins.
-    given_up: bool,
-    /// When Windows last told of the change.
-    heard: Option<Instant>,
+    /// Why it was stopped before its effect.
+    kept: Option<ErrorKind>,
     result: Option<HRESULT>,
     /// The name Windows gave, when it told.
     name: Option<OsString>,
+}
+
+impl Item {
+    fn size(&self) -> u64 {
+        match self.awaited {
+            Awaited::Named { size, .. } => size,
+            _ => 0,
+        }
+    }
+
+    fn done(&self) -> bool {
+        // Only these two are receipts: a skipped item also succeeds.
+        matches!(self.result, Some(S_OK | COPYENGINE_S_DONT_PROCESS_CHILDREN))
+            && self.kept.is_none()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Receipt {
+    change: Option<Change>,
+    items: Vec<Item>,
+    /// How many of them Windows announced.
+    begun: usize,
+    control: Option<Arc<BatchControl>>,
+    /// Nobody waits for the changes any more: nothing begins.
+    given_up: bool,
+    /// When Windows last told of them.
+    heard: Option<Instant>,
 }
 
 pub(super) fn locked(receipt: &Mutex<Receipt>) -> MutexGuard<'_, Receipt> {
@@ -41,17 +79,43 @@ pub(super) fn locked(receipt: &Mutex<Receipt>) -> MutexGuard<'_, Receipt> {
 }
 
 impl Receipt {
-    /// Awaits `change`, and nothing else.
-    pub(super) fn expect(&mut self, change: Change) -> Result<(), AdministratorError> {
+    /// Awaits these changes in this order, and nothing else.
+    pub(super) fn expect(
+        &mut self,
+        change: Change,
+        items: Vec<Awaited>,
+        control: Option<Arc<BatchControl>>,
+    ) -> Result<(), AdministratorError> {
         if self.given_up {
             return Err(AdministratorError::Lost("given up".into()));
         }
+        let items = items.into_iter().map(|awaited| Item {
+            awaited,
+            announced: false,
+            kept: None,
+            result: None,
+            name: None,
+        });
         *self = Self {
-            awaited: Some(change),
+            change: Some(change),
+            items: items.collect(),
+            control,
             heard: Some(Instant::now()),
             ..Default::default()
         };
         Ok(())
+    }
+
+    /// Awaits nothing, so that no answer about the changes before is taken for another.
+    pub(super) fn forget(&mut self) {
+        self.change = None;
+        self.items.clear();
+        self.begun = 0;
+    }
+
+    /// Leaves out the changes from `length` on, which could not be asked.
+    pub(super) fn shorten(&mut self, length: usize) {
+        self.items.truncate(length);
     }
 
     pub(super) fn heard(&self) -> Option<Instant> {
@@ -62,52 +126,112 @@ impl Receipt {
         self.given_up = true;
     }
 
-    fn announce(&mut self, change: Change) -> windows::core::Result<()> {
-        self.heard = Some(Instant::now());
-        if self.awaited == Some(change) && !self.announced && !self.given_up {
-            self.announced = true;
-            return Ok(());
-        }
-        if self.awaited == Some(Change::Remove) {
-            self.kept
-                .get_or_insert(std::io::ErrorKind::DirectoryNotEmpty);
-        }
-        Err(Error::from_hresult(E_ABORT))
-    }
-
-    /// Only a folder is removed: for good, a file or a link would lose more than its name.
-    fn announce_removal(&mut self, folder: bool) -> windows::core::Result<()> {
-        if !self.announced && !folder {
-            self.kept = Some(std::io::ErrorKind::NotADirectory);
-            return Err(Error::from_hresult(E_ABORT));
-        }
-        self.announce(Change::Remove)
-    }
-
-    fn finish(&mut self, change: Change, result: HRESULT, item: Ref<IShellItem>) {
-        self.heard = Some(Instant::now());
-        if self.awaited == Some(change) && self.result.is_none() {
-            self.result = Some(result);
-            self.name = item.as_ref().and_then(file_name);
-        }
-    }
-
-    pub(super) fn outcome(
+    /// Accepts the next change if `known` recognizes it.
+    fn announce(
         &mut self,
-        performed: windows::core::Result<()>,
-    ) -> Result<Option<OsString>, AdministratorError> {
-        if let Some(kind) = self.kept {
-            return Err(std::io::Error::from(kind).into());
+        change: Change,
+        known: impl FnOnce(&Awaited) -> Result<(), Option<ErrorKind>>,
+    ) -> windows::core::Result<()> {
+        self.heard = Some(Instant::now());
+        let refused = || Err(Error::from_hresult(E_ABORT));
+        if self.change != Some(change) || self.given_up {
+            return refused();
         }
-        match self.result {
-            // Only these two are receipts: a skipped item also succeeds.
-            Some(S_OK | COPYENGINE_S_DONT_PROCESS_CHILDREN) => Ok(self.name.take()),
-            Some(result) => Err(errors::failure(Error::from_hresult(result))),
-            None => Err(match performed {
-                Err(error) => errors::failure(error),
-                Ok(()) => std::io::Error::other("Windows did not confirm the change").into(),
-            }),
+        let begun = self.begun;
+        let Some(item) = self.items.get_mut(begun) else {
+            // Beyond the changes asked, only what a folder to remove holds is ever met.
+            if let Some(last) = self.items.last_mut().filter(|_| change == Change::Remove) {
+                last.kept.get_or_insert(ErrorKind::DirectoryNotEmpty);
+            }
+            return refused();
+        };
+        if let Err(kept) = known(&item.awaited) {
+            item.kept = kept;
+            return refused();
         }
+        item.announced = true;
+        self.begun += 1;
+        Ok(())
+    }
+
+    fn finish(&mut self, change: Change, result: HRESULT, name: Option<OsString>) {
+        self.heard = Some(Instant::now());
+        if self.change != Some(change) {
+            return;
+        }
+        let Some(item) = self.items[..self.begun].last_mut() else {
+            return;
+        };
+        if item.result.is_none() {
+            item.result = Some(result);
+            item.name = name;
+            self.count(0);
+        }
+    }
+
+    /// `current` bytes of the change under way are written, and all of those done.
+    fn count(&self, current: u64) {
+        if let Some(control) = &self.control {
+            let done: u64 = self
+                .items
+                .iter()
+                .filter(|item| item.done())
+                .map(Item::size)
+                .sum();
+            control.bytes.store(done + current, Ordering::Relaxed);
+        }
+    }
+
+    /// `done` parts of `total` of the whole batch. Stopped here, Windows removes the file cut
+    /// short, but the operation serves no more: small files end first.
+    fn progress(&mut self, total: u32, done: u32, cancelled: bool) -> windows::core::Result<()> {
+        self.heard = Some(Instant::now());
+        let [item] = self.items.as_slice() else {
+            return Ok(());
+        };
+        if item.result.is_none() {
+            let share = u64::from(done.min(total)) as u128 * u128::from(item.size());
+            self.count((share / u128::from(total.max(1))) as u64);
+            if cancelled {
+                return Err(Error::from_hresult(E_ABORT));
+            }
+        }
+        Ok(())
+    }
+
+    /// What became of each change, `performed` being the answer to them all, or None when
+    /// it did not come.
+    pub(super) fn outcomes(
+        &mut self,
+        performed: Option<windows::core::Result<()>>,
+        path: &dyn Fn(usize, Option<OsString>) -> Result<PathBuf, AdministratorError>,
+    ) -> Vec<BatchOutcome> {
+        let lost = || AdministratorError::Lost("no answer".into());
+        let cancelled = self.control.as_ref().is_some_and(|it| it.cancelled());
+        // Windows may answer that all went well with nothing done.
+        let mut unexplained = Some(match performed {
+            None => lost(),
+            Some(Err(error)) => errors::failure(error),
+            Some(Ok(())) => std::io::Error::other("Windows did not confirm the change").into(),
+        })
+        .filter(|error| !cancelled || matches!(error, AdministratorError::Lost(_)));
+        let mut outcomes = Vec::with_capacity(self.items.len());
+        for (index, item) in self.items.iter_mut().enumerate() {
+            outcomes.push(if item.done() {
+                path(index, item.name.take()).map_or_else(BatchOutcome::Failed, BatchOutcome::Done)
+            } else if let Some(kind) = item.kept {
+                unexplained = None;
+                BatchOutcome::Failed(std::io::Error::from(kind).into())
+            } else if let Some(result) = item.result {
+                unexplained = None;
+                BatchOutcome::Failed(errors::failure(Error::from_hresult(result)))
+            } else if let Some(error) = unexplained.take() {
+                BatchOutcome::Failed(error)
+            } else {
+                BatchOutcome::NotReached
+            });
+        }
+        outcomes
     }
 }
 
@@ -125,16 +249,43 @@ fn file_name(item: &IShellItem) -> Option<OsString> {
     path(item)?.file_name().map(Into::into)
 }
 
-/// A folder itself, no link to one. The caller holds its parents.
-fn is_folder(item: &IShellItem) -> bool {
+/// Whether `path` is what was to be removed: for good, anything else would be a loss. The
+/// caller holds its parents.
+fn removable(awaited: &Awaited, path: Option<&Path>) -> Result<(), Option<ErrorKind>> {
     use std::os::windows::fs::MetadataExt;
-    path(item)
-        .and_then(|path| std::fs::symlink_metadata(path).ok())
-        .is_some_and(|metadata| {
-            let attributes = metadata.file_attributes();
-            attributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0
-                && attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0
-        })
+    let found = path
+        .and_then(|path| super::super::windows_administrator::entry(path).ok())
+        .ok_or(Some(ErrorKind::NotFound))?;
+    let metadata = found.metadata().map_err(|error| Some(error.kind()))?;
+    let is = |attribute: FILE_FLAGS_AND_ATTRIBUTES| metadata.file_attributes() & attribute.0 != 0;
+    let folder = is(FILE_ATTRIBUTE_DIRECTORY);
+    match awaited {
+        // Itself, no link to one.
+        Awaited::EmptyFolder if folder && !is(FILE_ATTRIBUTE_REPARSE_POINT) => Ok(()),
+        Awaited::EmptyFolder => Err(Some(ErrorKind::NotADirectory)),
+        Awaited::File(expected) => {
+            let found = super::super::platform().file_identity(&found);
+            if !folder && found.is_ok_and(|found| found == *expected) {
+                Ok(())
+            } else {
+                Err(Some(ErrorKind::InvalidData))
+            }
+        }
+        Awaited::Named { .. } => Err(None),
+    }
+}
+
+fn named(awaited: &Awaited, given: &PCWSTR) -> Result<(), Option<ErrorKind>> {
+    use std::os::windows::ffi::OsStringExt;
+    if given.is_null() {
+        return Ok(());
+    }
+    // SAFETY: Windows passes a string that lives for the call.
+    let given = OsString::from_wide(unsafe { given.as_wide() });
+    match awaited {
+        Awaited::Named { name, .. } if given.is_empty() || *name == given => Ok(()),
+        _ => Err(None),
+    }
 }
 
 #[implement(IFileOperationProgressSink)]
@@ -143,6 +294,25 @@ pub(super) struct Sink(pub(super) Arc<Mutex<Receipt>>);
 impl Sink_Impl {
     fn receipt(&self) -> MutexGuard<'_, Receipt> {
         locked(&self.0)
+    }
+
+    /// Waits out a pause, telling meanwhile that Windows is not at fault. False once cancelled.
+    fn proceeds(&self) -> bool {
+        let Some(control) = self.receipt().control.clone() else {
+            return true;
+        };
+        control.proceeds(&mut || self.receipt().heard = Some(Instant::now()))
+    }
+
+    fn begins(
+        &self,
+        change: Change,
+        known: impl FnOnce(&Awaited) -> Result<(), Option<ErrorKind>>,
+    ) -> windows::core::Result<()> {
+        if !self.proceeds() {
+            return Err(Error::from_hresult(E_ABORT));
+        }
+        self.receipt().announce(change, known)
     }
 }
 
@@ -154,8 +324,13 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
     fn FinishOperations(&self, _: HRESULT) -> windows::core::Result<()> {
         Ok(())
     }
-    fn PreRenameItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
-        self.receipt().announce(Change::Rename)
+    fn PreRenameItem(
+        &self,
+        _: u32,
+        _: Ref<IShellItem>,
+        name: &PCWSTR,
+    ) -> windows::core::Result<()> {
+        self.begins(Change::Rename, |awaited| named(awaited, name))
     }
     fn PostRenameItem(
         &self,
@@ -165,7 +340,8 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         result: HRESULT,
         item: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
-        self.receipt().finish(Change::Rename, result, item);
+        let name = item.as_ref().and_then(file_name);
+        self.receipt().finish(Change::Rename, result, name);
         Ok(())
     }
     fn PreMoveItem(
@@ -193,9 +369,9 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         _: u32,
         _: Ref<IShellItem>,
         _: Ref<IShellItem>,
-        _: &PCWSTR,
+        name: &PCWSTR,
     ) -> windows::core::Result<()> {
-        self.receipt().announce(Change::Copy)
+        self.begins(Change::Copy, |awaited| named(awaited, name))
     }
     fn PostCopyItem(
         &self,
@@ -206,12 +382,15 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         result: HRESULT,
         item: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
-        self.receipt().finish(Change::Copy, result, item);
+        let name = item.as_ref().and_then(file_name);
+        self.receipt().finish(Change::Copy, result, name);
         Ok(())
     }
     fn PreDeleteItem(&self, _: u32, item: Ref<IShellItem>) -> windows::core::Result<()> {
-        let folder = item.as_ref().is_some_and(is_folder);
-        self.receipt().announce_removal(folder)
+        let path = item.as_ref().and_then(path);
+        self.begins(Change::Remove, |awaited| {
+            removable(awaited, path.as_deref())
+        })
     }
     fn PostDeleteItem(
         &self,
@@ -220,12 +399,11 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         result: HRESULT,
         _: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
-        self.receipt()
-            .finish(Change::Remove, result, Ref::default());
+        self.receipt().finish(Change::Remove, result, None);
         Ok(())
     }
-    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, _: &PCWSTR) -> windows::core::Result<()> {
-        self.receipt().announce(Change::New)
+    fn PreNewItem(&self, _: u32, _: Ref<IShellItem>, name: &PCWSTR) -> windows::core::Result<()> {
+        self.begins(Change::New, |awaited| named(awaited, name))
     }
     fn PostNewItem(
         &self,
@@ -237,12 +415,13 @@ impl IFileOperationProgressSink_Impl for Sink_Impl {
         result: HRESULT,
         item: Ref<IShellItem>,
     ) -> windows::core::Result<()> {
-        self.receipt().finish(Change::New, result, item);
+        let name = item.as_ref().and_then(file_name);
+        self.receipt().finish(Change::New, result, name);
         Ok(())
     }
-    fn UpdateProgress(&self, _: u32, _: u32) -> windows::core::Result<()> {
-        self.receipt().heard = Some(Instant::now());
-        Ok(())
+    fn UpdateProgress(&self, total: u32, done: u32) -> windows::core::Result<()> {
+        let cancelled = !self.proceeds();
+        self.receipt().progress(total, done, cancelled)
     }
     fn ResetTimer(&self) -> windows::core::Result<()> {
         Ok(())

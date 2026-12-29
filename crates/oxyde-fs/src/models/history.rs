@@ -93,6 +93,8 @@ pub struct HistoryOperation<'a> {
     transaction: Transaction,
     direction: Direction,
     completed: bool,
+    /// What an Undo stopped midway leaves to undo.
+    left: Option<crate::models::TransactionDetails>,
 }
 
 impl HistoryOperation<'_> {
@@ -107,6 +109,17 @@ impl HistoryOperation<'_> {
     pub(crate) fn complete_with_details(mut self, details: crate::models::TransactionDetails) {
         self.transaction.details = details;
         self.completed = true;
+    }
+
+    /// Ends an Undo that Redo does not take back.
+    pub(crate) fn complete_for_good(mut self) {
+        self.transaction.reach = HistoryReach::UndoOnly;
+        self.completed = true;
+    }
+
+    /// Ends an Undo stopped midway: the entry stays for what is `left` to undo.
+    pub(crate) fn leave(mut self, left: crate::models::TransactionDetails) {
+        self.left = Some(left);
     }
 }
 
@@ -134,6 +147,12 @@ impl Drop for HistoryOperation<'_> {
                             data.history.undo_stack.push(self.transaction.clone());
                         }
                     }
+                }
+                if let (Some(left), Some(entry)) =
+                    (self.left.take(), data.history.undo_stack.last_mut())
+                {
+                    entry.details = left;
+                    entry.reach = HistoryReach::UndoOnly;
                 }
                 // New actions invalidate redo only after the reserved action finishes.
                 for transaction in std::mem::take(&mut data.pending) {
@@ -264,6 +283,7 @@ impl HistoryManager {
                 transaction,
                 direction,
                 completed: false,
+                left: None,
             }
         }))
     }
@@ -359,6 +379,7 @@ mod tests {
                 renamed_item_identity: None,
                 moved_directory_identities: None,
                 new_folder_identity: None,
+                undo_left: Vec::new(),
                 moved_file_identities: None,
                 copied_directory_identities: None,
                 copied_file_identities: None,

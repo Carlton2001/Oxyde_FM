@@ -154,15 +154,24 @@ impl SelectedLink {
     pub fn remove(&self) -> io::Result<()> {
         self.link.remove_from(&self.parent.file)
     }
+    /// Whether nothing has its name any more in its held folder.
+    pub fn gone(&self) -> bool {
+        super::copied_source::gone(&self.parent.file, self.path())
+    }
     /// Confirm through the held parent that the same link still has the same target.
     pub fn verify(&self) -> io::Result<()> {
+        self.proof().map(drop)
+    }
+    /// The link itself, confirmed as `verify` does.
+    pub fn proof(&self) -> io::Result<File> {
         let current = platform()
             .track_source_item(&self.parent.file, self.path())
             .map_err(|error| match error.kind() {
                 io::ErrorKind::NotFound => SourceSelectionFailure::changed(self.path()),
                 _ => error,
             })?;
-        self.link.matches(&current)
+        self.link.matches(&current)?;
+        Ok(current)
     }
     /// Move this same link into the held destination parent and return it.
     pub fn move_to(&self, parent: &File, destination: &Path, replace: bool) -> io::Result<File> {

@@ -20,6 +20,11 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
         };
         return (message, failure.detail.clone());
     }
+    if let CommandError::HistoryCopy(failure) = error {
+        if failure.issue == oxyde_core::models::error::HistoryCopyIssue::OnlyCopy {
+            return (Message::UndoCopyLast, failure.path.clone());
+        }
+    }
     if let CommandError::HistoryUndoRecovery(failure) = error {
         return (Message::UndoRecoveryIncomplete, failure.locations.clone());
     }
@@ -84,7 +89,9 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
             oxyde_core::models::error::HistoryCopyIssue::SourceChanged => {
                 Message::RedoCopySourceChanged
             }
-            oxyde_core::models::error::HistoryCopyIssue::Unverified => Message::RedoCopyUnverified,
+            // An Undo's, which tells its own.
+            oxyde_core::models::error::HistoryCopyIssue::Unverified
+            | oxyde_core::models::error::HistoryCopyIssue::OnlyCopy => Message::RedoCopyUnverified,
         };
         (message, failure.path.clone())
     } else {

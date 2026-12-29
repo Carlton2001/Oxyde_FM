@@ -1,7 +1,7 @@
 //! Retain a copy destination before planning, and bind every child creation.
 use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
-use crate::platform::platform;
+use crate::platform::{platform, Administrator, AdministratorError};
 use std::{
     collections::HashMap,
     fs::File,
@@ -253,6 +253,45 @@ impl DestinationTree {
             .insert(path.to_path_buf(), Arc::new(KeptFile::new(file, handle)));
         created(path);
         Ok(())
+    }
+
+    /// As `ensure_directory`, or `reserve_copy_directory` for a `new` one, where only the
+    /// administrator `side` creates folders. Whether it created this one.
+    pub(super) fn administered_directory(
+        &self,
+        side: &dyn Administrator,
+        path: &Path,
+        new: bool,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        created: &mut dyn FnMut(&Path),
+    ) -> Result<bool, AdministratorError> {
+        let taken = || io::Error::from(io::ErrorKind::AlreadyExists);
+        let parents = self.file_parents(path, checkpoint, created)?;
+        match platform().track_source_item(parents.directory(), path) {
+            Ok(_) if new => return Err(taken().into()),
+            Ok(_) => {
+                self.ensure_directory(path, checkpoint, created)?;
+                return Ok(false);
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        let handle = self.room.keep()?;
+        let made = side.create_folder(path)?;
+        if made.file_name() != path.file_name() {
+            // The name was taken meanwhile: the system gave a number to the new folder.
+            if let Err(error) = side.remove_empty_folder(&made) {
+                log::warn!("{} was left: {error}", made.display());
+            }
+            return Err(taken().into());
+        }
+        let file = platform().track_operation_directory(parents.directory(), path)?;
+        self.directories
+            .lock()
+            .unwrap()
+            .insert(path.to_path_buf(), Arc::new(KeptFile::new(file, handle)));
+        created(path);
+        Ok(true)
     }
 
     pub fn file_parents(

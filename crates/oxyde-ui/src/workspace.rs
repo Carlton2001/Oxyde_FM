@@ -222,9 +222,10 @@ pub struct TabState {
     pub denied_folder: Option<String>,
     /// There, the system can ask for an administrator.
     pub administrator_reach: bool,
-    /// Its listed subfolders whose permissions refuse the user's writes: drops onto them
-    /// are refused.
+    /// Its listed subfolders whose permissions refuse the user's writes.
     pub denied_subfolders: std::sync::Arc<std::collections::HashSet<String>>,
+    /// Those the system can ask for an administrator in: the others take no drop.
+    pub reachable_subfolders: std::sync::Arc<std::collections::HashSet<String>>,
     /// Its entries the user may not rename or remove (others' files in `/tmp`).
     pub undeletable_entries: std::sync::Arc<std::collections::HashSet<String>>,
     pub(crate) subfolder_checks: crate::app::subfolder_checks::SubfolderChecks,

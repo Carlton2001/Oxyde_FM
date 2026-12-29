@@ -75,6 +75,7 @@ A crash, kill or power loss leaves partial files. `systems::staging_journal` not
 - The date is taken again once verified, as a native copy applies the source's date. A move removes its source only after that.
 - The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes.
 - At start, a lockable note belongs to a dead process. If the file is still the one created, it is removed and a notification names the folders; otherwise it is left and logged. Empty notes are removed silently.
+- A partial file in a folder closed to the user can only be named (`Recovered::closed`): each start does so until it is gone or written, for 90 days at most. Once named it is never removed, even if the folder opens: the user may have completed it. On Windows the system removes it itself when Oxyde ends.
 - Staging folders of earlier versions (`.oxyde-copy-`…) are recovered the same way. Only the application and its workers write notes. Nothing is resumed.
 
 Limits:
@@ -99,6 +100,7 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 - One question shows at a time, all operations included. The other workers of a Turbo copy go on meanwhile. The duration leaves the wait out, and the operation shows "Waiting for an answer".
 - Asked only when the interface queued the transfer (`FileOperation::asking_about_failures`), its retries included. Nobody answers a Redo, a history check or a benchmark: a failure stops them. So does one in a transfer to or from an archive, complete or refused.
 - Never asked, the operation stops at once: a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities.
+- Where an administrator could do it, the dialog offers [Continue](administrator.md#copies-and-moves) instead of Retry, and the target folder that denies writes is asked about too.
 - Asked without Retry, which could not succeed: a special file, a kind of [link](links.md) that cannot be made again, a link going to a volume that holds none. Alone, such an item is refused at once.
 - A file over 4 GiB on FAT is answered as a full disk by the system: `Platform::largest_file` tells it apart, and only that file is asked about. A name the target refuses, such as `a:b` on FAT, is an invalid argument for Linux: `failures.rs::refused_name` words it.
 - A folder that cannot be listed or created counts as one item, with what it holds. A selected item alone is retried or cancelled, not skipped.

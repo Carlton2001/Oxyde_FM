@@ -216,6 +216,7 @@ impl TabState {
     pub(crate) fn forget_subfolders(&mut self) {
         self.subfolder_checks = Default::default();
         self.denied_subfolders = Default::default();
+        self.reachable_subfolders = Default::default();
         self.undeletable_entries = Default::default();
     }
 }
@@ -266,6 +267,10 @@ impl OxydeApp {
                 checks.due = Some(Arc::new(complete_later(tab_id.to_owned(), wait, cx)));
             }
         }
+        let reachable = match complete {
+            true => Default::default(),
+            false => tab.reachable_subfolders.clone(),
+        };
         let files = tab.files.clone();
         let tab_id = tab_id.to_owned();
         cx.spawn(async move |this, cx| {
@@ -304,16 +309,34 @@ impl OxydeApp {
                     let answer = tokio::task::spawn_blocking(move || {
                         let platform = crate::platform::platform();
                         let folder = std::path::Path::new(&listed);
+                        let mut reachable = HashSet::clone(&reachable);
                         for some in subfolders.chunks(ASKED_AT_ONCE) {
                             if stopped.load(Ordering::Relaxed) {
                                 break;
                             }
-                            denied.extend(platform.denied_subfolders(folder, some.to_vec()));
+                            let refused = platform.denied_subfolders(folder, some.to_vec());
+                            reachable.extend(
+                                refused
+                                    .iter()
+                                    .filter(|_| !server)
+                                    .filter(|path| {
+                                        let folder = std::path::Path::new(path);
+                                        platform.administrator_reach(
+                                            crate::platform::ProtectedChange::AddFile { folder },
+                                        )
+                                    })
+                                    .cloned(),
+                            );
+                            denied.extend(refused);
                         }
                         let undeletable = platform.undeletable_entries(folder);
-                        (denied, undeletable.into_iter().collect::<HashSet<_>>())
+                        (
+                            denied,
+                            reachable,
+                            undeletable.into_iter().collect::<HashSet<_>>(),
+                        )
                     });
-                    let Ok((denied, undeletable)) = answer.await else {
+                    let Ok((denied, reachable, undeletable)) = answer.await else {
                         return false;
                     };
                     let _ = this.update(&mut writes_cx, |this, cx| {
@@ -321,9 +344,11 @@ impl OxydeApp {
                             return;
                         };
                         if *tab.denied_subfolders != denied
+                            || *tab.reachable_subfolders != reachable
                             || *tab.undeletable_entries != undeletable
                         {
                             tab.denied_subfolders = Arc::new(denied);
+                            tab.reachable_subfolders = Arc::new(reachable);
                             tab.undeletable_entries = Arc::new(undeletable);
                             // The toolbar reflects the selection's actions.
                             cx.notify();

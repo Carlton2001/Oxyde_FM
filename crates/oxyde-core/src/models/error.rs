@@ -653,6 +653,8 @@ impl std::error::Error for HistoryIdentityFailure {}
 pub enum HistoryCopyIssue {
     SourceChanged,
     Unverified,
+    /// Undo would remove the last one: the source is gone.
+    OnlyCopy,
 }
 
 #[derive(Clone, Debug)]
@@ -665,6 +667,7 @@ impl fmt::Display for HistoryCopyFailure {
         let reason = match self.issue {
             HistoryCopyIssue::SourceChanged => "Redo copy source changed since the operation",
             HistoryCopyIssue::Unverified => "Redo copy journal has no verified hash for source",
+            HistoryCopyIssue::OnlyCopy => "The source is gone, this copy is the last one",
         };
         write!(f, "{reason}: {}", self.path)
     }

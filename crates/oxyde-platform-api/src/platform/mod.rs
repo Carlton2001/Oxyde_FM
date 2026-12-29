@@ -1,7 +1,10 @@
 mod administrator;
 pub mod file_drag;
 mod file_names;
-pub use administrator::{Administrator, AdministratorError, ProtectedChange};
+pub use administrator::{
+    Administrator, AdministratorError, BatchControl, BatchOutcome, ProtectedChange, ProtectedCopy,
+    ProtectedRemoval,
+};
 pub use file_drag::{
     DropStaging, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop,
     StreamedFiles,
@@ -1023,6 +1026,11 @@ pub trait Platform: Send + Sync {
         parent: &std::fs::File,
         path: &std::path::Path,
     ) -> std::io::Result<std::fs::File>;
+    /// Whether this child is removed, its name staying until the last program that holds it lets
+    /// it go, as on Windows.
+    fn awaits_removal(&self, _parent: &std::fs::File, _path: &std::path::Path) -> bool {
+        false
+    }
     /// Read/list an ordinary source directory, preventing its rename on Windows.
     fn open_source_directory(
         &self,

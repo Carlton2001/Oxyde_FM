@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::platform::platform;
 use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriority};
 
+mod agreement;
 pub mod archives;
 mod copy;
 mod decisions;
@@ -162,6 +163,8 @@ pub struct FileOperation {
     execution_started: bool,
     /// Asks about the items that fail, when somebody answers.
     questions: Arc<questions::Questions>,
+    /// The administrator it acts as where the user may not write, once they agreed.
+    agreement: Arc<agreement::Agreement>,
     /// What the transfer went on without.
     left_out: left_out::LeftOut,
     /// For a retry, the folder each source goes in, from the destination.
@@ -266,6 +269,7 @@ impl FileOperation {
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
             questions: self.questions.clone(),
+            agreement: self.agreement.clone(),
             left_out: Default::default(),
             folders: HashMap::new(),
             unrecorded: self.unrecorded,
@@ -352,6 +356,7 @@ impl FileOperation {
             resume_requested: false,
             execution_started: false,
             questions: Default::default(),
+            agreement: Default::default(),
             left_out: Default::default(),
             folders: HashMap::new(),
             unrecorded: false,
@@ -393,6 +398,12 @@ impl FileOperation {
     /// A copy or a move without anybody to answer stops at the first.
     pub fn asking_about_failures(self) -> Self {
         self.questions.attend(true);
+        self
+    }
+
+    /// Never asks to act as administrator: what the user's rights refuse fails.
+    pub fn with_the_users_rights(mut self) -> Self {
+        self.agreement = Arc::new(agreement::Agreement::none());
         self
     }
 

@@ -6,6 +6,7 @@ use super::super::{FileOperation, FileOperationManager};
 use crate::models::transaction::{
     HistoryDirectoryIdentity, HistoryFileIdentity, HistoryRenamedDirectory,
 };
+use crate::platform::ProtectedChange;
 use crate::systems::given_names::GivenNames;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -47,6 +48,17 @@ fn moves_by_items(error: &std::io::Error) -> bool {
         )
 }
 
+/// Whether only an administrator could take the folder away or put it there: its items are
+/// copied, and belong to whoever creates them.
+fn closed(error: &std::io::Error, folder: &WholeFolder, failures: &Failures) -> bool {
+    let added = folder.destination.parent();
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        && (added.is_some_and(|folder| failures.closed(ProtectedChange::AddFolder { folder }))
+            || failures.closed(ProtectedChange::Remove {
+                item: &folder.source,
+            }))
+}
+
 impl FileOperationManager {
     /// Renames the folders planned whole. Returns those left in place.
     pub(super) fn move_whole_directories(
@@ -60,7 +72,7 @@ impl FileOperationManager {
         for folder in folders {
             Self::archive_checkpoint(op)?;
             loop {
-                match Self::move_whole_directory(op, folder) {
+                match Self::move_whole_directory(op, folder, failures) {
                     Ok(true) => {
                         processed_files.fetch_add(1, Ordering::Relaxed);
                     }
@@ -82,6 +94,7 @@ impl FileOperationManager {
                             size: 0,
                             others: failures.several(),
                             refusal,
+                            change: None,
                         };
                         if failures.decide(failure, &|| false)? == Next::Again {
                             folder.select_again();
@@ -100,6 +113,7 @@ impl FileOperationManager {
     fn move_whole_directory(
         op: &Arc<Mutex<FileOperation>>,
         folder: &WholeFolder,
+        failures: &Failures,
     ) -> Result<bool, Refusal> {
         let WholeFolder {
             source,
@@ -125,7 +139,7 @@ impl FileOperationManager {
                 let message = error.to_string();
                 return Err(Refusal::new(error, message));
             }
-            Err(error) if moves_by_items(&error) => {
+            Err(error) if moves_by_items(&error) || closed(&error, folder, failures) => {
                 log::info!("{} moves item by item: {error}", source.display());
                 return Ok(false);
             }

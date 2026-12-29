@@ -139,7 +139,7 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         if self.active_location_is_virtual()
-            || self.refuses_names(&self.state.active_pane_id, &path)
+            || self.refuses_changes(&self.state.active_pane_id, &path)
         {
             return;
         }

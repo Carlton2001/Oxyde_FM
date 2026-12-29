@@ -1,6 +1,5 @@
 //! The same operation in the same surrogate process, without elevation: no prompt.
 use super::*;
-use oxyde_platform_api::systems::path_parents::HeldParents;
 use std::fs;
 use windows::Win32::System::Com::CoCreateInstance;
 use windows::Win32::UI::Shell::FileOperation;
@@ -343,6 +342,216 @@ fn a_folder_the_user_could_make_a_link_is_out_of_reach() {
     }
 }
 
+fn copies(root: &Path, names: &[&str]) -> Vec<ProtectedCopy> {
+    let copy = |name: &&str| {
+        let source = root.join("sources").join(name);
+        fs::create_dir_all(source.parent().unwrap()).unwrap();
+        fs::write(&source, name.as_bytes()).unwrap();
+        ProtectedCopy {
+            private: false,
+            file: Arc::new(fs::File::open(&source).unwrap()),
+            source: super::super::windows_final_path::canonicalize(&source).unwrap(),
+            path: root.join("made").join(name),
+        }
+    };
+    fs::create_dir_all(root.join("made/below")).unwrap();
+    names.iter().map(copy).collect()
+}
+
+fn done(outcomes: &[BatchOutcome]) -> Vec<bool> {
+    let done = |outcome: &BatchOutcome| matches!(outcome, BatchOutcome::Done(_));
+    outcomes.iter().map(done).collect()
+}
+
+#[test]
+fn a_batch_copies_each_file_and_tells_the_names_it_gave() {
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let files = copies(root.path(), &["a.txt", "Été.lnk", "c.txt", "below/a.txt"]);
+    fs::write(root.path().join("made/c.txt"), b"kept").unwrap();
+    let control = Arc::new(BatchControl::default());
+    let outcomes = side.copy_files(files.clone(), &control);
+    assert_eq!(done(&outcomes), [true; 4], "{outcomes:?}");
+    for (outcome, copy) in outcomes.iter().zip(&files) {
+        let BatchOutcome::Done(made) = outcome else {
+            unreachable!()
+        };
+        assert_eq!(fs::read(made).unwrap(), fs::read(&copy.source).unwrap());
+        assert_eq!(*made == copy.path, !copy.path.ends_with("made/c.txt"));
+        let modified = |path: &Path| fs::metadata(path).unwrap().modified().unwrap();
+        assert_eq!(modified(made), modified(&copy.source));
+    }
+    assert_eq!(fs::read(root.path().join("made/c.txt")).unwrap(), b"kept");
+    let written: u64 = files
+        .iter()
+        .map(|it| it.file.metadata().unwrap().len())
+        .sum();
+    assert_eq!(
+        control.bytes.load(std::sync::atomic::Ordering::Relaxed),
+        written
+    );
+}
+
+#[test]
+fn a_refusal_in_a_batch_leaves_the_next_ones_out_and_the_operation_serves_again() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let mut files = copies(root.path(), &["a.txt", "b.txt", "c.txt"]);
+    let folder = root.path().join("missing");
+    files[1].path = folder.join("b.txt");
+    let control = Arc::new(BatchControl::default());
+    let outcomes = side.copy_files(files.clone(), &control);
+    assert_eq!(done(&outcomes), [true, false, false], "{outcomes:?}");
+    assert!(
+        matches!(outcomes[1], BatchOutcome::Failed(_)),
+        "{outcomes:?}"
+    );
+    assert!(
+        matches!(outcomes[2], BatchOutcome::NotReached),
+        "{outcomes:?}"
+    );
+    // One held by a program that could write in it.
+    files.remove(0);
+    let writer = fs::OpenOptions::new()
+        .write(true)
+        .share_mode(7)
+        .open(&files[1].source)
+        .unwrap();
+    fs::create_dir(&folder).unwrap();
+    let outcomes = side.copy_files(files.clone(), &control);
+    assert_eq!(done(&outcomes), [true, false], "{outcomes:?}");
+    drop(writer);
+    let outcomes = side.copy_files(files.split_off(1), &control);
+    assert_eq!(done(&outcomes), [true], "{outcomes:?}");
+}
+
+#[test]
+fn a_cancelled_batch_begins_nothing_more_and_the_operation_still_serves() {
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let files = copies(root.path(), &["a.txt", "b.txt"]);
+    let control = Arc::new(BatchControl::default());
+    control
+        .cancel
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let outcomes = side.copy_files(files.clone(), &control);
+    let left = |outcome: &BatchOutcome| matches!(outcome, BatchOutcome::NotReached);
+    assert!(outcomes.iter().all(left), "{outcomes:?}");
+    assert_eq!(names(&root.path().join("made")), ["below"]);
+    let outcomes = side.copy_files(files, &Arc::new(BatchControl::default()));
+    assert_eq!(done(&outcomes), [true, true], "{outcomes:?}");
+}
+
+#[test]
+fn a_paused_batch_waits_without_being_given_up() {
+    let root = tempfile::tempdir().unwrap();
+    let mut side = unelevated();
+    side.patience = Duration::from_millis(300);
+    let files = copies(root.path(), &["a.txt"]);
+    let control = Arc::new(BatchControl::default());
+    let pause = control.pause.clone();
+    pause.store(true, std::sync::atomic::Ordering::Relaxed);
+    let resumed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(900));
+        pause.store(false, std::sync::atomic::Ordering::Relaxed);
+    });
+    let outcomes = side.copy_files(files, &control);
+    assert_eq!(done(&outcomes), [true], "{outcomes:?}");
+    resumed.join().unwrap();
+}
+
+#[test]
+fn a_file_is_removed_only_when_it_is_the_one_proved() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let control = Arc::new(BatchControl::default());
+    let removal = |name: &str| {
+        let path = root.path().join(name);
+        fs::write(&path, name).unwrap();
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1 | 4)
+            .open(&path)
+            .unwrap();
+        let metadata = file.metadata().unwrap();
+        ProtectedRemoval {
+            path,
+            checked: Some((metadata.len(), metadata.modified().unwrap())),
+            file: Arc::new(file),
+        }
+    };
+    let files = vec![removal("a.txt"), removal("b.txt")];
+    let outcomes = side.remove_files(files, &control);
+    assert_eq!(done(&outcomes), [true, true], "{outcomes:?}");
+    assert!(names(root.path()).is_empty());
+    let (mut other, last) = (removal("c.txt"), removal("d.txt"));
+    other.path = root.path().join("d.txt");
+    let outcomes = side.remove_files(vec![other, last], &control);
+    assert_eq!(done(&outcomes), [false, false], "{outcomes:?}");
+    assert_eq!(names(root.path()), ["c.txt", "d.txt"]);
+    // Nor one written since it was checked, or by a program that holds it.
+    let written = removal("e.txt");
+    fs::write(&written.path, "e.txt and more").unwrap_err();
+    let mut writer = fs::OpenOptions::new();
+    let (path, checked) = (written.path.clone(), written.checked);
+    drop(written);
+    let writer = writer.write(true).share_mode(7).open(&path).unwrap();
+    let again = || ProtectedRemoval {
+        file: Arc::new(entry(&path).unwrap()),
+        path: path.clone(),
+        checked,
+    };
+    assert_eq!(done(&side.remove_files(vec![again()], &control)), [false]);
+    drop(writer);
+    fs::write(&path, "e.txt and more").unwrap();
+    assert_eq!(done(&side.remove_files(vec![again()], &control)), [false]);
+    assert!(path.exists());
+    fs::remove_file(&path).unwrap();
+    // Nor a folder.
+    let folder = root.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    let held = Arc::new(entry(&folder).unwrap());
+    let outcomes = side.remove_files(
+        vec![ProtectedRemoval {
+            path: folder.clone(),
+            file: held,
+            checked: None,
+        }],
+        &control,
+    );
+    assert_eq!(done(&outcomes), [false], "{outcomes:?}");
+    assert!(folder.is_dir());
+}
+
+#[test]
+fn a_replacement_takes_the_name_of_the_file_before() {
+    let root = tempfile::tempdir().unwrap();
+    let side = unelevated();
+    let (new, old) = (root.path().join(".a.tmp"), root.path().join("a.txt"));
+    fs::write(&new, b"new").unwrap();
+    fs::write(&old, b"old").unwrap();
+    let mut permissions = fs::metadata(&old).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&old, permissions).unwrap();
+    side.replace_file(&new, &old).unwrap();
+    assert_eq!(fs::read(&old).unwrap(), b"new");
+    assert_eq!(names(root.path()), ["a.txt"]);
+    // Refused, both stay.
+    fs::write(&new, b"newer").unwrap();
+    use std::os::windows::fs::OpenOptionsExt;
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(1)
+        .open(&old)
+        .unwrap();
+    side.replace_file(&new, &old).unwrap_err();
+    drop(held);
+    assert_eq!(fs::read(&old).unwrap(), b"new");
+    assert_eq!(fs::read(&new).unwrap(), b"newer");
+}
+
 /// Needs UAC, whose prompt it shows, and changes `OXYDE_ADMIN_TEST_FOLDER`, an empty folder of
 /// the administrators': run by hand, in Windows Sandbox or a virtual machine.
 #[test]
@@ -381,4 +590,33 @@ fn windows_changes_a_protected_folder_as_administrator() {
     let renamed = folder.join("other.htm");
     assert_eq!(side.rename(&page, &renamed, false).unwrap(), renamed);
     assert_eq!(names(&folder), ["copy.htm", "other.htm", "page_files"]);
+}
+
+/// Windows calls so when it cannot tell what it made: nothing says it is the item asked.
+#[test]
+fn a_copy_done_without_a_name_is_not_taken_for_the_one_asked() {
+    let path = Path::new(r"\\?\C:\folder\a.txt");
+    let receipt = Arc::new(Mutex::new(Receipt::default()));
+    let sink: IFileOperationProgressSink = Sink(receipt.clone()).into();
+    let awaited = vec![named(path, 1)];
+    let expected = sink::locked(&receipt).expect(Change::Copy, awaited, None);
+    expected.unwrap();
+    let name = HSTRING::from("a.txt");
+    unsafe {
+        sink.PreCopyItem(0, None, None, &name).unwrap();
+        sink.PostCopyItem(0, None, None, &name, windows::Win32::Foundation::S_OK, None)
+            .unwrap();
+    }
+    for numbered in [true, false] {
+        let mut told = sink::locked(&receipt);
+        let mut outcomes = told.outcomes(Some(Ok(())), &|_, name| given(path, name, numbered));
+        match outcomes.pop() {
+            Some(BatchOutcome::Failed(AdministratorError::Unnamed(asked))) if numbered => {
+                assert_eq!(asked, r"C:\folder\a.txt");
+            }
+            // Nothing else can bear the name then.
+            Some(BatchOutcome::Done(made)) if !numbered => assert_eq!(made, path),
+            other => panic!("{other:?}"),
+        }
+    }
 }

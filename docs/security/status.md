@@ -34,14 +34,15 @@ Both options are off by default.
 
 ## Changes as administrator
 
-In a folder the user may not write in, New folder, New file, Rename and their Undo and Redo can [continue as administrator](../architecture/files/administrator.md), after a question of Oxyde then the system's own.
+In a folder the user may not write in, New folder, New file, Rename, copies, moves and their Undo can [continue as administrator](../architecture/files/administrator.md), after a question of Oxyde then the system's own.
 
-- **Protection**: Oxyde stays without rights. Windows' own file operation or GVfs' daemon acts, told one path to create, rename or remove.
+- **Protection**: Oxyde stays without rights. Windows' own file operation or GVfs' daemon acts, told the paths to create, copy, rename or remove.
 - On Windows it also reads the file a new document is copied from, a template made with the user's rights. That file and its parents are held against any writing or replacement until the copy ends, and the copy is compared with it. On Linux Oxyde reads it and hands over its bytes.
-- The parents are held to the end of the change and the item's identity checked before it; the result is checked after it with the user's rights. A taken name is never replaced, and only an empty folder is removed, never a file nor a link.
+- The parents are held to the end of the change and the item's identity checked before it; the result is checked after it with the user's rights. A taken name is never replaced, and a removed folder is empty.
+- In a copy or a move, the elevated side is given sources that Oxyde holds and could read itself, and every copy is compared with its source. A file is removed only if it is still the one held, and replaced only on the user's decision, by a verified copy.
 - Windows is asked nothing for a folder the user could turn into a link in place, by its attributes or its rights.
 - Linux names to root only a folder whose every parent the user cannot change: elsewhere another program could put a link there meanwhile. Removable media, volumes `/etc/fstab` lets anyone mount and filesystems served by a program of the user are refused for the same reason.
-- The agreement serves one action, plus the first name of an item just created, typed in the same window within two minutes. Nothing is kept on disk, and there is no option to skip the question.
+- The agreement serves one action, or one whole transfer with the items it was started with, plus the first name of an item just created, typed in the same window within two minutes. Nothing is kept on disk, and there is no option to skip the question.
 - **Limit**: UAC is not a boundary against a program already running as the user, which could show the same prompt or drive Oxyde's window. polkit keeps its agreement a few minutes for Oxyde's process.
 - **Limit**: unsigned, Oxyde shows in UAC as an unknown publisher.
 
@@ -106,7 +107,7 @@ In a folder the user may not write in, New folder, New file, Rename and their Un
 | Area | Code |
 | --- | --- |
 | Confinement, launch | `windows_worker_sandbox.rs`, `windows_process_launch.rs`, the worker crates |
-| Changes as administrator | `windows_administrator.rs`, `linux_gio/administrator.rs`, `commands/administered.rs` |
+| Changes as administrator | `windows_administrator.rs`, `linux_gio/administrator.rs`, `commands/administered.rs`, `file_ops/agreement.rs`, `copy/administered.rs`, `administered_undo.rs` |
 | Budgets, pressure | `windows_worker_budget.rs`, `windows_resource_pressure.rs`, `crates/oxyde-ui/src/preview_budget.rs` |
 | Deletions | `windows_shell_delete*`, `file_ops/delete.rs`, `file_ops/execution.rs` |
 | Archives, recovery | `oxyde-archive`: `archive_io.rs`, `archive_encode.rs`, `native_commit.rs`, `archive_open_cache/recovery.rs`, `tar_fidelity.rs` |

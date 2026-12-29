@@ -453,10 +453,12 @@ path-error-server-no-answer = Der Server hat nicht rechtzeitig geantwortet. Vers
 undo-failed = Rückgängig machen fehlgeschlagen: { $detail }
 undo-copy-identity-changed = Dieses Element entspricht nicht mehr dem ursprünglich kopierten Objekt: { $detail }. Das Rückgängigmachen wurde zum Schutz Ihrer Dateien abgebrochen.
 undo-copy-unverified = Der Verlauf kann die Identität dieser Kopie nicht überprüfen: { $detail }. Ihre Dateien bleiben erhalten.
+undo-copy-last = Die Quelle ist nicht mehr vorhanden oder wurde geändert, diese Kopie ist die letzte: { $detail }. Sie bleibt erhalten.
 
 undo-overwrite-unavailable = Diese Kopie kann nicht rückgängig gemacht werden, da vorhandene Dateien ersetzt wurden.
 undo-archive-unavailable = Dieser Archivvorgang kann nicht rückgängig gemacht werden.
 undo-portable-unavailable = Übertragungen auf ein Telefon und Löschvorgänge darauf können nicht rückgängig gemacht werden.
+undo-closed-unavailable = Diese Übertragung kann nicht rückgängig gemacht werden: Sie enthält einen Ordner, den nur noch ein Administrator öffnen kann.
 
 redo-failed = Wiederholen fehlgeschlagen: { $detail }
 redo-copy-source-changed = Die Quelle wurde seit dem Kopieren geändert: { $detail }. Das Wiederholen wurde zum Schutz Ihrer Dateien abgebrochen.
@@ -1642,6 +1644,10 @@ interrupted-output-removed = { $count ->
     [one] Teildatei eines unterbrochenen Vorgangs in { $detail } entfernt
    *[other] { $number } Teildateien unterbrochener Vorgänge in { $detail } entfernt
 }
+interrupted-output-closed = { $count ->
+    [one] Eine Teildatei ist zurückgeblieben und muss als Administrator entfernt werden: { $detail }
+   *[other] { $number } Teildateien sind zurückgeblieben und müssen als Administrator entfernt werden: { $detail }
+}
 archive-recovery-notice = Aufbewahrte Dateien
 archive-recovery-completed = Die Aktion wurde abgeschlossen, aber einige Dateien oder Ordner wurden behalten. Prüfen Sie diese Speicherorte, bevor Sie sie löschen: { $locations }
 archive-recovery-stopped = Die Aktion wurde nicht abgeschlossen. Einige Dateien oder Ordner wurden behalten, einschließlich bereits veröffentlichter Ergebnisse. Prüfen Sie diese Speicherorte, bevor Sie es erneut versuchen: { $locations }
@@ -1827,12 +1833,17 @@ administrator-new-file = Zum Erstellen einer Datei sind hier Administratorrechte
 administrator-undo-rename = Um „{ $name }“ den vorherigen Namen zurückzugeben, sind Administratorrechte erforderlich.
 administrator-undo-new-folder = Um das Erstellen von „{ $name }“ rückgängig zu machen, sind Administratorrechte erforderlich.
 administrator-redo-new-folder = Um „{ $name }“ erneut zu erstellen, sind Administratorrechte erforderlich.
+administrator-undo-copy = Um dieses Kopieren rückgängig zu machen, sind Administratorrechte erforderlich.
+administrator-undo-move = Um dieses Verschieben rückgängig zu machen, sind Administratorrechte erforderlich.
 administrator-hint-windows = Wenn Sie fortfahren, bittet Windows um Ihre Zustimmung oder um das Passwort eines Administrators.
 administrator-hint-linux = Wenn Sie fortfahren, werden Sie möglicherweise nach dem Passwort eines Administrators gefragt.
 administrator-continue = Fortfahren
 administrator-unavailable = Die Administratorrechte konnten nicht erlangt werden.
 administrator-refused = Dieser Ort verweigert die Änderung, auch einem Administrator.
 administrator-lost = Die Aktion wurde unterbrochen. Prüfen Sie den Inhalt des Ordners, bevor Sie es erneut versuchen.
+administrator-unnamed = Windows hat nicht angegeben, welchen Namen dieses Element jetzt trägt. Es befindet sich möglicherweise hier: { $path }, oder unter diesem Namen mit einer Nummer.
+administrator-transfer-lost = Der Administratorprozess antwortet nicht mehr. Eine unvollständige Kopie dieses Elements kann im Ziel zurückbleiben.
+administrator-whole = Ihre Zustimmung gilt für den gesamten Vorgang.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

@@ -1,12 +1,18 @@
 //! Changes in folders the user may not write in, by Windows' own file operation run as
 //! administrator: an `IFileOperation` elevated once by UAC, held by one thread for as long as
-//! the `Administrator` lives. It is told what to create, rename or remove, by path; only its
-//! receipt for that very change counts. The one thing it reads is the user's file a new one is
-//! copied from, held meanwhile.
+//! the `Administrator` lives. It is told what to create, copy, rename or remove, by path, one
+//! change or a batch of one kind at a time; only its receipt for that very change counts. All it
+//! reads is the user's files it copies, held meanwhile.
 use super::windows_com::ComApartment;
-use super::{Administrator, AdministratorError, ProtectedChange};
-use sink::{Change, Receipt, Sink};
+use super::{
+    Administrator, AdministratorError, BatchControl, BatchOutcome, ProtectedChange, ProtectedCopy,
+    ProtectedRemoval,
+};
+use oxyde_platform_api::systems::path_parents::HeldParents;
+use sink::{Awaited, Change, Receipt, Sink};
 use source::HeldSource;
+use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
@@ -14,8 +20,8 @@ use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_TIMEOUT, HWND};
 use windows::Win32::Storage::FileSystem::{
     DELETE, FILE_ADD_FILE, FILE_ADD_SUBDIRECTORY, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_WRITE_ATTRIBUTES, WRITE_DAC,
-    WRITE_OWNER,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_WRITE_ATTRIBUTES, WRITE_DAC, WRITE_OWNER,
 };
 use windows::Win32::System::Com::{
     CoGetObject, BIND_OPTS, BIND_OPTS2, BIND_OPTS3, CLSCTX_LOCAL_SERVER,
@@ -65,6 +71,8 @@ fn refused(change: ProtectedChange<'_>) -> bool {
     match change {
         ProtectedChange::AddFile { folder } => denied(folder, FILE_ADD_FILE.0),
         ProtectedChange::AddFolder { folder } => denied(folder, FILE_ADD_SUBDIRECTORY.0),
+        // Its file operation makes none.
+        ProtectedChange::AddLink { .. } => false,
         ProtectedChange::Remove { item } => denied(item, DELETE.0),
         ProtectedChange::Rename { item } => {
             let right = match std::fs::symlink_metadata(item) {
@@ -90,18 +98,48 @@ fn replaceable(folder: &Path, change: ProtectedChange<'_>) -> bool {
             ProtectedChange::Rename { item } | ProtectedChange::Remove { item } => {
                 yields(item, &[DELETE.0, WRITE_DAC.0, WRITE_OWNER.0])
             }
-            ProtectedChange::AddFile { .. } | ProtectedChange::AddFolder { .. } => true,
+            ProtectedChange::AddFile { .. }
+            | ProtectedChange::AddFolder { .. }
+            | ProtectedChange::AddLink { .. } => true,
         }
 }
 
 fn denied(path: &Path, access: u32) -> bool {
+    open(path, access)
+        .is_err_and(|error| error.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32))
+}
+
+/// The entry itself, to read what it is.
+fn entry(path: &Path) -> std::io::Result<std::fs::File> {
+    open(path, FILE_READ_ATTRIBUTES.0)
+}
+
+fn open(path: &Path, access: u32) -> std::io::Result<std::fs::File> {
+    open_sharing(path, access, 7)
+}
+
+/// Holds the file to remove, closed to writers, if it still is as it was checked.
+fn guard(removal: &ProtectedRemoval) -> std::io::Result<std::fs::File> {
+    let shared = FILE_SHARE_READ.0 | FILE_SHARE_DELETE.0;
+    let file = open_sharing(
+        &removal.path,
+        super::windows_source_selection::READ_CONTENTS,
+        shared,
+    )?;
+    if removal.unchanged(&file.metadata()?) {
+        Ok(file)
+    } else {
+        Err(std::io::ErrorKind::InvalidData.into())
+    }
+}
+
+fn open_sharing(path: &Path, access: u32, shared: u32) -> std::io::Result<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .access_mode(access)
-        .share_mode(7)
+        .share_mode(shared)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
         .open(path)
-        .is_err_and(|error| error.raw_os_error() == Some(ERROR_ACCESS_DENIED.0 as i32))
 }
 
 /// Shows the UAC prompt over `owner` and waits for its answer.
@@ -133,6 +171,8 @@ type Job = Box<dyn FnOnce(&Session) + Send>;
 struct Elevated {
     jobs: Mutex<mpsc::Sender<Job>>,
     receipt: Arc<Mutex<Receipt>>,
+    /// One batch at a time: they share the receipt.
+    turn: Mutex<()>,
     patience: Duration,
 }
 
@@ -192,6 +232,7 @@ impl Elevated {
         Ok(Self {
             jobs: Mutex::new(jobs),
             receipt,
+            turn: Mutex::new(()),
             patience: CHANGE_PATIENCE,
         })
     }
@@ -238,11 +279,103 @@ impl Elevated {
         numbered: bool,
         queue: impl FnOnce(&IFileOperation) -> Result<(), AdministratorError> + Send + 'static,
     ) -> Result<PathBuf, AdministratorError> {
-        let named = self.run(move |session| session.perform(change, numbered, queue))?;
-        Ok(match named {
-            Some(name) => path.with_file_name(name),
-            None => path.to_path_buf(),
-        })
+        let awaited = match change {
+            Change::Remove => Awaited::EmptyFolder,
+            _ => named(path, 0),
+        };
+        let batch = Batch {
+            change,
+            numbered,
+            control: None,
+            paths: vec![path.to_path_buf()],
+            awaited: vec![awaited],
+        };
+        let queue = Some(queue);
+        let mut queue = std::sync::Mutex::new(queue);
+        let outcomes = self.batch(batch, move |operation, _| {
+            let queue = queue.get_mut().unwrap_or_else(|error| error.into_inner());
+            queue.take().map_or(Ok(()), |queue| queue(operation))
+        });
+        match outcomes.into_iter().next() {
+            Some(BatchOutcome::Done(path)) => Ok(path),
+            Some(BatchOutcome::Failed(error)) => Err(error),
+            Some(BatchOutcome::NotReached) | None => {
+                Err(std::io::Error::other("The change was not begun").into())
+            }
+        }
+    }
+
+    /// Makes the changes of `batch` in order, `queue` preparing each by its index.
+    fn batch(
+        &self,
+        batch: Batch,
+        mut queue: impl FnMut(&IFileOperation, usize) -> Result<(), AdministratorError> + Send + 'static,
+    ) -> Vec<BatchOutcome> {
+        let Batch {
+            change,
+            numbered,
+            control,
+            paths,
+            awaited,
+        } = batch;
+        let length = paths.len();
+        let _turn = self.turn.lock().unwrap_or_else(|error| error.into_inner());
+        sink::locked(&self.receipt).forget();
+        let answered = self.run(move |session| {
+            sink::locked(&session.receipt).expect(change, awaited, control)?;
+            Ok(session.perform(numbered, length, &mut queue))
+        });
+        let (performed, refused) = match answered {
+            Ok((performed, refused)) => (Some(performed), refused),
+            Err(error) => (None, Some(error)),
+        };
+        let mut outcomes = sink::locked(&self.receipt).outcomes(performed, &|index, name| {
+            given(&paths[index], name, numbered)
+        });
+        follow_with(&mut outcomes, refused);
+        outcomes.resize_with(length, || BatchOutcome::NotReached);
+        outcomes
+    }
+}
+
+/// Where the item asked at `path` is, now that Windows gave it `name`. Without one, it may be
+/// `numbered`, and the item at `path` another program's.
+fn given(
+    path: &Path,
+    name: Option<OsString>,
+    numbered: bool,
+) -> Result<PathBuf, AdministratorError> {
+    match name {
+        Some(name) => Ok(path.with_file_name(name)),
+        None if !numbered => Ok(path.to_path_buf()),
+        None => {
+            let asked = oxyde_platform_api::platform::hardware_paths::plain_path(path);
+            Err(AdministratorError::Unnamed(asked.into_owned()))
+        }
+    }
+}
+
+/// `refused` is why the change after these ones was not asked, once they are all done.
+fn follow_with(outcomes: &mut Vec<BatchOutcome>, refused: Option<AdministratorError>) {
+    let done = |outcome: &BatchOutcome| matches!(outcome, BatchOutcome::Done(_));
+    if outcomes.iter().all(done) {
+        outcomes.extend(refused.map(BatchOutcome::Failed));
+    }
+}
+
+/// Changes of one kind, each with the path it creates, gives or removes.
+struct Batch {
+    change: Change,
+    numbered: bool,
+    control: Option<Arc<BatchControl>>,
+    paths: Vec<PathBuf>,
+    awaited: Vec<Awaited>,
+}
+
+fn named(path: &Path, size: u64) -> Awaited {
+    Awaited::Named {
+        name: path.file_name().map(OsString::from).unwrap_or_default(),
+        size,
     }
 }
 
@@ -271,19 +404,29 @@ impl Session {
         Ok(Self { operation, receipt })
     }
 
-    /// Runs the one change `queue` prepares, and returns the name Windows gave.
+    /// Runs the `length` changes `queue` prepares, up to the first it cannot, whose error comes
+    /// second.
     fn perform(
         &self,
-        change: Change,
         numbered: bool,
-        queue: impl FnOnce(&IFileOperation) -> Result<(), AdministratorError>,
-    ) -> Result<Option<std::ffi::OsString>, AdministratorError> {
-        sink::locked(&self.receipt).expect(change)?;
-        unsafe { self.operation.SetOperationFlags(flags(numbered)) }.map_err(errors::failure)?;
-        queue(&self.operation)?;
-        // Windows may answer that all went well with nothing done.
-        let performed = unsafe { self.operation.PerformOperations() };
-        sink::locked(&self.receipt).outcome(performed)
+        length: usize,
+        queue: &mut dyn FnMut(&IFileOperation, usize) -> Result<(), AdministratorError>,
+    ) -> (windows::core::Result<()>, Option<AdministratorError>) {
+        let mut ready = 0;
+        let mut refused = unsafe { self.operation.SetOperationFlags(flags(numbered)) }
+            .map_err(errors::failure)
+            .err();
+        while refused.is_none() && ready < length {
+            match queue(&self.operation, ready) {
+                Ok(()) => ready += 1,
+                Err(error) => refused = Some(error),
+            }
+        }
+        sink::locked(&self.receipt).shorten(ready);
+        if ready == 0 {
+            return (Ok(()), refused);
+        }
+        (unsafe { self.operation.PerformOperations() }, refused)
     }
 }
 
@@ -343,14 +486,11 @@ impl Administrator for Elevated {
         // Held by the change itself too, which outlives this call when it is given up.
         let contents = Arc::new(contents);
         let source = contents.clone();
-        let made = self.run(move |session| {
-            session.perform(Change::Copy, true, |operation| {
-                let folder = folder_item(&folder)?;
-                unsafe { operation.CopyItem(&item(source.path())?, &folder, &name, None) }
-                    .map_err(errors::failure)
-            })
+        let made = self.change(path, Change::Copy, true, move |operation| {
+            let folder = folder_item(&folder)?;
+            unsafe { operation.CopyItem(&item(source.path())?, &folder, &name, None) }
+                .map_err(errors::failure)
         })?;
-        let made = made.map_or_else(|| path.to_path_buf(), |name| path.with_file_name(name));
         contents.check_copy(&made)?;
         Ok(made)
     }
@@ -373,6 +513,127 @@ impl Administrator for Elevated {
         let folder = path.to_path_buf();
         self.change(path, Change::Remove, false, move |operation| {
             unsafe { operation.DeleteItem(&item(&folder)?, None) }.map_err(errors::failure)
+        })
+        .map(drop)
+    }
+
+    fn copy_files(
+        &self,
+        files: Vec<ProtectedCopy>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let length = files.len();
+        let mut held = Vec::with_capacity(length);
+        let mut refused = None;
+        let mut parents: HashMap<PathBuf, Arc<HeldParents>> = HashMap::new();
+        for copy in &files {
+            let mut hold = || -> Result<_, AdministratorError> {
+                let folder = copy.source.parent().unwrap_or(Path::new(""));
+                let parents = match parents.get(folder) {
+                    Some(parents) => parents.clone(),
+                    None => {
+                        let new = Arc::new(HeldParents::new(&copy.source)?);
+                        parents.insert(folder.to_path_buf(), new.clone());
+                        new
+                    }
+                };
+                let source = HeldSource::below(parents, &copy.source)?;
+                let (folder, name) = placed(&copy.path)?;
+                Ok((source, folder, name))
+            };
+            match hold() {
+                Ok(ready) => held.push(ready),
+                Err(error) => {
+                    refused = Some(error);
+                    break;
+                }
+            }
+        }
+        let ready = held.len();
+        let mut outcomes = Vec::with_capacity(length);
+        if ready > 0 {
+            let size = |copy: &ProtectedCopy| copy.file.metadata().map_or(0, |it| it.len());
+            let batch = Batch {
+                change: Change::Copy,
+                numbered: true,
+                control: Some(control.clone()),
+                paths: files[..ready].iter().map(|it| it.path.clone()).collect(),
+                awaited: files[..ready]
+                    .iter()
+                    .map(|copy| named(&copy.path, size(copy)))
+                    .collect(),
+            };
+            // Held by the batch itself, which outlives this call when it is given up.
+            outcomes = self.batch(batch, move |operation, index| {
+                let (source, folder, name) = &held[index];
+                let folder = folder_item(folder)?;
+                unsafe { operation.CopyItem(&item(source.path())?, &folder, name, None) }
+                    .map_err(errors::failure)
+            });
+        }
+        follow_with(&mut outcomes, refused);
+        outcomes.resize_with(length, || BatchOutcome::NotReached);
+        outcomes
+    }
+
+    fn remove_files(
+        &self,
+        files: Vec<ProtectedRemoval>,
+        control: &Arc<BatchControl>,
+    ) -> Vec<BatchOutcome> {
+        let length = files.len();
+        let mut awaited = Vec::with_capacity(length);
+        let mut refused = None;
+        // Nobody writes in what was checked until it is gone.
+        let mut guards = Vec::with_capacity(length);
+        for removal in &files {
+            let identity = super::platform().file_identity(&removal.file);
+            match identity.and_then(|identity| {
+                if removal.checked.is_some() {
+                    guards.push(guard(removal)?);
+                }
+                Ok(identity)
+            }) {
+                Ok(identity) => awaited.push(Awaited::File(identity)),
+                Err(error) => {
+                    refused = Some(error);
+                    break;
+                }
+            }
+        }
+        let paths: Vec<_> = files[..awaited.len()]
+            .iter()
+            .map(|removal| removal.path.clone())
+            .collect();
+        let mut outcomes = Vec::new();
+        if !paths.is_empty() {
+            let items = paths.clone();
+            let batch = Batch {
+                change: Change::Remove,
+                numbered: false,
+                control: Some(control.clone()),
+                paths,
+                awaited,
+            };
+            outcomes = self.batch(batch, move |operation, index| {
+                let _held = &guards;
+                unsafe { operation.DeleteItem(&item(&items[index])?, None) }
+                    .map_err(errors::failure)
+            });
+        }
+        follow_with(&mut outcomes, refused.map(AdministratorError::from));
+        outcomes.resize_with(length, || BatchOutcome::NotReached);
+        outcomes
+    }
+
+    fn replace_file(&self, path: &Path, destination: &Path) -> Result<(), AdministratorError> {
+        let (_, name) = placed(destination)?;
+        if path.parent() != destination.parent() {
+            return Err(std::io::Error::from(std::io::ErrorKind::InvalidInput).into());
+        }
+        let path = path.to_path_buf();
+        self.change(destination, Change::Rename, false, move |operation| {
+            unsafe { operation.RenameItem(&item(&path)?, &name, None) }.map_err(errors::failure)
         })
         .map(drop)
     }
