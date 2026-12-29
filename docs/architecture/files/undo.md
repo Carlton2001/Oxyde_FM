@@ -14,7 +14,7 @@ Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The
 | Move to the trash | same, and `history_delete.rs` on Windows | [Restores](trash.md#restoring) the items |
 | Rename | `app/rename.rs`, `commands::io::record_captured_rename` | Restores the old name, checked against the identity captured on its handle |
 | [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Restores every name in reverse order, one entry per batch |
-| New folder | `app/rename.rs` | Removes the folder while empty; its first naming belongs to the creation |
+| New folder | `app/new_item.rs` | Removes the folder while empty; its first naming belongs to the creation |
 
 Not recorded: permanent deletions, renames inside archives, renames and new folders on a phone, compression, extraction, permission and property changes.
 
@@ -41,6 +41,7 @@ The journal records what each operation did (items created, moved or copied, wit
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.
 - Undoing a copy sets each output aside, through its held parent, before removing it. The outputs of one folder share one hidden `.oxyde-undo-<uuid>` folder, which keeps descriptor use low. FAT and exFAT give a renamed file another identity: Undo then follows the new one.
 - One Undo or Redo runs at a time; further presses are ignored.
+- A rename or a new folder that the user's rights refuse to undo or redo is [offered as administrator](administrator.md), its proofs checked first.
 - A folder recreated by Undo or Redo takes back its source's attributes (`directory_attributes`).
 
 ### Proof of a copy

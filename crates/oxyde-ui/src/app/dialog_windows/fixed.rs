@@ -1,7 +1,9 @@
 //! Dialogs locked over the main window: rename, compression, network drives, remote
-//! credentials, « Open With », formatting, confirmations and operation notices. The question
+//! credentials, « Open With », formatting, confirmations, the question before continuing as
+//! administrator and operation notices. The question
 //! about a failed item is one of them, but leaves the main window usable.
 use super::DialogKind;
+use crate::app::administered::RenameConsent;
 use crate::app::OxydeApp;
 use gpui::prelude::*;
 use gpui::*;
@@ -39,7 +41,12 @@ impl DialogKind {
 
     pub(super) fn fixed_active(self, app: &OxydeApp) -> bool {
         match self {
-            Self::Rename => app.editing_path.is_some() && !app.inline_rename,
+            Self::Rename => {
+                app.editing_path.is_some()
+                    && !app.inline_rename
+                    && app.rename_consent != RenameConsent::Asked
+            }
+            Self::Administrator => !app.administrator_prompts.is_empty(),
             // The force prompt replaces the drive dialog while it is shown.
             Self::Network => {
                 app.network_dialog.is_some() && app.network_force_confirmation.is_none()
@@ -59,11 +66,13 @@ impl DialogKind {
         }
     }
 
-    /// The window the prompt must open over when it is not the main one: a file
-    /// chooser's, for the credentials its network share asks.
+    /// The window the prompt must open over when it is not the active one: a file
+    /// chooser's, for the credentials its network share asks, or the one a name is typed in.
     pub(super) fn fixed_owner(self, app: &OxydeApp) -> Option<AnyWindowHandle> {
         match self {
             Self::RemoteLogin => app.remote_login.as_ref().and_then(|login| login.over),
+            // The name typed in the window drawn.
+            Self::Rename => app.current_main_window(),
             _ => None,
         }
     }
@@ -107,6 +116,10 @@ impl DialogKind {
                 .failed_items
                 .front()
                 .map(|prompt| prompt.default_focus().clone()),
+            Self::Administrator => app
+                .administrator_prompts
+                .front()
+                .map(|prompt| prompt.confirm.clone()),
             // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
             Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
             // The usage first, as it sets the fields under it.
@@ -151,6 +164,7 @@ impl DialogKind {
             Self::SettingsConfirmation => app.resolve_settings_confirmation(false, window, cx),
             Self::Notice => app.dismiss_notice(),
             Self::FailedItem => app.answer_failed_item(None, cx),
+            Self::Administrator => app.answer_administrator(false, cx),
             // Closing it keeps Oxyde open; once cancelling, it stays until the end.
             Self::QuitConfirmation => {
                 if app
@@ -184,6 +198,7 @@ impl DialogKind {
             Self::SettingsConfirmation => app.settings_confirmation = None,
             Self::Notice => app.dismiss_notice(),
             Self::FailedItem => app.answer_failed_item(None, cx),
+            Self::Administrator => app.answer_administrator(false, cx),
             Self::QuitConfirmation => app.quit_confirmation = None,
             Self::OpenMany => app.open_many = None,
             Self::Format => app.format_prompt = None,
@@ -234,6 +249,9 @@ impl DialogKind {
             Self::Notice => render_notice(app, owner, focus, window, cx).into_any_element(),
             Self::FailedItem => {
                 crate::components::failed_item_dialog::render(app, owner, cx).into_any_element()
+            }
+            Self::Administrator => {
+                crate::components::administrator_dialog::render(app, owner, cx).into_any_element()
             }
             Self::QuitConfirmation => {
                 crate::components::quit_confirmation::render(app, owner, window, cx)

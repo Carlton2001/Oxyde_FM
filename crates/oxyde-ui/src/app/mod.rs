@@ -53,9 +53,11 @@ mod file_operations;
 mod file_preparation;
 pub(crate) use archives::archive_extension;
 pub(crate) mod action_bar;
+pub(crate) mod administered;
 mod batch_rename;
 mod context_menus;
 mod drag;
+mod new_item;
 mod new_menu;
 mod rename;
 pub(crate) mod volume_names;
@@ -428,7 +430,7 @@ pub struct OxydeApp {
     pub(super) trash_delete_check_pending: bool,
     pub(crate) pending_trash_delete: Option<trash_settings::PendingDelete>,
     pub(crate) trash_settings: Option<trash_settings::TrashSettings>,
-    dialog_windows_open: [bool; dialog_windows::DIALOG_KINDS],
+    dialog_windows_open: std::collections::HashSet<dialog_windows::DialogSlot>,
     pub(crate) network_dialog: Option<network::NetworkDialog>,
     pub(crate) remote_login: Option<remote::RemoteLogin>,
     pub(crate) archive_password: Option<archive_password::ArchivePasswordPrompt>,
@@ -543,6 +545,10 @@ pub struct OxydeApp {
     rename_pending: bool,
     rename_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     rename_generation: u64,
+    /// The questions waiting for an administrator's agreement: the first is shown.
+    pub(crate) administrator_prompts: std::collections::VecDeque<administered::AdministratorPrompt>,
+    rename_consent: administered::RenameConsent,
+    created_as_administrator: Option<administered::NamingAgreement>,
     pub(crate) pending_file_operations: std::collections::VecDeque<PendingFileOperation>,
     /// The first is shown, the others are those of other operations.
     pub(crate) failed_items: std::collections::VecDeque<failed_items::FailedItemPrompt>,
@@ -696,6 +702,13 @@ impl OxydeApp {
             editing_text,
             editing_view,
             inline_rename,
+            rename_consent,
+            rename_pending,
+            rename_cancel,
+            rename_generation,
+            created_as_administrator,
+            archive_creation,
+            archive_protection,
             created_item_rename,
             volume_rename,
             rename_click_candidate,
@@ -769,6 +782,13 @@ impl OxydeApp {
             editing_text,
             editing_view,
             inline_rename,
+            rename_consent,
+            rename_pending,
+            rename_cancel,
+            rename_generation,
+            created_as_administrator,
+            archive_creation,
+            archive_protection,
             created_item_rename,
             volume_rename,
             rename_click_candidate,
@@ -874,7 +894,7 @@ impl OxydeApp {
             portable_openings: Default::default(),
             remote_connections: std::collections::HashMap::new(),
             trash_settings: None,
-            dialog_windows_open: [false; dialog_windows::DIALOG_KINDS],
+            dialog_windows_open: Default::default(),
             pending_trash_delete: None,
             shift_delete: false,
             trash_delete_policy: Default::default(),
@@ -932,9 +952,7 @@ impl OxydeApp {
             trash_emptying: false,
             clipboard_has_files: false,
             favorites_checking: false,
-            rename_pending: false,
-            rename_cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            rename_generation: 0,
+            administrator_prompts: std::collections::VecDeque::new(),
             pending_file_operations: std::collections::VecDeque::new(),
             failed_items: std::collections::VecDeque::new(),
             drop_stagings: Default::default(),
@@ -955,8 +973,6 @@ impl OxydeApp {
             created_selections: Default::default(),
             windowless: None,
             operations_panel_view: None,
-            archive_creation: None,
-            archive_protection: None,
             show_hidden: config.show_hidden,
             show_system: config.show_system,
             show_media_previews: config.show_previews,
@@ -983,3 +999,7 @@ impl OxydeApp {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/headless.rs"]
+mod headless_tests;

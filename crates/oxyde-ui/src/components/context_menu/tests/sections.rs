@@ -211,7 +211,7 @@ fn a_folder_the_shown_one_refuses_still_offers_paste_into_it() {
         action(Message::PasteIntoFolder),
         action(Message::Rename),
     ];
-    without_writing_actions(&mut items, false, &i18n);
+    without_writing_actions(&mut items, false, false, &i18n);
     let labels: Vec<_> = items.iter().map(|item| item.label.clone()).collect();
     assert_eq!(
         labels,
@@ -234,10 +234,47 @@ fn a_device_that_takes_no_file_still_lets_its_own_be_deleted() {
         ]
         .map(|message| dropdown::DropdownItem::new(i18n.text(message).to_string(), |_, _| {}))
         .into();
-        without_writing_actions(&mut items, deletable, &i18n);
+        without_writing_actions(&mut items, deletable, false, &i18n);
         items.into_iter().map(|item| item.label).collect::<Vec<_>>()
     };
     let text = |message| i18n.text(message).to_string();
     assert_eq!(kept(true), [text(Message::Copy), text(Message::Delete)]);
     assert_eq!(kept(false), [text(Message::Copy)]);
+}
+
+#[test]
+fn a_protected_folder_keeps_only_what_an_administrator_can_be_asked_for() {
+    let i18n = I18n::for_language(crate::i18n::Language::English);
+    let mut items: Vec<_> = [
+        Message::NewItem,
+        Message::NewFolder,
+        Message::NewFile,
+        Message::Cut,
+        Message::Copy,
+        Message::Paste,
+        Message::PasteIntoFolder,
+        Message::Compress,
+        Message::Rename,
+        Message::BatchRename,
+        Message::Delete,
+    ]
+    .map(|message| dropdown::DropdownItem::new(i18n.text(message).to_string(), |_, _| {}))
+    .into();
+    let without = |mut items: Vec<_>, nameable| {
+        without_writing_actions(&mut items, false, nameable, &i18n);
+        items.into_iter().map(|item| item.label).collect::<Vec<_>>()
+    };
+    let text = |message| i18n.text(message).to_string();
+    let kept = without(std::mem::take(&mut items), true);
+    assert_eq!(
+        kept,
+        [
+            text(Message::NewItem),
+            text(Message::NewFolder),
+            text(Message::NewFile),
+            text(Message::Copy),
+            text(Message::PasteIntoFolder),
+            text(Message::Rename),
+        ]
+    );
 }

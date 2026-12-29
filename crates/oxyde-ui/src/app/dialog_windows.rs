@@ -26,11 +26,12 @@ mod menu_position_tests;
 
 mod fixed;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum DialogKind {
     Trash,
     Conflict,
     FailedItem,
+    Administrator,
     Rename,
     Network,
     NetworkForce,
@@ -46,11 +47,13 @@ pub(super) enum DialogKind {
     Format,
 }
 
-pub(super) const DIALOG_KINDS: usize = 16;
+/// What has one window at most: a kind of dialog, or in each main window for a name typed there.
+pub(super) type DialogSlot = (DialogKind, Option<WindowId>);
 
 impl DialogKind {
-    pub(super) const FIXED: [Self; 13] = [
+    pub(super) const FIXED: [Self; 14] = [
         Self::Rename,
+        Self::Administrator,
         Self::Network,
         Self::NetworkForce,
         Self::RemoteLogin,
@@ -65,8 +68,8 @@ impl DialogKind {
         Self::Format,
     ];
 
-    fn index(self) -> usize {
-        self as usize
+    fn slot(self, over: WindowId) -> DialogSlot {
+        (self, (self == Self::Rename).then_some(over))
     }
     fn active(self, app: &OxydeApp) -> bool {
         match self {
@@ -76,10 +79,22 @@ impl DialogKind {
             _ => self.fixed_active(app),
         }
     }
+    /// What tells the question a window opened for from the one that follows it.
+    fn request(self, app: &OxydeApp) -> Option<u64> {
+        match self {
+            Self::Trash => app
+                .trash_settings
+                .as_ref()
+                .map(|dialog| dialog.request_id().as_u64()),
+            Self::Administrator => app.administrator_prompts.front().map(|prompt| prompt.id),
+            _ => None,
+        }
+    }
     fn icon(self) -> &'static str {
         match self {
             Self::Trash | Self::TrashDelete => "icons/trash.svg",
             Self::Conflict => "icons/copy-x.svg",
+            Self::Administrator => crate::components::administrator_dialog::ICON,
             Self::Rename => "icons/pencil.svg",
             Self::Network | Self::NetworkForce | Self::RemoteLogin => "icons/server.svg",
             Self::ArchivePassword | Self::VolumePassword => "icons/key.svg",
@@ -99,7 +114,7 @@ pub(super) struct DialogWindow {
     owner_window: AnyWindowHandle,
     kind: DialogKind,
     advanced: bool,
-    trash_request: Option<EntityId>,
+    request: Option<u64>,
     simple_size: Option<Size<Pixels>>,
     restoring_simple_width: Option<Pixels>,
     context_menus: Vec<super::ContextMenuInstance>,
@@ -181,7 +196,8 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !kind.active(self) || self.dialog_windows_open[kind.index()] {
+        let slot = kind.slot(window.window_handle().window_id());
+        if !kind.active(self) || self.dialog_windows_open.contains(&slot) {
             return;
         }
         // A prompt opens over the main window the user works in, or the one it names; an
@@ -195,6 +211,10 @@ impl OxydeApp {
                 .front()
                 .map(|pending| pending.window),
             DialogKind::FailedItem => self.failed_items.front().map(|prompt| prompt.window),
+            DialogKind::Administrator => self
+                .administrator_prompts
+                .front()
+                .map(|prompt| prompt.window),
             _ => None,
         };
         let over = match origin {
@@ -207,7 +227,7 @@ impl OxydeApp {
         if over.is_some_and(|over| over != window.window_handle()) {
             return;
         }
-        self.dialog_windows_open[kind.index()] = true;
+        self.dialog_windows_open.insert(slot);
         let owner = cx.entity().downgrade();
         let owner_bounds = window.bounds();
         let owner_window = window.window_handle();
@@ -224,16 +244,20 @@ impl OxydeApp {
             let Some(main) = owner.upgrade() else {
                 return;
             };
-            if !kind.active(main.read(cx)) {
-                main.update(cx, |app, _| app.dialog_windows_open[kind.index()] = false);
+            // Away from any window, the last active one has its fields on `OxydeApp`.
+            let active = main.update(cx, |app, _| {
+                app.enter_window(owner_window.window_id());
+                let active = kind.active(app);
+                if !active {
+                    app.dialog_windows_open.remove(&slot);
+                }
+                active
+            });
+            if !active {
                 return;
             }
             let close = owner.clone();
-            let trash_request = main
-                .read(cx)
-                .trash_settings
-                .as_ref()
-                .map(|dialog| dialog.request_id());
+            let request = kind.request(main.read(cx));
             let initial_focus = kind.initial_focus(main.read(cx), cx);
             let restore_focus = main.read(cx).focus_handle.clone();
             let fixed_size = size(px(rem * kind.fixed_width()), px(rem * 10.0));
@@ -327,13 +351,11 @@ impl OxydeApp {
                         return true;
                     };
                     let allowed = main.update(cx, |app, cx| {
+                        if kind.request(app) != request {
+                            return true;
+                        }
                         match kind {
                             DialogKind::Trash => {
-                                if app.trash_settings.as_ref().map(|d| d.request_id())
-                                    != trash_request
-                                {
-                                    return true;
-                                }
                                 if app.trash_settings.as_ref().is_some_and(|d| d.busy) {
                                     return false;
                                 }
@@ -361,13 +383,7 @@ impl OxydeApp {
                         window,
                         |view: &mut DialogWindow, main, window, cx| {
                             let open = view.kind.active(main.read(cx))
-                                && (view.kind != DialogKind::Trash
-                                    || main
-                                        .read(cx)
-                                        .trash_settings
-                                        .as_ref()
-                                        .map(|d| d.request_id())
-                                        == view.trash_request);
+                                && view.kind.request(main.read(cx)) == view.request;
                             if open {
                                 cx.notify();
                             } else {
@@ -429,7 +445,7 @@ impl OxydeApp {
                     cx.on_release(move |_, cx| {
                         if let Some(main) = cleanup.upgrade() {
                             main.update(cx, |app, cx| {
-                                app.dialog_windows_open[kind.index()] = false;
+                                app.dialog_windows_open.remove(&slot);
                                 cx.notify();
                             });
                         }
@@ -471,7 +487,7 @@ impl OxydeApp {
                         owner_window,
                         kind,
                         advanced: false,
-                        trash_request,
+                        request,
                         simple_size: None,
                         restoring_simple_width: None,
                         context_menus: Vec::new(),
@@ -483,7 +499,7 @@ impl OxydeApp {
             if let Err(error) = result {
                 log::error!("Cannot open independent dialog: {error}");
                 main.update(cx, |app, cx| {
-                    app.dialog_windows_open[kind.index()] = false;
+                    app.dialog_windows_open.remove(&slot);
                     match kind {
                         DialogKind::Trash => app.trash_settings = None,
                         DialogKind::Conflict => {
@@ -517,14 +533,7 @@ impl Render for DialogWindow {
             };
             return div().into_any_element();
         }
-        if matches!(self.kind, DialogKind::Trash)
-            && owner
-                .read(cx)
-                .trash_settings
-                .as_ref()
-                .map(|d| d.request_id())
-                != self.trash_request
-        {
+        if self.kind.request(owner.read(cx)) != self.request {
             {
                 crate::components::tool_window::close_transients(window, cx);
                 window.remove_window()

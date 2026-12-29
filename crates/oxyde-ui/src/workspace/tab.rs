@@ -154,6 +154,7 @@ impl TabState {
             path: path.clone(),
             archive_root: None,
             denied_folder: None,
+            administrator_reach: false,
             denied_subfolders: Default::default(),
             undeletable_entries: Default::default(),
             subfolder_checks: Default::default(),

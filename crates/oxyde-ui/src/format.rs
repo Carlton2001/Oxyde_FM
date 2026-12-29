@@ -19,6 +19,7 @@ mod system_errors;
 mod volume_names;
 pub use disks::{disk_description, physical_disk};
 pub(crate) use path_breaks::breakable_paths;
+pub(crate) use system_errors::message as system_error;
 pub use volume_names::{given_volume_name, VolumeNames};
 #[cfg(test)]
 #[path = "format/tests/space.rs"]

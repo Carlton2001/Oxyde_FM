@@ -21,3 +21,51 @@ fn a_refused_listing_keeps_the_system_code_it_was_given() {
         );
     }
 }
+
+fn renaming(code: i32) -> CommandError {
+    CommandError::from(std::io::Error::from_raw_os_error(code))
+}
+
+#[test]
+fn a_rename_that_fails_for_another_reason_does_not_blame_the_name() {
+    let (refused, read_only, in_use): (&[i32], _, _) = if cfg!(windows) {
+        (&[5], 19, 32)
+    } else {
+        (&[1, 13], 30, 26)
+    };
+    for code in refused {
+        assert_eq!(
+            rename_message(&renaming(*code)),
+            Message::RenameAccessDenied
+        );
+    }
+    assert_eq!(
+        rename_message(&renaming(read_only)),
+        Message::SystemErrorReadOnly
+    );
+    assert_eq!(rename_message(&renaming(in_use)), Message::SystemErrorInUse);
+    // The name's own fault.
+    assert_eq!(
+        rename_message(&CommandError::IoError("Invalid name".into())),
+        Message::RenameInvalidName
+    );
+}
+
+#[test]
+fn only_missing_rights_lead_to_an_administrator() {
+    assert!(rights_refused(&CommandError::AccessDenied(
+        "private".into()
+    )));
+    let (refused, others) = if cfg!(windows) {
+        (vec![5], [19, 32, 53])
+    } else {
+        (vec![1, 13], [30, 16, 5])
+    };
+    for code in refused {
+        assert!(rights_refused(&renaming(code)), "{code}");
+    }
+    for code in others {
+        assert!(!rights_refused(&renaming(code)), "{code}");
+    }
+    assert!(!rights_refused(&CommandError::IoError("Cancelled".into())));
+}

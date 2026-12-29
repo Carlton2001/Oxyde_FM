@@ -16,7 +16,7 @@ Owner, group and others each have a level in a segmented control.
 - "Allow executing file as program" sets the three execute bits. As in GIO, it shows only for subtypes of `application/x-executable` or `text/plain`.
 - A combination matching no level (`rw-`…) stays a segment of its own, in italics.
 - Only the owner or root can change; otherwise the tab is read-only. The group is one of the user's groups.
-- Run as root, owner and group list every NSS account ("login – Real name") and group. Oxyde never asks for elevation.
+- Run as root, owner and group list every NSS account ("login – Real name") and group. The tab never asks for elevation.
 - A symbolic link describes its target; a broken link has no tab. Account names come from `getent` (local, SSSD, LDAP).
 
 ## Applying

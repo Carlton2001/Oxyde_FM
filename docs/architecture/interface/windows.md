@@ -44,6 +44,9 @@ Real owned windows, fixed width, fitted height.
 - Windows: `configure_fixed_dialog` disables the owner and centers without move or resize; `follow_fixed_dialog_owner` recenters. Closing goes through `request_fixed_close`.
 - Linux: `WindowKind::Dialog` with `xdg_dialog_v1`; GPUI ignores the parent's input while the prompt exists.
 - The question about [an item that fails](../files/operations.md#items-that-fail) has the same look but leaves its owner usable (`locks_owner`), as the conflicts do: the item may have to be freed there. So does the one about a volume [without enough room](../files/operations.md#free-space).
+- The question before [continuing as administrator](../files/administrator.md) replaces the rename prompt, which comes back with its name if declined. `DialogKind::request` tells a question from the next one: each opens a window of its own over its main window.
+- A prompt works with the fields of the main window it locks, whichever is active (`follow_scope`). Each main window can have its own name prompt (`DialogKind::slot`).
+- Windows: a prompt that replaced another gives the foreground back to its owner itself (`windows_fixed_dialog::release`), as Windows would activate another application.
 
 ## Focus and closing
 

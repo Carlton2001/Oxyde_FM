@@ -444,6 +444,7 @@ date-older = Más antiguo
 path-error-not-found = No se encontró esta carpeta o ya no está disponible.
 
 path-error-access-denied = Carpeta protegida (Se requieren derechos de administrador)
+path-error-access-denied-by-server = El servidor deniega a su cuenta el acceso a esta carpeta.
 path-error-locked = Esta unidad está bloqueada por BitLocker.
 
 path-error-failed = No se pudo abrir esta carpeta. Compruebe la ruta e inténtelo de nuevo.
@@ -1819,6 +1820,19 @@ space-free = Disponible: { $size }
 space-missing = Falta: { $size }
 space-hint = Libere espacio y haga clic en Reintentar.
 space-anyway = Continuar de todos modos
+administrator-title = Carpeta protegida
+administrator-rename = Cambiar el nombre de «{ $name }» requiere permisos de administrador.
+administrator-new-folder = Crear una carpeta aquí requiere permisos de administrador.
+administrator-new-file = Crear un archivo aquí requiere permisos de administrador.
+administrator-undo-rename = Devolver a «{ $name }» su nombre anterior requiere permisos de administrador.
+administrator-undo-new-folder = Deshacer la creación de «{ $name }» requiere permisos de administrador.
+administrator-redo-new-folder = Volver a crear «{ $name }» requiere permisos de administrador.
+administrator-hint-windows = Si continúa, Windows le pedirá su consentimiento o la contraseña de un administrador.
+administrator-hint-linux = Si continúa, es posible que se le pida la contraseña de un administrador.
+administrator-continue = Continuar
+administrator-unavailable = No se han podido obtener los permisos de administrador.
+administrator-refused = Esta ubicación rechaza el cambio, incluso a un administrador.
+administrator-lost = La acción se ha interrumpido. Compruebe el contenido de la carpeta antes de volver a intentarlo.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
 prepare-failed-title = No se pudo preparar

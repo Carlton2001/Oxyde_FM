@@ -379,7 +379,7 @@ fn on_volume(path: &str, root: &str) -> bool {
 }
 
 /// The window the system's dialog sits over, where the system parents it (Windows).
-fn native_owner(window: &Window) -> Option<u64> {
+pub(super) fn native_owner(window: &Window) -> Option<u64> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get() as u64),

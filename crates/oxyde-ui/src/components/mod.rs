@@ -1,4 +1,5 @@
 pub(crate) mod action_bar;
+pub(crate) mod administrator_dialog;
 pub(crate) mod backdrop;
 pub(crate) mod calendar;
 pub(crate) mod client_decorations;

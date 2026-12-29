@@ -1,3 +1,4 @@
+use super::super::headless_tests::with_app;
 use super::*;
 use crate::i18n::I18n;
 
@@ -6,24 +7,6 @@ fn the_server_name_reaches_the_system_dialog_without_isolation_marks() {
     let (title, message) = system_dialog_texts(&I18n::default(), "nas");
     assert!(!title.is_empty());
     assert!(message.ends_with("nas"), "{message:?}");
-}
-
-/// Runs `test` on an app of its own, without a window.
-fn with_app(test: impl FnOnce(&mut OxydeApp, &mut Context<OxydeApp>) + 'static) {
-    let runtime = tokio::runtime::Runtime::new().unwrap();
-    let _entered = runtime.enter();
-    let ran = std::rc::Rc::new(std::cell::Cell::new(false));
-    let done = ran.clone();
-    gpui_platform::headless().run(move |cx| {
-        cx.set_global(I18n::default());
-        let app =
-            cx.new(|cx| OxydeApp::new(Default::default(), None, false, Default::default(), cx));
-        app.update(cx, test);
-        done.set(true);
-        // From within the loop: Linux loses a quit asked before it starts.
-        cx.spawn(async move |cx| cx.update(|cx| cx.quit())).detach();
-    });
-    assert!(ran.get());
 }
 
 fn shown_tab(app: &OxydeApp) -> String {

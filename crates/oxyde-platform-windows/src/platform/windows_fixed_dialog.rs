@@ -115,6 +115,11 @@ unsafe fn release(window: HWND) {
     let shared = DIALOGS.with(|dialogs| dialogs.borrow().values().any(|o| *o == owner.0 as isize));
     if !shared {
         let _ = unsafe { EnableWindow(owner, true) };
+        // Windows forgets the owner when this dialog replaced another one, still being
+        // destroyed: it would activate another application.
+        if unsafe { GetForegroundWindow() } == window {
+            super::windows_window_owner::return_foreground(owner);
+        }
     }
 }
 

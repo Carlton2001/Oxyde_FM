@@ -82,7 +82,7 @@ impl OxydeApp {
         if !shown {
             return true;
         }
-        let refused = crate::errors::path_load_status(failure);
+        let refused = crate::errors::path_load_status(failure).at(path);
         let failure = format!("{failure:?}");
         self.next_file_request = self.next_file_request.wrapping_add(1);
         let request_id = self.next_file_request;
@@ -101,6 +101,7 @@ impl OxydeApp {
                     if let Some(tab) = this.tab_mut(tab_id).filter(|tab| tab.path == path) {
                         tab.load_status = refused;
                         tab.denied_folder = denied.then(|| path.to_string());
+                        tab.administrator_reach = false;
                         cx.notify();
                     }
                 }

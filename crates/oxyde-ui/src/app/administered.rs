@@ -1,0 +1,466 @@
+//! Rename, New folder, New file and their Undo and Redo where the user's rights do not
+//! reach: once refused, Oxyde asks whether to continue as administrator, in the window the
+//! action comes from, then the system asks in its own way.
+use super::new_item::NewItem;
+use super::*;
+use crate::i18n::Language;
+use crate::platform::{Administrator, AdministratorError};
+use oxyde_core::models::CommandError;
+use oxyde_fs::commands::administered::{self, AdministeredEntry, Replay};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// The action that was refused, done again as it was asked.
+#[derive(Clone)]
+pub(crate) enum AdministeredWork {
+    Rename {
+        old: String,
+        new: String,
+        generation: u64,
+    },
+    Create {
+        tab_id: String,
+        folder: String,
+        item: NewItem,
+    },
+    Replay {
+        entry: AdministeredEntry,
+        replay: Replay,
+    },
+}
+
+pub(crate) struct AdministratorPrompt {
+    pub(super) id: u64,
+    pub(crate) work: AdministeredWork,
+    /// The main window the action comes from.
+    pub(super) window: Option<WindowId>,
+    pub(crate) cancel: FocusHandle,
+    pub(crate) confirm: FocusHandle,
+}
+
+/// Where the rename of a window stands with an administrator.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum RenameConsent {
+    #[default]
+    NotAsked,
+    /// Its dialog gives way to the question, then to the system's.
+    Asked,
+    /// The name stays, to change or to submit again.
+    Declined,
+}
+
+enum Done {
+    Renamed,
+    Created(super::new_item::Created),
+    Replayed,
+}
+
+impl AdministeredWork {
+    /// The item whose folder changes.
+    pub(crate) fn item(&self) -> PathBuf {
+        match self {
+            Self::Rename { old, .. } => oxyde_core::utils::path_text::decode(old),
+            Self::Create { folder, .. } => PathBuf::from(folder),
+            Self::Replay { entry, .. } => entry.item.clone(),
+        }
+    }
+
+    pub(crate) fn folder(&self) -> PathBuf {
+        let item = self.item();
+        match self {
+            Self::Create { .. } => item,
+            _ => item.parent().map(Path::to_path_buf).unwrap_or(item),
+        }
+    }
+
+    /// Off the UI thread.
+    fn perform(
+        &self,
+        side: &dyn Administrator,
+        history: &oxyde_fs::models::HistoryManager,
+        language: Language,
+    ) -> Result<Done, AdministratorError> {
+        match self {
+            Self::Rename { old, new, .. } => {
+                // The names the refused attempt had checked, read the same way.
+                let path = |text: &str| {
+                    oxyde_core::utils::path_security::validate_path(text)
+                        .map(|path| oxyde_core::utils::path_text::decode(&path.to_string_lossy()))
+                        .map_err(|error| std::io::Error::other(error.to_string()))
+                };
+                let proof = administered::rename(side, &path(old)?, &path(new)?, None)?;
+                if let Some(proof) = proof {
+                    oxyde_archive::commands::io::record_captured_rename(history, old, new, proof);
+                }
+                Ok(Done::Renamed)
+            }
+            Self::Create { folder, item, .. } => item
+                .create_as_administrator(Path::new(folder), language, side)
+                .map(Done::Created),
+            Self::Replay { entry, replay } => {
+                administered::replay(history, &entry.id, *replay, side).map(|()| Done::Replayed)
+            }
+        }
+    }
+}
+
+/// How long an administrator who created an item waits for its first name.
+const NAMING: Duration = Duration::from_secs(2 * 60);
+
+/// The administrator who just created the item `path`: its first name is part of the same
+/// agreement. Kept by the window the name is typed in, and let go after a while.
+pub(crate) struct NamingAgreement {
+    path: String,
+    side: Arc<Mutex<Option<Arc<dyn Administrator>>>>,
+    until: Instant,
+    _expiry: Task<()>,
+}
+
+impl NamingAgreement {
+    fn new(path: String, side: Arc<dyn Administrator>, wait: Duration, cx: &App) -> Self {
+        let side = Arc::new(Mutex::new(Some(side)));
+        let expiry = cx.background_executor().timer(wait);
+        let expired = side.clone();
+        Self {
+            path,
+            side,
+            until: Instant::now() + wait,
+            _expiry: cx.background_spawn(async move {
+                expiry.await;
+                drop(taken(&expired));
+            }),
+        }
+    }
+
+    fn take(self) -> Option<Arc<dyn Administrator>> {
+        // The timer may be late, after the computer slept.
+        taken(&self.side).filter(|_| Instant::now() < self.until)
+    }
+}
+
+impl Drop for NamingAgreement {
+    fn drop(&mut self) {
+        // The task cancelled lets go of it later.
+        taken(&self.side);
+    }
+}
+
+fn taken(side: &Mutex<Option<Arc<dyn Administrator>>>) -> Option<Arc<dyn Administrator>> {
+    side.lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+}
+
+/// None for the failures the action has its own words for.
+fn failure_message(error: &AdministratorError) -> Option<Message> {
+    match error {
+        AdministratorError::Unavailable(_) => Some(Message::AdministratorUnavailable),
+        AdministratorError::Refused(_) => Some(Message::AdministratorRefused),
+        AdministratorError::Lost(_) => Some(Message::AdministratorLost),
+        AdministratorError::Declined | AdministratorError::Failed(_) => None,
+    }
+}
+
+impl OxydeApp {
+    /// A file chooser belongs to another application: it asks for no administrator.
+    pub(crate) fn offers_administrator(&self) -> bool {
+        self.chooser.is_none()
+    }
+
+    /// Asks whether to continue `work`, which the user's rights refused. The first name of
+    /// an item an administrator just created belongs to its creation: nothing is asked again.
+    pub(super) fn ask_administrator(
+        &mut self,
+        work: AdministeredWork,
+        window: Option<WindowId>,
+        cx: &mut Context<Self>,
+    ) {
+        match &work {
+            AdministeredWork::Rename { old, .. } => {
+                self.rename_consent = RenameConsent::Asked;
+                let agreed = self
+                    .created_as_administrator
+                    .take_if(|agreement| agreement.path == *old)
+                    .and_then(NamingAgreement::take);
+                if let Some(side) = agreed {
+                    self.run_as_administrator(work, window, Some(side), cx);
+                    return;
+                }
+            }
+            // The entry stays the last one until it is answered.
+            AdministeredWork::Replay { .. } => self.history_operation_in_progress = true,
+            AdministeredWork::Create { .. } => {}
+        }
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        self.administrator_prompts.push_back(AdministratorPrompt {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            work,
+            window,
+            cancel: cx.focus_handle(),
+            confirm: cx.focus_handle(),
+        });
+        cx.notify();
+    }
+
+    /// Answers the question shown. Declined, nothing was done, and a name being typed stays.
+    pub(crate) fn answer_administrator(&mut self, agreed: bool, cx: &mut Context<Self>) {
+        let Some(prompt) = self.administrator_prompts.pop_front() else {
+            return;
+        };
+        if let Some(window) = prompt.window {
+            self.enter_window(window);
+        }
+        if agreed {
+            self.run_as_administrator(prompt.work, prompt.window, None, cx);
+        } else {
+            self.leave_administered(&prompt.work);
+        }
+        cx.notify();
+    }
+
+    /// Nothing was done: a name being typed stays, and its field takes the keyboard again.
+    fn leave_administered(&mut self, work: &AdministeredWork) {
+        match work {
+            AdministeredWork::Rename {
+                old, generation, ..
+            } => {
+                if self.editing_path.as_ref() == Some(old) {
+                    self.rename_consent = RenameConsent::Declined;
+                }
+                if *generation == self.rename_generation {
+                    self.rename_pending = false;
+                }
+            }
+            AdministeredWork::Replay { .. } => self.history_operation_in_progress = false,
+            AdministeredWork::Create { .. } => {}
+        }
+    }
+
+    /// A click elsewhere submits the name typed in place, except once the administrator was
+    /// declined for it: it would only ask again.
+    pub(super) fn leaves_declined_rename(&self, window: &Window) -> bool {
+        self.inline_rename
+            && self.rename_consent == RenameConsent::Declined
+            && !window.last_input_was_keyboard()
+    }
+
+    fn still_named(&self, work: &AdministeredWork) -> bool {
+        matches!(work, AdministeredWork::Rename { old, generation, .. }
+            if self.rename_generation == *generation
+                && self.editing_path.as_ref() == Some(old))
+    }
+
+    fn run_as_administrator(
+        &mut self,
+        work: AdministeredWork,
+        window: Option<WindowId>,
+        side: Option<Arc<dyn Administrator>>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(handle) = self.handle.clone() else {
+            return;
+        };
+        let cancel = match work {
+            AdministeredWork::Rename { .. } => self.rename_cancel.clone(),
+            _ => Default::default(),
+        };
+        let history = self.history.clone();
+        let language = cx.i18n().language();
+        let main = self.report_window(window);
+        cx.spawn(move |_, cx: &mut AsyncApp| {
+            let mut cx = cx.clone();
+            async move {
+                let owner = main
+                    .and_then(|main| {
+                        main.update(&mut cx, |_, window, _| drive_format::native_owner(window))
+                            .ok()
+                    })
+                    .flatten();
+                let result = tokio::task::spawn_blocking({
+                    let work = work.clone();
+                    move || {
+                        let side = match side {
+                            Some(side) => side,
+                            None => crate::platform::platform().administrator(
+                                &work.folder(),
+                                owner,
+                                &cancel,
+                            )?,
+                        };
+                        // Given up while the system was asking.
+                        if cancel.load(std::sync::atomic::Ordering::Acquire) {
+                            return Err(AdministratorError::Declined);
+                        }
+                        let done = work.perform(&*side, &history, language)?;
+                        Ok((done, side))
+                    }
+                })
+                .await
+                .unwrap_or_else(|error| Err(std::io::Error::other(error).into()));
+                handle.update(&mut cx, |this, cx| {
+                    if let Some(window) = window {
+                        this.enter_window(window);
+                    }
+                    this.reporting_from(window, |this| match result {
+                        Ok((done, side)) => this.finish_administered(work, done, side, cx),
+                        Err(error) => this.report_administered(work, error, cx),
+                    });
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn finish_administered(
+        &mut self,
+        work: AdministeredWork,
+        done: Done,
+        side: Arc<dyn Administrator>,
+        cx: &mut Context<Self>,
+    ) {
+        match (&work, done) {
+            (AdministeredWork::Rename { old, new, .. }, _) => {
+                self.follow_rename(old, new, cx);
+                let current = self.still_named(&work);
+                self.leave_administered(&work);
+                self.rename_consent = RenameConsent::NotAsked;
+                if current {
+                    self.end_rename(cx);
+                } else {
+                    self.refresh_all_tabs(cx);
+                }
+            }
+            (
+                AdministeredWork::Create {
+                    tab_id,
+                    folder,
+                    item,
+                },
+                Done::Created(created),
+            ) => {
+                let path = self.show_created_item(
+                    tab_id.clone(),
+                    folder.clone(),
+                    item.is_dir(),
+                    created,
+                    cx,
+                );
+                // Kept only for the name about to be typed.
+                self.created_as_administrator = self
+                    .created_item_rename
+                    .as_ref()
+                    .is_some_and(|(_, named, _)| *named == path)
+                    .then(|| NamingAgreement::new(path, side, NAMING, cx));
+            }
+            (AdministeredWork::Replay { replay, .. }, _) => {
+                self.history_operation_in_progress = false;
+                let message = match replay {
+                    Replay::Undo => Message::ToastUndo,
+                    Replay::Redo => Message::ToastRedo,
+                };
+                self.toast(ToastKind::Success, message, String::new(), 0, cx);
+                self.refresh_all_tabs(cx);
+            }
+            (AdministeredWork::Create { .. }, _) => {}
+        }
+    }
+
+    fn report_administered(
+        &mut self,
+        work: AdministeredWork,
+        error: AdministratorError,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self.still_named(&work);
+        self.leave_administered(&work);
+        if matches!(error, AdministratorError::Declined) {
+            log::info!("Administrator rights declined");
+            return;
+        }
+        log::warn!("Failed as administrator: {error}");
+        let message = failure_message(&error);
+        let text = message.map(|message| cx.i18n().text(message).to_string());
+        let error = match error {
+            AdministratorError::Failed(error) => CommandError::from(error),
+            other => CommandError::Other(other.to_string()),
+        };
+        // Stopped midway, the folder says what was done.
+        if message == Some(Message::AdministratorLost) {
+            self.refresh_all_tabs(cx);
+        }
+        match &work {
+            AdministeredWork::Rename { .. } => {
+                // A name typed in place has no room for words, and its field may be gone.
+                let told = if current {
+                    self.rename_error =
+                        Some(message.unwrap_or_else(|| crate::errors::rename_message(&error)));
+                    self.rename_shake_id = self.rename_shake_id.wrapping_add(1);
+                    !self.inline_rename
+                } else {
+                    message != Some(Message::AdministratorLost)
+                };
+                if let Some(text) = text.filter(|_| !told) {
+                    self.toast(ToastKind::Error, Message::ToastFailed, text, 0, cx);
+                }
+            }
+            AdministeredWork::Create { .. } => {
+                let detail = text.unwrap_or_else(|| error.to_string());
+                self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
+            }
+            AdministeredWork::Replay { replay, .. } => {
+                let (told, detail) = match replay {
+                    Replay::Undo => crate::errors::undo_failure(&error),
+                    Replay::Redo => crate::errors::redo_failure(&error),
+                };
+                self.toast(ToastKind::Error, told, text.unwrap_or(detail), 0, cx);
+            }
+        }
+    }
+
+    /// Asks about an Undo or a Redo an administrator can do: None, else its result to report.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn ask_to_replay<T, E>(
+        &mut self,
+        result: Result<Result<T, (CommandError, Option<AdministeredEntry>)>, E>,
+        replay: Replay,
+        window: Option<WindowId>,
+        cx: &mut Context<Self>,
+    ) -> Option<Result<Result<T, CommandError>, E>> {
+        match result {
+            Ok(Err((_, Some(entry)))) if self.offers_administrator() => {
+                self.ask_administrator(AdministeredWork::Replay { entry, replay }, window, cx);
+                None
+            }
+            Ok(result) => Some(Ok(result.map_err(|(error, _)| error))),
+            Err(error) => Some(Err(error)),
+        }
+    }
+
+    /// Lets go of the administrator that created an item, unless `path` is that item.
+    pub(super) fn keep_administrator_for(&mut self, path: Option<&str>) {
+        self.created_as_administrator
+            .take_if(|agreement| Some(agreement.path.as_str()) != path);
+    }
+}
+
+/// After an Undo or a Redo that failed, off the UI thread: with the entry an administrator can
+/// replay, or with what its proofs refuse.
+pub(super) fn replayable(
+    history: &oxyde_fs::models::HistoryManager,
+    replay: Replay,
+    error: CommandError,
+) -> (CommandError, Option<AdministeredEntry>) {
+    if !crate::errors::rights_refused(&error) {
+        return (error, None);
+    }
+    match administered::replayable(history, replay) {
+        Ok(entry) => (error, entry),
+        Err(refused) => (refused, None),
+    }
+}
+
+#[cfg(test)]
+#[path = "administered/tests/agreement.rs"]
+mod tests;

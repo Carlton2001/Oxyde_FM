@@ -1,6 +1,7 @@
 use super::{Annuler, OxydeApp, PendingFileOperation, Refaire, ToastKind};
 use crate::i18n::{I18nContext, Message};
 use gpui::*;
+use oxyde_fs::commands::administered::Replay;
 
 /// How long an operation started in a file chooser runs before its progress shows.
 const CHOOSER_PROGRESS_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
@@ -59,11 +60,19 @@ impl OxydeApp {
             async move {
                 let runtime = tokio::runtime::Handle::current();
                 let result = tokio::task::spawn_blocking(move || {
-                    runtime.block_on(oxyde_fs::commands::ops::undo_last_action_report(&history))
+                    runtime
+                        .block_on(oxyde_fs::commands::ops::undo_last_action_report(&history))
+                        .map_err(|error| {
+                            super::administered::replayable(&history, Replay::Undo, error)
+                        })
                 })
                 .await;
                 handle.update(&mut cx, |this, cx| this.reporting_from(origin, |this| {
                     this.history_operation_in_progress = false;
+                    let result = match this.ask_to_replay(result, Replay::Undo, origin, cx) {
+                        Some(result) => result,
+                        None => return,
+                    };
                     if let Ok(Err(error)) = &result {
                         log::warn!("Undo failed: {error:?}");
                         let (message, detail) = crate::errors::undo_failure(error);
@@ -119,9 +128,13 @@ impl OxydeApp {
                     queued: std::sync::Mutex::new(Some(queued)),
                 };
                 let redo = tokio::task::spawn_blocking(move || {
-                    runtime.block_on(oxyde_fs::commands::ops::redo_last_action_shown(
-                        &history, &panel,
-                    ))
+                    runtime
+                        .block_on(oxyde_fs::commands::ops::redo_last_action_shown(
+                            &history, &panel,
+                        ))
+                        .map_err(|error| {
+                            super::administered::replayable(&history, Replay::Redo, error)
+                        })
                 });
                 let copy = shown.await.ok();
                 if let Some(id) = &copy {
@@ -141,6 +154,10 @@ impl OxydeApp {
                 handle.update(&mut cx, |this, cx| {
                     this.reporting_from(origin, |this| {
                         this.history_operation_in_progress = false;
+                        let Some(result) = this.ask_to_replay(result, Replay::Redo, origin, cx)
+                        else {
+                            return;
+                        };
                         if stopped {
                             log::info!("Redo copy cancelled");
                         } else if let Ok(Err(error)) = &result {

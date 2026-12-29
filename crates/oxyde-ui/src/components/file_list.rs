@@ -46,7 +46,9 @@ fn is_barred(tab: &crate::workspace::TabState) -> bool {
     use crate::workspace::TabLoadStatus;
     matches!(
         tab.load_status,
-        TabLoadStatus::Error(Message::PathAccessDenied | Message::PathLocked)
+        TabLoadStatus::Error(
+            Message::PathAccessDenied | Message::PathAccessDeniedByServer | Message::PathLocked
+        )
     )
 }
 

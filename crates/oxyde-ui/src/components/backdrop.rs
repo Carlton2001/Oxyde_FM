@@ -68,6 +68,11 @@ pub(crate) fn dialog_activation(dialog: &Window) {
     });
 }
 
+/// The main window `dialog` is a modal part of.
+pub(crate) fn owner_of(dialog: WindowId) -> Option<WindowId> {
+    ATTACHED.with_borrow(|attached| attached.get(&dialog).map(|&(owner, _)| owner))
+}
+
 pub(crate) fn detach(dialog: WindowId) {
     ATTACHED.with_borrow_mut(|attached| attached.remove(&dialog));
 }

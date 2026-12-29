@@ -54,6 +54,6 @@ fn message_for(code: i32) -> Option<Message> {
 }
 
 /// The interface message for a raw system error, if it is a common one.
-pub(super) fn message(detail: &str) -> Option<Message> {
+pub(crate) fn message(detail: &str) -> Option<Message> {
     message_for(code(detail)?)
 }

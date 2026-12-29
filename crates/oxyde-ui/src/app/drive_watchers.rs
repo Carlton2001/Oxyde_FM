@@ -86,6 +86,24 @@ impl OxydeApp {
         in_fixed_archive || denied || on_read_only_volume(path, &self.write_protection)
     }
 
+    /// Whether no name can be given nor changed at `path` shown in `pane_id`: as
+    /// `is_read_only_location`, except where only the user's rights are missing and the system
+    /// can ask for an administrator's.
+    pub(crate) fn refuses_names(&self, pane_id: &str, path: &str) -> bool {
+        if !self.is_read_only_location(pane_id, path) {
+            return false;
+        }
+        let in_reach = self.state.find_pane(pane_id).is_some_and(|pane| {
+            let tab = pane.active_tab();
+            tab.administrator_reach
+                && in_denied_folder(tab.denied_folder.as_deref(), path)
+                && !tab.undeletable_entries.contains(path)
+        });
+        !in_reach
+            || !self.offers_administrator()
+            || on_read_only_volume(path, &self.write_protection)
+    }
+
     /// Whether the read-only `folder` still lets its entries be deleted.
     pub(crate) fn only_deletes_in(&self, folder: &str) -> bool {
         let deletable = &self.write_protection.deletable;

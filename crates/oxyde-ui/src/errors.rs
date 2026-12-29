@@ -142,6 +142,15 @@ pub fn system_code(error: &CommandError) -> Option<i32> {
     tail.split_once(')')?.0.parse().ok()
 }
 
+/// Whether the user's rights refused it, by the system's code: neither a read-only volume nor
+/// an item in use.
+pub fn rights_refused(error: &CommandError) -> bool {
+    // ERROR_ACCESS_DENIED; EPERM and EACCES.
+    let codes: &[i32] = if cfg!(windows) { &[5] } else { &[1, 13] };
+    matches!(error, CommandError::AccessDenied(_))
+        || system_code(error).is_some_and(|code| codes.contains(&code))
+}
+
 /// Store a message key, so an error is translated in the current UI language.
 pub fn rename_message(error: &CommandError) -> Message {
     if oxyde_core::models::error::ArchiveSourceConflict::from_message(&error.to_string()) {
@@ -165,10 +174,18 @@ pub fn rename_message(error: &CommandError) -> Message {
     if oxyde_core::models::error::CaseOnlyRenameIgnored::from_message(&error.to_string()) {
         return Message::RenameCaseOnly;
     }
+    if rights_refused(error) {
+        return Message::RenameAccessDenied;
+    }
+    // Neither is the name's fault.
+    if let Some(cause @ (Message::SystemErrorReadOnly | Message::SystemErrorInUse)) =
+        crate::format::system_error(&error.to_string())
+    {
+        return cause;
+    }
     match error {
         CommandError::IoError(message) if already_exists(message) => Message::RenameAlreadyExists,
         CommandError::PathNotFound(_) => Message::RenameNotFound,
-        CommandError::AccessDenied(_) => Message::RenameAccessDenied,
         CommandError::IoError(_) | CommandError::PathError(_) => Message::RenameInvalidName,
         _ => Message::RenameUnavailable,
     }

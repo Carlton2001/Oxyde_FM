@@ -350,6 +350,11 @@ impl OxydeApp {
             .iter()
             .position(|main| main.handle.window_id() == window)?;
         let chooser = self.main_windows[index].chooser;
+        // An administrator waiting for a name typed there goes with it, whatever is kept.
+        match &mut self.main_windows[index].parked {
+            Some(fields) => fields.created_as_administrator = None,
+            None => self.keep_administrator_for(None),
+        }
         if self.current_window == Some(window) {
             // Another window takes over, a browsing one first; alone, a chooser gives
             // way to the fields of no window.
@@ -446,7 +451,9 @@ impl OxydeApp {
     }
 
     fn follow_scope(&mut self, window: Option<WindowId>) {
+        // A prompt works with the fields of the window it locks.
         let target = window
+            .map(|window| crate::components::backdrop::owner_of(window).unwrap_or(window))
             .filter(|window| self.is_main_window(*window))
             .or(self.last_active_window);
         if let Some(target) = target {
@@ -600,3 +607,7 @@ fn has_tab(state: &WorkspaceState, tab_id: &str) -> bool {
         .visit_panes(&mut |pane| found |= pane.tabs.iter().any(|tab| tab.id == tab_id));
     found
 }
+
+#[cfg(test)]
+#[path = "main_windows/tests/prompts.rs"]
+mod tests;

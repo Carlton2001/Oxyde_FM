@@ -444,6 +444,7 @@ date-older = Älter
 path-error-not-found = Dieser Ordner wurde nicht gefunden oder ist nicht mehr verfügbar.
 
 path-error-access-denied = Geschützter Ordner (Administratorrechte erforderlich)
+path-error-access-denied-by-server = Der Server verweigert Ihrem Konto den Zugriff auf diesen Ordner.
 path-error-locked = Dieses Laufwerk ist durch BitLocker gesperrt.
 
 path-error-failed = Ordner konnte nicht geöffnet werden. Prüfen Sie den Pfad und versuchen Sie es erneut.
@@ -1819,6 +1820,19 @@ space-free = Verfügbar: { $size }
 space-missing = Es fehlen: { $size }
 space-hint = Geben Sie Speicherplatz frei und klicken Sie dann auf „Erneut versuchen“.
 space-anyway = Trotzdem fortfahren
+administrator-title = Geschützter Ordner
+administrator-rename = Zum Umbenennen von „{ $name }“ sind Administratorrechte erforderlich.
+administrator-new-folder = Zum Erstellen eines Ordners sind hier Administratorrechte erforderlich.
+administrator-new-file = Zum Erstellen einer Datei sind hier Administratorrechte erforderlich.
+administrator-undo-rename = Um „{ $name }“ den vorherigen Namen zurückzugeben, sind Administratorrechte erforderlich.
+administrator-undo-new-folder = Um das Erstellen von „{ $name }“ rückgängig zu machen, sind Administratorrechte erforderlich.
+administrator-redo-new-folder = Um „{ $name }“ erneut zu erstellen, sind Administratorrechte erforderlich.
+administrator-hint-windows = Wenn Sie fortfahren, bittet Windows um Ihre Zustimmung oder um das Passwort eines Administrators.
+administrator-hint-linux = Wenn Sie fortfahren, werden Sie möglicherweise nach dem Passwort eines Administrators gefragt.
+administrator-continue = Fortfahren
+administrator-unavailable = Die Administratorrechte konnten nicht erlangt werden.
+administrator-refused = Dieser Ort verweigert die Änderung, auch einem Administrator.
+administrator-lost = Die Aktion wurde unterbrochen. Prüfen Sie den Inhalt des Ordners, bevor Sie es erneut versuchen.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
 prepare-failed-title = Vorbereitung fehlgeschlagen

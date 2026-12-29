@@ -55,6 +55,15 @@ pub(crate) struct WindowFields {
     pub(in crate::app) editing_text: String,
     pub(in crate::app) editing_view: Option<Entity<TextInput>>,
     pub(in crate::app) inline_rename: bool,
+    pub(in crate::app) rename_consent: crate::app::administered::RenameConsent,
+    pub(in crate::app) rename_pending: bool,
+    pub(in crate::app) rename_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    pub(in crate::app) rename_generation: u64,
+    pub(in crate::app) created_as_administrator: Option<crate::app::administered::NamingAgreement>,
+    /// What the name being typed is given to: the paths to compress, and the format.
+    pub(in crate::app) archive_creation: Option<(Vec<std::path::PathBuf>, String)>,
+    pub(in crate::app) archive_protection:
+        Option<crate::app::archive_protection::ArchiveProtection>,
     pub(in crate::app) created_item_rename: Option<(String, String, bool)>,
     pub(in crate::app) volume_rename: Option<crate::app::volume_names::VolumeRename>,
     pub(in crate::app) rename_click_candidate: Option<(String, Instant)>,
@@ -134,6 +143,13 @@ impl WindowFields {
             editing_text: String::new(),
             editing_view: None,
             inline_rename: false,
+            rename_consent: Default::default(),
+            rename_pending: false,
+            rename_cancel: Default::default(),
+            rename_generation: 0,
+            created_as_administrator: None,
+            archive_creation: None,
+            archive_protection: None,
             created_item_rename: None,
             volume_rename: None,
             rename_click_candidate: None,
@@ -214,6 +230,13 @@ impl WindowFields {
             editing_text,
             editing_view,
             inline_rename,
+            rename_consent,
+            rename_pending,
+            rename_cancel,
+            rename_generation,
+            created_as_administrator,
+            archive_creation,
+            archive_protection,
             created_item_rename,
             volume_rename,
             rename_click_candidate,
@@ -285,6 +308,13 @@ impl WindowFields {
         swap(editing_text, &mut app.editing_text);
         swap(editing_view, &mut app.editing_view);
         swap(inline_rename, &mut app.inline_rename);
+        swap(rename_consent, &mut app.rename_consent);
+        swap(rename_pending, &mut app.rename_pending);
+        swap(rename_cancel, &mut app.rename_cancel);
+        swap(rename_generation, &mut app.rename_generation);
+        swap(created_as_administrator, &mut app.created_as_administrator);
+        swap(archive_creation, &mut app.archive_creation);
+        swap(archive_protection, &mut app.archive_protection);
         swap(created_item_rename, &mut app.created_item_rename);
         swap(volume_rename, &mut app.volume_rename);
         swap(rename_click_candidate, &mut app.rename_click_candidate);

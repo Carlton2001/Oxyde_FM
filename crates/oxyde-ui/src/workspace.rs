@@ -220,6 +220,8 @@ pub struct TabState {
     pub archive_root: Option<std::path::PathBuf>,
     /// The listed folder, when its permissions refuse the user's writes.
     pub denied_folder: Option<String>,
+    /// There, the system can ask for an administrator.
+    pub administrator_reach: bool,
     /// Its listed subfolders whose permissions refuse the user's writes: drops onto them
     /// are refused.
     pub denied_subfolders: std::sync::Arc<std::collections::HashSet<String>>,
@@ -308,6 +310,21 @@ pub enum TabLoadStatus {
     Error(Message),
     ArchiveLimit(oxyde_core::models::error::ArchiveLimitFailure),
     ArchiveListing(oxyde_core::models::error::ArchiveListingFailure),
+}
+
+impl TabLoadStatus {
+    /// Of a folder at `path`: what another computer refuses has nothing to do with this one's
+    /// administrators.
+    pub(crate) fn at(self, path: &str) -> Self {
+        match self {
+            Self::Error(Message::PathAccessDenied)
+                if crate::platform::platform().is_network_path(std::path::Path::new(path)) =>
+            {
+                Self::Error(Message::PathAccessDeniedByServer)
+            }
+            status => status,
+        }
+    }
 }
 
 #[derive(Clone, Default, PartialEq)]

@@ -197,7 +197,7 @@ impl Target {
             tab.id == self.tab_id
                 && tab.path == self.path
                 && tab.archive_root.is_none()
-                && !app.is_read_only_location(&self.pane_id, &self.path)
+                && !app.refuses_names(&self.pane_id, &self.path)
         })
     }
 }

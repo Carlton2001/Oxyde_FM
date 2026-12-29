@@ -925,16 +925,20 @@ impl OxydeApp {
                 let listed_path = path.clone();
                 let listing_cancelled = cancelled.clone();
                 let listing = Box::pin(async move {
-                    let (archive_root, denied) = tokio::task::spawn_blocking(move || {
+                    let (archive_root, denied, reach) = tokio::task::spawn_blocking(move || {
                         let path = std::path::Path::new(&context_path);
                         let archive = oxyde_core::utils::archive::resolve_virtual_path(path)
                             .map(|(archive, _)| archive);
-                        let denied = archive.is_none()
-                            && crate::platform::platform().folder_denies_writes(path);
-                        (archive, denied)
+                        let platform = crate::platform::platform();
+                        let denied = archive.is_none() && platform.folder_denies_writes(path);
+                        let reach = denied
+                            && platform.administrator_reach(
+                                crate::platform::ProtectedChange::AddFile { folder: path },
+                            );
+                        (archive, denied, reach)
                     })
                     .await
-                    .unwrap_or((None, false));
+                    .unwrap_or((None, false, false));
                     let result = list_dir(
                         listed_path,
                         Some(show_hidden),
@@ -942,10 +946,10 @@ impl OxydeApp {
                         listing_cancelled,
                     )
                     .await;
-                    (archive_root, denied, result)
+                    (archive_root, denied, reach, result)
                 });
                 // A server that stopped answering holds the read: the tab says so in time.
-                let (archive_root, denied, result) = match deadline {
+                let (archive_root, denied, reach, result) = match deadline {
                     None => listing.await,
                     Some(deadline) => match futures::future::select(listing, deadline).await {
                         futures::future::Either::Left((listed, _)) => listed,
@@ -956,6 +960,7 @@ impl OxydeApp {
                                 oxyde_core::models::error::ServerNoAnswer { path: path.clone() };
                             (
                                 None,
+                                false,
                                 false,
                                 Err(oxyde_core::models::CommandError::IoError(error.to_string())),
                             )
@@ -1034,6 +1039,7 @@ impl OxydeApp {
                                 listed = true;
                                 tab.archive_root = archive_root;
                                 tab.denied_folder = denied.then(|| path.clone());
+                                tab.administrator_reach = reach;
                                 if tab.archive_root.is_some() {
                                     tab.leave_folder_sizes();
                                 }
@@ -1070,7 +1076,8 @@ impl OxydeApp {
                                 // A folder that refuses listing may refuse writes too (System
                                 // Volume Information): its menus must not offer them.
                                 tab.denied_folder = denied.then(|| path.clone());
-                                tab.load_status = crate::errors::path_load_status(&error);
+                                tab.administrator_reach = reach;
+                                tab.load_status = crate::errors::path_load_status(&error).at(&path);
                                 log::warn!("Cannot list {}: {error:?}", path);
                                 locked = Some(error.to_string());
                                 vanished = restored

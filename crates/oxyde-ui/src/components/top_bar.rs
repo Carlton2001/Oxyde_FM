@@ -185,8 +185,10 @@ pub fn render_top_bar(
     let folder = special_path_label.is_none() && !crate::paths::is_network_listing(&current_path);
     // Entries a paste can read: not servers, devices nor shares by URI.
     let copyable = !is_trash_path && !crate::paths::is_network_place(&current_path);
-    // Nothing can be written here: write actions hide, New folder stays disabled.
+    // Nothing can be written here: write actions hide, New folder stays disabled
+    // unless an administrator can still be asked for.
     let read_only = view.is_read_only_location(&pane_id, &current_path);
+    let refuses_names = view.refuses_names(&pane_id, &current_path);
     let keeps_entries = read_only && !view.only_deletes_in(&current_path);
     // Others' entries in a sticky folder (`/tmp`) can be neither cut nor removed.
     let selection_locked = !active_tab.undeletable_entries.is_empty()
@@ -325,7 +327,7 @@ pub fn render_top_bar(
             ] {
                 if !visible || (action_bar && !matches!(action, 0 | 8 | 9 | 10 | 12)) { continue; }
                 let enabled = (action != 0 || parent_path.is_some())
-                    && (action != 11 || !read_only)
+                    && (action != 11 || !refuses_names)
                     && (action != 12 || located.is_some())
                     && (action != 1 || can_undo)
                     && (!matches!(action, 1 | 2) || !view.history_operation_in_progress)

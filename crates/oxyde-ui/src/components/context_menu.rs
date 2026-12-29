@@ -161,13 +161,27 @@ const WRITING_ACTIONS: &[Message] = &[
     Message::TrashDeletePermanent,
 ];
 
-/// With `deletable`, the deletion stays.
-fn without_writing_actions(items: &mut Vec<dropdown::DropdownItem>, deletable: bool, i18n: &I18n) {
+/// The actions an administrator can be asked for, where only the user's rights are missing.
+const ADMINISTERED_ACTIONS: &[Message] = &[
+    Message::NewItem,
+    Message::NewFolder,
+    Message::NewFile,
+    Message::Rename,
+];
+
+/// With `deletable`, the deletion stays; with `nameable`, the administered actions do.
+fn without_writing_actions(
+    items: &mut Vec<dropdown::DropdownItem>,
+    deletable: bool,
+    nameable: bool,
+    i18n: &I18n,
+) {
     let deletions = [Message::Delete, Message::TrashDeletePermanent];
     items.retain(|item| {
         !WRITING_ACTIONS
             .iter()
             .filter(|message| !(deletable && deletions.contains(message)))
+            .filter(|message| !(nameable && ADMINISTERED_ACTIONS.contains(message)))
             .any(|message| item.label == i18n.text(*message).as_ref())
     });
 }
@@ -587,7 +601,10 @@ pub(crate) fn item_actions(
         .collect();
     if !read_only.is_empty() {
         let deletable = read_only.iter().all(|item| view.only_deletes(item));
-        without_writing_actions(&mut items, deletable, i18n);
+        let nameable = !read_only
+            .iter()
+            .any(|item| view.refuses_names(&view.state.active_pane_id, item));
+        without_writing_actions(&mut items, deletable, nameable, i18n);
     }
     context_menu_sections(items, i18n)
 }
@@ -656,7 +673,8 @@ pub(crate) fn pane_actions(
         .state
         .find_pane(&pane_id)
         .is_some_and(|pane| pane.active_tab().archive_root.is_some());
-    if !read_only && !path.starts_with("search://") {
+    let nameable = !view.refuses_names(&pane_id, path);
+    if nameable && !path.starts_with("search://") {
         if let Some(menu) = view.new_menu_item(h.clone(), &pane_id, i18n) {
             items.push(menu);
         } else {
@@ -692,7 +710,7 @@ pub(crate) fn pane_actions(
         items.retain(|item| item.label != i18n.text(Message::NewFile).as_ref());
     }
     if read_only {
-        without_writing_actions(&mut items, false, i18n);
+        without_writing_actions(&mut items, false, nameable, i18n);
     }
     if crate::platform::platform().is_portable_path(path) {
         without_path_actions(&mut items, i18n);
