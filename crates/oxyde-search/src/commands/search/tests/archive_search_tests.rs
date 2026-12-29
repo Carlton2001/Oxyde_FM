@@ -236,9 +236,8 @@ fn zip_tar_metadata_search_rejects_unsafe_names_before_returning_results() {
 }
 
 #[test]
-fn zip_tar_metadata_rejects_special_entries_in_search_and_navigation() {
+fn links_of_zip_and_tar_are_found_and_browsed_as_links() {
     let temp = tempfile::tempdir().unwrap();
-    let mut rejected = Vec::new();
     for extension in ["zip", "tar", "tar.gz", "tar.xz", "tar.zst", "tar.bz2"] {
         let path = temp.path().join(format!("link.{extension}"));
         metadata_fixture(
@@ -249,18 +248,17 @@ fn zip_tar_metadata_rejects_special_entries_in_search_and_navigation() {
             ],
             123,
         );
-        let navigation =
-            list_archive_contents(path.to_string_lossy().into_owned(), String::new()).is_err();
-        let search =
-            search_in_archive(&path, &params(), &Arc::new(AtomicBool::new(false))).is_empty();
-        rejected.push((extension, navigation, search));
+        let browsed =
+            list_archive_contents(path.to_string_lossy().into_owned(), String::new()).unwrap();
+        let found = search_in_archive(&path, &params(), &Arc::new(AtomicBool::new(false)));
+        for entries in [browsed, found] {
+            assert_eq!(entries.len(), 2, "{extension}");
+            for entry in entries {
+                let link = entry.name == "link.txt";
+                assert_eq!((entry.is_symlink, entry.is_dir), (link, false));
+            }
+        }
     }
-    assert!(
-        rejected
-            .iter()
-            .all(|(_, navigation, search)| *navigation && *search),
-        "special index rejection: {rejected:?}"
-    );
 }
 
 #[test]

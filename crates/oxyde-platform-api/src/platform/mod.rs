@@ -1079,6 +1079,26 @@ pub trait Platform: Send + Sync {
     ) -> std::io::Result<std::fs::File> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
+    /// A link to `target`, relative and with `/` between names. `directory`: it leads to a
+    /// folder, which Windows records.
+    fn relative_link(&self, target: &str, _directory: bool) -> LinkTarget {
+        LinkTarget::new(target.as_bytes().to_vec(), 0)
+    }
+    /// Give `file`, found at `source` in its held parent, one more name on its volume, never
+    /// replacing anything. Fails with `Unsupported` where files have a single name, or when
+    /// this one has as many as it may.
+    fn create_hard_link(
+        &self,
+        file: &std::fs::File,
+        source_parent: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()>;
+    /// Give a file or a folder just created the permissions `mode`. Nothing on Windows.
+    fn set_created_mode(&self, _item: &std::fs::File, _mode: u32) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Move a link itself between held parents of one volume and return it;
     /// another volume fails with `CrossesDevices`.
     fn rename_link(

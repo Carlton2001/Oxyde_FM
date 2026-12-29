@@ -58,6 +58,31 @@ pub enum DuplicateContent {
     Different,
 }
 
+/// What an archive says of a member that is neither a plain file nor a folder. The text
+/// comes from the archive: shown and resolved inside it, never followed on the disk.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ArchiveMember {
+    /// A symbolic link and its target. None when the archive keeps it with the content,
+    /// which a listing does not decode (7z, encrypted ZIP).
+    SymbolicLink(Option<Box<str>>),
+    /// The same file as an earlier member, whose name it gives.
+    HardLink(Box<str>),
+    /// A link whose target cannot be read, or not represented here.
+    UnreadableLink,
+    /// A pipe, a socket or a device.
+    Special,
+}
+
+impl ArchiveMember {
+    pub fn target(&self) -> Option<&str> {
+        match self {
+            Self::SymbolicLink(target) => target.as_deref(),
+            Self::HardLink(target) => Some(target),
+            Self::UnreadableLink | Self::Special => None,
+        }
+    }
+}
+
 /// The group of a duplicate search a file belongs to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct DuplicateMember {
@@ -79,6 +104,8 @@ pub struct FileEntry {
     /// Known origin from archive listing/search. None for real filesystem entries.
     /// Shared within a listing; UI capability checks require no filesystem I/O.
     pub archive_path: Option<std::sync::Arc<std::path::PathBuf>>,
+    /// Set for the links and the special files of an archive.
+    pub archive_member: Option<Box<ArchiveMember>>,
     pub network_details: Option<NetworkDetails>,
     pub name: String,
     pub path: String,

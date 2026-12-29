@@ -1,4 +1,7 @@
 use crate::platform::platform;
+use crate::systems::archive_links::Left;
+#[cfg(not(test))]
+use crate::systems::archive_links::LinkPolicy;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
 #[cfg(not(test))]
 use crate::systems::output_durability::Durability;
@@ -15,14 +18,18 @@ pub(in crate::systems) fn extract(
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
-    crate::systems::archive_recovery::scope(|| {
-        FileOperationManager::with_room(op, || {
+    let left = crate::systems::archive_recovery::scope(|| {
+        let left = FileOperationManager::with_room(op, || {
             let (sources, destination) = (sources.clone(), destination.clone());
             extract_with_limits(op, sources, destination, ArchiveLimits::EXTRACTION)
         })?;
         FileOperationManager::archive_publication_finished(op);
-        Ok(())
-    })
+        Ok::<_, String>(left)
+    })?;
+    // Told once the rest is published, which this summary keeps.
+    let mut locked = op.lock().unwrap();
+    locked.archived_left = left;
+    locked.without_left_out()
 }
 
 pub(in crate::systems) fn extract_with_limits(
@@ -30,7 +37,7 @@ pub(in crate::systems) fn extract_with_limits(
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
     limits: ArchiveLimits,
-) -> Result<(), String> {
+) -> Result<Vec<Left>, String> {
     extract_prepared(op, sources, destination, limits, &mut || Ok(()))
 }
 
@@ -65,7 +72,7 @@ pub(in crate::systems) fn extract_prepared(
     destination: Option<PathBuf>,
     limits: ArchiveLimits,
     before_extract: &mut dyn FnMut() -> std::io::Result<()>,
-) -> Result<(), String> {
+) -> Result<Vec<Left>, String> {
     let budget = ArchiveBudget::new(limits);
     let checkpoint = || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other);
     let source = sources.first().ok_or("Missing archive")?;
@@ -150,7 +157,7 @@ pub(in crate::systems) fn extract_prepared(
             op.status = OpStatus::Running;
         }
         // The user keeps these files, a single member through a rename.
-        crate::systems::archive_io::decode(
+        let decoded = crate::systems::archive_io::decode(
             &source,
             file,
             &mut tree,
@@ -158,6 +165,7 @@ pub(in crate::systems) fn extract_prepared(
             &budget,
             Some(op),
             Durability::Kept,
+            LinkPolicy::Create,
         )
         .map_err(|e| {
             FileOperationManager::stopped_by(op, target_parents.resolved_directory(), &e)
@@ -167,10 +175,10 @@ pub(in crate::systems) fn extract_prepared(
                 .map_err(|e| e.to_string())?;
             op.lock().unwrap().destination = Some(published);
             // Dropping the tree removes the now empty private folder.
-            return Ok(());
+            return Ok(Vec::new());
         }
         tree.keep();
-        Ok(())
+        Ok(decoded.left)
     }
     #[cfg(test)]
     {
@@ -302,6 +310,6 @@ pub(in crate::systems) fn extract_prepared(
             locked.processed_files = 1;
         }
         guard.0 = PathBuf::new();
-        Ok(())
+        Ok(Vec::new())
     }
 }

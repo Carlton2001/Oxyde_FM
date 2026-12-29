@@ -53,6 +53,34 @@ fn leaf(path: &Path) -> io::Result<&OsStr> {
         .ok_or_else(|| io::Error::other("Link has no file name"))
 }
 
+/// The data of a symbolic link relative to its folder.
+pub(super) fn relative(target: &str, directory: bool) -> LinkTarget {
+    const SYMBOLIC: u32 = 0xA000_000C;
+    const RELATIVE: u32 = 1;
+    let name: Vec<u8> = target
+        .replace('/', "\\")
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    let length = name.len() as u16;
+    // The name Windows follows, then the one it shows: both are here the same bytes.
+    let mut data = SYMBOLIC.to_le_bytes().to_vec();
+    data.extend((12 + 2 * length).to_le_bytes());
+    data.extend([0; 2]);
+    for number in [0, length, length, length] {
+        data.extend(number.to_le_bytes());
+    }
+    data.extend(RELATIVE.to_le_bytes());
+    data.extend(&name);
+    data.extend(&name);
+    let attributes = if directory {
+        FILE_ATTRIBUTE_DIRECTORY.0
+    } else {
+        0
+    };
+    LinkTarget::new(data, attributes)
+}
+
 /// Reads the captured object itself, whatever its name leads to since.
 pub(super) fn target(link: &File, metadata: &Metadata) -> Option<io::Result<LinkTarget>> {
     let attributes = metadata.file_attributes();

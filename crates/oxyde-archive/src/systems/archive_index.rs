@@ -5,6 +5,7 @@
 //! Names stay in memory: nothing here implements `Debug`, reaches a log or the disk.
 mod stamp;
 
+use crate::models::file_entry::ArchiveMember;
 use crate::models::{CommandError, FileEntry};
 use crate::utils::archive_listing_protocol::{directory_entries, IndexReply};
 use crate::utils::archive_password::{same_archive, ArchiveSecret};
@@ -37,8 +38,11 @@ struct Member {
     is_dir: bool,
     is_hidden: bool,
     is_system: bool,
+    is_symlink: bool,
+    is_broken_link: bool,
     size: u64,
     modified: u64,
+    archived: Option<Box<ArchiveMember>>,
 }
 
 /// A worker's reply in little memory: the fields it carries, in the archive's order.
@@ -62,8 +66,11 @@ impl Index {
                 is_dir: entry.is_dir,
                 is_hidden: entry.is_hidden,
                 is_system: entry.is_system,
+                is_symlink: entry.is_symlink,
+                is_broken_link: entry.is_broken_link,
                 size: entry.size,
                 modified: entry.modified,
+                archived: entry.archive_member.clone(),
             });
         }
         paths.shrink_to_fit();
@@ -71,7 +78,12 @@ impl Index {
     }
 
     fn bytes(&self) -> usize {
-        self.paths.capacity() + self.members.capacity() * std::mem::size_of::<Member>()
+        let archived = self.members.iter().filter_map(|it| it.archived.as_deref());
+        self.paths.capacity()
+            + self.members.capacity() * std::mem::size_of::<Member>()
+            + archived
+                .map(|it| std::mem::size_of_val(it) + it.target().map_or(0, str::len))
+                .sum::<usize>()
     }
 
     /// The entries whose path inside the archive starts with `prefix`, as the worker's reply
@@ -97,8 +109,11 @@ impl Index {
                 is_dir: member.is_dir,
                 is_hidden: member.is_hidden,
                 is_system: member.is_system,
+                is_symlink: member.is_symlink,
+                is_broken_link: member.is_broken_link,
                 size: member.size,
                 modified: member.modified,
+                archive_member: member.archived.clone(),
                 ..FileEntry::default()
             })
         })

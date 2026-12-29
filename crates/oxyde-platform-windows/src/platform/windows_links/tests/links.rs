@@ -239,3 +239,13 @@ fn a_share_that_refuses_a_link_is_told_as_a_volume_without_any() {
         assert!(root.path().join("new").symlink_metadata().is_err());
     }
 }
+
+#[test]
+fn a_link_made_from_a_text_is_the_one_mklink_writes() {
+    for (text, attributes) in [("../là/file", 0), ("sub/folder", DIRECTORY)] {
+        let written = symlink(&text.replace('/', "\\"), attributes);
+        let made = relative(text, attributes == DIRECTORY);
+        assert_eq!(made, written);
+        assert_eq!(made.data(), written.data());
+    }
+}

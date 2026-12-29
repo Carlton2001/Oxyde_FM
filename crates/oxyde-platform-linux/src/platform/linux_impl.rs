@@ -314,6 +314,19 @@ impl Platform for LinuxPlatform {
     ) -> std::io::Result<()> {
         super::linux_links::remove(parent, path, verify)
     }
+    fn create_hard_link(
+        &self,
+        file: &std::fs::File,
+        source_parent: &std::fs::File,
+        source: &std::path::Path,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
+        super::linux_held::add_name(file, source_parent, source, parent, path)
+    }
+    fn set_created_mode(&self, item: &std::fs::File, mode: u32) -> std::io::Result<()> {
+        super::linux_permissions::set_mode(item, mode)
+    }
     fn open_copied_file(
         &self,
         parent: &std::fs::File,

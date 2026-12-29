@@ -10,6 +10,8 @@ use crate::utils::archive_io_protocol::{Control, Format, Operation};
 #[cfg(not(test))]
 use crate::utils::archive_limits::ArchiveLimits;
 #[cfg(not(test))]
+use crate::utils::archive_links::{listed, settle, MAX_TARGET, MAX_TARGETS};
+#[cfg(not(test))]
 use crate::utils::archive_security::relative_archive_path;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -119,7 +121,11 @@ pub(crate) fn index_rar_set(
         limits,
     };
     let origin = Arc::new(path.to_path_buf());
-    let mut entries = Vec::new();
+    let mut entries: Vec<FileEntry> = Vec::new();
+    // The links, sent once the members are known, with the target their header gives.
+    let mut kinds = Vec::new();
+    let mut target = Vec::new();
+    let mut targets = 0;
     let controls = || {
         Ok(Control {
             cancelled: checkpoint().is_err(),
@@ -152,6 +158,7 @@ pub(crate) fn index_rar_set(
                             .map_or(0, |time| time.as_millis() as u64),
                         None => 0,
                     };
+                    kinds.push(entry.special);
                     entries.push(FileEntry {
                         archive_path: Some(origin.clone()),
                         name,
@@ -159,8 +166,27 @@ pub(crate) fn index_rar_set(
                         is_dir: entry.directory,
                         size: if entry.directory { 0 } else { entry.size },
                         modified,
+                        archive_member: entry.special.map(|kind| listed(kind, None)),
                         ..FileEntry::default()
                     });
+                    Ok(ack())
+                }
+                Message::Begin { .. } => {
+                    target.clear();
+                    Ok(ack())
+                }
+                Message::Chunk { .. } => {
+                    targets += frame.data.len();
+                    if targets > MAX_TARGETS || target.len() + frame.data.len() > MAX_TARGET {
+                        return Err(invalid());
+                    }
+                    target.extend_from_slice(&frame.data);
+                    Ok(ack())
+                }
+                Message::End { id } => {
+                    let id = usize::try_from(id).map_err(|_| invalid())?;
+                    let kind = kinds.get(id).copied().flatten().ok_or_else(invalid)?;
+                    entries[id].archive_member = Some(listed(kind, Some(&target)));
                     Ok(ack())
                 }
                 Message::ManifestEnd | Message::Finished => Ok(ack()),
@@ -168,6 +194,7 @@ pub(crate) fn index_rar_set(
             }
         })
         .map_err(CommandError::from)?;
+    settle(path, &mut entries);
     Ok(entries)
 }
 

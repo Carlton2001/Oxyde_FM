@@ -201,6 +201,11 @@ impl OxydeApp {
         if paths.iter().any(|path| platform.is_portable_path(path)) {
             return true;
         }
+        self.any_in_archive(paths)
+    }
+
+    /// Whether an archive open in a tab holds one of `paths`.
+    pub(crate) fn any_in_archive(&self, paths: &[String]) -> bool {
         let mut in_archive = false;
         self.visit_tabs(|tab| {
             in_archive |= tab.archive_root.as_deref().is_some_and(|root| {

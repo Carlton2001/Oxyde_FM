@@ -13,6 +13,12 @@ impl OxydeApp {
     pub(crate) fn open_external_item(&mut self, path: String, cx: &mut Context<Self>) {
         self.pause_viewer_media_for_external_open(&path, cx);
         let source = path.clone();
+        let shown = |app: &Self| {
+            let pane = app.state.find_pane(&app.state.active_pane_id)?;
+            let tab = pane.active_tab();
+            Some((pane.id.clone(), tab.id.clone(), tab.path.clone()))
+        };
+        let origin = shown(self);
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 let path = oxyde_archive::commands::archive::prepare_archive_file_for_open(
@@ -34,6 +40,15 @@ impl OxydeApp {
                 Err(error) => error.to_string(),
             };
             let _ = this.update(cx, |this, cx| {
+                // Its listing did not tell where the link leads: to a folder, shown as such
+                // where it was opened from.
+                use oxyde_core::models::error::ArchiveLinkIssue;
+                if ArchiveLinkIssue::from_message(&error) == Some(ArchiveLinkIssue::Folder) {
+                    if let Some((pane, ..)) = origin.clone().filter(|_| shown(this) == origin) {
+                        this.open_directory_item(&pane, source, false, cx);
+                    }
+                    return;
+                }
                 let archive = super::archive_password::archive_of(&source);
                 let retry = source.clone();
                 if this.ask_archive_password(

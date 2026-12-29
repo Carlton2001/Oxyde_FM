@@ -1,10 +1,22 @@
 //! Listing and rename in the combined native and archive namespace.
-use crate::models::{CommandError, FileEntry};
+pub use super::member_properties::PropertiesReader;
+use crate::models::{CommandError, FileEntry, FileProperties};
 use crate::utils::path_security::validate_path;
 use log::info;
 pub use oxyde_fs::commands::io::*;
 #[cfg(test)]
 use std::fs;
+
+/// The properties of an item, one inside an archive included.
+pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError> {
+    let decoded = crate::utils::path_text::decode(&path);
+    match crate::systems::archive_workspace::virtual_source(&decoded) {
+        Some((archive, internal)) => {
+            super::member_properties::member_properties(&archive, &internal, &path)
+        }
+        None => oxyde_fs::commands::io::get_file_properties(path),
+    }
+}
 
 pub async fn list_dir(
     path: String,
@@ -55,6 +67,7 @@ async fn list_dir_impl(
                 created: None,
                 content_stamp: None,
                 archive_path: None,
+                archive_member: None,
                 name: t.name,
                 path: t.path,
                 is_dir: t.is_dir,

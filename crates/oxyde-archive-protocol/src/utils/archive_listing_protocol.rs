@@ -1,19 +1,23 @@
 //! Untrusted worker metadata. The parent constructs every virtual path itself.
+use super::archive_links::target_text;
 use super::archive_security::relative_archive_path;
 use crate::models::error::{
     ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure, ArchivePasswordFailure,
 };
-use crate::models::{file_entry::FileEntry, CommandError};
+use crate::models::{
+    file_entry::{ArchiveMember, FileEntry},
+    CommandError,
+};
 use std::borrow::Borrow;
 use std::collections::HashSet;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
-pub const HANDLE_FLAG: &str = "--oxyde-archive-handle-worker-v1";
-pub const LIST_FLAG: &str = "--oxyde-archive-list-worker-v1";
-pub const INDEX_FLAG: &str = "--oxyde-archive-index-worker-v1";
-pub const VERIFY_FLAG: &str = "--oxyde-archive-verify-worker-v1";
-pub const LISTED_FLAG: &str = "--oxyde-archive-listed-worker-v1";
+pub const HANDLE_FLAG: &str = "--oxyde-archive-handle-worker-v2";
+pub const LIST_FLAG: &str = "--oxyde-archive-list-worker-v2";
+pub const INDEX_FLAG: &str = "--oxyde-archive-index-worker-v2";
+pub const VERIFY_FLAG: &str = "--oxyde-archive-verify-worker-v2";
+pub const LISTED_FLAG: &str = "--oxyde-archive-listed-worker-v2";
 
 pub const DIRECTORY_MODE: &str = "directory";
 /// A folder with the index it was taken from, read once.
@@ -27,11 +31,23 @@ const MAX_ERROR: usize = 4096;
 /// Reply statuses after the entries (0) and an error text (1).
 const PASSWORD_REQUIRED: u8 = 2;
 const PASSWORD_WRONG: u8 = 3;
-const MAGIC: &[u8; 8] = b"OXYARCH1";
-const INDEX_MAGIC: &[u8; 8] = b"OXYARIX1";
+const MAGIC: &[u8; 8] = b"OXYARCH2";
+const INDEX_MAGIC: &[u8; 8] = b"OXYARIX2";
 /// A folder's reply followed by the archive's index, after the length of the first.
-const LISTED_MAGIC: &[u8; 8] = b"OXYARLI1";
+const LISTED_MAGIC: &[u8; 8] = b"OXYARLI2";
 const LISTED_HEADER: usize = LISTED_MAGIC.len() + 4;
+/// What each entry has beside its name: the length of the name, the flags, the size, the date.
+const ENTRY_HEADER: usize = 21;
+/// Flags of an entry. A link or a special file is followed by its kind, then its target.
+const DIRECTORY: u8 = 1;
+const HIDDEN: u8 = 2;
+const SYSTEM: u8 = 4;
+const SYMLINK: u8 = 8;
+const BROKEN: u8 = 16;
+const MEMBER: u8 = 32;
+const FLAGS: u8 = DIRECTORY | HIDDEN | SYSTEM | SYMLINK | BROKEN | MEMBER;
+/// Its kind and the length of its target.
+const MEMBER_HEADER: usize = 5;
 #[derive(Clone, Copy)]
 enum Mode {
     Directory,
@@ -132,17 +148,25 @@ pub fn directory_entries(
         let Ok(relative) = relative.strip_prefix(&relative_prefix) else {
             continue;
         };
-        found = true;
         let mut parts = relative.components();
         let Some(first) = parts.next() else {
+            // The link itself: what it leads to is listed under its own path.
+            found |= !entry.is_symlink;
             continue;
         };
+        found = true;
         let name = first.as_os_str().to_string_lossy().into_owned();
         if !seen.insert(name.clone()) {
             continue;
         }
         let mut entry = entry.clone();
-        entry.is_dir |= parts.next().is_some();
+        if parts.next().is_some() {
+            // The folder, not what is in it.
+            entry.is_dir = true;
+            entry.is_symlink = false;
+            entry.is_broken_link = false;
+            entry.archive_member = None;
+        }
         if entry.is_dir {
             entry.size = 0;
         }
@@ -204,8 +228,9 @@ fn encode_mode(
                     return Err(invalid());
                 }
                 size = size
-                    .checked_add(21)
+                    .checked_add(ENTRY_HEADER)
                     .and_then(|n| n.checked_add(entry.name.len()))
+                    .and_then(|n| n.checked_add(member_size(entry)))
                     .ok_or_else(metadata_limit)?;
                 if size > MAX_REPLY {
                     return Err(metadata_limit());
@@ -242,15 +267,58 @@ fn encode_mode(
     output.flush()
 }
 
+fn member_size(entry: &FileEntry) -> usize {
+    entry.archive_member.as_deref().map_or(0, |member| {
+        MEMBER_HEADER + member.target().map_or(0, str::len)
+    })
+}
+
+/// Its name comes last.
 fn write_entry(entry: &FileEntry, name: &[u8], output: &mut impl Write) -> io::Result<()> {
     output.write_all(&(name.len() as u32).to_le_bytes())?;
-    let flags = u8::from(entry.is_dir)
-        | (u8::from(entry.is_hidden) << 1)
-        | (u8::from(entry.is_system) << 2);
-    output.write_all(&[flags])?;
+    let flags = [
+        (entry.is_dir, DIRECTORY),
+        (entry.is_hidden, HIDDEN),
+        (entry.is_system, SYSTEM),
+        (entry.is_symlink, SYMLINK),
+        (entry.is_broken_link, BROKEN),
+        (entry.archive_member.is_some(), MEMBER),
+    ];
+    let flags = flags.iter().filter(|(set, _)| *set);
+    output.write_all(&[flags.fold(0, |flags, (_, flag)| flags | flag)])?;
     output.write_all(&entry.size.to_le_bytes())?;
     output.write_all(&entry.modified.to_le_bytes())?;
+    if let Some(member) = entry.archive_member.as_deref() {
+        let kind = match member {
+            ArchiveMember::SymbolicLink(None) => 0u8,
+            ArchiveMember::SymbolicLink(Some(_)) => 1,
+            ArchiveMember::HardLink(_) => 2,
+            ArchiveMember::UnreadableLink => 3,
+            ArchiveMember::Special => 4,
+        };
+        let target = member.target().unwrap_or_default();
+        output.write_all(&[kind])?;
+        output.write_all(&(target.len() as u32).to_le_bytes())?;
+        output.write_all(target.as_bytes())?;
+    }
     output.write_all(name)
+}
+
+fn read_member(input: &mut &[u8]) -> io::Result<ArchiveMember> {
+    let mut kind = [0];
+    input.read_exact(&mut kind)?;
+    let length = read_u32(input)? as usize;
+    let target = text(input, length)?;
+    let checked = || target_text(target.as_bytes()).map(Into::into);
+    match (kind[0], target.is_empty()) {
+        (0, true) => Some(ArchiveMember::SymbolicLink(None)),
+        (1, false) => checked().map(|target| ArchiveMember::SymbolicLink(Some(target))),
+        (2, false) => checked().map(ArchiveMember::HardLink),
+        (3, true) => Some(ArchiveMember::UnreadableLink),
+        (4, true) => Some(ArchiveMember::Special),
+        _ => None,
+    }
+    .ok_or_else(invalid)
 }
 
 /// The reply of [`encode_index`], whose names are not checked here: the reader of the format
@@ -264,7 +332,9 @@ fn unchecked_index(entries: &[FileEntry], archive: &Path) -> Option<Vec<u8>> {
     let mut index = Vec::with_capacity(
         entries
             .iter()
-            .map(|entry| 21 + entry.path.len().saturating_sub(archive.len()))
+            .map(|entry| {
+                ENTRY_HEADER + entry.path.len().saturating_sub(archive.len()) + member_size(entry)
+            })
             .sum::<usize>()
             + 13,
     );
@@ -474,7 +544,7 @@ fn decode_io(
         return Err(entry_limit());
     }
     // Reject advertised allocation counts that cannot fit even their headers.
-    if count > bytes.len() / 22 {
+    if count > bytes.len() / (ENTRY_HEADER + 1) {
         return Err(invalid());
     }
     let mut metadata_bytes = metadata_size(count, &parent)?;
@@ -486,11 +556,16 @@ fn decode_io(
         let length = read_u32(&mut bytes)? as usize;
         let mut flags = [0];
         bytes.read_exact(&mut flags)?;
-        if flags[0] & !7 != 0 {
+        let flag = |flag: u8| flags[0] & flag != 0;
+        // Only what the archive calls a link shows as one.
+        if flag(!FLAGS) || (flag(BROKEN) && !flag(SYMLINK)) || (flag(SYMLINK) && !flag(MEMBER)) {
             return Err(invalid());
         }
         let size = read_u64(&mut bytes)?;
         let modified = read_u64(&mut bytes)?;
+        let member = flag(MEMBER)
+            .then(|| read_member(&mut bytes).map(Box::new))
+            .transpose()?;
         let name = text(&mut bytes, length)?;
         mode.validate(name)?;
         let relative = relative_archive_path(name)?;
@@ -498,6 +573,11 @@ fn decode_io(
             .len()
             .checked_mul(2)
             .and_then(|n| metadata_bytes.checked_add(n))
+            .and_then(|n| {
+                n.checked_add(member.as_deref().map_or(0, |member| {
+                    std::mem::size_of::<ArchiveMember>() + member.target().map_or(0, str::len)
+                }))
+            })
             .ok_or_else(metadata_limit)?;
         if metadata_bytes > MAX_REPLY {
             return Err(metadata_limit());
@@ -516,9 +596,12 @@ fn decode_io(
                     .into_owned(),
             },
             path: parent.join(&relative).to_string_lossy().into_owned(),
-            is_dir: flags[0] & 1 != 0,
-            is_hidden: flags[0] & 2 != 0,
-            is_system: flags[0] & 4 != 0,
+            archive_member: member,
+            is_dir: flag(DIRECTORY),
+            is_hidden: flag(HIDDEN),
+            is_system: flag(SYSTEM),
+            is_symlink: flag(SYMLINK),
+            is_broken_link: flag(BROKEN),
             size,
             modified,
             ..FileEntry::default()
@@ -534,6 +617,10 @@ fn decode_io(
 #[cfg(test)]
 #[path = "archive_listing_protocol/tests/display.rs"]
 mod display_tests;
+
+#[cfg(test)]
+#[path = "archive_listing_protocol/tests/links.rs"]
+mod link_tests;
 
 #[cfg(test)]
 #[path = "archive_listing_protocol/tests/listed.rs"]
@@ -611,7 +698,7 @@ mod tests {
             assert!(decode(&reply, archive, "").is_err());
         }
         let mut reply = bytes("a");
-        reply[17] = 128;
+        reply[17] = 64;
         assert!(decode(&reply, archive, "").is_err());
         let mut reply = bytes("a");
         *reply.last_mut().unwrap() = 255;

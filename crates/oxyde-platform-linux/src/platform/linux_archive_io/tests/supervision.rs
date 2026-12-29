@@ -27,6 +27,7 @@ fn entry(size: u64) -> Entry {
         modified: None,
         created: None,
         accessed: None,
+        special: None,
     }
 }
 

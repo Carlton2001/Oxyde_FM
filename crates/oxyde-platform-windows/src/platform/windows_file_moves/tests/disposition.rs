@@ -166,3 +166,20 @@ fn native_fat_volumes_give_up_read_only_files_too() {
     remove(&open_for_delete(&folder)).unwrap();
     assert!(!folder.exists());
 }
+
+#[test]
+fn a_file_gets_one_more_name_and_never_takes_one() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    std::fs::write(&source, b"content").unwrap();
+    std::fs::write(root.path().join("taken"), b"kept").unwrap();
+    let parent = hold_parent(root.path()).unwrap();
+    // As the extraction holds it, readable and shared.
+    let file = File::open(&source).unwrap();
+    let second = root.path().join("second");
+    add_name(&file, &parent, &second).unwrap();
+    add_name(&file, &parent, &root.path().join("taken")).unwrap_err();
+    std::fs::write(&second, b"through the second").unwrap();
+    assert_eq!(std::fs::read(&source).unwrap(), b"through the second");
+    assert_eq!(std::fs::read(root.path().join("taken")).unwrap(), b"kept");
+}

@@ -141,3 +141,67 @@ fn rock_ridge_names_come_before_joliet_and_keep_their_own_spelling() {
         b"ISO content"
     );
 }
+
+/// `mode` of a PX entry, as mkisofs writes it.
+fn px(mode: u32) -> Vec<u8> {
+    entry(b"PX", &[both(mode), both(1), both(0), both(0)].concat())
+}
+
+#[test]
+fn rock_ridge_links_keep_their_target_and_lead_inside_the_image() {
+    let (_folder, archive) = image();
+    let mut bytes = std::fs::read(&archive).unwrap();
+    // `../racine.txt;1`, its last component cut in two entries.
+    let link = [
+        names("lien", 255),
+        entry(b"SL", &[&[1, 0b100, 0, 1, 4][..], b"raci"].concat()),
+        entry(b"SL", &[&[0, 0, 8][..], b"ne.txt;1"].concat()),
+        px(0o120777),
+    ];
+    let outside = [
+        names("dehors", 255),
+        entry(b"SL", &[&[0, 0b1000, 0, 0, 3][..], b"etc"].concat()),
+        px(0o120777),
+    ];
+    let mut offset = 21 * 2048;
+    while bytes[offset] != 0 {
+        offset += bytes[offset] as usize;
+    }
+    for record in [
+        record(b"LIEN.;1", 0, 0, false, &link.concat()),
+        record(b"DEHORS.;1", 0, 0, false, &outside.concat()),
+        record(
+            b"TUBE.;1",
+            0,
+            0,
+            false,
+            &[names("tube", 255), px(0o010644)].concat(),
+        ),
+        record(
+            b"RUN.;1",
+            22,
+            4,
+            false,
+            &[names("run", 255), px(0o100755)].concat(),
+        ),
+    ] {
+        bytes[offset..offset + record.len()].copy_from_slice(&record);
+        offset += record.len();
+    }
+    std::fs::write(&archive, bytes).unwrap();
+
+    let entries = oxyde_archive_codec::commands::archive_iso_open::indexed_file(
+        &archive,
+        File::open(&archive).unwrap(),
+        &|| Ok(()),
+    )
+    .unwrap();
+    let of = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap();
+    let target = |name: &str| of(name).archive_member.as_deref().unwrap().target();
+    assert_eq!(target("lien"), Some("../racine.txt;1"));
+    assert!(of("lien").is_symlink && !of("lien").is_broken_link);
+    assert_eq!(target("dehors"), Some("/etc"));
+    assert!(of("dehors").is_broken_link);
+    assert!(of("tube").archive_member.is_some() && !of("tube").is_symlink);
+    assert!(of("run").archive_member.is_none());
+}

@@ -15,6 +15,30 @@ pub(super) struct Fields {
     pub(super) relocated: bool,
     /// The block of the relocated directory this placeholder stands for.
     pub(super) child: Option<u64>,
+    /// The target of a symbolic link, as Linux would give it.
+    pub(super) target: Option<Vec<u8>>,
+    /// The Unix mode, from the PX entry.
+    pub(super) mode: Option<u32>,
+}
+
+/// Adds the components of an SL entry, `joined` when the last one continues the one before.
+fn link(target: &mut Vec<u8>, mut components: &[u8], joined: &mut bool) {
+    while let [flags, length, rest @ ..] = components {
+        let Some((text, rest)) = rest.split_at_checked(*length as usize) else {
+            return;
+        };
+        if !target.is_empty() && !*joined && !target.ends_with(b"/") {
+            target.push(b'/');
+        }
+        target.extend_from_slice(match flags & 0b1110 {
+            0b0010 => b".",
+            0b0100 => b"..",
+            0b1000 => b"/",
+            _ => text,
+        });
+        *joined = flags & 1 != 0;
+        components = rest;
+    }
 }
 
 /// The bytes skipped before each system use area, when the root's `.` record opens
@@ -37,6 +61,7 @@ pub(super) fn fields<R: Read + Seek>(
 ) -> io::Result<Fields> {
     let mut fields = Fields::default();
     let mut name = Vec::new();
+    let mut joined = false;
     let mut area = entry.system_use.get(skip..).unwrap_or_default().to_vec();
     for _ in 0..=MAX_CONTINUATIONS {
         let mut next = None;
@@ -61,6 +86,14 @@ pub(super) fn fields<R: Read + Seek>(
                 }
                 b"RE" => fields.relocated = true,
                 b"CL" if data.len() >= 8 => fields.child = Some(both_u32(&data[0..8])? as u64),
+                b"SL" if !data.is_empty() => {
+                    link(
+                        fields.target.get_or_insert_default(),
+                        &data[1..],
+                        &mut joined,
+                    );
+                }
+                b"PX" if data.len() >= 8 => fields.mode = Some(both_u32(&data[0..8])?),
                 b"ST" => break,
                 _ => {}
             }

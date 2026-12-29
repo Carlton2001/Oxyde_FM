@@ -12,7 +12,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
 /// Names kept for the interface; the files beyond are counted.
-const NAMED: usize = 200;
+const NAMED: usize = FilesNotGiven::NAMED;
 
 /// What the failure of one file means for a transfer from a device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,29 +225,46 @@ impl FileOperation {
 
     /// How a transfer that reached its end ends. A file transferred alone keeps its precise
     /// error.
-    pub(super) fn without_left_out(&self) -> Result<(), String> {
+    pub fn without_left_out(&self) -> Result<(), String> {
         let LeftOut {
             files,
             first,
             skipped,
             ..
         } = &self.left_out;
-        if files.is_empty() {
+        let archived = &self.archived_left;
+        if files.is_empty() && archived.is_empty() {
             return Ok(());
         }
-        if self.total_files <= 1 && !skipped {
+        if self.total_files <= 1 && !skipped && archived.is_empty() {
             return Err(first.clone());
         }
         let name = |(source, folder): &(PathBuf, PathBuf)| {
             let name = folder.join(source.file_name().unwrap_or_default());
             name.to_string_lossy().into_owned()
         };
+        let mut causes = std::collections::BTreeMap::new();
+        for (_, cause) in archived {
+            *causes.entry(*cause).or_insert(0) += 1;
+        }
+        let failed = files.len() + archived.len();
+        // An extraction counts what its archive announces, a copy what it copies.
+        let total = match self.op_type {
+            FileOpType::Extract => self.total_files,
+            _ => self.total_files + archived.len(),
+        };
         let left = FilesNotGiven {
-            failed: files.len(),
-            total: self.total_files,
+            failed,
+            total: total.max(failed),
             skipped: *skipped,
-            names: files.iter().take(NAMED).map(name).collect(),
+            names: files
+                .iter()
+                .map(name)
+                .chain(archived.iter().map(|(name, _)| name.clone()))
+                .take(NAMED)
+                .collect(),
             first: first.clone(),
+            archived: causes.into_iter().collect(),
         };
         Err(left.to_string())
     }

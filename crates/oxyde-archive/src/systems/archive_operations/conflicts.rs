@@ -5,10 +5,11 @@
 //! file its size and date. Anything else (a folder to merge, a format whose index has no
 //! date, names a file system would confuse, a refused password) is left to the view.
 use crate::models::error::UnrepresentablePathFailure;
-use crate::models::file_entry::get_file_entry_from_path;
+use crate::models::file_entry::{get_file_entry_from_path, ArchiveMember};
 use crate::models::{CommandError, ConflictEntry, FileEntry};
 use crate::platform::platform;
 use crate::systems::archive_index;
+use crate::systems::archive_links::LinkPolicy;
 use crate::systems::archive_workspace::{virtual_destination, virtual_source, ArchiveWorkspaces};
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::ArchiveFormat;
@@ -35,19 +36,21 @@ pub fn from_views(
     target: String,
     check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
-    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata);
+    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata, LinkPolicy::LeaveOut);
     let target = workspaces
         .resolve(Path::new(&target), true)
         .map_err(CommandError::ArchiveError)?;
-    let sources = sources
+    let mut sources = sources
         .iter()
-        .map(|p| {
-            workspaces
-                .resolve(Path::new(p), false)
-                .map(|p| p.to_string_lossy().into_owned())
-        })
+        .map(|p| workspaces.resolve(Path::new(p), false))
         .collect::<Result<Vec<_>, _>>()
         .map_err(CommandError::ArchiveError)?;
+    // The links are not copied: they meet nothing.
+    sources.retain(|path| !workspaces.is_left(path));
+    let sources = sources
+        .iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect();
     let mut response = check(sources, target.to_string_lossy().into_owned())?;
     for conflict in &mut response {
         conflict.source.path = workspaces
@@ -98,6 +101,13 @@ impl Contents {
         }
         let mut members = HashMap::with_capacity(entries.len());
         for entry in entries {
+            // What the view holds of it is told by the view.
+            if !matches!(
+                entry.archive_member.as_deref(),
+                None | Some(ArchiveMember::HardLink(_)) if !entry.is_symlink
+            ) {
+                return None;
+            }
             let path = Path::new(&entry.path)
                 .strip_prefix(archive)
                 .ok()?

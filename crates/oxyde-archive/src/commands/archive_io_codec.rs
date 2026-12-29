@@ -19,6 +19,7 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         modified: None,
         created: None,
         accessed: None,
+        special: None,
         mode: if directory { 0o755 } else { 0o644 },
     }
 }

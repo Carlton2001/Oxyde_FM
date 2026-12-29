@@ -386,6 +386,31 @@ fn publish_exclusive(
     }
 }
 
+/// Gives the held file one more name, never in place of another item.
+pub(super) fn add_name(
+    file: &File,
+    source_parent: &File,
+    source: &Path,
+    parent: &File,
+    path: &Path,
+) -> io::Result<()> {
+    let (from, to, expected) = (leaf(source)?, leaf(path)?, identity(file)?);
+    match rustix::fs::linkat(source_parent, from, parent, to, AtFlags::empty()) {
+        Ok(()) => {}
+        // FAT and exFAT, the servers that know none, then as many names as a file may have.
+        Err(Errno::PERM | Errno::OPNOTSUPP | Errno::NOSYS | Errno::MLINK) => {
+            return Err(io::ErrorKind::Unsupported.into())
+        }
+        Err(error) => return Err(error.into()),
+    }
+    if entry(parent, to)? == expected {
+        return Ok(());
+    }
+    // Another file had taken the name of the source: only the name just made goes.
+    let _ = rustix::fs::unlinkat(parent, to, AtFlags::empty());
+    Err(changed(from))
+}
+
 /// Renames the held file, wherever it now is, to `destination` in `parent`.
 pub(super) fn rename_file(
     file: &File,

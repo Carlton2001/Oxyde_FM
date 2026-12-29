@@ -356,6 +356,26 @@ const FILE_RENAME_EX: u32 = 65;
 /// Replaces the destination, even read-only or held open by a reader that shares deletion.
 const OVER_ALL: u32 = 0x1 | 0x2 | 0x40;
 
+/// FileLinkInformation, which takes the same request as a rename.
+const FILE_LINK: u32 = 11;
+
+/// Gives the file one more name in `parent`, never in place of another item.
+pub(super) fn add_name(file: &File, parent: &File, path: &Path) -> Result<()> {
+    let file = super::windows_no_reparse::reopen(
+        file,
+        FILE_READ_ATTRIBUTES.0 | FILE_WRITE_ATTRIBUTES.0,
+        FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0,
+    )?;
+    set_name(&file, parent, path, FILE_LINK, 0).map_err(|error| {
+        // ERROR_TOO_MANY_LINKS: NTFS gives a file 1,024 names.
+        if unknown_request(&error) || error.raw_os_error() == Some(1142) {
+            ErrorKind::Unsupported.into()
+        } else {
+            error
+        }
+    })
+}
+
 /// Older systems and other file systems (FAT, exFAT, network shares) only know the first
 /// form of a request.
 fn unknown_request(error: &Error) -> bool {

@@ -9,6 +9,7 @@ use crate::commands::archive::{
     extract_iso_file_for_open, extract_seven_file_for_open, extract_tar_file_for_open,
     extract_zip_file_for_open,
 };
+use crate::systems::archive_links::{Left, LeftMembers, LinkPolicy};
 use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager};
 use crate::systems::kept_handles::HandleRoom;
 use crate::systems::output_durability::Durability;
@@ -221,6 +222,8 @@ pub(crate) struct ArchiveWorkspace {
     directory: WorkspaceDirectory,
     /// Folders decoded: each is held open while the archive is rebuilt.
     folders: usize,
+    /// The links and special files of the archive, which a view does not hold.
+    left: LeftMembers,
     length: u64,
     modified: Option<std::time::SystemTime>,
     original_identity: crate::platform::FileIdentity,
@@ -246,12 +249,22 @@ impl ArchiveWorkspace {
             ArchiveLimits::WORKSPACE,
             None,
             durability,
+            LinkPolicy::Refuse,
         )
     }
+    /// The view its archive is rebuilt from.
     pub fn open_for_operation(
         archive: PathBuf,
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
+    ) -> Result<Self, String> {
+        Self::open_transferred(archive, op, durability, LinkPolicy::Refuse)
+    }
+    fn open_transferred(
+        archive: PathBuf,
+        op: &Arc<Mutex<FileOperation>>,
+        durability: Durability,
+        links: LinkPolicy,
     ) -> Result<Self, String> {
         FileOperationManager::with_room(op, || {
             Self::open_controlled(
@@ -260,6 +273,7 @@ impl ArchiveWorkspace {
                 ArchiveLimits::WORKSPACE,
                 Some(op),
                 durability,
+                links,
             )
         })
     }
@@ -269,7 +283,14 @@ impl ArchiveWorkspace {
         checkpoint: &dyn Fn() -> std::io::Result<()>,
         limits: ArchiveLimits,
     ) -> Result<Self, String> {
-        Self::open_controlled(archive, checkpoint, limits, None, Durability::default())
+        Self::open_controlled(
+            archive,
+            checkpoint,
+            limits,
+            None,
+            Durability::default(),
+            LinkPolicy::Refuse,
+        )
     }
     fn open_controlled(
         archive: PathBuf,
@@ -277,6 +298,7 @@ impl ArchiveWorkspace {
         limits: ArchiveLimits,
         op: Option<&Arc<Mutex<FileOperation>>>,
         durability: Durability,
+        links: LinkPolicy,
     ) -> Result<Self, String> {
         #[cfg(not(test))]
         let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration)
@@ -292,7 +314,9 @@ impl ArchiveWorkspace {
             )
             .map_err(|e| e.to_string())?,
         );
-        Self::open_in_directory_controlled(archive, checkpoint, limits, directory, op, durability)
+        Self::open_in_directory_controlled(
+            archive, checkpoint, limits, directory, op, durability, links,
+        )
     }
 
     #[cfg(test)]
@@ -309,6 +333,7 @@ impl ArchiveWorkspace {
             directory,
             None,
             Durability::default(),
+            LinkPolicy::Refuse,
         )
     }
     fn open_in_directory_controlled(
@@ -318,6 +343,7 @@ impl ArchiveWorkspace {
         directory: WorkspaceDirectory,
         _op: Option<&Arc<Mutex<FileOperation>>>,
         _durability: Durability,
+        _links: LinkPolicy,
     ) -> Result<Self, String> {
         let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
             .map_err(|e| e.to_string())?;
@@ -350,7 +376,7 @@ impl ArchiveWorkspace {
         )
         .map_err(|e| e.to_string())?;
         #[cfg(all(target_os = "windows", not(test)))]
-        super::archive_io::decode(
+        let left = super::archive_io::decode(
             &archive,
             source.try_clone().map_err(|e| e.to_string())?,
             &mut directory.owner.lock().unwrap(),
@@ -358,18 +384,20 @@ impl ArchiveWorkspace {
             &budget,
             _op,
             _durability,
+            _links,
         )
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| e.to_string())?
+        .left;
         #[cfg(test)]
-        let folders = 0;
+        let (folders, left) = (0, Vec::new());
         #[cfg(all(target_os = "windows", not(test)))]
         let folders = directory.owner.lock().unwrap().folders();
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
-        let folders = {
+        let (folders, left) = {
             let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
                 .map_err(|e| e.to_string())?;
-            super::archive_io::decode(
+            let decoded = super::archive_io::decode(
                 &archive,
                 source.try_clone().map_err(|e| e.to_string())?,
                 &mut owner,
@@ -377,10 +405,11 @@ impl ArchiveWorkspace {
                 &budget,
                 _op,
                 _durability,
+                _links,
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
-            owner.folders()
+            (owner.folders(), decoded.left)
         };
         // Never follow archive-provided links when copying or rebuilding a workspace.
         for entry in walkdir::WalkDir::new(directory.path()).follow_links(false) {
@@ -420,6 +449,7 @@ impl ArchiveWorkspace {
             archive: display_archive,
             directory,
             folders,
+            left: LeftMembers::new(left),
             length: metadata.len(),
             modified: metadata.modified().ok(),
             original_identity,
@@ -717,10 +747,34 @@ fn fingerprint(
 }
 
 #[derive(Default)]
-pub(crate) struct ArchiveWorkspaces(pub HashMap<PathBuf, ArchiveWorkspace>, Durability);
+pub(crate) struct ArchiveWorkspaces(
+    pub HashMap<PathBuf, ArchiveWorkspace>,
+    Durability,
+    LinkPolicy,
+);
 impl ArchiveWorkspaces {
-    pub fn new(durability: Durability) -> Self {
-        Self(HashMap::new(), durability)
+    /// `sources`: what the views of the sources do of links. That of the destination, whose
+    /// archive is rebuilt, always refuses them.
+    pub fn new(durability: Durability, sources: LinkPolicy) -> Self {
+        Self(HashMap::new(), durability, sources)
+    }
+    /// Whether `path`, in a view, is a member that the view does not hold.
+    pub fn is_left(&self, path: &Path) -> bool {
+        self.0.values().any(|it| {
+            path.strip_prefix(it.root())
+                .is_ok_and(|inner| it.left.holds(inner))
+        })
+    }
+    /// The members at or below `path`, in a view, that the view does not hold: their names
+    /// from the folder of `path`.
+    pub fn left(&self, path: &Path) -> Vec<Left> {
+        self.0
+            .values()
+            .find_map(|it| {
+                let inner = path.strip_prefix(it.root()).ok()?;
+                Some(it.left.named_from_folder_of(inner))
+            })
+            .unwrap_or_default()
     }
     pub fn resolve(&mut self, path: &Path, destination: bool) -> Result<PathBuf, String> {
         self.resolve_controlled(path, destination, None)
@@ -749,10 +803,22 @@ impl ArchiveWorkspaces {
         };
         let key = std::fs::canonicalize(&archive).map_err(|e| e.to_string())?;
         if !self.0.contains_key(&key) {
-            let workspace = if let Some(op) = op {
-                ArchiveWorkspace::open_for_operation(archive.clone(), op, self.1)?
+            let links = if destination {
+                LinkPolicy::Refuse
             } else {
-                ArchiveWorkspace::open_view(archive.clone(), self.1)?
+                self.2
+            };
+            let workspace = if let Some(op) = op {
+                ArchiveWorkspace::open_transferred(archive.clone(), op, self.1, links)?
+            } else {
+                ArchiveWorkspace::open_controlled(
+                    archive.clone(),
+                    &|| Ok(()),
+                    ArchiveLimits::WORKSPACE,
+                    None,
+                    self.1,
+                    links,
+                )?
             };
             self.0.insert(key.clone(), workspace);
         }
@@ -919,28 +985,13 @@ fn prepare_selection_owned(
     target: &mut super::archive_owned_tree::OwnedTree,
     limits: ArchiveLimits,
 ) -> Result<PathBuf, String> {
-    let requested = crate::utils::archive_security::relative_archive_path(internal)
+    let relative = crate::utils::archive_security::relative_archive_path(internal)
         .map_err(|e| e.to_string())?;
-    if requested.as_os_str().is_empty() {
+    if relative.as_os_str().is_empty() {
         return Err("Archive item is not a file".into());
     }
-    let parents = super::path_parents::HeldParents::new(&archive).map_err(|e| e.to_string())?;
-    let source = parents.resolved_path(&archive).map_err(|e| e.to_string())?;
-    let file = crate::platform::platform()
-        .open_archive_source(&source, false)
-        .map_err(|e| e.to_string())?;
-    super::archive_io::decode(
-        &source,
-        file,
-        target,
-        Some(internal),
-        &ArchiveBudget::new(limits),
-        None,
-        // The open cache keeps the file itself, for as long as programs use it.
-        Durability::Kept,
-    )
-    .map_err(|e| e.to_string())?;
-    Ok(target.path().join(requested))
+    super::archive_follow::decode_followed(&archive, internal, target, limits)?;
+    Ok(target.path().join(relative))
 }
 
 pub fn export_file(path: &Path, folder: &Path) -> Result<PathBuf, crate::models::CommandError> {
@@ -964,16 +1015,18 @@ fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::model
     #[cfg(test)]
     let selected = prepare_selection(archive, &internal, staging.path())
         .map_err(CommandError::ArchiveError)?;
-    let name = selected
+    // The name shown, which a link does not share with its file.
+    let shown = Path::new(&internal);
+    let name = shown
         .file_name()
         .ok_or_else(|| CommandError::PathError("File has no name".into()))?;
-    let stem = selected.file_stem().unwrap_or(name).to_string_lossy();
+    let stem = shown.file_stem().unwrap_or(name).to_string_lossy();
     for index in 0..1000 {
         let destination = if index == 0 {
             folder.join(name)
         } else {
             let mut name = format!("{stem} ({index})");
-            if let Some(extension) = selected.extension() {
+            if let Some(extension) = shown.extension() {
                 name.push('.');
                 name.push_str(&extension.to_string_lossy());
             }

@@ -1,5 +1,5 @@
 //! Parent-selected recovery locations, propagated across copy workers and operation wrappers.
-use crate::models::error::ArchiveRecoveryFailure;
+use crate::models::error::{ArchiveRecoveryFailure, FilesNotGiven};
 use std::{
     cell::RefCell,
     path::Path,
@@ -77,7 +77,11 @@ pub fn scope<T, E: std::fmt::Display + From<ArchiveRecoveryFailure>>(
     let context = Arc::new(Mutex::new(Reports::default()));
     let result = with_context(Some(context.clone()), run);
     let mut report = context.lock().unwrap_or_else(|error| error.into_inner());
-    let completed = result.is_ok();
+    // One that went to its end without some items keeps the others, which nothing stopped.
+    let completed = result
+        .as_ref()
+        .err()
+        .is_none_or(|error| FilesNotGiven::reported_by(&error.to_string()));
     if !completed {
         let published = std::mem::take(&mut report.published);
         for path in published.paths {

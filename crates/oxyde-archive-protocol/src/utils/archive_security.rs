@@ -28,7 +28,7 @@ pub fn relative_archive_path(name: &str) -> io::Result<PathBuf> {
 /// Names Windows would read as another file, a stream, a drive or a device.
 /// Elsewhere they are ordinary names: `aux.c` in the Linux kernel sources,
 /// `12:30.log`.
-fn windows_unsafe(part: &str) -> bool {
+pub(super) fn windows_unsafe(part: &str) -> bool {
     part.ends_with(['.', ' '])
         || part.contains(['<', '>', ':', '"', '|', '?', '*'])
         || reserved_windows_name(part)

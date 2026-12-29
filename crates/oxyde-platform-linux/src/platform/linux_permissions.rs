@@ -6,7 +6,7 @@ use rustix::fs::{AtFlags, Mode, OFlags, CWD};
 use std::{
     collections::HashMap,
     io,
-    os::fd::{AsRawFd, OwnedFd},
+    os::fd::AsRawFd,
     path::Path,
     sync::{atomic::AtomicBool, LazyLock, Mutex, MutexGuard},
     time::{Duration, Instant},
@@ -205,7 +205,7 @@ fn real_name(login: &str, gecos: &str) -> Option<String> {
 }
 
 /// fchmod refuses an O_PATH descriptor; its /proc entry reaches the same object.
-fn chmod(file: &OwnedFd, mode: u32) -> rustix::io::Result<()> {
+fn chmod(file: &impl AsRawFd, mode: u32) -> rustix::io::Result<()> {
     let link = format!("/proc/self/fd/{}", file.as_raw_fd());
     rustix::fs::chmodat(
         CWD,
@@ -213,6 +213,11 @@ fn chmod(file: &OwnedFd, mode: u32) -> rustix::io::Result<()> {
         Mode::from_raw_mode(mode),
         AtFlags::empty(),
     )
+}
+
+/// Of a held file or folder, however it was opened.
+pub(super) fn set_mode(item: &std::fs::File, mode: u32) -> io::Result<()> {
+    chmod(item, mode).map_err(io::Error::from)
 }
 
 /// Applies a change to the object read earlier, never to a replacement. The content

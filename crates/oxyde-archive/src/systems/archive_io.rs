@@ -1,4 +1,5 @@
 //! Parent-owned files and destinations for the headless archive codecs.
+use super::archive_links::{Content, Left, LinkPolicy, Links};
 use super::archive_owned_tree::OwnedTree;
 use super::file_ops::{Announced, FileOperation, FileOperationManager};
 use super::output_completion::Completion;
@@ -8,14 +9,15 @@ use crate::{
     utils::{
         archive::ArchiveFormat,
         archive_io_protocol::{
-            invalid, Control, Format, Frame, Limits, Message, Operation, MAX_BLOCK,
+            invalid, Control, Entry, Format, Frame, Limits, Message, Operation, MAX_BLOCK,
         },
-        archive_io_state::ExtractionState,
+        archive_io_state::{name_key, ExtractionState},
         archive_limits::{ArchiveBudget, ArchiveLimits},
         archive_security::relative_archive_path,
     },
 };
 use std::{
+    collections::HashMap,
     fs::File,
     io::{self, Write},
     path::Path,
@@ -93,17 +95,73 @@ pub(crate) fn watch_io(
     platform().watch_broker_io(remaining, cancel, pause)
 }
 
+/// What an archive held besides files and folders.
+#[derive(Debug, Default)]
+pub(crate) struct Decoded {
+    /// The links and the special files not created.
+    pub left: Vec<Left>,
+    /// The selected member, when it is one of them: nothing was written then.
+    pub selected: Option<Content>,
+}
+
+/// One member decoded alone, for an action that no operation follows.
+#[derive(Clone, Copy)]
+pub(crate) struct Selected<'a> {
+    pub member: &'a str,
+    /// Where the file is written: the name of the link that led to it.
+    pub name: &'a str,
+    pub checkpoint: &'a dyn Fn() -> io::Result<()>,
+}
+
+/// The permissions an archive gives, under the umask as `tar` applies it, and never the
+/// bits that lend the rights of a file's owner.
+#[derive(Clone, Copy)]
+struct Modes {
+    umask: u32,
+}
+impl Modes {
+    /// None where files have no such permissions, and for a view no file leaves.
+    fn new(policy: LinkPolicy, selected: bool) -> Option<Self> {
+        let umask = platform().umask()?;
+        (!selected && policy != LinkPolicy::Refuse).then_some(Self { umask })
+    }
+    fn own(entry: &Entry) -> u32 {
+        if entry.directory {
+            0o700
+        } else {
+            0o600
+        }
+    }
+    /// Set at once, with what is still needed to write the item or to remove it.
+    fn first(self, entry: &Entry) -> u32 {
+        (entry.mode | Self::own(entry)) & 0o777 & !self.umask
+    }
+    /// What the archive gives, set last when it leaves its owner less.
+    fn last(self, entry: &Entry) -> Option<u32> {
+        (entry.mode & Self::own(entry) != Self::own(entry))
+            .then_some(entry.mode & 0o777 & !self.umask)
+    }
+}
+/// A volume without permissions, such as FAT, keeps its own.
+fn unless_refused(path: &Path, result: io::Result<()>) {
+    if let Err(error) = result {
+        log::debug!("Permissions of {} not set: {error}", path.display());
+    }
+}
+
 /// `durability` says what becomes of the files decoded: only a private view may ask for
 /// less than [`Durability::Kept`].
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn decode(
     path: &Path,
     mut source: File,
     target: &mut OwnedTree,
-    selected: Option<&str>,
+    alone: Option<Selected<'_>>,
     budget: &ArchiveBudget,
     op: Option<&Arc<Mutex<FileOperation>>>,
     durability: Durability,
-) -> io::Result<()> {
+    policy: LinkPolicy,
+) -> io::Result<Decoded> {
     let (cancel, pause) = op
         .map(|op| {
             let locked = op.lock().unwrap();
@@ -112,7 +170,16 @@ pub(crate) fn decode(
         .unwrap_or_default();
     let _io_cancellation = platform().watch_broker_io(budget.remaining()?, cancel, pause)?;
     let format = format(path)?;
-    let control = controls(op);
+    let selected = alone.map(|alone| alone.member);
+    let flags = controls(op);
+    let control = || {
+        let mut control = flags()?;
+        control.cancelled |= alone.is_some_and(|alone| (alone.checkpoint)().is_err());
+        Ok::<_, io::Error>(control)
+    };
+    let place = |entry: &Entry| {
+        relative_archive_path(alone.map_or(entry.name.as_str(), |alone| alone.name))
+    };
     let checkpoint = || loop {
         platform().check_broker_pressure()?;
         let current = control()?;
@@ -168,6 +235,13 @@ pub(crate) fn decode(
         volumes.first(),
         path,
     )?;
+    let modes = Modes::new(policy, selected.is_some());
+    // A member read alone may be a link: nothing is rebuilt from it.
+    let mut links = Links::new(if selected.is_some() {
+        LinkPolicy::LeaveOut
+    } else {
+        policy
+    });
     let mut output: Option<File> = None;
     let mut completion = Completion::new(durability, provenance);
     let mut file_finished = || {
@@ -254,6 +328,7 @@ pub(crate) fn decode(
         }
         match &frame.message {
             Message::Entry { entry } => {
+                links.announced(entry)?;
                 if let Some(op) = op {
                     let mut op = op.lock().unwrap();
                     op.total_files += 1;
@@ -271,43 +346,55 @@ pub(crate) fn decode(
             Message::Begin { id } => {
                 announced.begin();
                 let entry = state.entry(*id)?;
-                let path = target.path().join(relative_archive_path(&entry.name)?);
+                let path = target.path().join(place(entry)?);
                 if let Some(op) = op {
                     op.lock().unwrap().current_file = Some(path.to_string_lossy().into_owned());
                 }
                 if entry.directory {
                     target.ensure_directory(&path)?;
-                } else {
-                    output = Some(target.create_file(&path)?);
+                    if let Some(modes) = modes.filter(|_| path != target.path()) {
+                        unless_refused(&path, target.set_mode(&path, modes.first(entry)));
+                    }
+                } else if entry.special.is_none() {
+                    let file = target.create_file(&path)?;
+                    if let Some(modes) = modes {
+                        let set = platform().set_created_mode(&file, modes.first(entry));
+                        unless_refused(&path, set);
+                    }
+                    output = Some(file);
                 }
             }
             Message::Chunk { id, .. } => {
                 let entry = state.entry(*id)?;
-                let path = target.path().join(relative_archive_path(&entry.name)?);
-                let file = output.as_mut().ok_or_else(invalid)?;
-                target.before_cache_write(&path, file, &frame.data)?;
-                file.write_all(&frame.data)?;
-                target.cache_write_observed(&path)?;
+                let path = target.path().join(place(entry)?);
+                if entry.special.is_some() {
+                    links.read(&frame.data);
+                } else {
+                    let file = output.as_mut().ok_or_else(invalid)?;
+                    write_block(target, &path, file, &frame.data)?;
+                }
                 if let Some(op) = op {
                     FileOperationManager::archive_progress(op, frame.data.len() as u64);
                 }
             }
             Message::End { id } => {
                 let entry = state.entry(*id)?;
+                let path = target.path().join(place(entry)?);
+                if entry.special.is_some() {
+                    if let Some(data) = links.end(entry)? {
+                        let mut file = target.create_file(&path)?;
+                        for block in data.chunks(MAX_BLOCK) {
+                            write_block(target, &path, &mut file, block)?;
+                        }
+                        output = Some(file);
+                    }
+                }
                 if let Some(file) = output.take() {
-                    let mut times = std::fs::FileTimes::new();
-                    if let Some(time) = entry.modified {
-                        times = times.set_modified(time.system()?);
-                    }
-                    if let Some(time) = entry.accessed {
-                        times = times.set_accessed(time.system()?);
-                    }
-                    oxyde_core::utils::file_dates::apply(&file, times)?;
-                    let path = target.path().join(relative_archive_path(&entry.name)?);
+                    set_dates(&file, entry)?;
                     let turbo = control()?.turbo;
                     completion.add(target, path, file, entry.size, turbo, &mut file_finished)?;
                 } else {
-                    // A folder waits for nothing.
+                    // A folder waits for nothing, a link for the end.
                     file_finished();
                 }
             }
@@ -327,9 +414,14 @@ pub(crate) fn decode(
         let cancelled = control().is_ok_and(|control| control.cancelled);
         completion.first_error(target, error, cancelled, &mut file_finished)
     });
-    // Its helpers hold files until they end: before the caller removes any.
-    drop(completion);
-    let active = result?;
+    let active = match result {
+        Ok(active) => active,
+        Err(error) => {
+            // Its helpers hold files until they end: before the caller removes any.
+            drop(completion);
+            return Err(error);
+        }
+    };
     budget.exclude_wait(started.elapsed().saturating_sub(active));
     budget.check_time()?;
     if !state.finished() {
@@ -348,6 +440,89 @@ pub(crate) fn decode(
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
-    target.check_controlled(&mut || budget.checkpoint(&parent_check))?;
-    Ok(())
+    let checkpoint = || budget.checkpoint(&parent_check);
+    if selected.is_some() {
+        drop(completion);
+        target.check_controlled(&mut || checkpoint())?;
+        return Ok(Decoded {
+            selected: links.selected(),
+            ..Decoded::default()
+        });
+    }
+    let room = limits.bytes.saturating_sub(state.written());
+    let copies = ArchiveBudget::new(ArchiveLimits {
+        max_bytes: room,
+        ..budget.limits()
+    });
+    // Where a file has a single name, each hard link of the archive is a copy.
+    let mut copied = Vec::new();
+    let sources = std::cell::OnceCell::new();
+    let left = links.create(
+        target,
+        state.entries(),
+        &checkpoint,
+        &mut |target, from, to| {
+            let sources = sources.get_or_init(|| {
+                let named = state.entries().filter_map(|entry| {
+                    let path = relative_archive_path(&entry.name).ok()?;
+                    Some((name_key(&path), entry))
+                });
+                named.collect::<HashMap<_, &Entry>>()
+            });
+            let entry: &Entry = sources
+                .get(&name_key(Path::new(from)))
+                .ok_or_else(invalid)?;
+            let (from, to) = (target.path().join(from), target.path().join(to));
+            let mut input = target.open_file(&from)?;
+            let mut file = target.create_file(&to)?;
+            if let Some(modes) = modes {
+                unless_refused(&to, platform().set_created_mode(&file, modes.first(entry)));
+            }
+            copies.copy(&mut input, &mut file, &checkpoint)?;
+            set_dates(&file, entry)?;
+            copied.push((to.clone(), entry));
+            completion.add(target, to, file, entry.size, false, &mut || {})
+        },
+    )?;
+    drop(completion);
+    target.check_controlled(&mut || checkpoint())?;
+    // Last, with nothing left that could fail: a folder closed to its owner could not be
+    // emptied. The deepest first, as closing a folder closes the way to those it holds.
+    if let (Some(modes), LinkPolicy::Create) = (modes, policy) {
+        let mut last = Vec::new();
+        for entry in state.entries() {
+            let path = target.path().join(relative_archive_path(&entry.name)?);
+            if entry.special.is_none() && path != target.path() {
+                last.push((path, entry));
+            }
+        }
+        last.extend(copied);
+        last.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
+        for (path, entry) in last {
+            if let Some(mode) = modes.last(entry) {
+                unless_refused(&path, target.set_mode(&path, mode));
+            }
+        }
+    }
+    Ok(Decoded {
+        left,
+        selected: None,
+    })
+}
+
+fn write_block(target: &OwnedTree, path: &Path, file: &mut File, data: &[u8]) -> io::Result<()> {
+    target.before_cache_write(path, file, data)?;
+    file.write_all(data)?;
+    target.cache_write_observed(path)
+}
+
+fn set_dates(file: &File, entry: &Entry) -> io::Result<()> {
+    let mut times = std::fs::FileTimes::new();
+    if let Some(time) = entry.modified {
+        times = times.set_modified(time.system()?);
+    }
+    if let Some(time) = entry.accessed {
+        times = times.set_accessed(time.system()?);
+    }
+    oxyde_core::utils::file_dates::apply(file, times)
 }

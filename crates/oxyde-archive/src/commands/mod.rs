@@ -1,6 +1,7 @@
 pub mod archive;
 pub mod archive_probe;
 pub mod io;
+mod member_properties;
 pub(crate) use oxyde_fs::commands::ops;
 #[cfg(test)]
 mod archive_io_codec;

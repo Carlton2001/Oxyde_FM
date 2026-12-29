@@ -1,6 +1,8 @@
 use super::{error_detail, files_not_given, Language};
 use crate::i18n::{I18n, Message};
-use oxyde_core::models::error::{FilesNotGiven, DEVICE_CONVERSION};
+use oxyde_core::models::error::{
+    ArchiveHoldsLinks, ArchiveLinkIssue, FilesNotGiven, MemberLeft, DEVICE_CONVERSION,
+};
 
 fn left(failed: usize, first: String) -> FilesNotGiven {
     FilesNotGiven {
@@ -9,6 +11,7 @@ fn left(failed: usize, first: String) -> FilesNotGiven {
         skipped: false,
         names: vec!["202611__/IMG_2.MOV".into()],
         first,
+        archived: Vec::new(),
     }
 }
 
@@ -63,4 +66,55 @@ fn the_names_of_the_files_are_not_read_as_a_failure() {
     let heading = files_not_given(&named, &i18n).0;
     assert!(shown.starts_with(heading.as_ref()), "{shown}");
     assert_eq!(FilesNotGiven::from_message(&named.to_string()), Some(named));
+}
+
+#[test]
+fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
+    let causes = [
+        (MemberLeft::Outside, Message::ArchiveLeftOutside),
+        (MemberLeft::Unreadable, Message::ArchiveLeftUnreadable),
+        (MemberLeft::NoOriginal, Message::ArchiveLeftNoOriginal),
+        (MemberLeft::NameTaken, Message::ArchiveLeftNameTaken),
+        (MemberLeft::RightMissing, Message::ArchiveLeftRightMissing),
+        (MemberLeft::NotHeld, Message::ArchiveLeftNotHeld),
+        (MemberLeft::TooLong, Message::ArchiveLeftTooLong),
+        (MemberLeft::Special, Message::ArchiveLeftSpecial),
+        (MemberLeft::NotCopied, Message::ArchiveLeftNotCopied),
+    ];
+    for language in Language::ALL {
+        let i18n = I18n::for_language(language);
+        for count in [1, 7] {
+            let mut left = left(9 * count, String::new());
+            left.archived = causes.iter().map(|(cause, _)| (*cause, count)).collect();
+            let (heading, cause) = files_not_given(&left, &i18n);
+            assert!(heading.contains(&(9 * count).to_string()), "{heading}");
+            let lines: Vec<_> = cause.lines().collect();
+            assert_eq!(lines.len(), 9);
+            for line in lines {
+                assert!(line.contains(&count.to_string()), "{line}");
+                assert!(!line.contains("{$") && !line.contains("archive-left"));
+            }
+            // With what the user skipped meanwhile, and why.
+            left.failed += 2;
+            left.skipped = true;
+            left.first = "error_access_denied".into();
+            let cause = files_not_given(&left, &i18n).1;
+            let denied = i18n.text(Message::SystemErrorAccessDenied);
+            assert!(cause.ends_with(denied.as_ref()), "{cause}");
+            assert_eq!(cause.lines().count(), 11);
+        }
+        let held = ArchiveHoldsLinks {
+            path: "docs/link".into(),
+        };
+        let shown = error_detail(&format!("Archive Error: {held}"), &i18n);
+        assert!(shown.contains("docs/link") && !shown.contains("holds links, not"));
+        for issue in [
+            ArchiveLinkIssue::Broken,
+            ArchiveLinkIssue::Folder,
+            ArchiveLinkIssue::Special,
+        ] {
+            let shown = error_detail(&format!("Archive Error: {issue}"), &i18n);
+            assert!(!shown.contains("Archive Error"), "{shown}");
+        }
+    }
 }

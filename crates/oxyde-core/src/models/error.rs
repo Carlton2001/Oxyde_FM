@@ -68,8 +68,7 @@ impl ServerNoAnswer {
     }
 }
 
-/// Archives hold neither symbolic links nor their targets: opening and
-/// extraction refuse link entries, so compression refuses them too.
+/// Oxyde writes no link into an archive, so compression refuses those of the selection.
 #[derive(Debug)]
 pub struct ArchiveLinkRefusal {
     pub path: String,
@@ -92,6 +91,57 @@ impl ArchiveLinkRefusal {
             .map(|(_, path)| path)
     }
 }
+
+/// An archive that holds links or special files, which a rebuild would lose: refused before
+/// anything is written.
+#[derive(Debug)]
+pub struct ArchiveHoldsLinks {
+    /// The first one, in the archive.
+    pub path: String,
+}
+impl fmt::Display for ArchiveHoldsLinks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}{}", Self::MARKER, self.path)
+    }
+}
+impl std::error::Error for ArchiveHoldsLinks {}
+impl ArchiveHoldsLinks {
+    const MARKER: &str = "Archive holds links, not changed: ";
+    pub fn from_message(message: &str) -> Option<&str> {
+        message.split_once(Self::MARKER).map(|(_, path)| path)
+    }
+}
+
+/// A link of an archive opened as the file it leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveLinkIssue {
+    /// Outside the archive, nowhere, or in circles.
+    Broken,
+    /// To a folder, which is shown rather than opened.
+    Folder,
+    /// Not a link: a pipe, a socket or a device.
+    Special,
+}
+impl ArchiveLinkIssue {
+    const ALL: [(Self, &str); 3] = [
+        (Self::Broken, "Archive link leads nowhere"),
+        (Self::Folder, "Archive link leads to a folder"),
+        (Self::Special, "Archive item holds no file"),
+    ];
+    pub fn from_message(message: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|(_, text)| message.contains(text))
+            .map(|(issue, _)| issue)
+    }
+}
+impl fmt::Display for ArchiveLinkIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let text = Self::ALL.iter().find(|(issue, _)| issue == self);
+        f.write_str(text.map_or("", |(_, text)| text))
+    }
+}
+impl std::error::Error for ArchiveLinkIssue {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrashRestoreIssue {
@@ -384,8 +434,38 @@ pub struct FilesNotGiven {
     pub names: Vec<String>,
     /// Why the first one is missing.
     pub first: String,
+    /// Among `failed`, the links and special files of an archive, by cause.
+    #[serde(default)]
+    pub archived: Vec<(MemberLeft, usize)>,
+}
+
+/// Why a link or a special file of an archive was not created.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+pub enum MemberLeft {
+    /// It leads, or could lead, outside the folder extracted.
+    Outside,
+    /// Its target is missing or in no usable text.
+    Unreadable,
+    /// A hard link to a file the archive does not hold.
+    NoOriginal,
+    /// The archive holds another item of that name.
+    NameTaken,
+    /// Windows refuses symbolic links to this account.
+    RightMissing,
+    /// The volume holds none.
+    NotHeld,
+    /// The volume takes no target, or no name, that long.
+    TooLong,
+    /// A pipe, a socket or a device.
+    Special,
+    /// Copied out of an archive, which only takes files and folders.
+    NotCopied,
 }
 impl FilesNotGiven {
+    /// Names listed for the interface; the items beyond are counted.
+    pub const NAMED: usize = 200;
     const MARKER: &str = "Files not given: ";
     /// Whether `message` is such a summary: the transfer went to its end.
     pub fn reported_by(message: &str) -> bool {

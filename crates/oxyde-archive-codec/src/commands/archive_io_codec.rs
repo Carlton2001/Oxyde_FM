@@ -3,7 +3,8 @@ use crate::models::error::ArchivePasswordFailure;
 use crate::models::CommandError;
 use crate::utils::archive_codec::password as archive_password;
 use oxyde_archive_protocol::utils::archive_io_protocol::{
-    invalid, Entry, Format, Frame, Limits, Message, Operation, Quality, Timestamp, MAX_BLOCK,
+    invalid, Entry, Format, Frame, Limits, Message, Operation, Quality, Special, Timestamp,
+    MAX_BLOCK,
 };
 use oxyde_archive_protocol::utils::archive_io_stream::{
     Connection, Exchange, Reader, WindowReader, Writer,
@@ -49,7 +50,7 @@ fn metadata<T: Exchange>(connection: &Connection<T>, id: u64) -> io::Result<Entr
     let Message::Entry { entry } = frame.message else {
         return Err(invalid());
     };
-    if entry.id != id || !frame.data.is_empty() {
+    if entry.id != id || !frame.data.is_empty() || entry.special.is_some() {
         return Err(invalid());
     }
     entry.validate()?;
@@ -179,8 +180,24 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         modified: None,
         created: None,
         accessed: None,
-        mode: if directory { 0o755 } else { 0o644 },
+        special: None,
+        mode: crate::utils::member_attributes::permissions(None, directory),
     }
+}
+/// A link whose target is not usable and a device have no content for the parent, whatever
+/// the archive stores for them. A linked folder is a link.
+fn set_special(meta: &mut Entry, special: Option<Special>) {
+    meta.special = special;
+    meta.directory &= special.is_none();
+    if !has_content(meta) {
+        meta.size = 0;
+    }
+}
+fn has_content(meta: &Entry) -> bool {
+    !matches!(
+        meta.special,
+        Some(Special::UnreadableLink | Special::Device)
+    )
 }
 struct ChunkWriter<'a, T> {
     connection: &'a Connection<T>,
@@ -259,7 +276,7 @@ fn copy_entry<T: Exchange>(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> io::Result<()> {
     notify(connection, Frame::new(Message::Begin { id: entry.id }))?;
-    if !entry.directory {
+    if !entry.directory && has_content(entry) {
         let mut writer = ChunkWriter {
             connection,
             id: entry.id,
@@ -286,10 +303,15 @@ fn decode<T: Exchange + Send + 'static>(
         Format::Zip => {
             let mut archive = zip_members::read_archive(Box::new(source(connection, size)))?;
             budget.check_entry_count(archive.len())?;
-            let mut selection = None;
+            let mut members = Vec::with_capacity(archive.len());
             for index in 0..archive.len() {
                 budget.checkpoint(checkpoint)?;
-                let meta = zip_members::described(&mut archive, index)?;
+                members.push(zip_members::described(&mut archive, index)?);
+            }
+            zip_members::keep_real_folders(&mut members);
+            let mut selection = None;
+            for (index, meta) in members.into_iter().enumerate() {
+                budget.checkpoint(checkpoint)?;
                 let chosen = requested.as_ref().is_none_or(|requested| {
                     relative_archive_path(&meta.name).is_ok_and(|path| path == *requested)
                 });
@@ -370,6 +392,8 @@ fn decode<T: Exchange + Send + 'static>(
 
 fn seven_meta(id: u64, entry: &sevenz_rust2::ArchiveEntry) -> io::Result<Entry> {
     let mut meta = empty_entry(id, entry.name().into(), entry.is_directory(), entry.size());
+    set_special(&mut meta, super::archive_seven_open::special(entry)?);
+    meta.mode = super::archive_seven_open::permissions(entry);
     if entry.has_last_modified_date {
         meta.modified = Some(Timestamp::from_system(entry.last_modified_date().into())?);
     }
@@ -400,11 +424,16 @@ fn decode_seven<T: Exchange>(
     let mut source = Reader::new(connection.clone(), 0, size);
     let archive = sevenz_rust2::Archive::read(&mut source, &password).map_err(archive_error)?;
     budget.check_entry_count(archive.files.len())?;
+    let members = archive.files.iter().enumerate();
+    let mut members = members
+        .map(|(index, entry)| seven_meta(index as u64, entry))
+        .collect::<io::Result<Vec<_>>>()?;
+    crate::utils::member_attributes::keep_real_folders(&mut members, |index| {
+        archive.files[index].is_directory()
+    });
     let mut selected = None;
-    for (index, entry) in archive.files.iter().enumerate() {
+    for (index, (entry, meta)) in archive.files.iter().zip(members).enumerate() {
         budget.checkpoint(checkpoint)?;
-        super::archive_seven_open::validate_entry_type(entry)?;
-        let meta = seven_meta(index as u64, entry)?;
         let chosen = requested.is_none_or(|requested| {
             relative_archive_path(entry.name()).is_ok_and(|path| path == requested)
         });
@@ -461,6 +490,8 @@ fn decode_seven<T: Exchange>(
                             budget,
                             checkpoint,
                         )?;
+                        // The next member starts after what this one stores, sent or not.
+                        io::copy(&mut input, &mut io::sink())?;
                         decoded = decoded.checked_add(entry.size()).ok_or_else(invalid)?;
                         found = true;
                         Ok(verify)
@@ -493,13 +524,17 @@ fn decode_seven<T: Exchange>(
         seven
             .for_each_entries(|entry, input| {
                 let index = *indices.get(entry.name()).ok_or_else(invalid)?;
-                copy_entry(
-                    connection,
-                    &seven_meta(index as u64, entry)?,
-                    input,
-                    budget,
-                    checkpoint,
-                )?;
+                let meta = seven_meta(index as u64, entry)?;
+                copy_entry(connection, &meta, input, budget, checkpoint)?;
+                if !has_content(&meta) {
+                    // The next member starts after what this one stores.
+                    let mut input = BudgetReader {
+                        reader: ReportedReader::new(input, connection),
+                        budget,
+                        checkpoint,
+                    };
+                    io::copy(&mut input, &mut io::sink())?;
+                }
                 Ok(true)
             })
             .map_err(archive_error)?;
@@ -519,10 +554,32 @@ fn tar_reader<T: Exchange + 'static>(
         None => Err(invalid()),
     }
 }
-fn tar_meta<R: Read>(id: u64, entry: &mut tar::Entry<'_, R>) -> io::Result<Entry> {
-    let directory = crate::utils::tar_members::directory(entry)?.ok_or_else(invalid)?;
+/// A member and the target of a link, sent as its content.
+struct TarMember {
+    meta: Entry,
+    target: Option<Vec<u8>>,
+}
+impl TarMember {
+    fn content<'a>(&'a self, entry: &'a mut impl Read) -> Box<dyn Read + 'a> {
+        match &self.target {
+            Some(target) => Box::new(target.as_slice()),
+            None => Box::new(entry),
+        }
+    }
+}
+fn tar_member<R: Read>(id: u64, entry: &mut tar::Entry<'_, R>) -> io::Result<TarMember> {
+    use crate::utils::tar_members::{member, Member};
+    let (directory, special) = match member(entry)? {
+        Member::Directory => (true, None),
+        Member::File => (false, None),
+        Member::Special(special, target) => (false, Some((special, target))),
+    };
     let name = entry.path()?.to_str().ok_or_else(invalid)?.to_owned();
     let mut meta = empty_entry(id, name, directory, entry.size());
+    if let Some((special, target)) = &special {
+        meta.special = Some(*special);
+        meta.size = target.len() as u64;
+    }
     meta.mode = entry.header().mode()? & 0o7777;
     meta.modified = entry
         .header()
@@ -531,7 +588,10 @@ fn tar_meta<R: Read>(id: u64, entry: &mut tar::Entry<'_, R>) -> io::Result<Entry
         .and_then(|seconds| seconds.try_into().ok())
         .map(|seconds| Timestamp { seconds, nanos: 0 });
     meta.validate()?;
-    Ok(meta)
+    Ok(TarMember {
+        meta,
+        target: special.map(|(_, target)| target),
+    })
 }
 
 fn decode_tar<T: Exchange + 'static>(
@@ -555,7 +615,8 @@ fn decode_tar<T: Exchange + 'static>(
     });
     for (index, entry) in crate::utils::tar_members::members(archive.entries()?).enumerate() {
         let mut entry = entry?;
-        let meta = tar_meta(index as u64, &mut entry)?;
+        let member = tar_member(index as u64, &mut entry)?;
+        let meta = &member.meta;
         let chosen = requested.is_none_or(|requested| {
             relative_archive_path(&meta.name).is_ok_and(|path| path == requested)
         });
@@ -567,16 +628,17 @@ fn decode_tar<T: Exchange + 'static>(
             }),
         )?;
         if requested.is_none() {
-            copy_entry(connection, &meta, &mut entry, budget, checkpoint)?;
+            let mut content = member.content(&mut entry);
+            copy_entry(connection, meta, &mut content, budget, checkpoint)?;
         } else if chosen {
             if selection.is_some() || meta.directory {
                 return Err(invalid().into());
             }
             let mut hash = blake3::Hasher::new();
-            if io::copy(&mut entry, &mut hash)? != meta.size {
+            if io::copy(&mut member.content(&mut entry), &mut hash)? != meta.size {
                 return Err(invalid().into());
             }
-            selection = Some((meta, hash.finalize()));
+            selection = Some((meta.clone(), hash.finalize()));
         }
     }
     notify(connection, Frame::new(Message::ManifestEnd))?;
@@ -595,7 +657,8 @@ fn decode_tar<T: Exchange + 'static>(
             if index as u64 != meta.id {
                 continue;
             }
-            if tar_meta(index as u64, &mut entry)? != meta {
+            let member = tar_member(index as u64, &mut entry)?;
+            if member.meta != meta {
                 return Err(invalid().into());
             }
             notify(connection, Frame::new(Message::Begin { id: meta.id }))?;
@@ -607,7 +670,11 @@ fn decode_tar<T: Exchange + 'static>(
                 },
                 hash: blake3::Hasher::new(),
             };
-            if budget.copy(&mut entry, &mut hash_writer, checkpoint)? != meta.size
+            if budget.copy(
+                &mut member.content(&mut entry),
+                &mut hash_writer,
+                checkpoint,
+            )? != meta.size
                 || hash_writer.hash.finalize() != hash
             {
                 return Err(invalid().into());
@@ -723,7 +790,8 @@ fn decode_plain_tar_selection<T: Exchange>(
         crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate()
     {
         let mut entry = entry?;
-        let meta = tar_meta(index as u64, &mut entry)?;
+        let member = tar_member(index as u64, &mut entry)?;
+        let meta = &member.meta;
         let chosen = relative_archive_path(&meta.name)? == requested;
         budget.entry(&meta.name, if chosen { meta.size } else { 0 })?;
         notify(
@@ -737,10 +805,10 @@ fn decode_plain_tar_selection<T: Exchange>(
                 return Err(invalid().into());
             }
             let mut hash = blake3::Hasher::new();
-            if io::copy(&mut entry, &mut hash)? != meta.size {
+            if io::copy(&mut member.content(&mut entry), &mut hash)? != meta.size {
                 return Err(invalid().into());
             }
-            selection = Some((meta, hash.finalize()));
+            selection = Some((meta.clone(), hash.finalize()));
         }
     }
     let (meta, hash) = selection.ok_or_else(invalid)?;
@@ -759,7 +827,8 @@ fn decode_plain_tar_selection<T: Exchange>(
         if index as u64 != meta.id {
             continue;
         }
-        if tar_meta(index as u64, &mut entry)? != meta {
+        let member = tar_member(index as u64, &mut entry)?;
+        if member.meta != meta {
             return Err(invalid().into());
         }
         notify(connection, Frame::new(Message::Begin { id: meta.id }))?;
@@ -771,7 +840,7 @@ fn decode_plain_tar_selection<T: Exchange>(
             },
             hash: blake3::Hasher::new(),
         };
-        if budget.copy(&mut entry, &mut writer, checkpoint)? != meta.size
+        if budget.copy(&mut member.content(&mut entry), &mut writer, checkpoint)? != meta.size
             || writer.hash.finalize() != hash
         {
             return Err(invalid().into());

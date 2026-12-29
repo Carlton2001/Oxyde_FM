@@ -20,6 +20,11 @@ fn late_cancellation_preserves_publication_and_recovery_status() {
     );
     FileOperationManager::finish_status(&mut op, recovery.clone());
     assert_eq!(op.status, recovery);
+    // Published, then told what it went without.
+    op.archived_left = vec![("link".into(), crate::models::error::MemberLeft::Outside)];
+    let left = OpStatus::Error(op.without_left_out().unwrap_err());
+    FileOperationManager::finish_status(&mut op, left.clone());
+    assert_eq!(op.status, left);
     FileOperationManager::finish_status(
         &mut op,
         OpStatus::Error("cancelled before publication".into()),

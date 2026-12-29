@@ -24,6 +24,14 @@ Codecs run in workers on both systems; the parent owns the files and decides eff
 - The implementation is installed once before dispatch. It copies through the engine's `perform_copy_real`, so progress, pause, cancel and outcomes go through the same `FileOperation`, which follows the items in the views until everything is published (`follow_in_views`, `views_published`). An `ArchiveContext` carries its state through rebuilds and retries.
 - `cfg(test)` local variants do not prove the production path; `archive_io_pipeline` and `linux_archive_workers` in [`oxyde-integration-tests`](../../../crates/oxyde-integration-tests/tests/README.md) do.
 
+### Permissions on Linux
+
+An extraction gives the permissions of the archive (tar, zip and 7z made on Unix, RAR; an ISO with Rock Ridge, whose owner always keeps the right to write), under the umask and without setuid, setgid or sticky, as `tar` and Nautilus do without root.
+
+- Files and folders stay writable by their owner until everything is written, then take their exact mode, the deepest first.
+- A volume without permissions keeps its own. Windows ignores them.
+- A file copied out keeps them too, always open to its owner. An opened member or a rebuilt archive does not carry them.
+
 ### Transport
 
 The supervisor wakes on receipt or write completion, with capacity-one queues and one credit per frame. Cancel, deadline and pause are checked before each frame's effect; a confirmed pause counts against no time limit (`PauseClock`). Helpers are never joined without a bound at shutdown.
@@ -39,7 +47,7 @@ The supervisor wakes on receipt or write completion, with capacity-one queues an
 | Unrecognized images, VHD, VHDX (Windows) | Native mount |
 
 - `ArchiveFormat::from_path` checks compound TAR suffixes first. Codecs: [`utils/archive_codec.rs`](../../../crates/oxyde-archive-codec/src/utils/archive_codec.rs).
-- TAR members are read the same way everywhere ([`tar_members.rs`](../../../crates/oxyde-archive-codec/src/utils/tar_members.rs)): PAX global headers are skipped, contiguous and GNU sparse members are files, links, special files and PAX sparse members refuse the archive.
+- TAR members are read the same way everywhere ([`tar_members.rs`](../../../crates/oxyde-archive-codec/src/utils/tar_members.rs)): PAX global headers are skipped, contiguous and GNU sparse members are files, PAX sparse members refuse the archive. [Links and special files](../files/links.md#links-in-archives) are members of their own kind (`Special`), whose content is the target.
 
 ### Single compressed files
 
@@ -56,7 +64,7 @@ Mounting uses `virtdisk.dll` directly, without PowerShell, off the UI thread. Mo
 
 RAR 1.3 to 7 is read by `rars` (pure Rust, no writer), only inside confined workers ([`archive_rar.rs`](../../../crates/oxyde-archive-codec/src/commands/archive_rar.rs)).
 
-- Bounds: header count (twice the entry limit + 64) and bytes (64 MiB), output, reader workspace (512 MiB), dictionaries (1 GiB). Links are refused. Oxyde never creates or modifies a RAR.
+- Bounds: header count (twice the entry limit + 64) and bytes (64 MiB), output, reader workspace (512 MiB), dictionaries (1 GiB). Links come from the headers. Oxyde never creates or modifies a RAR.
 - A split set opens from any volume (`utils/archive_volumes.rs`); volumes are passed as sources, so no worker sees a path.
 - Listing, index and password check use the broker's manifest. RAR 5 refuses a wrong password there, RAR 4 only at decoding.
 - A selection decodes preceding members, as in a solid archive. Extracting several volumes is one job. A member continued outside the set is refused.

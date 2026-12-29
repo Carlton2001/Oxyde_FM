@@ -105,7 +105,7 @@ fn encrypted_headers_need_the_password_to_list_and_content_to_verify() {
 }
 
 #[test]
-fn links_are_refused() {
+fn a_link_is_listed_with_its_target_and_leads_nowhere_outside() {
     let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50);
     builder
         .add_bytes(b"target.txt".to_vec(), b"x".to_vec(), None, None)
@@ -115,12 +115,16 @@ fn links_are_refused() {
         .unwrap();
     let folder = tempfile::tempdir().unwrap();
     let path = write(folder.path(), "link.rar", builder.to_bytes().unwrap());
-    assert!(indexed_file(
+    let entries = indexed_file(
         &path,
         File::open(&path).unwrap(),
         None,
         ArchiveLimits::LISTING,
-        &|| Ok(())
+        &|| Ok(()),
     )
-    .is_err());
+    .unwrap();
+    let link = entries.iter().find(|entry| entry.name == "link").unwrap();
+    assert!(link.is_symlink && link.is_broken_link && !link.is_dir);
+    let target = link.archive_member.as_deref().unwrap().target();
+    assert_eq!(target, Some("/etc/passwd"));
 }

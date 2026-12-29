@@ -169,6 +169,8 @@ pub struct FileOperation {
     agreement: Arc<agreement::Agreement>,
     /// What the transfer went on without.
     left_out: left_out::LeftOut,
+    /// The links and special files of an archive that were not created, and why.
+    pub archived_left: Vec<(String, crate::models::error::MemberLeft)>,
     /// For a retry, the folder each source goes in, from the destination.
     folders: HashMap<PathBuf, PathBuf>,
     /// A copy the user did not ask for as such, which Undo leaves alone.
@@ -274,6 +276,7 @@ impl FileOperation {
             questions: self.questions.clone(),
             agreement: self.agreement.clone(),
             left_out: Default::default(),
+            archived_left: Vec::new(),
             folders: HashMap::new(),
             unrecorded: self.unrecorded,
             redo_copy: None,
@@ -362,6 +365,7 @@ impl FileOperation {
             questions: Default::default(),
             agreement: Default::default(),
             left_out: Default::default(),
+            archived_left: Vec::new(),
             folders: HashMap::new(),
             unrecorded: false,
             redo_copy: None,
@@ -554,13 +558,15 @@ impl FileOperationManager {
             && (operation.archive_publication_finished
                 || (operation.total_files > 0
                     && operation.processed_files == operation.total_files));
-        let recovery = matches!(&result, OpStatus::Error(detail) if crate::models::error::ArchiveRecoveryFailure::from_message(detail).is_some());
-        operation.status =
-            if operation.cancel_flag.load(Ordering::Relaxed) && !completed && !recovery {
-                OpStatus::Cancelled
-            } else {
-                result
-            };
+        // So must the report of what a transfer that reached its end went without.
+        let told = matches!(&result, OpStatus::Error(detail)
+            if crate::models::error::ArchiveRecoveryFailure::from_message(detail).is_some()
+                || crate::models::error::FilesNotGiven::reported_by(detail));
+        operation.status = if operation.cancel_flag.load(Ordering::Relaxed) && !completed && !told {
+            OpStatus::Cancelled
+        } else {
+            result
+        };
     }
 
     /// A compression run as its operation runs it, by the installed archive operations.

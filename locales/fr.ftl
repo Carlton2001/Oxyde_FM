@@ -1582,7 +1582,54 @@ settings-cloud-roots-description = Afficher les espaces cloud enregistrés dans 
 trash-restore-summary = Restauration terminée : { $restored } élément(s) restauré(s), { $failed } en échec. Les autres éléments ont été traités. Consultez le journal pour le détail des erreurs.
 transfer-destination-changed = Des éléments de même nom sont arrivés dans la destination depuis vos réponses. Rien n’a été transféré. Relancez le transfert pour choisir ce qu’ils deviennent.
 delete-mount-not-entered = Un autre volume ou un dossier monté se trouve à { $path } : Oxyde n’y entre pas pour supprimer. Démontez-le d’abord.
-archive-link-refused = Une archive ne peut pas contenir de lien : { $path }. Oxyde refuse les liens à l’ouverture et à l’extraction des archives, pour qu’aucune extraction ne puisse écrire hors de sa destination. Rien n’a été modifié.
+archive-link-refused = Oxyde ne peut pas mettre de lien dans une archive : { $path }. Rien n’a été modifié.
+archive-holds-links = Oxyde ne peut pas encore modifier une archive qui contient des liens ou des fichiers spéciaux, comme { $path }. Rien n’a été modifié.
+archive-link-broken = Ce lien ne mène à rien dans l’archive.
+archive-link-folder = Ce lien mène à un dossier.
+archive-item-special = Cet élément est un tube, un socket ou un périphérique : il ne contient aucun fichier à ouvrir.
+archive-left-title = Éléments non créés
+archive-left = { $count ->
+    [one] { $number } élément n’a pas été créé.
+   *[other] { $number } éléments n’ont pas été créés.
+    }
+archive-left-others = Tout le reste est en place.
+archive-left-list = Éléments concernés
+archive-left-outside = { $count ->
+    [one] { $number } lien mène hors du dossier extrait, ou pourrait y mener : Oxyde ne le crée pas, pour que l’archive n’atteigne rien d’autre.
+   *[other] { $number } liens mènent hors du dossier extrait, ou pourraient y mener : Oxyde ne les crée pas, pour que l’archive n’atteigne rien d’autre.
+    }
+archive-left-unreadable = { $count ->
+    [one] { $number } lien n’a pas de cible lisible.
+   *[other] { $number } liens n’ont pas de cible lisible.
+    }
+archive-left-no-original = { $count ->
+    [one] { $number } lien physique désigne un fichier absent de l’archive.
+   *[other] { $number } liens physiques désignent un fichier absent de l’archive.
+    }
+archive-left-name-taken = { $count ->
+    [one] { $number } lien porte le même nom qu’un autre élément de l’archive.
+   *[other] { $number } liens portent le même nom qu’un autre élément de l’archive.
+    }
+archive-left-right-missing = { $count ->
+    [one] Windows ne permet pas à ce compte de créer { $number } lien symbolique. Activez le mode développeur dans les Paramètres de Windows, puis extrayez de nouveau l’archive.
+   *[other] Windows ne permet pas à ce compte de créer { $number } liens symboliques. Activez le mode développeur dans les Paramètres de Windows, puis extrayez de nouveau l’archive.
+    }
+archive-left-not-held = { $count ->
+    [one] Le disque de destination ne peut pas contenir { $number } lien symbolique : c’est le cas en FAT32 et en exFAT, et sur certains partages réseau.
+   *[other] Le disque de destination ne peut pas contenir { $number } liens symboliques : c’est le cas en FAT32 et en exFAT, et sur certains partages réseau.
+    }
+archive-left-too-long = { $count ->
+    [one] Le disque de destination n’accepte pas { $number } lien : sa cible ou son nom est trop long.
+   *[other] Le disque de destination n’accepte pas { $number } liens : leur cible ou leur nom est trop long.
+    }
+archive-left-special = { $count ->
+    [one] { $number } élément est un tube, un socket ou un périphérique, qu’Oxyde ne crée jamais.
+   *[other] { $number } éléments sont des tubes, des sockets ou des périphériques, qu’Oxyde ne crée jamais.
+    }
+archive-left-not-copied = { $count ->
+    [one] { $number } lien symbolique n’est pas copié hors de l’archive. Pour l’obtenir, extrayez l’archive entière.
+   *[other] { $number } liens symboliques ne sont pas copiés hors de l’archive. Pour les obtenir, extrayez l’archive entière.
+    }
 
 grouping = Grouper par
 group-none = Aucun

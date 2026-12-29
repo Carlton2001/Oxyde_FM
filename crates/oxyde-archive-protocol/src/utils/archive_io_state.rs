@@ -38,6 +38,8 @@ pub struct ExtractionState {
     name_bytes: usize,
     declared: u64,
     written: u64,
+    /// The bytes of the links' targets, which the parent keeps in memory.
+    targets: u64,
 }
 
 impl ExtractionState {
@@ -62,7 +64,13 @@ impl ExtractionState {
             name_bytes: 0,
             declared: 0,
             written: 0,
+            targets: 0,
         })
+    }
+
+    /// Every member announced so far.
+    pub fn entries(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.values()
     }
 
     pub fn entry(&self, id: u64) -> io::Result<&Entry> {
@@ -112,6 +120,12 @@ impl ExtractionState {
                 } else {
                     self.declared
                 };
+                let targets = self
+                    .targets
+                    .checked_add(entry.special.map_or(0, |_| entry.size))
+                    .filter(|n| *n <= super::archive_links::MAX_TARGETS as u64)
+                    .ok_or_else(invalid)?;
+                self.targets = targets;
                 self.names.insert(key);
                 self.entries.insert(entry.id, entry.clone());
                 self.name_bytes = name_bytes;
@@ -233,6 +247,7 @@ mod tests {
                 modified: None,
                 created: None,
                 accessed: None,
+                special: None,
                 mode: 0o644,
             },
         })

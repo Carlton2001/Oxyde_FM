@@ -47,6 +47,7 @@ fn entry(size: u64) -> Entry {
         modified: None,
         created: None,
         accessed: None,
+        special: None,
     }
 }
 fn encode_operation(format: Format, quality: Quality) -> Operation {

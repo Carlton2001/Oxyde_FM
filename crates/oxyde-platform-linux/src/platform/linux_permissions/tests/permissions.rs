@@ -440,3 +440,19 @@ fn group_names_are_learned_in_one_question() {
     );
     assert_eq!(accounts.names.get(&("group", unknown)), Some(&None));
 }
+
+#[test]
+fn a_new_file_and_a_new_folder_take_the_permissions_given() {
+    let root = tempfile::tempdir().unwrap();
+    let (file, folder) = (root.path().join("file"), root.path().join("folder"));
+    std::fs::write(&file, b"").unwrap();
+    std::fs::create_dir(&folder).unwrap();
+    for (path, mode) in [(&file, 0o500), (&folder, 0o555)] {
+        super::set_mode(&std::fs::File::open(path).unwrap(), mode).unwrap();
+        let metadata = std::fs::metadata(path).unwrap();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&metadata.permissions()) & 0o7777,
+            mode
+        );
+    }
+}

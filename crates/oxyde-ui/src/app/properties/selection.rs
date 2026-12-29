@@ -33,11 +33,16 @@ fn inspect_selection(
 > {
     let mut properties = Vec::with_capacity(paths.len());
     let mut failure = None;
+    let checkpoint = || match cancellation.load(Ordering::Relaxed) {
+        true => Err(std::io::ErrorKind::Interrupted.into()),
+        false => Ok(()),
+    };
+    let mut reader = oxyde_archive::commands::io::PropertiesReader::new(&checkpoint);
     for path in paths {
         if cancellation.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
         }
-        match oxyde_archive::commands::io::get_file_properties(path.clone()) {
+        match reader.read(path) {
             Ok(item) => properties.push(item),
             Err(error) => {
                 log::warn!("Cannot read the properties of {path}: {error}");
@@ -84,7 +89,11 @@ fn inspect_selection(
         {
             continue;
         }
-        if p.is_dir {
+        if p.is_dir && p.is_calculated {
+            summary.folders += 1 + p.folders_count.unwrap_or(0);
+            summary.files += p.files_count.unwrap_or(0);
+            summary.size = summary.size.saturating_add(p.size);
+        } else if p.is_dir {
             summary.folders += 1;
             directories.push(p.path.clone());
         } else {

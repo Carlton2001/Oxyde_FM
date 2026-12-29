@@ -169,6 +169,7 @@ impl OxydeApp {
                 return;
             }
         }
+        let system = cfg!(target_os = "windows") && !self.any_in_archive(&paths);
         let owner = cx.entity().downgrade();
         let owner_window = window.window_handle();
         let title = cx.i18n().text(Message::Properties);
@@ -264,6 +265,7 @@ impl OxydeApp {
                                 focus,
                                 cancel_focus: cx.focus_handle(),
                                 ok_focus: cx.focus_handle(),
+                                system,
                                 system_focus: cx.focus_handle(),
                                 tabs_focus: cx.focus_handle(),
                                 tab: super::PropertiesTab::General,

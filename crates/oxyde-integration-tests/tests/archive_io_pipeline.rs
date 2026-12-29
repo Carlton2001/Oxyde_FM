@@ -17,6 +17,8 @@ use test_slots::slot;
 mod archive_conflicts;
 #[path = "support/archive_index.rs"]
 mod archive_index;
+#[path = "support/archive_links.rs"]
+mod archive_links;
 #[path = "support/archive_turbo.rs"]
 mod archive_turbo;
 #[path = "support/broker_cancellation.rs"]
@@ -1261,6 +1263,108 @@ fn zip_members_keep_their_dates_through_compression_and_extraction() {
             .unwrap();
         assert_eq!(extracted, date);
     });
+}
+
+#[test]
+fn a_link_never_leads_out_of_the_extracted_folder() {
+    let _slot = slot();
+    archive_links::a_link_never_leads_out_of_the_extracted_folder();
+}
+
+#[test]
+fn nothing_is_written_through_a_link_nor_over_another_item() {
+    let _slot = slot();
+    archive_links::nothing_is_written_through_a_link_nor_over_another_item();
+}
+
+#[test]
+fn links_that_stay_inside_are_created_as_the_archive_gives_them() {
+    let _slot = slot();
+    archive_links::links_that_stay_inside_are_created_as_the_archive_gives_them();
+}
+
+#[test]
+fn hard_links_share_their_file_and_never_reach_outside() {
+    let _slot = slot();
+    archive_links::hard_links_share_their_file_and_never_reach_outside();
+}
+
+#[test]
+fn a_pipe_is_never_created() {
+    let _slot = slot();
+    archive_links::a_pipe_is_never_created();
+}
+
+#[test]
+fn an_extraction_stopped_between_two_links_leaves_nothing() {
+    let _slot = slot();
+    archive_links::an_extraction_stopped_between_two_links_leaves_nothing();
+}
+
+#[test]
+fn an_archive_that_holds_links_is_never_changed() {
+    let _slot = slot();
+    archive_links::an_archive_that_holds_links_is_never_changed();
+}
+
+#[test]
+fn a_copy_out_of_an_archive_tells_the_links_it_leaves() {
+    let _slot = slot();
+    archive_links::a_copy_out_of_an_archive_tells_the_links_it_leaves();
+}
+
+#[test]
+fn links_are_browsed_and_opened_inside_their_archive() {
+    let _slot = slot();
+    archive_links::links_are_browsed_and_opened_inside_their_archive();
+}
+
+#[test]
+fn a_split_rar_gives_its_links() {
+    let _slot = slot();
+    archive_links::a_split_rar_gives_its_links();
+}
+
+#[test]
+fn a_file_opens_under_the_name_of_its_link() {
+    let _slot = slot();
+    archive_links::awkward::a_file_opens_under_the_name_of_its_link();
+}
+
+#[test]
+fn a_folder_that_only_holds_links_is_copied() {
+    let _slot = slot();
+    archive_links::awkward::a_folder_that_only_holds_links_is_copied();
+}
+
+#[test]
+fn a_linked_folder_of_windows_is_told_and_never_lost() {
+    let _slot = slot();
+    archive_links::awkward::a_linked_folder_of_windows_is_told_and_never_lost();
+}
+
+#[test]
+fn a_small_file_served_by_a_driver_is_no_link() {
+    let _slot = slot();
+    archive_links::awkward::a_small_file_served_by_a_driver_is_no_link();
+}
+
+#[test]
+fn a_target_too_long_for_the_disk_stops_nothing() {
+    let _slot = slot();
+    archive_links::awkward::a_target_too_long_for_the_disk_stops_nothing();
+}
+
+#[test]
+fn following_links_can_be_stopped() {
+    let _slot = slot();
+    archive_links::awkward::following_links_can_be_stopped();
+}
+
+#[test]
+fn a_selection_of_links_counts_them_alone() {
+    let _slot = slot();
+    archive_links::awkward::a_selection_of_links_counts_them_alone();
 }
 
 #[cfg(test)]

@@ -1,6 +1,8 @@
 //! Bounded ISO indexing shared by navigation, search and extraction.
 use crate::models::{file_entry::FileEntry, CommandError};
+use oxyde_archive_protocol::utils::archive_io_protocol::Special;
 use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
+use oxyde_archive_protocol::utils::archive_links::{self, target_text};
 use oxyde_archive_protocol::utils::archive_security::relative_archive_path;
 use std::collections::HashSet;
 use std::fs::File;
@@ -64,10 +66,32 @@ struct Entry {
     path: PathBuf,
     directory: bool,
     extents: Vec<Extent>,
+    /// A link and its target, or a device.
+    special: Option<(Special, Vec<u8>)>,
+    /// The permissions, when Rock Ridge gives them.
+    mode: Option<u32>,
+}
+
+/// What Rock Ridge says of a record that is not a folder.
+fn special(fields: &rock_ridge::Fields) -> Option<(Special, Vec<u8>)> {
+    if let Some(target) = &fields.target {
+        return Some(match target_text(target) {
+            Some(_) => (Special::SymbolicLink, target.clone()),
+            None => (Special::UnreadableLink, Vec::new()),
+        });
+    }
+    match fields.mode? & 0o170000 {
+        0 | 0o100000 => None,
+        0o120000 => Some((Special::UnreadableLink, Vec::new())),
+        _ => Some((Special::Device, Vec::new())),
+    }
 }
 
 impl Entry {
     fn size(&self) -> io::Result<u64> {
+        if let Some((_, target)) = &self.special {
+            return Ok(target.len() as u64);
+        }
         self.extents.iter().try_fold(0u64, |size, extent| {
             size.checked_add(extent.length)
                 .ok_or_else(|| invalid("Invalid ISO file size"))
@@ -86,6 +110,10 @@ impl Entry {
             path: archive.join(&self.path).to_string_lossy().into_owned(),
             is_dir: self.directory,
             size: self.size()?,
+            archive_member: self
+                .special
+                .as_ref()
+                .map(|(kind, target)| archive_links::listed(*kind, Some(target))),
             ..FileEntry::default()
         })
     }
@@ -347,6 +375,8 @@ fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, Command
                 continue;
             }
             let mut rock_ridge_name = None;
+            let mut special = None;
+            let mut mode = None;
             if let Names::RockRidge { skip } = names {
                 let fields = rock_ridge::fields(image, &entry, skip, block_size)?;
                 if fields.relocated {
@@ -363,6 +393,10 @@ fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, Command
                     entry.extent = rock_ridge::child_extent(image, block, block_size)?;
                     entry.directory = true;
                 }
+                if !entry.directory {
+                    special = self::special(&fields);
+                }
+                mode = fields.mode;
                 rock_ridge_name = fields.name;
             }
             // A Rock Ridge name is the file's own; an identifier loses its version and the
@@ -409,6 +443,8 @@ fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, Command
                     } else {
                         vec![entry.extent]
                     },
+                    special,
+                    mode,
                 });
                 entry_index
             };
@@ -460,13 +496,15 @@ pub fn indexed_file(
     let budget = ArchiveBudget::new(ArchiveLimits::LISTING);
     let mut image = image(file, &budget, checkpoint)?;
     let archive_origin = std::sync::Arc::new(archive.to_path_buf());
-    index(&mut image)?
+    let mut entries = index(&mut image)?
         .iter()
         .map(|entry| {
             budget.checkpoint(checkpoint)?;
             Ok(entry.file_entry(&archive_origin)?)
         })
-        .collect()
+        .collect::<Result<Vec<_>, CommandError>>()?;
+    archive_links::settle(archive, &mut entries);
+    Ok(entries)
 }
 
 pub fn list_iso_file(
@@ -477,9 +515,9 @@ pub fn list_iso_file(
     let requested = relative_archive_path(internal)?;
     let entries = indexed_file(archive, file, &|| Ok(()))?;
     if !requested.as_os_str().is_empty()
-        && !entries
-            .iter()
-            .any(|entry| entry.is_dir && Path::new(&entry.path) == archive.join(&requested))
+        && !entries.iter().any(|entry| {
+            entry.is_dir && !entry.is_symlink && Path::new(&entry.path) == archive.join(&requested)
+        })
     {
         return Err(invalid("Archive directory not found").into());
     }
@@ -535,6 +573,10 @@ pub fn stream_iso<R: Read + Seek>(
             continue;
         }
         let meta = iso_meta(id as u64, entry)?;
+        if let Some((_, target)) = &entry.special {
+            entry_callback(&meta, Some(&mut target.as_slice()))?;
+            continue;
+        }
         let mut reader = ExtentReader {
             image: &mut image,
             extents: &entry.extents,
@@ -562,7 +604,13 @@ fn iso_meta(
         modified: None,
         created: None,
         accessed: None,
-        mode: 0o644,
+        special: entry.special.as_ref().map(|(kind, _)| *kind),
+        // Images are often made without any right to write: their owner keeps it.
+        mode: match entry.mode {
+            Some(mode) => mode & 0o7777 | if entry.directory { 0o700 } else { 0o600 },
+            None if entry.directory => 0o777,
+            None => 0o666,
+        },
     })
 }
 

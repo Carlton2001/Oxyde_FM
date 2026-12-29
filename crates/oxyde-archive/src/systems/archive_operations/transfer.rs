@@ -1,5 +1,6 @@
 use crate::models::ConflictAction;
 use crate::platform::platform;
+use crate::systems::archive_links::LinkPolicy;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, ItemOutcome};
 use crate::systems::output_durability::Durability;
 use std::collections::{BTreeMap, HashMap};
@@ -62,12 +63,28 @@ pub(in crate::systems) fn transfer_with(
         .iter()
         .map(|lock| lock_for_operation(lock, op))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut workspaces = ArchiveWorkspaces::new(Durability::View);
+    // A move rebuilds the archives it takes from.
+    let links = if is_move {
+        LinkPolicy::Refuse
+    } else {
+        LinkPolicy::LeaveOut
+    };
+    let mut workspaces = ArchiveWorkspaces::new(Durability::View, links);
     let real_target = workspaces.resolve_for_operation(&target, true, op)?;
     let mut real_sources = Vec::new();
+    let mut left = Vec::new();
     for source in &sources {
-        real_sources.push(workspaces.resolve_for_operation(source, false, op)?);
+        FileOperationManager::archive_checkpoint(op)?;
+        let real = workspaces.resolve_for_operation(source, false, op)?;
+        left.extend(workspaces.left(&real));
+        real_sources.push(real);
     }
+    // A selected link is not in the view: only told, with those of the selected folders.
+    let (links, items): (Vec<_>, Vec<_>) = sources
+        .into_iter()
+        .zip(real_sources)
+        .partition(|(_, real)| workspaces.is_left(real));
+    let (sources, real_sources): (Vec<_>, Vec<_>) = items.into_iter().unzip();
     op.lock().unwrap().set_archive_path_mappings(
         workspaces
             .0
@@ -126,6 +143,21 @@ pub(in crate::systems) fn transfer_with(
         for source in &sources {
             locked.item_started(source);
         }
+    }
+    {
+        let mut locked = op.lock().unwrap();
+        // Told at the end of the transfer, with what the user may skip meanwhile.
+        locked.archived_left = left;
+        for (link, _) in links {
+            locked.item_outcomes.insert(link, ItemOutcome::Skipped);
+        }
+    }
+    if real_sources.is_empty() {
+        // Only links were asked for, and none is copied: the totals are those of the view.
+        let mut op = op.lock().unwrap();
+        (op.total_files, op.processed_files) = (0, 0);
+        (op.total_bytes, op.processed_bytes) = (0, 0);
+        return Ok(());
     }
     FileOperationManager::perform_copy_real(
         op,

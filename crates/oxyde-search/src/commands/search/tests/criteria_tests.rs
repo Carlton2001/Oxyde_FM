@@ -156,7 +156,7 @@ fn real_and_archived_directories_obey_the_same_size_contract() {
 }
 
 #[test]
-fn missing_iso_and_seven_dates_do_not_satisfy_date_filters() {
+fn missing_dates_do_not_satisfy_date_filters() {
     let temp = tempfile::tempdir().unwrap();
     iso::iso_fixture(&temp.path().join("disc.iso"));
     seven_block::block_crc_fixture_with_method(&temp.path().join("data.7z"), false, 0);
@@ -170,8 +170,9 @@ fn missing_iso_and_seven_dates_do_not_satisfy_date_filters() {
                 ..Default::default()
             },
         );
+        // The members of this 7z have no date.
         assert!(files.iter().all(|f| f.archive_path.is_none()));
-        assert_eq!(warnings.len(), 2);
+        assert_eq!(warnings.len(), 1);
         assert!(warnings
             .iter()
             .all(|warning| ArchiveSearchLimitation::from_message(warning)
@@ -211,4 +212,45 @@ fn missing_iso_and_seven_dates_do_not_satisfy_date_filters() {
     );
     assert_eq!(files.iter().filter(|f| f.archive_path.is_some()).count(), 5);
     assert!(warnings.is_empty());
+}
+
+#[test]
+fn the_dates_of_a_seven_zip_archive_are_searched() {
+    use sevenz_rust2::{ArchiveEntry, ArchiveWriter, NtTime};
+    let temp = tempfile::tempdir().unwrap();
+    let mut writer = ArchiveWriter::create(temp.path().join("data.7z")).unwrap();
+    for (name, seconds) in [
+        ("old.txt", Some(1_000)),
+        ("new.txt", Some(3_000)),
+        ("none.txt", None),
+    ] {
+        let mut entry = ArchiveEntry::new_file(name);
+        if let Some(seconds) = seconds {
+            let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+            entry.has_last_modified_date = true;
+            entry.last_modified_date = NtTime::try_from(date).unwrap();
+        }
+        writer.push_archive_entry(entry, Some(&b"x"[..])).unwrap();
+    }
+    writer.finish().unwrap();
+    for (min_date, max_date, expected) in [
+        (Some(2_000_000), None, vec!["new.txt"]),
+        (None, Some(2_000_000), vec!["old.txt"]),
+        (Some(0), None, vec!["new.txt", "old.txt"]),
+    ] {
+        let (files, warnings) = collect(
+            temp.path(),
+            AdvancedSearchOptions {
+                archives: true,
+                min_date,
+                max_date,
+                ..Default::default()
+            },
+        );
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let members = files.iter().filter(|file| file.archive_path.is_some());
+        let mut names: Vec<_> = members.map(|file| file.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, expected, "{min_date:?} {max_date:?}");
+    }
 }

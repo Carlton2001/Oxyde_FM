@@ -37,6 +37,7 @@ fn entry(record: &Record, id: u64) -> Entry {
             .map(|seconds| super::super::archive_io_protocol::Timestamp { seconds, nanos: 0 }),
         created: None,
         accessed: None,
+        special: record.special,
     }
 }
 

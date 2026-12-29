@@ -17,6 +17,8 @@ pub enum Stage {
     OutputWrittenBack,
     /// A decoded file is complete, on every system: same paths as `OutputDurable`.
     OutputComplete,
+    /// A symbolic link of the archive was created: same paths.
+    LinkCreated,
 }
 type Hook = Box<dyn FnMut(Stage, &Path, &Path) -> io::Result<()>>;
 thread_local! { static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) }; }

@@ -56,7 +56,9 @@ pub(crate) struct PropertiesDialog {
     focus: FocusHandle,
     cancel_focus: FocusHandle,
     ok_focus: FocusHandle,
-    /// The system's Properties button, on Windows.
+    /// The system's Properties button, on Windows, which knows nothing of the items of an
+    /// archive.
+    system: bool,
     system_focus: FocusHandle,
     /// The tabs' segmented control, one stop the arrows go through.
     tabs_focus: FocusHandle,

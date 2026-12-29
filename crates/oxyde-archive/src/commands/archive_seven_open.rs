@@ -366,16 +366,17 @@ mod tests {
         let archive = temp.path().join("metadata.7z");
         let mut empty = ArchiveEntry::new_file("folder/empty.txt");
         empty.has_stream = false;
+        let mut dated = ArchiveEntry::new_file("folder/inner/école.txt");
+        dated.has_last_modified_date = true;
+        let date = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_800_000_000);
+        dated.last_modified_date = date.try_into().unwrap();
         write_entries(
             &archive,
             vec![
                 (ArchiveEntry::new_directory("."), Vec::new()),
                 (ArchiveEntry::new_directory("folder"), Vec::new()),
                 (empty, Vec::new()),
-                (
-                    ArchiveEntry::new_file("folder/inner/école.txt"),
-                    b"hello".to_vec(),
-                ),
+                (dated, b"hello".to_vec()),
                 (ArchiveEntry::new_file("small.txt"), b"safe".to_vec()),
             ],
             false,
@@ -406,6 +407,11 @@ mod tests {
         assert_eq!(nested.len(), 1);
         assert_eq!(nested[0].size, 5);
         assert_eq!(nested[0].name, "école.txt");
+        assert_eq!(nested[0].modified, 1_800_000_000_000);
+        assert_eq!(
+            folder.iter().find(|entry| !entry.is_dir).unwrap().modified,
+            0
+        );
         assert_eq!(
             Path::new(&nested[0].path),
             archive.join("folder/inner/école.txt")
@@ -579,7 +585,10 @@ mod tests {
                 )
                 .is_err());
                 assert_eq!(fs::read_dir(target.path()).unwrap().count(), 0);
-                reject_metadata_and_full_extraction(&archive);
+                // Its listing tells what it is; only the production decoder reads it.
+                let indexed = indexed_files(&archive, &|| Ok(())).unwrap();
+                let special = indexed.iter().find(|entry| entry.name == "link").unwrap();
+                assert!(special.archive_member.is_some() && !special.is_dir);
             }
         }
         let fixture = tempfile::tempdir().unwrap();

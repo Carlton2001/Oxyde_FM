@@ -4,7 +4,7 @@ use super::{
     kept_handles::{HandleRoom, KeptFile, KeptHandle},
     path_parents::HeldParents,
 };
-use crate::platform::{platform, FileIdentity};
+use crate::platform::{platform, FileIdentity, LinkTarget};
 #[cfg(target_os = "windows")]
 use std::sync::Mutex;
 use std::{
@@ -36,6 +36,8 @@ pub(crate) struct OwnedTree {
     root: Owned,
     directories: HashMap<PathBuf, Owned>,
     files: HashMap<PathBuf, Owned>,
+    /// Created last and removed first: nothing is ever written through one.
+    links: HashMap<PathBuf, Owned>,
     name_bytes: usize,
     /// Counts one handle for a file; two for a folder, one once released.
     room: Arc<HandleRoom>,
@@ -51,6 +53,7 @@ impl std::fmt::Debug for OwnedTree {
             .field("path", &self.path())
             .field("files", &self.files.len())
             .field("directories", &self.directories.len())
+            .field("links", &self.links.len())
             .finish()
     }
 }
@@ -91,6 +94,7 @@ impl OwnedTree {
             },
             directories: HashMap::new(),
             files: HashMap::new(),
+            links: HashMap::new(),
             name_bytes: 0,
             room,
             cleanup: true,
@@ -325,7 +329,7 @@ impl OwnedTree {
     fn check_journal_budget(&self) -> io::Result<()> {
         use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
         let limits = crate::utils::archive_limits::ArchiveLimits::WORKSPACE;
-        if self.files.len().saturating_add(self.directories.len()) > limits.max_entries {
+        if self.files.len() + self.directories.len() + self.links.len() > limits.max_entries {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 ArchiveLimitFailure {
@@ -618,6 +622,80 @@ impl OwnedTree {
     }
 }
 
+/// What an extraction adds once its files are written.
+#[cfg_attr(test, allow(dead_code))]
+impl OwnedTree {
+    /// Gives a file of the tree one more name. Fails with `Unsupported` where files have one.
+    pub fn link_file(&mut self, source: &Path, path: &Path) -> io::Result<()> {
+        let (source, path) = (self.resolved(source)?, self.resolved(path)?);
+        self.ensure_directory(
+            path.parent()
+                .ok_or_else(|| io::Error::other("Missing archive parent"))?,
+        )?;
+        let from = self
+            .files
+            .get(&source)
+            .ok_or_else(|| io::Error::other("Archive link source is not owned"))?;
+        let parents = self.held_parents(&path)?;
+        let handle = self.room.keep()?;
+        platform().create_hard_link(
+            &from.tracking,
+            &from.parent,
+            &source,
+            parents.directory(),
+            &path,
+        )?;
+        let file = platform().open_copied_file(parents.directory(), &path)?;
+        self.adopt_file(&path, &file, handle).inspect_err(|_| {
+            let _ = platform().remove_copied_file(&file, &path);
+        })
+    }
+    /// Creates a symbolic link, never in place of another item, and reads it back.
+    pub fn create_link(&mut self, path: &Path, target: &LinkTarget) -> io::Result<()> {
+        let path = self.resolved(path)?;
+        self.ensure_directory(
+            path.parent()
+                .ok_or_else(|| io::Error::other("Missing archive parent"))?,
+        )?;
+        let parents = self.held_parents(&path)?;
+        let handle = self.room.keep()?;
+        let parent = Arc::clone(self.parent(&path)?);
+        let link = platform().create_link(parents.directory(), &path, target, false)?;
+        let identity = platform().file_identity(&link)?;
+        let written = platform().source_link_target(&link, &link.metadata()?);
+        self.links.insert(
+            path.clone(),
+            Owned {
+                path: path.clone(),
+                parent,
+                tracking: Arc::new(KeptFile::new(link, handle)),
+                identity,
+            },
+        );
+        if written.transpose()?.as_ref() != Some(target) {
+            return Err(io::Error::other("Created archive link changed"));
+        }
+        self.name_bytes = self.name_bytes.saturating_add(path.as_os_str().len());
+        self.check_journal_path(&path)?;
+        self.check_journal_budget()
+    }
+    /// The content of a file of the tree, to copy it.
+    pub fn open_file(&self, path: &Path) -> io::Result<File> {
+        let path = self.resolved(path)?;
+        platform().open_copied_file(self.parent(&path)?, &path)
+    }
+    /// The permissions of a file or a folder of the tree.
+    pub fn set_mode(&self, path: &Path, mode: u32) -> io::Result<()> {
+        let path = self.resolved(path)?;
+        let entry = self
+            .files
+            .get(&path)
+            .or_else(|| self.directories.get(&path))
+            .ok_or_else(|| io::Error::other("Archive item is not owned"))?;
+        platform().set_created_mode(&entry.tracking, mode)
+    }
+}
+
 impl Drop for OwnedTree {
     fn drop(&mut self) {
         self.release();
@@ -628,6 +706,23 @@ impl Drop for OwnedTree {
         // stopping; that scope must not abort the removals.
         let _cleanup_io = platform().suspend_broker_io_cancellation();
         let mut preserved = false;
+        for (_, entry) in self.links.drain() {
+            let result = platform().remove_link(&entry.parent, &entry.path, &mut |link| {
+                if platform().file_identity(link)? != entry.identity {
+                    return Err(io::Error::other("Archive link replaced; preserving it"));
+                }
+                Ok(())
+            });
+            if let Err(error) = result {
+                if error.kind() != io::ErrorKind::NotFound {
+                    preserved = true;
+                    log::warn!(
+                        "Archive cleanup preserved {}: {error}",
+                        entry.path.display()
+                    );
+                }
+            }
+        }
         for (_, entry) in self.files.drain() {
             let result = (|| {
                 let file = platform().open_copied_file(&entry.parent, &entry.path)?;

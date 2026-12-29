@@ -1576,7 +1576,54 @@ settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
 transfer-destination-changed = Items with the same names have appeared in the destination since you answered. Nothing has been transferred. Start the transfer again to choose what becomes of them.
 delete-mount-not-entered = Another volume or a mounted folder is at { $path }: Oxyde does not enter it to delete. Unmount it first.
-archive-link-refused = An archive cannot contain a link: { $path }. Oxyde refuses links when opening and extracting archives, so that no extraction can write outside its destination. Nothing has been changed.
+archive-link-refused = Oxyde cannot put links into an archive: { $path }. Nothing has been changed.
+archive-holds-links = Oxyde cannot change an archive that contains links or special files yet, such as { $path }. Nothing has been changed.
+archive-link-broken = This link leads to nothing in the archive.
+archive-link-folder = This link leads to a folder.
+archive-item-special = This item is a pipe, a socket or a device: it holds no file to open.
+archive-left-title = Items not created
+archive-left = { $count ->
+    [one] { $number } item was not created.
+   *[other] { $number } items were not created.
+    }
+archive-left-others = Everything else is in place.
+archive-left-list = Items concerned
+archive-left-outside = { $count ->
+    [one] { $number } link leads outside the extracted folder, or could: Oxyde does not create it, so that an archive reaches nothing else.
+   *[other] { $number } links lead outside the extracted folder, or could: Oxyde does not create them, so that an archive reaches nothing else.
+    }
+archive-left-unreadable = { $count ->
+    [one] { $number } link has no readable target.
+   *[other] { $number } links have no readable target.
+    }
+archive-left-no-original = { $count ->
+    [one] { $number } hard link names a file that the archive does not contain.
+   *[other] { $number } hard links name a file that the archive does not contain.
+    }
+archive-left-name-taken = { $count ->
+    [one] { $number } link has the same name as another item of the archive.
+   *[other] { $number } links have the same name as another item of the archive.
+    }
+archive-left-right-missing = { $count ->
+    [one] Windows does not let this account create { $number } symbolic link. Turn on Developer Mode in Windows Settings, then extract the archive again.
+   *[other] Windows does not let this account create { $number } symbolic links. Turn on Developer Mode in Windows Settings, then extract the archive again.
+    }
+archive-left-not-held = { $count ->
+    [one] The destination disk cannot hold { $number } symbolic link: this is the case with FAT32 and exFAT, and on some network shares.
+   *[other] The destination disk cannot hold { $number } symbolic links: this is the case with FAT32 and exFAT, and on some network shares.
+    }
+archive-left-too-long = { $count ->
+    [one] The destination disk does not take { $number } link: its target or its name is too long.
+   *[other] The destination disk does not take { $number } links: their targets or their names are too long.
+    }
+archive-left-special = { $count ->
+    [one] { $number } item is a pipe, a socket or a device, which Oxyde never creates.
+   *[other] { $number } items are pipes, sockets or devices, which Oxyde never creates.
+    }
+archive-left-not-copied = { $count ->
+    [one] { $number } symbolic link is not copied out of the archive. To get it, extract the whole archive.
+   *[other] { $number } symbolic links are not copied out of the archive. To get them, extract the whole archive.
+    }
 
 grouping = Group by
 group-none = None

@@ -463,6 +463,19 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<()> {
         super::windows_file_tree::enumerate(directory, visitor)
     }
+    fn relative_link(&self, target: &str, directory: bool) -> super::LinkTarget {
+        super::windows_links::relative(target, directory)
+    }
+    fn create_hard_link(
+        &self,
+        file: &std::fs::File,
+        _source_parent: &std::fs::File,
+        _source: &std::path::Path,
+        parent: &std::fs::File,
+        path: &std::path::Path,
+    ) -> std::io::Result<()> {
+        super::windows_file_moves::add_name(file, parent, path)
+    }
     fn open_copied_file(
         &self,
         parent: &std::fs::File,

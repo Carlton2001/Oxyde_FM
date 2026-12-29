@@ -2,7 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
-pub const FLAG: &str = "--oxyde-archive-io-worker-v1";
+pub const FLAG: &str = "--oxyde-archive-io-worker-v2";
 
 pub const MAX_BLOCK: usize = 256 * 1024;
 pub const MAX_FRAME: usize = 1024 * 1024;
@@ -14,7 +14,8 @@ pub const HEADER: usize = 40;
 pub const MIN_ENCODE_MEMORY: u64 = 1024 * 1024 * 1024;
 pub const MAX_ENCODE_MEMORY: u64 = 6 * 1024 * 1024 * 1024;
 const MAGIC: &[u8; 4] = b"OXAI";
-const VERSION: u16 = 1;
+/// 2: links. A worker of another version is refused at its first frame.
+const VERSION: u16 = 2;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -172,6 +173,35 @@ impl Timestamp {
     }
 }
 
+/// A member that is neither a file nor a folder. The target of a link travels as its
+/// content, whatever place the format keeps it in.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub enum Special {
+    SymbolicLink,
+    /// The data Windows records for a link, as 7-Zip stores it.
+    WindowsLink,
+    /// Another name of the member it gives.
+    HardLink,
+    /// The content of the member it gives, stored once.
+    Copy,
+    /// A link whose target the archive does not tell, or in no usable text.
+    UnreadableLink,
+    /// A pipe, a socket or a device.
+    Device,
+}
+
+impl Special {
+    /// The most bytes its content may have.
+    fn largest(self) -> u64 {
+        use super::archive_links::{MAX_REPARSE, MAX_TARGET};
+        match self {
+            Self::SymbolicLink | Self::HardLink | Self::Copy => MAX_TARGET as u64,
+            Self::WindowsLink => MAX_REPARSE as u64,
+            Self::UnreadableLink | Self::Device => 0,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
@@ -183,6 +213,8 @@ pub struct Entry {
     pub modified: Option<Timestamp>,
     pub created: Option<Timestamp>,
     pub accessed: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub special: Option<Special>,
 }
 
 impl Entry {
@@ -197,7 +229,10 @@ impl Entry {
         } else {
             validate_name(&self.name)?;
         }
-        if (self.directory && self.size != 0)
+        if (self.directory && (self.size != 0 || self.special.is_some()))
+            || self
+                .special
+                .is_some_and(|special| self.size > special.largest())
             || self.mode & !0o7777 != 0
             || [self.modified, self.created, self.accessed]
                 .into_iter()
@@ -614,6 +649,7 @@ mod tests {
             modified: None,
             created: None,
             accessed: None,
+            special: None,
             mode: 0o644,
         };
         for name in ["../escape", "C:escape", "a:b", "CON", "", "a/../b"] {

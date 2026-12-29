@@ -312,9 +312,7 @@ fn search_archive(
     // Report the limitation instead of treating an unchecked criterion as a match.
     let limitation = if params.content.is_some() {
         Some(ArchiveSearchLimitation::ContentNotSearched)
-    } else if params.has_date_filter()
-        && matches!(format, ArchiveFormat::Iso | ArchiveFormat::SevenZip)
-    {
+    } else if params.has_date_filter() && format == ArchiveFormat::Iso {
         Some(ArchiveSearchLimitation::DatesUnavailable)
     } else {
         None
@@ -340,8 +338,12 @@ fn search_archive(
         if checkpoint().is_err() {
             break;
         }
-        let modified = (!matches!(format, ArchiveFormat::Iso | ArchiveFormat::SevenZip))
-            .then_some(entry.modified);
+        let modified = match format {
+            ArchiveFormat::Iso => None,
+            // A 7z member may have no date: no range holds it.
+            ArchiveFormat::SevenZip => Some(entry.modified).filter(|date| *date != 0),
+            _ => Some(entry.modified),
+        };
         if !params.matches_metadata(&entry.name, entry.is_dir, entry.size, modified) {
             continue;
         }

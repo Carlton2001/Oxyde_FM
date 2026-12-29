@@ -5,9 +5,9 @@ use crate::utils::{archive_listing_protocol as listing, archive_password::Archiv
 use std::path::Path;
 use zeroize::Zeroizing;
 
-// Independent version-one bytes. Never print either buffer, even on failure.
+// Independent version-two bytes. Never print either buffer, even on failure.
 fn check(frame: Frame, json: &str, data: &[u8]) {
-    let mut reference = Zeroizing::new(b"OXAI\x01\x00\x00\x00".to_vec());
+    let mut reference = Zeroizing::new(b"OXAI\x02\x00\x00\x00".to_vec());
     reference.extend([7; 16]);
     reference.extend([0; 8]);
     reference.extend((json.len() as u32).to_le_bytes());
@@ -28,7 +28,7 @@ fn check(frame: Frame, json: &str, data: &[u8]) {
 }
 
 #[test]
-fn broker_v1_preserves_binary_data_and_optional_passwords() {
+fn broker_v2_preserves_binary_data_and_optional_passwords() {
     check(
         Frame::data(Message::Chunk { id: 2, offset: 3 }, vec![0, 255]),
         r#"{"kind":"Chunk","id":2,"offset":3}"#,
@@ -111,7 +111,7 @@ fn password_refusals_keep_their_distinct_broker_directory_and_index_codes() {
             } else {
                 listing::encode(Err(failure.into()), &mut bytes).unwrap();
             }
-            let mut reference = if index { b"OXYARIX1" } else { b"OXYARCH1" }.to_vec();
+            let mut reference = if index { b"OXYARIX2" } else { b"OXYARCH2" }.to_vec();
             reference.extend([code, 0, 0, 0, 0]);
             assert_eq!(bytes, reference);
             let decode = |input: &[u8]| {
@@ -131,5 +131,77 @@ fn password_refusals_keep_their_distinct_broker_directory_and_index_codes() {
                 matches!(decode(&bytes), Err(crate::models::CommandError::ArchivePassword(value)) if value == failure)
             );
         }
+    }
+}
+
+/// After an update, a worker or a parent left from the version before is refused at its first
+/// bytes: neither ever reads a link as the file it was refused to be.
+#[test]
+fn the_version_before_is_refused_in_both_directions() {
+    let frame = Frame::new(Message::Checkpoint);
+    let mut bytes = Vec::new();
+    Wire::new([7; 16]).write(&mut bytes, &frame).unwrap();
+    bytes[4] = 1;
+    let refused = Wire::new([7; 16]).read(&mut bytes.as_slice()).unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+    assert_eq!(FLAG, "--oxyde-archive-io-worker-v2");
+    let archive = Path::new("a.zip");
+    for (magic, index) in [
+        (b"OXYARCH1", false),
+        (b"OXYARIX1", true),
+        (b"OXYARLI1", false),
+    ] {
+        let mut reply = magic.to_vec();
+        reply.extend([0; 5]);
+        let decoded = if index {
+            listing::decode_index(&reply, archive, &|| Ok(()))
+        } else {
+            listing::decode(&reply, archive, "")
+        };
+        assert!(decoded.is_err());
+        assert!(listing::decode_listed(reply, archive, "").is_err());
+    }
+    for flag in [
+        listing::HANDLE_FLAG,
+        listing::LIST_FLAG,
+        listing::INDEX_FLAG,
+        listing::VERIFY_FLAG,
+        listing::LISTED_FLAG,
+    ] {
+        assert!(flag.ends_with("-v2"), "{flag}");
+    }
+}
+
+#[test]
+fn links_travel_with_their_kind_and_a_bounded_target() {
+    let entry = |special, size, directory| Entry {
+        id: 0,
+        name: "l".into(),
+        directory,
+        size,
+        mode: 0o777,
+        modified: None,
+        created: None,
+        accessed: None,
+        special,
+    };
+    check(
+        Frame::new(Message::Entry {
+            entry: entry(Some(Special::SymbolicLink), 3, false),
+        }),
+        r#"{"kind":"Entry","entry":{"id":0,"name":"l","directory":false,"size":3,"mode":511,"modified":null,"created":null,"accessed":null,"special":"SymbolicLink"}}"#,
+        &[],
+    );
+    for (special, largest) in [
+        (Special::SymbolicLink, 4096),
+        (Special::HardLink, 4096),
+        (Special::Copy, 4096),
+        (Special::WindowsLink, 16384),
+        (Special::UnreadableLink, 0),
+        (Special::Device, 0),
+    ] {
+        entry(Some(special), largest, false).validate().unwrap();
+        assert!(entry(Some(special), largest + 1, false).validate().is_err());
+        assert!(entry(Some(special), 0, true).validate().is_err());
     }
 }

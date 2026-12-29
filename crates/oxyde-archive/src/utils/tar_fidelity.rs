@@ -1,8 +1,9 @@
 //! Independent bounded TAR record verification; no tar codec is called here.
-//! Covers plain TAR payloads/names/types/mode/mtime, not compressed containers.
+//! Covers plain TAR payloads/names/types/targets/mode/mtime, not compressed containers.
 use super::{
-    archive_io_protocol::{Entry, MAX_NAME},
+    archive_io_protocol::{Entry, Special, MAX_NAME},
     archive_limits::{ArchiveBudget, ArchiveLimits},
+    archive_links::target_text,
     archive_security::relative_archive_path,
 };
 use std::{
@@ -20,6 +21,8 @@ pub(crate) struct Record {
     pub mode: u32,
     pub modified: Option<i64>,
     pub hash: Option<blake3::Hash>,
+    /// Then `size` and `hash` are those of its target.
+    pub special: Option<Special>,
 }
 pub(crate) fn failure() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, FidelityFailure)
@@ -75,9 +78,19 @@ fn text(bytes: &[u8]) -> io::Result<String> {
         .map(str::to_owned)
         .map_err(|_| failure())
 }
-fn pax(bytes: &[u8]) -> io::Result<(Option<String>, Option<u64>)> {
-    let mut path = None;
-    let mut size = None;
+/// What the PAX records of a member replace in its header.
+#[derive(Default)]
+struct Extended {
+    path: Option<String>,
+    size: Option<u64>,
+    target: Option<Vec<u8>>,
+}
+fn pax(bytes: &[u8]) -> io::Result<Extended> {
+    let Extended {
+        mut path,
+        mut size,
+        mut target,
+    } = Extended::default();
     let mut offset = 0;
     while offset < bytes.len() {
         let rest = &bytes[offset..];
@@ -109,7 +122,8 @@ fn pax(bytes: &[u8]) -> io::Result<(Option<String>, Option<u64>)> {
                 path = Some(value.to_owned());
             }
             "size" if size.is_none() => size = Some(value()?.parse().map_err(|_| failure())?),
-            "path" | "size" => return Err(failure()),
+            "linkpath" if target.is_none() => target = Some(field[equal + 1..].to_vec()),
+            "path" | "size" | "linkpath" => return Err(failure()),
             key if key.starts_with("GNU.sparse.") => {
                 return Err(io::Error::new(
                     io::ErrorKind::Unsupported,
@@ -123,7 +137,7 @@ fn pax(bytes: &[u8]) -> io::Result<(Option<String>, Option<u64>)> {
         }
         offset += length;
     }
-    Ok((path, size))
+    Ok(Extended { path, size, target })
 }
 
 /// GNU sparse map (`S`): four blocks in the header, then 21 per extension
@@ -213,7 +227,7 @@ fn scan_impl(
     let mut names = HashSet::new();
     let mut name_bytes = 0usize;
     let mut long_name = None;
-    let mut long_link = None;
+    let mut long_link: Option<Vec<u8>> = None;
     let mut extended = None;
     let mut buffer = [0u8; 64 * 1024];
     loop {
@@ -319,8 +333,12 @@ fn scan_impl(
             file.read_exact(&mut bytes)?;
             match kind {
                 b'L' => long_name = Some(text(&bytes)?),
-                // A long link target only matters to links, which are refused.
-                b'K' => long_link = Some(()),
+                b'K' => {
+                    if bytes.last() == Some(&0) {
+                        bytes.pop();
+                    }
+                    long_link = Some(bytes);
+                }
                 _ => extended = Some(pax(&bytes)?),
             }
             if canonical {
@@ -334,17 +352,27 @@ fn scan_impl(
             continue;
         }
         // Contiguous (`7`) and GNU sparse (`S`) members are files.
-        if !matches!(kind, 0 | b'0' | b'5' | b'7' | b'S') || (kind == b'S' && canonical) {
+        let mut special = match kind {
+            0 | b'0' | b'5' | b'7' | b'S' => None,
+            b'1' => Some(Special::HardLink),
+            b'2' => Some(Special::SymbolicLink),
+            b'3' | b'4' | b'6' => Some(Special::Device),
+            _ => return Err(failure()),
+        };
+        if canonical && (kind == b'S' || special.is_some()) {
             return Err(failure());
         }
         let directory = kind == b'5';
         let sparse = kind == b'S';
-        long_link = None;
-        let extended = extended.take();
+        let long_link = long_link.take();
         if sparse && extended.is_some() {
             return Err(failure());
         }
-        let (path, override_size) = extended.unwrap_or((None, None));
+        let Extended {
+            path,
+            size: override_size,
+            target,
+        } = extended.take().unwrap_or_default();
         // The header name only counts without a long one, as in the tar crate:
         // GNU tar cuts it at 100 bytes, possibly inside a character.
         let name = match (long_name.take(), path) {
@@ -374,6 +402,22 @@ fn scan_impl(
                 sparse_map(file, &header, offset, length, size, &mut |_, _, _| Ok(()))?;
             offset = offset.checked_add(extensions * 512).ok_or_else(failure)?;
             (stored, size) = (size, real);
+        }
+        // The bytes stored with a link repeat what it shares: neither read nor counted.
+        let mut target = match special {
+            Some(Special::HardLink | Special::SymbolicLink) => {
+                let end = header[157..257].iter().position(|byte| *byte == 0);
+                let short = &header[157..157 + end.unwrap_or(100)];
+                long_link.or(target).unwrap_or_else(|| short.to_vec())
+            }
+            _ => Vec::new(),
+        };
+        if !matches!(special, None | Some(Special::Device)) && target_text(&target).is_none() {
+            special = Some(Special::UnreadableLink);
+            target.clear();
+        }
+        if special.is_some() {
+            size = target.len() as u64;
         }
         let name = relative_archive_path(&name)?;
         name_bytes = name_bytes
@@ -431,6 +475,8 @@ fn scan_impl(
                 },
             )?;
             fill(&mut hash, size - expanded)?;
+        } else if special.is_some() {
+            hash.update(&target);
         } else if contents && chosen && !directory {
             let mut remaining = size;
             while remaining != 0 {
@@ -450,6 +496,7 @@ fn scan_impl(
                 .ok()
                 .and_then(|value| value.try_into().ok()),
             hash: (contents && chosen).then(|| hash.finalize()),
+            special,
         });
         if canonical {
             let padding = (end - offset - stored) as usize;
@@ -479,7 +526,8 @@ impl Verifier {
     }
     /// Of the files whose content is wanted.
     pub fn sizes(&self) -> impl Iterator<Item = u64> + '_ {
-        let wanted = self.records.iter().filter(|record| record.hash.is_some());
+        let written = |record: &&Record| record.hash.is_some() && record.special.is_none();
+        let wanted = self.records.iter().filter(written);
         wanted.map(|record| record.size)
     }
     pub fn entry(&mut self, entry: &Entry) -> io::Result<()> {
@@ -488,6 +536,7 @@ impl Verifier {
             || relative_archive_path(&entry.name)? != expected.name
             || entry.directory != expected.directory
             || entry.size != expected.size
+            || entry.special != expected.special
             || entry.mode != expected.mode
             || entry.modified.map(|time| (time.seconds, time.nanos))
                 != expected.modified.map(|time| (time, 0))

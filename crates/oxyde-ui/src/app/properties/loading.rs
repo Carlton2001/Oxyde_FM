@@ -47,6 +47,7 @@ impl PropertiesWindow {
                         Ok(Ok((mut properties, enclosed_defaults))) => {
                             // A link is never measured, nor its target walked.
                             let measurable = properties.is_dir
+                                && !properties.is_calculated
                                 && dialog.drive.is_none()
                                 && properties.link_target.is_none();
                             let scan = match measured {

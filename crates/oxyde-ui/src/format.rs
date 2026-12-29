@@ -867,15 +867,63 @@ pub fn items_not_deleted(
     }
 }
 
+/// How many links and special files of an archive were not created, then each cause, with
+/// what the user skipped meanwhile.
+fn members_left(
+    left: &oxyde_core::models::error::FilesNotGiven,
+    i18n: &crate::i18n::I18n,
+) -> (gpui::SharedString, String) {
+    use crate::i18n::Message;
+    use oxyde_core::models::error::MemberLeft;
+    let counted =
+        |message, count: usize| i18n.text_with_args(message, &counted_args(count, i18n.language()));
+    let mut causes: Vec<String> = left
+        .archived
+        .iter()
+        .map(|(cause, count)| {
+            let message = match cause {
+                MemberLeft::Outside => Message::ArchiveLeftOutside,
+                MemberLeft::Unreadable => Message::ArchiveLeftUnreadable,
+                MemberLeft::NoOriginal => Message::ArchiveLeftNoOriginal,
+                MemberLeft::NameTaken => Message::ArchiveLeftNameTaken,
+                MemberLeft::RightMissing => Message::ArchiveLeftRightMissing,
+                MemberLeft::NotHeld => Message::ArchiveLeftNotHeld,
+                MemberLeft::TooLong => Message::ArchiveLeftTooLong,
+                MemberLeft::Special => Message::ArchiveLeftSpecial,
+                MemberLeft::NotCopied => Message::ArchiveLeftNotCopied,
+            };
+            counted(message, *count).to_string()
+        })
+        .collect();
+    let archived = left.archived.iter().map(|(_, count)| count).sum();
+    let skipped = left.failed.saturating_sub(archived);
+    if skipped > 0 {
+        causes.push(counted(Message::ItemsSkipped, skipped).to_string());
+        causes.push(error_detail(&left.first, i18n));
+    }
+    (
+        counted(Message::ArchiveLeft, left.failed),
+        causes.join("\n"),
+    )
+}
+
+fn counted_args(count: usize, language: crate::i18n::Language) -> crate::i18n::FluentArgs<'static> {
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("count", count);
+    args.set("number", format_number(count as u64, language));
+    args
+}
+
 /// How many files a phone or a camera did not give, or the user skipped, then why.
 pub fn files_not_given(
     left: &oxyde_core::models::error::FilesNotGiven,
     i18n: &crate::i18n::I18n,
 ) -> (gpui::SharedString, String) {
-    use crate::i18n::{FluentArgs, Message};
-    let mut args = FluentArgs::new();
-    args.set("count", left.failed);
-    args.set("number", format_number(left.failed as u64, i18n.language()));
+    use crate::i18n::Message;
+    if !left.archived.is_empty() {
+        return members_left(left, i18n);
+    }
+    let mut args = counted_args(left.failed, i18n.language());
     args.set("total", format_number(left.total as u64, i18n.language()));
     let cause = if left
         .first
@@ -1122,6 +1170,23 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         args.set("path", display_paths(path));
         return i18n
             .text_with_args(Message::ArchiveLinkRefused, &args)
+            .to_string();
+    }
+    if let Some(path) = oxyde_core::models::error::ArchiveHoldsLinks::from_message(detail) {
+        let mut args = FluentArgs::new();
+        args.set("path", display_paths(path));
+        return i18n
+            .text_with_args(Message::ArchiveHoldsLinks, &args)
+            .to_string();
+    }
+    if let Some(issue) = oxyde_core::models::error::ArchiveLinkIssue::from_message(detail) {
+        use oxyde_core::models::error::ArchiveLinkIssue;
+        return i18n
+            .text(match issue {
+                ArchiveLinkIssue::Broken => Message::ArchiveLinkBroken,
+                ArchiveLinkIssue::Folder => Message::ArchiveLinkFolder,
+                ArchiveLinkIssue::Special => Message::ArchiveItemSpecial,
+            })
             .to_string();
     }
     if let Some(path) = oxyde_core::models::error::SourceSelectionFailure::special_path(detail) {

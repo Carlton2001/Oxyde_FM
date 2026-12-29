@@ -214,37 +214,63 @@ pub fn list_archive_contents_checked(
     }
     #[cfg(not(test))]
     {
+        use crate::utils::archive_links::Resolved;
+        use crate::utils::archive_listing_protocol::DIRECTORY_NOT_FOUND;
         let path = validate_path(&archive_path)?;
         relative_archive_path(&internal_path)?;
-        checkpoint()?;
-        let secret = crate::utils::archive_password::for_archive(&path);
-        if let Some(listed) = archive_index::folder(&path, &internal_path, secret.as_ref()) {
+        let listed = list_folder(&path, &internal_path, checkpoint);
+        let Err(CommandError::ArchiveError(error)) = &listed else {
+            return listed;
+        };
+        if !error.contains(DIRECTORY_NOT_FOUND) {
             return listed;
         }
-        let reading = archive_index::Reading::begin(&path, secret.as_ref());
-        if crate::utils::archive_volumes::is_rar_volume_set(&path) {
-            let entries =
-                crate::systems::archive_volumes::index_rar_set(&path, secret.as_ref(), checkpoint)
-                    .map_err(|error| refused(&path, error))?;
-            if let Some(reading) = reading {
-                reading.keep(&entries);
+        // A path typed or remembered may go through a link: its folder is listed.
+        match crate::systems::archive_follow::place(&path, &internal_path, checkpoint) {
+            Ok(Resolved::Folder(folder)) => list_folder(&path, &folder, checkpoint),
+            _ => {
+                checkpoint()?;
+                listed
             }
-            return directory_entries(&path, &internal_path, entries);
         }
-        let listed = platform()
-            .list_archive_directory(
-                &path,
-                secret.as_ref(),
-                &internal_path,
-                reading.is_some(),
-                checkpoint,
-            )
-            .map_err(|error| refused(&path, error))?;
-        if let (Some(reading), Some(index)) = (reading, listed.index) {
-            reading.keep_reply(index);
-        }
-        Ok(listed.entries)
     }
+}
+
+/// The direct children of the folder `internal` of `path`.
+#[cfg(not(test))]
+fn list_folder(
+    path: &Path,
+    internal: &str,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<Vec<FileEntry>, CommandError> {
+    checkpoint()?;
+    let secret = crate::utils::archive_password::for_archive(path);
+    if let Some(listed) = archive_index::folder(path, internal, secret.as_ref()) {
+        return listed;
+    }
+    let reading = archive_index::Reading::begin(path, secret.as_ref());
+    if crate::utils::archive_volumes::is_rar_volume_set(path) {
+        let entries =
+            crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), checkpoint)
+                .map_err(|error| refused(path, error))?;
+        if let Some(reading) = reading {
+            reading.keep(&entries);
+        }
+        return directory_entries(path, internal, entries);
+    }
+    let listed = platform()
+        .list_archive_directory(
+            path,
+            secret.as_ref(),
+            internal,
+            reading.is_some(),
+            checkpoint,
+        )
+        .map_err(|error| refused(path, error))?;
+    if let (Some(reading), Some(index)) = (reading, listed.index) {
+        reading.keep_reply(index);
+    }
+    Ok(listed.entries)
 }
 
 /// Index through the confined listing worker or the split RAR broker, unless a kept index

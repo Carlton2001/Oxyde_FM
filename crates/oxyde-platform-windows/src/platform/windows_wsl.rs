@@ -55,6 +55,7 @@ pub(super) fn entries() -> Vec<FileEntry> {
             created: None,
             content_stamp: None,
             archive_path: None,
+            archive_member: None,
             network_details: None,
             name: node.name,
             path: node.path,

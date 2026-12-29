@@ -56,12 +56,31 @@ A FIFO, a socket or a device cannot be copied: the item is asked about, without 
 - Across volumes the link is recreated, and the source removed only if unchanged; otherwise the copy is removed and the move fails.
 - Undo (`moved_links`) needs a free original location and the same link, and recreates original folders. Redo applies the same checks.
 
-## Archives refuse links
+## Links in archives
 
-tar, zip and 7z can store links, but an extracted link followed by a later entry can write outside the destination.
+tar, zip, 7z, RAR and ISO images with Rock Ridge store links. An extracted link followed by a later entry could write outside the destination, so links are created last and only when they stay inside.
 
-- Link entries are refused on opening, extraction and in the archive workspace.
-- Compressing or copying into an archive a link, or a folder holding one, is refused before any write (`ArchiveLinkRefusal`). Archiving the target instead would pull in outside data. Junctions kept for old programs are left out instead; a move into an archive leaves them in their folder.
-- Lifting this requires extracting links last, never following them, with targets confined to the destination.
+The rule and the resolution are text only, in [`archive_links.rs`](../../../crates/oxyde-archive-protocol/src/utils/archive_links.rs) of the protocol crate; [`systems/archive_links.rs`](../../../crates/oxyde-archive/src/systems/archive_links.rs) creates them. Decoders only report the kind and the text of a target, both hostile.
+
+| Action | What becomes of a link |
+| --- | --- |
+| Browse | Shown as a link, to a folder, a file or nothing, with its target in Properties. Followed inside the archive only (`Tree::resolve`, 40 hops); a folder link lists its folder, under the folder's own path |
+| Open | The file it leads to, under the link's name, whose extension chooses the program as on a disk. A 7z or an encrypted ZIP lacks targets in its index: `archive_follow.rs` reads them on their own, within the time limit of one read |
+| Extract | Created if confined, else left out and told |
+| Copy or drag out | Files and hard links only; symbolic links are left out and told, a selected one included |
+| Move, delete, rename, create, copy in | Refused before any write (`ArchiveHoldsLinks`), hard links and special files included: a rebuild would lose them |
+| Compress a link | Refused before any write (`ArchiveLinkRefusal`). Junctions kept for old programs are left out instead; a move into an archive leaves them in their folder |
+
+**The rule** (`confined_target`): a relative target in valid UTF-8, up to 4,096 bytes, whose `..` come before any name and do not climb above the extracted folder. `docs/../x` is refused: `docs` may be a link, and `..` would then lead beside its target. A Windows link recorded by 7-Zip (reparse data) is reduced to its text, then follows the same rule.
+
+**Marks of Windows** (attribute 0x400 without a Unix mode): a file is a link only if its data says so, since deduplicated and online files bear the mark too. A folder with members is a folder (OneDrive); an empty one is a link to a folder, of which 7-Zip keeps nothing: told as `Unreadable`, and changes are refused.
+
+**Order**: files and folders, then the folders that hold links, even left out, hard links, and symbolic links in the archive's order; permissions close last. Creation is exclusive, below held folders. A link that meets a folder or an item of its name is left out. Cleanup removes links first, by identity.
+
+- A hard link may come before its file. It never leaves the archive (`NoOriginal`). Where a file has a single name (FAT), or when RAR says "copy", it is a copy that counts against the size limit.
+- Another name of a symbolic link is that link, under the rule where the name stands.
+- Pipes, sockets and devices are never created.
+- What is left out is not a failure: the rest stays, and the operation ends as `FilesNotGiven` with its causes counted (`MemberLeft`). On Windows, the first refusal for lack of right (`RightMissing`) or on a volume without links (`NotHeld`) holds for the links after it. A target too long for the volume (`TooLong`) concerns its link only.
+- A link that leads nowhere is made as a file link on Windows, unless its target ends with a separator.
 
 Pitfall: `exists()` misses a broken link; conflict and replacement detection use `symlink_metadata`.

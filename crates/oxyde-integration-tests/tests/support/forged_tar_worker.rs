@@ -21,7 +21,7 @@ fn exchange(
 ) -> Vec<u8> {
     let mut header = [0; 40];
     header[..4].copy_from_slice(b"OXAI");
-    header[4..6].copy_from_slice(&1u16.to_le_bytes());
+    header[4..6].copy_from_slice(&2u16.to_le_bytes());
     header[8..24].copy_from_slice(&session);
     header[24..32].copy_from_slice(&sequence.to_le_bytes());
     header[32..36].copy_from_slice(&(metadata.len() as u32).to_le_bytes());

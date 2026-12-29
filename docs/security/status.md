@@ -102,6 +102,7 @@ In a folder the user may not write in, New folder, New file, Rename, copies, mov
 ### R9 Fidelity
 
 - **Protection**: independent check of content, inventory and metadata for uncompressed TAR.
+- **Links of an archive**: their text comes from the confined decoder, unverified; the parent alone decides [which are created](../architecture/files/links.md#links-in-archives).
 - **Limit**: other formats, listings, pixels and text have no independent reference. This risk is neither accepted nor closed.
 
 ## Where to work

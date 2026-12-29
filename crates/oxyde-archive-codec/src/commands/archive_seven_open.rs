@@ -1,6 +1,9 @@
 //! Shared 7z metadata checks and targeted decoding of the selected compression block.
 use crate::models::{file_entry::FileEntry, CommandError};
+use crate::utils::member_attributes;
+use oxyde_archive_protocol::utils::archive_io_protocol::Special;
 use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use oxyde_archive_protocol::utils::archive_links;
 use oxyde_archive_protocol::utils::archive_password::ArchiveSecret;
 use oxyde_archive_protocol::utils::archive_security::relative_archive_path;
 use sevenz_rust2::{Archive, ArchiveEntry, Password};
@@ -59,15 +62,39 @@ impl<'a> CheckedSource<'a> {
     }
 }
 
-pub fn validate_entry_type(entry: &ArchiveEntry) -> io::Result<()> {
-    let mode = (entry.windows_attributes >> 16) & 0o170000;
-    if entry.is_anti_item
-        || (entry.has_windows_attributes
-            && (entry.windows_attributes & 0x400 != 0 || !matches!(mode, 0 | 0o100000 | 0o040000)))
-    {
-        return Err(invalid("Archive links and special files are not supported"));
+/// What the entry is when it is neither a file nor a folder.
+pub fn special(entry: &ArchiveEntry) -> io::Result<Option<Special>> {
+    // Says that a file must be deleted.
+    if entry.is_anti_item {
+        return Err(invalid("This type of 7z member is not supported"));
     }
-    Ok(())
+    let attributes = entry
+        .has_windows_attributes
+        .then_some(entry.windows_attributes);
+    Ok(member_attributes::special(
+        member_attributes::seven_mode(attributes),
+        attributes.unwrap_or(0),
+        entry.is_directory(),
+        entry.size(),
+    ))
+}
+
+pub fn permissions(entry: &ArchiveEntry) -> u32 {
+    let attributes = entry
+        .has_windows_attributes
+        .then_some(entry.windows_attributes);
+    member_attributes::permissions(
+        member_attributes::seven_mode(attributes),
+        entry.is_directory(),
+    )
+}
+
+/// For the callers that keep files and folders only.
+pub fn validate_entry_type(entry: &ArchiveEntry) -> io::Result<()> {
+    match special(entry)? {
+        None => Ok(()),
+        Some(_) => Err(invalid("Archive links and special files are not supported")),
+    }
 }
 
 /// Names and sizes come from the header, without constructing content decoders.
@@ -93,7 +120,7 @@ pub fn indexed_file(
     for entry in &archive.files {
         budget.checkpoint(checkpoint)?;
         budget.entry(entry.name(), 0)?;
-        validate_entry_type(entry)?;
+        let special = special(entry)?;
         let relative = relative_archive_path(entry.name())?;
         if relative.as_os_str().is_empty() && entry.is_directory() {
             continue;
@@ -107,15 +134,24 @@ pub fn indexed_file(
             archive_path: Some(archive_origin.clone()),
             name,
             path: archive_path.join(relative).to_string_lossy().into_owned(),
-            is_dir: entry.is_directory(),
+            is_dir: entry.is_directory() && special.is_none(),
             size: if entry.is_directory() {
                 0
             } else {
                 entry.size()
             },
+            modified: entry
+                .has_last_modified_date
+                .then(|| std::time::SystemTime::from(entry.last_modified_date()))
+                .and_then(|date| date.duration_since(std::time::UNIX_EPOCH).ok())
+                .and_then(|date| date.as_millis().try_into().ok())
+                .unwrap_or(0),
+            // The target is in the content, which a listing does not decode.
+            archive_member: special.map(|kind| archive_links::listed(kind, None)),
             ..FileEntry::default()
         });
     }
+    archive_links::settle(archive_path, &mut entries);
     Ok(entries)
 }
 impl Read for CheckedSource<'_> {

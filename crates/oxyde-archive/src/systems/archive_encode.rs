@@ -153,6 +153,7 @@ pub(super) fn run(
                         directory: metadata.is_dir(),
                         size: planned.source.size(),
                         mode: header.mode()? & 0o7777,
+                        special: None,
                         modified: metadata
                             .modified()
                             .ok()
@@ -238,6 +239,7 @@ pub(super) fn run(
                             )?,
                             directory: entry.directory,
                             size: entry.size,
+                            special: None,
                             mode: entry.mode,
                             modified: Some(
                                 entry

@@ -61,21 +61,34 @@ fn listed(names: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// A transfer that went on without what a phone or a camera did not give, or without what
-/// the user skipped.
+/// A transfer that went on without what a phone or a camera did not give, without what the
+/// user skipped, or without the links of an archive that cannot be created.
 fn files_left(left: FilesNotGiven, retry: bool, i18n: &I18n) -> Notice {
     let (heading, cause) = crate::format::files_not_given(&left, i18n);
+    let (title, others, list) = if !left.archived.is_empty() {
+        (
+            Message::ArchiveLeftTitle,
+            Message::ArchiveLeftOthers,
+            Message::ArchiveLeftList,
+        )
+    } else {
+        (
+            Message::FilesNotGivenTitle,
+            Message::FilesNotGivenOthers,
+            if left.skipped {
+                Message::ItemsSkippedList
+            } else {
+                Message::FilesNotGivenList
+            },
+        )
+    };
     Notice {
-        title: i18n.text(Message::FilesNotGivenTitle),
+        title: i18n.text(title),
         heading,
-        note: (left.failed < left.total).then(|| i18n.text(Message::FilesNotGivenOthers)),
+        note: (left.failed < left.total).then(|| i18n.text(others)),
         cause: Some(cause),
         locations: listed(&left.names),
-        locations_label: if left.skipped {
-            Message::ItemsSkippedList
-        } else {
-            Message::FilesNotGivenList
-        },
+        locations_label: list,
         more: unlisted(left.failed, &left.names, i18n),
         hint: retry.then(|| {
             i18n.text(if left.skipped {
@@ -240,6 +253,7 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
 
 fn paragraphs(
     notice: Notice,
+    cause_color: Hsla,
     theme: OxydeTheme,
     window: &mut Window,
     cx: &mut Context<OxydeApp>,
@@ -290,10 +304,10 @@ fn paragraphs(
         paragraphs.push(
             panel(
                 theme,
-                theme.error,
+                cause_color,
                 cx.i18n().text(Message::DeleteFailureCause),
             )
-            .child(div().text_color(theme.error).child(breakable_paths(cause)))
+            .child(div().text_color(cause_color).child(breakable_paths(cause)))
             .into_any_element(),
         );
     }
@@ -327,15 +341,19 @@ pub(super) fn render_notice(
     let notice = notice(key, &detail, retry, cx.i18n());
     let retry = retry.is_some();
     let title = notice.title.clone();
+    let left = FilesNotGiven::from_message(&detail);
+    // Links left out by design are told, not blamed on a failure.
+    let archived = left.as_ref().is_some_and(|left| !left.archived.is_empty());
+    let cause_color = if archived { theme.text } else { theme.error };
     // A refusal destroyed nothing and failed nothing; the user chose what to skip.
     let (icon, tone) = if key == Message::DuplicateLastCopy {
         ("icons/files.svg", Tone::Neutral)
-    } else if FilesNotGiven::from_message(&detail).is_some_and(|left| left.skipped) {
+    } else if archived || left.is_some_and(|left| left.skipped) {
         ("icons/info.svg", Tone::Neutral)
     } else {
         ("icons/circle-x.svg", Tone::Danger)
     };
-    let paragraphs = paragraphs(notice, theme, window, cx);
+    let paragraphs = paragraphs(notice, cause_color, theme, window, cx);
     let keyboard = owner.clone();
     let close = owner.clone();
     let button = owner.clone();

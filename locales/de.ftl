@@ -1914,7 +1914,54 @@ settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenlei
 trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
 transfer-destination-changed = Seit Ihren Antworten sind gleichnamige Elemente im Ziel hinzugekommen. Es wurde nichts übertragen. Starten Sie die Übertragung erneut, um zu wählen, was mit ihnen geschieht.
 delete-mount-not-entered = Unter { $path } befindet sich ein anderer Datenträger oder ein eingehängter Ordner: Oxyde löscht nicht darin. Hängen Sie ihn zuerst aus.
-archive-link-refused = Ein Archiv kann keinen Link enthalten: { $path }. Oxyde lehnt Links beim Öffnen und Entpacken von Archiven ab, damit keine Extraktion außerhalb ihres Ziels schreiben kann. Es wurde nichts geändert.
+archive-link-refused = Oxyde kann keine Links in ein Archiv aufnehmen: { $path }. Es wurde nichts geändert.
+archive-holds-links = Oxyde kann ein Archiv, das Links oder Spezialdateien wie { $path } enthält, noch nicht ändern. Es wurde nichts geändert.
+archive-link-broken = Dieser Link führt zu nichts im Archiv.
+archive-link-folder = Dieser Link führt zu einem Ordner.
+archive-item-special = Dieses Element ist eine Pipe, ein Socket oder ein Gerät: Es enthält keine Datei zum Öffnen.
+archive-left-title = Nicht erstellte Elemente
+archive-left = { $count ->
+    [one] { $number } Element wurde nicht erstellt.
+   *[other] { $number } Elemente wurden nicht erstellt.
+    }
+archive-left-others = Alles andere ist vorhanden.
+archive-left-list = Betroffene Elemente
+archive-left-outside = { $count ->
+    [one] { $number } Link führt aus dem entpackten Ordner hinaus oder könnte es: Oxyde erstellt ihn nicht, damit das Archiv nichts anderes erreicht.
+   *[other] { $number } Links führen aus dem entpackten Ordner hinaus oder könnten es: Oxyde erstellt sie nicht, damit das Archiv nichts anderes erreicht.
+    }
+archive-left-unreadable = { $count ->
+    [one] { $number } Link hat kein lesbares Ziel.
+   *[other] { $number } Links haben kein lesbares Ziel.
+    }
+archive-left-no-original = { $count ->
+    [one] { $number } harte Verknüpfung nennt eine Datei, die das Archiv nicht enthält.
+   *[other] { $number } harte Verknüpfungen nennen eine Datei, die das Archiv nicht enthält.
+    }
+archive-left-name-taken = { $count ->
+    [one] { $number } Link heißt wie ein anderes Element des Archivs.
+   *[other] { $number } Links heißen wie ein anderes Element des Archivs.
+    }
+archive-left-right-missing = { $count ->
+    [one] Windows erlaubt diesem Konto nicht, { $number } symbolischen Link zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und entpacken Sie das Archiv erneut.
+   *[other] Windows erlaubt diesem Konto nicht, { $number } symbolische Links zu erstellen. Aktivieren Sie den Entwicklermodus in den Windows-Einstellungen und entpacken Sie das Archiv erneut.
+    }
+archive-left-not-held = { $count ->
+    [one] Der Zieldatenträger kann { $number } symbolischen Link nicht aufnehmen: Das gilt für FAT32 und exFAT sowie für manche Netzwerkfreigaben.
+   *[other] Der Zieldatenträger kann { $number } symbolische Links nicht aufnehmen: Das gilt für FAT32 und exFAT sowie für manche Netzwerkfreigaben.
+    }
+archive-left-too-long = { $count ->
+    [one] Der Zieldatenträger nimmt { $number } Link nicht an: Sein Ziel oder sein Name ist zu lang.
+   *[other] Der Zieldatenträger nimmt { $number } Links nicht an: Ihr Ziel oder ihr Name ist zu lang.
+    }
+archive-left-special = { $count ->
+    [one] { $number } Element ist eine Pipe, ein Socket oder ein Gerät. Solche Elemente erstellt Oxyde nie.
+   *[other] { $number } Elemente sind Pipes, Sockets oder Geräte. Solche Elemente erstellt Oxyde nie.
+    }
+archive-left-not-copied = { $count ->
+    [one] { $number } symbolischer Link wird nicht aus dem Archiv kopiert. Entpacken Sie das ganze Archiv, um ihn zu erhalten.
+   *[other] { $number } symbolische Links werden nicht aus dem Archiv kopiert. Entpacken Sie das ganze Archiv, um sie zu erhalten.
+    }
 
 grouping = Gruppieren nach
 group-none = Keine

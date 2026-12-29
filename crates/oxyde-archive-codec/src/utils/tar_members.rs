@@ -1,5 +1,6 @@
 //! TAR headers taken as members, shared by listing, decoding, opening and
 //! extraction so every path sees the same entries as `tar_fidelity`.
+use oxyde_archive_protocol::utils::{archive_io_protocol::Special, archive_links::target_text};
 use std::io::{self, Read};
 
 /// Skips PAX global headers (`g`): they describe the archive, not a member
@@ -40,5 +41,42 @@ pub fn directory<R: Read>(entry: &mut tar::Entry<'_, R>) -> io::Result<Option<bo
         Some(false)
     } else {
         None
+    })
+}
+
+/// What a TAR member is, with the target of a link.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Member {
+    Directory,
+    File,
+    Special(Special, Vec<u8>),
+}
+
+/// Hard links may repeat the content they share, which is not read.
+pub fn member<R: Read>(entry: &mut tar::Entry<'_, R>) -> io::Result<Member> {
+    if let Some(directory) = directory(entry)? {
+        return Ok(if directory {
+            Member::Directory
+        } else {
+            Member::File
+        });
+    }
+    let kind = entry.header().entry_type();
+    let link = if kind.is_symlink() {
+        Special::SymbolicLink
+    } else if kind.is_hard_link() {
+        Special::HardLink
+    } else if kind.is_fifo() || kind.is_character_special() || kind.is_block_special() {
+        return Ok(Member::Special(Special::Device, Vec::new()));
+    } else {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "This type of TAR member is not supported",
+        ));
+    };
+    let target = entry.link_name_bytes().unwrap_or_default();
+    Ok(match target_text(&target) {
+        Some(target) => Member::Special(link, target.as_bytes().to_vec()),
+        None => Member::Special(Special::UnreadableLink, Vec::new()),
     })
 }

@@ -6,6 +6,7 @@
 //! holds, both ways open it, read it and refuse it with the same code, and a refusal is
 //! reported when its turn comes: the parent cannot tell them apart.
 use super::*;
+use crate::utils::member_attributes;
 use std::{
     collections::VecDeque,
     io::SeekFrom,
@@ -48,14 +49,19 @@ pub(super) fn read_archive(source: Box<dyn Source>) -> io::Result<Archive> {
 }
 /// What the manifest says of a member.
 pub(super) fn described(archive: &mut Archive, index: usize) -> io::Result<Entry> {
-    let entry = archive.by_index_raw(index).map_err(io::Error::other)?;
-    if entry
-        .unix_mode()
-        .is_some_and(|mode| mode & 0o170000 == 0o120000)
-    {
-        return Err(invalid());
-    }
-    meta(index, &entry)
+    meta(
+        index,
+        &archive.by_index_raw(index).map_err(io::Error::other)?,
+    )
+}
+
+/// The folders of a whole manifest, those that only look like links included.
+pub(super) fn keep_real_folders(members: &mut [Entry]) {
+    let folders: Vec<bool> = members
+        .iter()
+        .map(|member| member.name.ends_with(['/', '\\']))
+        .collect();
+    member_attributes::keep_real_folders(members, |index| folders[index]);
 }
 
 /// The conversation with the parent.
@@ -256,6 +262,8 @@ fn meta<R: Read>(index: usize, entry: &zip::read::ZipFile<'_, R>) -> io::Result<
         entry.is_dir(),
         entry.size(),
     );
+    set_special(&mut meta, member_attributes::zip_special(entry));
+    meta.mode = member_attributes::permissions(member_attributes::zip_mode(entry), entry.is_dir());
     meta.modified = zip_time::from_zip(entry);
     Ok(meta)
 }
@@ -290,6 +298,11 @@ impl Member {
         if entry.compressed_size() > needed {
             return None;
         }
+        let meta = meta(index, &entry).ok()?;
+        // Its data is not its content.
+        if !has_content(&meta) {
+            return None;
+        }
         let memory = entry
             .size()
             .checked_add(entry.compressed_size())?
@@ -297,7 +310,7 @@ impl Member {
             .filter(|memory| *memory <= MEMBER_MEMORY)?;
         Some(Self {
             index,
-            meta: meta(index, &entry).ok()?,
+            meta,
             encrypted: entry.encrypted(),
             start: entry.data_start()?,
             compressed: entry.compressed_size(),

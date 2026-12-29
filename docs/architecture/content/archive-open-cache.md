@@ -20,7 +20,7 @@ A modified or open copy, or one without ownership proof, stays.
 - A broken lease signals `SIGURG`, ignored by default, with no recipient: `SIGIO` would kill Oxyde.
 - Without leases (FUSE, NFS), nothing is evicted.
 - Deletion is by held object: a replacement at the same path is kept.
-- Links are refused, content is hashed with BLAKE3, entries hold one file, and preparations are protected by an open marker (resumed 60 s after a crash).
+- An entry never holds a link: one of the archive opens [the file it leads to](../files/links.md#links-in-archives). Content is hashed with BLAKE3, entries hold one file, and preparations are protected by an open marker (resumed 60 s after a crash).
 
 `Platform::confirm_cache_cleanup` does nothing on Windows.
 

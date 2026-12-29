@@ -190,3 +190,28 @@ fn a_name_leads_to_the_held_file_until_it_goes_or_changes() {
     fs::write(&path, b"copy").unwrap();
     assert!(!leads_to(&path, &file).unwrap());
 }
+
+#[test]
+fn a_file_gets_one_more_name_never_one_already_taken_nor_that_of_a_replacement() {
+    let (root, folder) = folder();
+    let source = folder.join("source");
+    fs::write(&source, b"content").unwrap();
+    fs::write(folder.join("taken"), b"kept").unwrap();
+    let (parent, file) = (held(&folder), held(&source));
+    let add = |name: &str| add_name(&file, &parent, &source, &parent, &folder.join(name));
+    add("second").unwrap();
+    assert_eq!(
+        add("taken").unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read(folder.join("taken")).unwrap(), b"kept");
+    // Another file, then a link, take the name of the source.
+    fs::remove_file(&source).unwrap();
+    fs::write(&source, b"another").unwrap();
+    add("third").unwrap_err();
+    fs::remove_file(&source).unwrap();
+    std::os::unix::fs::symlink(root.path(), &source).unwrap();
+    add("third").unwrap_err();
+    assert!(folder.join("third").symlink_metadata().is_err());
+    assert_eq!(fs::read(folder.join("second")).unwrap(), b"content");
+}

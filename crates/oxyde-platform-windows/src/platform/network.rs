@@ -74,6 +74,7 @@ pub fn list_network_entries(
                 created: None,
                 content_stamp: None,
                 archive_path: None,
+                archive_member: None,
                 network_details: r.network_details,
                 name: r.name,
                 path: r.remote_path,

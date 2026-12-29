@@ -132,6 +132,7 @@ fn file_entry(entry: TrashEntry) -> FileEntry {
         created: None,
         content_stamp: None,
         archive_path: None,
+        archive_member: None,
         name: entry.name,
         path: entry.path,
         is_dir: entry.is_dir,

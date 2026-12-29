@@ -1,15 +1,16 @@
 //! RAR (1.3 to 7), read only, through `rars`: listing, search index, password check and
-//! decoding. Runs only in confined workers; links refused. A split archive is decoded
+//! decoding. Runs only in confined workers. A split archive is decoded
 //! by the broker, which reads its volumes as sources 0, 1, 2…
 use crate::models::error::ArchivePasswordFailure;
 use crate::models::{file_entry::FileEntry, CommandError};
 use oxyde_archive_protocol::utils::archive_io_protocol::{
-    invalid, Entry, Frame, Message, Timestamp, MAX_BLOCK,
+    invalid, Entry, Frame, Message, Special, Timestamp, MAX_BLOCK,
 };
 use oxyde_archive_protocol::utils::archive_io_stream::{
     Connection, Exchange, Reader, WindowReader,
 };
 use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use oxyde_archive_protocol::utils::archive_links::{self, target_text, MAX_TARGET};
 use oxyde_archive_protocol::utils::archive_password::ArchiveSecret;
 use oxyde_archive_protocol::utils::archive_security::relative_archive_path;
 use std::fs::File;
@@ -72,11 +73,6 @@ fn parse<R: Read + Seek + Send + 'static>(
 /// The member's path inside the archive, with `/` separators, or a refusal.
 /// Out of a set, a member continued in another volume cannot be read.
 fn member_name(meta: &rars::ArchiveMemberMeta, set: bool) -> Result<String, CommandError> {
-    if meta.is_redirection {
-        return Err(CommandError::ArchiveError(
-            "Archive links and special files are not supported".into(),
-        ));
-    }
     if !set && (meta.is_split_before || meta.is_split_after) {
         return Err(CommandError::ArchiveError(
             "Another volume of this RAR archive is missing".into(),
@@ -87,6 +83,53 @@ fn member_name(meta: &rars::ArchiveMemberMeta, set: bool) -> Result<String, Comm
     let name = relative.to_string_lossy().replace('\\', "/");
     relative_archive_path(&name)?;
     Ok(name)
+}
+
+/// What a member is when it is neither a file nor a folder, with the target its header
+/// gives: `None` when the target is the content of the member, as RAR 4 keeps it.
+fn special(member: &rars::ArchiveMember) -> Option<(Special, Option<Vec<u8>>)> {
+    let meta = &member.meta;
+    if let rars::ArchiveMemberDetail::Rar50Plus {
+        redirection: Some(link),
+        ..
+    } = &member.detail
+    {
+        let kind = match link.redirection_type {
+            1..=3 => Special::SymbolicLink,
+            4 => Special::HardLink,
+            5 => Special::Copy,
+            _ => Special::UnreadableLink,
+        };
+        let target = link.target_name.as_slice();
+        // The form Windows follows of an absolute target.
+        let target = target.strip_prefix(br"\??\").unwrap_or(target);
+        return Some(match target_text(target) {
+            Some(target) if kind != Special::UnreadableLink => {
+                (kind, Some(target.as_bytes().to_vec()))
+            }
+            _ => (Special::UnreadableLink, Some(Vec::new())),
+        });
+    }
+    if meta.is_directory || meta.attr_source() != rars::AttrSource::Unix {
+        return None;
+    }
+    match meta.file_attr & 0o170000 {
+        0 | 0o100000 => None,
+        // Not from BeOS, whose links RAR does not mark: the host `rars` checks too.
+        0o120000 if meta.host_os == Some(3) => {
+            Some(if (1..=MAX_TARGET as u64).contains(&meta.unpacked_size) {
+                (Special::SymbolicLink, None)
+            } else {
+                (Special::UnreadableLink, Some(Vec::new()))
+            })
+        }
+        _ => Some((Special::Device, Some(Vec::new()))),
+    }
+}
+
+fn permissions(meta: &rars::ArchiveMemberMeta, directory: bool) -> u32 {
+    let mode = (meta.attr_source() == rars::AttrSource::Unix).then_some(meta.file_attr as u32);
+    crate::utils::member_attributes::permissions(mode, directory)
 }
 
 /// Every member, for navigation and name search. Encrypted headers need the password.
@@ -115,21 +158,22 @@ pub(super) fn indexed_file(
             .modification_time()
             .and_then(|time| u64::try_from(time.unix_nanoseconds() / 1_000_000).ok())
             .unwrap_or(0);
+        let special = special(&member);
+        let is_dir = meta.is_directory && special.is_none();
         files.push(FileEntry {
             archive_path: Some(origin.clone()),
             name: file_name.to_string_lossy().into_owned(),
             path: origin.join(&relative).to_string_lossy().into_owned(),
-            is_dir: meta.is_directory,
-            size: if meta.is_directory {
-                0
-            } else {
-                meta.unpacked_size
-            },
+            is_dir,
+            archive_member: special
+                .map(|(kind, target)| archive_links::listed(kind, target.as_deref())),
+            size: if is_dir { 0 } else { meta.unpacked_size },
             modified,
             ..FileEntry::default()
         });
     }
     budget.check_entry_count(files.len())?;
+    archive_links::settle(path, &mut files);
     Ok(files)
 }
 
@@ -194,7 +238,7 @@ pub(super) fn verify(
             rars::ExtractionDecision::Extract(Box::new(Sample { left: sample }))
         } else if current > chosen {
             rars::ExtractionDecision::Stop
-        } else if solid && !member.meta.is_directory {
+        } else if solid && !member.meta.is_directory && !member.meta.is_redirection {
             rars::ExtractionDecision::Extract(Box::new(io::sink()))
         } else {
             rars::ExtractionDecision::Skip
@@ -241,20 +285,30 @@ impl<T: Exchange> Write for Chunks<T> {
     }
 }
 
-fn entry(id: u64, name: String, meta: &rars::ArchiveMemberMeta) -> io::Result<Entry> {
-    let directory = meta.is_directory;
+fn entry(
+    id: u64,
+    name: String,
+    meta: &rars::ArchiveMemberMeta,
+    special: Option<&(Special, Option<Vec<u8>>)>,
+) -> io::Result<Entry> {
+    let directory = meta.is_directory && special.is_none();
     let entry = Entry {
         id,
         name,
         directory,
-        size: if directory { 0 } else { meta.unpacked_size },
+        size: match special {
+            Some((_, Some(target))) => target.len() as u64,
+            _ if directory => 0,
+            _ => meta.unpacked_size,
+        },
         modified: meta.modification_time().map(|time| Timestamp {
             seconds: time.unix_seconds(),
             nanos: time.nanoseconds(),
         }),
         created: None,
         accessed: None,
-        mode: if directory { 0o755 } else { 0o644 },
+        special: special.map(|(kind, _)| *kind),
+        mode: permissions(meta, directory),
     };
     entry.validate()?;
     Ok(entry)
@@ -295,6 +349,8 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
         archives[0].members().collect()
     };
     let mut entries = Vec::new();
+    // The targets that headers give, sent in place of a content.
+    let mut targets = Vec::new();
     let mut selected = None;
     for (index, member) in members.iter().enumerate() {
         budget.checkpoint(checkpoint)?;
@@ -302,7 +358,9 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
         let chosen = requested.is_none_or(|requested| {
             relative_archive_path(&name).is_ok_and(|path| path == requested)
         });
-        let meta = entry(index as u64, name, &member.meta)?;
+        let special = special(member);
+        let meta = entry(index as u64, name, &member.meta, special.as_ref())?;
+        targets.push(special.and_then(|(_, target)| target));
         budget.entry(
             &meta.name,
             if chosen && !sources.manifest_only {
@@ -325,7 +383,25 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
         return Err(invalid().into());
     }
     super::archive_io_codec::notify(connection, Frame::new(Message::ManifestEnd))?;
+    let send_target = |index: usize| -> io::Result<()> {
+        let id = index as u64;
+        let target = targets[index].as_deref().unwrap_or_default();
+        super::archive_io_codec::notify(connection, Frame::new(Message::Begin { id }))?;
+        if !target.is_empty() {
+            super::archive_io_codec::notify(
+                connection,
+                Frame::data(Message::Chunk { id, offset: 0 }, target.to_vec()),
+            )?;
+        }
+        super::archive_io_codec::notify(connection, Frame::new(Message::End { id }))
+    };
     if sources.manifest_only {
+        for index in 0..entries.len() {
+            if targets[index].is_some() {
+                budget.checkpoint(checkpoint)?;
+                send_target(index)?;
+            }
+        }
         return Ok(());
     }
     let solid = archives[0].is_solid();
@@ -346,10 +422,19 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
         Skip,
         Write(Box<dyn Write>),
     }
-    let mut current = 0usize;
-    let mut decide = |directory: bool| -> io::Result<Step> {
-        let index = current;
-        current += 1;
+    let current = std::cell::Cell::new(0usize);
+    let decide = |redirection: bool| -> io::Result<Step> {
+        let index = current.get();
+        current.set(index + 1);
+        let entry = entries.get(index).ok_or_else(invalid)?;
+        // A solid archive, or a set, decodes what precedes the selection.
+        let passed = || {
+            if (solid || set) && !entry.directory && !redirection {
+                Step::Discard
+            } else {
+                Step::Skip
+            }
+        };
         if let Some(previous) = open.lock().map_err(|_| invalid())?.take() {
             finish(previous)?;
         }
@@ -359,17 +444,16 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
                 return Ok(Step::Stop);
             }
             if index != chosen {
-                // A solid archive, or a set, decodes what precedes the selection.
-                return Ok(if (solid || set) && !directory {
-                    Step::Discard
-                } else {
-                    Step::Skip
-                });
+                return Ok(passed());
             }
+        }
+        if targets[index].is_some() {
+            send_target(index)?;
+            return Ok(passed());
         }
         let id = index as u64;
         super::archive_io_codec::notify(connection, Frame::new(Message::Begin { id }))?;
-        if directory {
+        if entry.directory {
             finish(index)?;
             return Ok(Step::Skip);
         }
@@ -381,30 +465,36 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
             written: written.clone(),
         })))
     };
-    let mut failure_in_callback: Option<io::Error> = None;
-    let mut stopped = false;
-    let mut wrap = |error: io::Error| {
+    let failure_in_callback: std::cell::Cell<Option<io::Error>> = Default::default();
+    let stopped = std::cell::Cell::new(false);
+    let wrap = |error: io::Error| {
         let wrapped = rars::Error::from(io::Error::new(error.kind(), error.to_string()));
-        failure_in_callback = Some(error);
+        failure_in_callback.set(Some(error));
         wrapped
     };
     let result = if set {
-        rars::extract_volumes_to_with_options(&archives, options(secret, limits), |meta| {
-            match decide(meta.is_directory) {
+        let next = || -> rars::Result<Box<dyn Write>> {
+            match decide(false) {
                 Ok(Step::Write(writer)) => Ok(writer),
                 Ok(Step::Discard | Step::Skip) => Ok(Box::new(io::sink())),
                 // The set has no stop: an error ends the traversal, then counts as done.
                 Ok(Step::Stop) => {
-                    stopped = true;
+                    stopped.set(true);
                     Err(rars::Error::from(io::Error::other("Selection complete")))
                 }
                 Err(error) => Err(wrap(error)),
             }
-        })
+        };
+        rars::extract_volumes_with_links(
+            &archives,
+            options(secret, limits),
+            |_| next(),
+            |_, link| next()?.write_all(link.target()).map_err(wrap),
+        )
     } else {
         archives[0]
             .extract_with_control(options(secret, limits), |member| {
-                match decide(member.meta.is_directory) {
+                match decide(member.meta.is_redirection) {
                     Ok(Step::Write(writer)) => Ok(rars::ExtractionDecision::Extract(writer)),
                     Ok(Step::Discard) => {
                         Ok(rars::ExtractionDecision::Extract(Box::new(io::sink())))
@@ -416,10 +506,10 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
             })
             .map(drop)
     };
-    if let Some(error) = failure_in_callback {
+    if let Some(error) = failure_in_callback.take() {
         return Err(error.into());
     }
-    if !stopped {
+    if !stopped.get() {
         result.map_err(|error| failure(error, secret.is_some()))?;
     }
     if let Some(last) = open.lock().map_err(|_| invalid())?.take() {

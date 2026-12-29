@@ -246,6 +246,8 @@ pub(super) fn render(
     };
     let subtitle = match &dialog.drive {
         Some(drive) => drive_subtitle(drive, theme, cx),
+        // A link to a folder has no size.
+        None if size.is_empty() => div().child(file_type),
         None => div().child(format!("{file_type} · {size}")),
     };
     let mut body = body

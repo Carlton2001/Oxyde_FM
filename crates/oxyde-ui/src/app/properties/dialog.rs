@@ -248,14 +248,15 @@ pub(crate) fn render(
                 .child(
                     dialog::button_row(
                         crate::components::tool_window::footer(cx),
-                        cfg!(target_os = "windows")
+                        dialog
+                            .system
                             .then(|| dialog.system_focus.clone())
                             .into_iter()
                             .chain([dialog.cancel_focus.clone(), dialog.ok_focus.clone()])
                             .collect(),
                     )
                     // Linux has no system Properties dialog; xdg-open would just open the item.
-                    .when(cfg!(target_os = "windows"), |footer| {
+                    .when(dialog.system, |footer| {
                         footer.child(
                             dialog::button(
                                 "properties-system",
@@ -345,7 +346,7 @@ fn focus_order(dialog: &super::PropertiesDialog, cx: &App) -> Vec<FocusHandle> {
         );
         order.push(dialog.run_focus.clone());
     }
-    if cfg!(target_os = "windows") {
+    if dialog.system {
         order.push(dialog.system_focus.clone());
     }
     order.push(dialog.cancel_focus.clone());

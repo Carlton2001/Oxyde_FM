@@ -1914,7 +1914,54 @@ settings-cloud-roots-description = Mostra le unità cloud registrate nella barra
 trash-restore-summary = Ripristino terminato: { $restored } elemento/i ripristinato/i, { $failed } non riuscito/i. Gli altri elementi sono stati elaborati. Consulta il registro per i dettagli.
 transfer-destination-changed = Dalle tue risposte sono comparsi nella destinazione elementi con lo stesso nome. Nulla è stato trasferito. Avvia di nuovo il trasferimento per scegliere cosa farne.
 delete-mount-not-entered = In { $path } si trova un altro volume o una cartella montata: Oxyde non vi entra per eliminare. Smontala prima.
-archive-link-refused = Un archivio non può contenere un link: { $path }. Oxyde rifiuta i link all’apertura e all’estrazione degli archivi, perché nessuna estrazione possa scrivere fuori dalla sua destinazione. Non è stato modificato nulla.
+archive-link-refused = Oxyde non può inserire link in un archivio: { $path }. Non è stato modificato nulla.
+archive-holds-links = Oxyde non può ancora modificare un archivio che contiene link o file speciali, come { $path }. Non è stato modificato nulla.
+archive-link-broken = Questo link non porta a nulla nell’archivio.
+archive-link-folder = Questo link porta a una cartella.
+archive-item-special = Questo elemento è una pipe, un socket o un dispositivo: non contiene alcun file da aprire.
+archive-left-title = Elementi non creati
+archive-left = { $count ->
+    [one] { $number } elemento non è stato creato.
+   *[other] { $number } elementi non sono stati creati.
+    }
+archive-left-others = Tutto il resto è al suo posto.
+archive-left-list = Elementi interessati
+archive-left-outside = { $count ->
+    [one] { $number } link porta fuori dalla cartella estratta, o potrebbe farlo: Oxyde non lo crea, perché l’archivio non raggiunga nient’altro.
+   *[other] { $number } link portano fuori dalla cartella estratta, o potrebbero farlo: Oxyde non li crea, perché l’archivio non raggiunga nient’altro.
+    }
+archive-left-unreadable = { $count ->
+    [one] { $number } link non ha una destinazione leggibile.
+   *[other] { $number } link non hanno una destinazione leggibile.
+    }
+archive-left-no-original = { $count ->
+    [one] { $number } collegamento fisico indica un file che l’archivio non contiene.
+   *[other] { $number } collegamenti fisici indicano un file che l’archivio non contiene.
+    }
+archive-left-name-taken = { $count ->
+    [one] { $number } link ha lo stesso nome di un altro elemento dell’archivio.
+   *[other] { $number } link hanno lo stesso nome di un altro elemento dell’archivio.
+    }
+archive-left-right-missing = { $count ->
+    [one] Windows non permette a questo account di creare { $number } link simbolico. Attiva la modalità sviluppatore nelle Impostazioni di Windows, poi estrai di nuovo l’archivio.
+   *[other] Windows non permette a questo account di creare { $number } link simbolici. Attiva la modalità sviluppatore nelle Impostazioni di Windows, poi estrai di nuovo l’archivio.
+    }
+archive-left-not-held = { $count ->
+    [one] Il disco di destinazione non può contenere { $number } link simbolico: è il caso di FAT32 ed exFAT, e di alcune condivisioni di rete.
+   *[other] Il disco di destinazione non può contenere { $number } link simbolici: è il caso di FAT32 ed exFAT, e di alcune condivisioni di rete.
+    }
+archive-left-too-long = { $count ->
+    [one] Il disco di destinazione non accetta { $number } link: la sua destinazione o il suo nome è troppo lungo.
+   *[other] Il disco di destinazione non accetta { $number } link: la loro destinazione o il loro nome è troppo lungo.
+    }
+archive-left-special = { $count ->
+    [one] { $number } elemento è una pipe, un socket o un dispositivo, che Oxyde non crea mai.
+   *[other] { $number } elementi sono pipe, socket o dispositivi, che Oxyde non crea mai.
+    }
+archive-left-not-copied = { $count ->
+    [one] { $number } link simbolico non viene copiato fuori dall’archivio. Per ottenerlo, estrai l’intero archivio.
+   *[other] { $number } link simbolici non vengono copiati fuori dall’archivio. Per ottenerli, estrai l’intero archivio.
+    }
 
 grouping = Raggruppa per
 group-none = Nessuno

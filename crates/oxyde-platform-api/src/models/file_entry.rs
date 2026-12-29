@@ -64,6 +64,7 @@ pub fn file_entry_from_metadata(path: &Path, metadata: &std::fs::Metadata) -> Fi
             .and_then(|duration| duration.as_millis().try_into().ok()),
         content_stamp: FileStamp::for_entry(path, metadata),
         archive_path: None,
+        archive_member: None,
         name,
         path: crate::utils::path_text::encode(path),
         is_dir,
