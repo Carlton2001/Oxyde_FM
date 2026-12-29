@@ -1,6 +1,7 @@
 //! The menu of a file or folder.
 
 use super::{dropdown, trash_context_menu_items, without_unavailable_shell_menu};
+use crate::app::new_link::per_system;
 use crate::i18n::{I18n, Message};
 use gpui::*;
 
@@ -395,6 +396,29 @@ pub(super) fn oxyde_context_menu_items_raw(
                 },
             )
             .icon(IconName::ClipboardPaste),
+        );
+    }
+
+    // Beside the item: not for what has no path of its own, inside an archive or on a
+    // server, nor for a drive, which has no folder to hold it.
+    if entry.archive_path.is_none()
+        && crate::app::new_link::linkable(&path)
+        && std::path::Path::new(&path).parent().is_some()
+    {
+        let h = h_app.clone();
+        let target = path.clone();
+        let label = per_system(Message::CreateLink, Message::CreateShortcut);
+        items.push(
+            crate::components::dropdown::DropdownItem::new(
+                i18n.text(label).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.create_links_of_clicked(&target, cx);
+                    });
+                },
+            )
+            .icon(IconName::Link),
         );
     }
 

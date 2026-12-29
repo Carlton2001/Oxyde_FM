@@ -287,6 +287,19 @@ impl Platform for LinuxPlatform {
             .is_symlink()
             .then(|| super::linux_links::target(captured))
     }
+    fn in_trash(&self, path: &std::path::Path) -> bool {
+        // Asked of a child, so that the `files` folder itself counts.
+        super::linux_trash::inside_trash(&path.join("_"))
+    }
+    fn new_link_content(&self, target: &std::path::Path) -> std::io::Result<super::NewLinkContent> {
+        use std::os::unix::ffi::OsStrExt;
+        std::fs::symlink_metadata(target)?;
+        // As Nautilus: the absolute path, as browsed.
+        let path = target.as_os_str().as_bytes().to_vec();
+        Ok(super::NewLinkContent::Symbolic(super::LinkTarget::new(
+            path, 0,
+        )))
+    }
     fn create_link(
         &self,
         parent: &std::fs::File,

@@ -111,6 +111,9 @@ pub(crate) enum Command {
     CopyPath,
     CopyName,
     Paste,
+    /// Create link, or Create shortcut, of what is selected.
+    CreateLink,
+    PasteLink,
     Undo,
     Redo,
     SelectAll,
@@ -163,7 +166,7 @@ pub(crate) enum Command {
 
 impl Command {
     /// Every command, in the order the file views look for them.
-    pub(crate) const ALL: [Self; 54] = [
+    pub(crate) const ALL: [Self; 56] = [
         Self::Open,
         Self::OpenInNewTab,
         Self::OpenInNewWindow,
@@ -176,6 +179,8 @@ impl Command {
         Self::CopyPath,
         Self::CopyName,
         Self::Paste,
+        Self::CreateLink,
+        Self::PasteLink,
         Self::Undo,
         Self::Redo,
         Self::SelectAll,
@@ -239,6 +244,9 @@ impl Command {
             Self::CopyPath => const { &[key("c").ctrl().shift()] },
             Self::CopyName => const { &[key("c").ctrl().alt()] },
             Self::Paste => const { &[key("v").ctrl()] },
+            // Nautilus's keys, which Explorer leaves free.
+            Self::CreateLink => const { &[key("m").ctrl().shift()] },
+            Self::PasteLink => const { &[key("m").ctrl()] },
             Self::Undo => const { &[key("z").ctrl()] },
             // Windows writes Ctrl+Y, GNOME Ctrl+Shift+Z: both work everywhere.
             Self::Redo if cfg!(target_os = "windows") => {
@@ -400,6 +408,10 @@ impl Command {
             (Message::CopyName, Self::CopyName),
             (Message::CopyPath, Self::CopyPath),
             (Message::Paste, Self::Paste),
+            (Message::CreateLink, Self::CreateLink),
+            (Message::CreateShortcut, Self::CreateLink),
+            (Message::PasteLink, Self::PasteLink),
+            (Message::PasteShortcut, Self::PasteLink),
             (Message::Rename, Self::Rename),
             (Message::BatchRename, Self::Rename),
             (Message::Delete, Self::Delete),

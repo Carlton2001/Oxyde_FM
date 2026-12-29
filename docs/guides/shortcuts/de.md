@@ -70,6 +70,8 @@ In der Seitenleiste und den Einstellungen bewegen die Pfeile, `Pos1`, `Ende` und
 | Rückgängig | `Strg+Z` |
 | Wiederholen | `Strg+Umschalt+Z` · `Strg+Y` |
 | Neuer Ordner | `Strg+Umschalt+N` |
+| Verknüpfung zur Auswahl erstellen | `Strg+Umschalt+M` |
+| Als Verknüpfung einfügen | `Strg+M` |
 | Ordnergrößen berechnen | `Alt+Umschalt+S` |
 
 ## Navigation

@@ -72,6 +72,97 @@ pub(super) fn get_shortcut_info(path: &std::path::Path) -> Option<crate::models:
     }
 }
 
+/// The largest shortcut copied for a shortcut to a shortcut.
+const MAX_SHORTCUT: u64 = 1024 * 1024;
+
+/// The bytes of a shortcut to `target`: target and working folder, the icon left to the
+/// system. As Explorer, a shortcut gets a copy of itself. Blocking.
+pub(super) fn new_shortcut(target: &std::path::Path) -> std::io::Result<std::sync::Arc<[u8]>> {
+    use std::io::{Error, ErrorKind};
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, IPersistStream, CLSCTX_INPROC_SERVER, STREAM_SEEK_CUR, STREAM_SEEK_SET,
+    };
+    use windows::Win32::UI::Shell::{
+        ILFree, IShellLinkW, SHCreateMemStream, SHParseDisplayName, ShellLink,
+    };
+
+    let metadata = std::fs::symlink_metadata(target)?;
+    let shortcut = target
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"));
+    if shortcut && metadata.is_file() {
+        if metadata.len() > MAX_SHORTCUT {
+            return Err(ErrorKind::FileTooLarge.into());
+        }
+        return Ok(std::fs::read(target)?.into());
+    }
+    let com = |error: windows::core::Error| Error::other(error.to_string());
+    let _com = super::windows_com::ComApartment::sta_or_existing().map_err(com)?;
+    // SAFETY: COM calls on objects created here; the strings and buffers outlive them.
+    unsafe {
+        let link: IShellLinkW =
+            CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).map_err(com)?;
+        // By its item, as Explorer: `SetPath` refuses long paths and names such as
+        // `a%TEMP%.txt`.
+        let path = crate::utils::path_text::hstring(target)?;
+        let mut item = std::ptr::null_mut();
+        SHParseDisplayName(PCWSTR(path.as_ptr()), None, &mut item, 0, None).map_err(com)?;
+        let set = link.SetIDList(item);
+        ILFree(Some(item));
+        set.map_err(com)?;
+        // A link to a folder is taken for one: no folder to start in.
+        if !std::fs::metadata(target).is_ok_and(|metadata| metadata.is_dir()) {
+            // The folder as the shortcut names it, short where the whole path does not fit.
+            let mut written = [0_u16; 32768];
+            let mut found = WIN32_FIND_DATAW::default();
+            let named = link
+                .GetPath(&mut written, &mut found, 4)
+                .ok()
+                .and_then(|()| {
+                    let length = written.iter().position(|unit| *unit == 0)?;
+                    let path = std::path::PathBuf::from(
+                        <std::ffi::OsString as std::os::windows::ffi::OsStringExt>::from_wide(
+                            &written[..length],
+                        ),
+                    );
+                    path.parent().map(std::path::Path::to_path_buf)
+                });
+            if let Some(folder) = named.or_else(|| target.parent().map(Into::into)) {
+                let folder = crate::utils::path_text::hstring(folder)?;
+                link.SetWorkingDirectory(PCWSTR(folder.as_ptr()))
+                    .map_err(com)?;
+            }
+        }
+        // Saved in memory: the file is then created under a name that is free.
+        let stream = SHCreateMemStream(None).ok_or_else(|| Error::from(ErrorKind::OutOfMemory))?;
+        link.cast::<IPersistStream>()
+            .map_err(com)?
+            .Save(&stream, true)
+            .map_err(com)?;
+        let mut length = 0;
+        stream
+            .Seek(0, STREAM_SEEK_CUR, Some(&mut length))
+            .map_err(com)?;
+        stream.Seek(0, STREAM_SEEK_SET, None).map_err(com)?;
+        let mut bytes = vec![0_u8; usize::try_from(length).map_err(Error::other)?];
+        let mut read = 0;
+        stream
+            .Read(
+                bytes.as_mut_ptr().cast(),
+                u32::try_from(bytes.len()).map_err(Error::other)?,
+                Some(&mut read),
+            )
+            .ok()
+            .map_err(com)?;
+        if read as usize != bytes.len() {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        Ok(bytes.into())
+    }
+}
+
 pub(super) fn set_shortcut_info(
     path: &str,
     info: &crate::models::ShortcutInfo,
@@ -249,3 +340,7 @@ mod tests {
         assert_eq!(get_shortcut_info(&path).unwrap().target, loaded.target);
     }
 }
+
+#[cfg(test)]
+#[path = "windows_shortcuts/tests/new_shortcut.rs"]
+mod new_shortcut_tests;

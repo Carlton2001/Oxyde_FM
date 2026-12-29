@@ -58,6 +58,7 @@ mod batch_rename;
 mod context_menus;
 mod drag;
 mod new_item;
+pub(crate) mod new_link;
 mod new_menu;
 mod rename;
 pub(crate) mod volume_names;
@@ -494,6 +495,8 @@ pub struct OxydeApp {
     /// Modifier override: Some(true) = Ctrl (always copy), Some(false) = Shift (always move),
     /// None = auto (determined by whether source and target are on different drives).
     pub drag_modifier_copy: Option<bool>,
+    /// Ctrl and Shift are held: a drop makes links.
+    pub(crate) drag_modifier_link: bool,
     /// Drive-based default for the currently hovered drop target:
     /// true if source and target are on different drives → default to copy.
     pub drag_target_default_copy: bool,
@@ -946,6 +949,7 @@ impl OxydeApp {
             #[cfg(target_os = "windows")]
             tab_drag_action: None,
             drag_modifier_copy: None,
+            drag_modifier_link: false,
             drag_target_default_copy: false,
             drag_source_read_only: false,
             drag_target_refused: false,

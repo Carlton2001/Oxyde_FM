@@ -177,8 +177,9 @@ impl Render for Icon {
                             app.drag_target_refused,
                             app.drag_secondary,
                         );
+                        // The compositor runs the drag: it has no action for links.
                         super::ghost_content(
-                            paths, *is_dir, copy, new_tab, refused, false, secondary, cx,
+                            paths, *is_dir, copy, new_tab, refused, false, secondary, None, cx,
                         )
                     }
                     None => super::files_ghost(paths, *is_dir, cx),

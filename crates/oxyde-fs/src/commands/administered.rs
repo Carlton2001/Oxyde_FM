@@ -14,6 +14,7 @@ use crate::systems::administered_undo::{Reach, Undo};
 #[cfg(target_os = "windows")]
 use crate::systems::history_delete;
 use crate::systems::item_rename::same_case_only_entry;
+use crate::systems::link_history;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::path_text;
 use std::fs::File;
@@ -285,6 +286,15 @@ pub fn replayable(
             item,
         }));
     }
+    if transaction.op_type == TransactionType::NewLink {
+        let links = &transaction.details.new_links;
+        let item = link_history::administered(links, replay == Replay::Undo, &in_reach);
+        return Ok(item.map(|item| AdministeredEntry {
+            id: transaction.id.clone(),
+            kind: transaction.op_type,
+            item,
+        }));
+    }
     let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
         return Ok(None);
     };
@@ -400,6 +410,23 @@ pub(crate) fn replay_in(
         let undone = history_delete::undo_administered(details, side, reach)?;
         operation.complete_for_good();
         return Ok(undone.rights);
+    }
+    if transaction.op_type == TransactionType::NewLink {
+        let side = Some((side, reach));
+        match replay {
+            Replay::Undo => {
+                if let Err((left, error)) = link_history::undo(&details.new_links, side) {
+                    if left.len() < details.new_links.len() {
+                        details.new_links = left;
+                        operation.leave(details);
+                    }
+                    return Err(error);
+                }
+            }
+            Replay::Redo => link_history::redo(&mut details, side)?,
+        }
+        operation.complete_with_details(details);
+        return Ok(Vec::new());
     }
     match Step::of(transaction.op_type, &details, replay) {
         Some(Step::RemoveFolder(path)) => {

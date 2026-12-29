@@ -1,6 +1,7 @@
 //! Context menus of items, panes, tabs and the trash, and their sections.
 
 use super::{dropdown, history_actions, network};
+use crate::app::new_link::per_system;
 use crate::i18n::{I18n, Message};
 use gpui::*;
 pub(crate) use grid::grid_menu_items;
@@ -48,7 +49,12 @@ const GROUPS: &[&[Message]] = &[
         Message::Cut,
         Message::Copy,
         Message::Paste,
+        Message::PasteLink,
+        Message::PasteShortcut,
         Message::PasteIntoFolder,
+        Message::CreateLink,
+        Message::CreateShortcut,
+        Message::CreateDesktopShortcut,
     ],
     &[Message::NewItem, Message::NewFolder, Message::NewFile],
     &[Message::SelectAll, Message::InvertSelection],
@@ -150,6 +156,10 @@ pub(super) fn prefetch_more_options(
 const WRITING_ACTIONS: &[Message] = &[
     Message::Cut,
     Message::Paste,
+    Message::PasteLink,
+    Message::PasteShortcut,
+    Message::CreateLink,
+    Message::CreateShortcut,
     Message::NewItem,
     Message::NewFolder,
     Message::NewFile,
@@ -166,6 +176,10 @@ const WRITING_ACTIONS: &[Message] = &[
 const ADMINISTERED_ACTIONS: &[Message] = &[
     Message::Cut,
     Message::Paste,
+    Message::PasteLink,
+    Message::PasteShortcut,
+    Message::CreateLink,
+    Message::CreateShortcut,
     Message::NewItem,
     Message::NewFolder,
     Message::NewFile,
@@ -195,6 +209,10 @@ fn without_writing_actions(
 /// phone has none.
 fn without_path_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n) {
     const PATH_ACTIONS: &[Message] = &[
+        Message::CreateLink,
+        Message::CreateShortcut,
+        Message::PasteLink,
+        Message::PasteShortcut,
         Message::OpenWith,
         Message::MountDiskImage,
         Message::PinQuickAccess,
@@ -294,6 +312,7 @@ fn pane_context_menu_items_raw(
     h_app: Entity<crate::app::OxydeApp>,
     pane_id: String,
     has_selection: bool,
+    paste_link: bool,
 ) -> Vec<dropdown::DropdownItem> {
     use crate::components::dropdown::IconName;
 
@@ -395,6 +414,18 @@ fn pane_context_menu_items_raw(
             })),
         },
     ];
+    if paste_link {
+        let h = h_app.clone();
+        let label = per_system(Message::PasteLink, Message::PasteShortcut);
+        let item = dropdown::DropdownItem::new(i18n.text(label).to_string(), move |_, app| {
+            h.update(app, |this, cx| {
+                this.context_menus.clear();
+                this.paste_links(cx);
+            });
+        })
+        .icon(IconName::Link);
+        items.insert(2, item);
+    }
     items.splice(1..1, invert);
     without_unavailable_shell_menu(items, i18n)
 }
@@ -690,11 +721,15 @@ pub(crate) fn pane_actions(
         .state
         .find_pane(&pane_id)
         .is_some_and(|pane| !pane.active_tab().selected_paths.is_empty());
+    // As Nautilus and Explorer: only while there is something to paste.
+    let paste_link =
+        view.clipboard_has_files && !in_archive && crate::app::new_link::linkable(path);
     items.extend(pane_context_menu_items_raw(
         i18n,
         h.clone(),
         pane_id,
         has_selection,
+        paste_link,
     ));
     let mut items = with_terminal_action(items, h.clone(), path, i18n);
     history_actions::insert_menu_items(&mut items, i18n, h, view);

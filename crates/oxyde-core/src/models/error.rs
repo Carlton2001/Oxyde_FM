@@ -738,6 +738,19 @@ impl fmt::Display for NewFolderHistoryFailure {
 }
 impl std::error::Error for NewFolderHistoryFailure {}
 
+/// Why the Undo or the Redo of a link or a shortcut stopped.
+#[derive(Clone, Debug)]
+pub struct LinkHistoryFailure {
+    pub issue: NewFolderHistoryIssue,
+    pub path: String,
+}
+impl fmt::Display for LinkHistoryFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Link history {:?}: {}", self.issue, self.path)
+    }
+}
+impl std::error::Error for LinkHistoryFailure {}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HistoryIdentityIssue {
     Changed,
@@ -1057,6 +1070,7 @@ pub enum CommandError {
     HistoryCopy(HistoryCopyFailure),
     HistoryIdentity(HistoryIdentityFailure),
     NewFolderHistory(NewFolderHistoryFailure),
+    LinkHistory(LinkHistoryFailure),
     HistoryMove(HistoryMoveFailure),
     HistoryRename(HistoryRenameFailure),
     HistoryUndoRecovery(HistoryUndoRecoveryFailure),
@@ -1081,6 +1095,7 @@ impl fmt::Display for CommandError {
             CommandError::HistoryCopy(failure) => failure.fmt(f),
             CommandError::HistoryIdentity(failure) => failure.fmt(f),
             CommandError::NewFolderHistory(failure) => failure.fmt(f),
+            CommandError::LinkHistory(failure) => failure.fmt(f),
             CommandError::HistoryMove(failure) => failure.fmt(f),
             CommandError::HistoryRename(failure) => failure.fmt(f),
             CommandError::HistoryUndoRecovery(failure) => failure.fmt(f),
@@ -1112,6 +1127,12 @@ impl From<std::io::Error> for CommandError {
             return Self::HistoryMove(failure.clone());
         }
 
+        if let Some(failure) = err
+            .get_ref()
+            .and_then(|error| error.downcast_ref::<LinkHistoryFailure>())
+        {
+            return Self::LinkHistory(failure.clone());
+        }
         if let Some(failure) = err
             .get_ref()
             .and_then(|error| error.downcast_ref::<NewFolderHistoryFailure>())

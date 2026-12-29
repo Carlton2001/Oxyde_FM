@@ -29,7 +29,7 @@ mod remote;
 mod volumes;
 pub use clipboard_image::ClipboardImage;
 pub use file_clipboard::FileClipboard;
-pub use link_target::LinkTarget;
+pub use link_target::{LinkTarget, NewLinkContent};
 pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use programs::{
     undisguised, Launch, Program, ProgramKind, ProgramStamp, ProgramTerminal, RunBlock, RunError,
@@ -1081,6 +1081,16 @@ pub trait Platform: Send + Sync {
         _target: &LinkTarget,
         _replace: bool,
     ) -> std::io::Result<std::fs::File> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    /// Whether `path` is, or lies in, what a trash holds: a change there would be made
+    /// behind the back of its records.
+    fn in_trash(&self, _path: &std::path::Path) -> bool {
+        false
+    }
+    /// What a link to `target` holds, as the file manager of the system makes one: a symbolic
+    /// link naming its path (Linux), a shortcut (Windows). A link gets one to itself. Blocking.
+    fn new_link_content(&self, _target: &std::path::Path) -> std::io::Result<NewLinkContent> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
     /// A link to `target`, relative and with `/` between names. `directory`: it leads to a

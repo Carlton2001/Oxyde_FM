@@ -70,6 +70,8 @@ In the sidebar and the settings, the arrows, `Home`, `End` and the pages move th
 | Undo | `Ctrl+Z` |
 | Redo | `Ctrl+Shift+Z` · `Ctrl+Y` |
 | New folder | `Ctrl+Shift+N` |
+| Create a link to the selection (Windows: a shortcut) | `Ctrl+Shift+M` |
+| Paste as link (Windows: paste shortcut) | `Ctrl+M` |
 | Calculate folder sizes | `Alt+Shift+S` |
 
 ## Navigation

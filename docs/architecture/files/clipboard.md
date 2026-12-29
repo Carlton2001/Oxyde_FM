@@ -6,6 +6,7 @@ Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button). Cop
 
 - The background menu and the bar paste into the folder shown.
 - A writable single folder's menu offers Paste Into Folder, as Nautilus. A file's menu offers no Paste.
+- While files are held, the background menu also offers [links or shortcuts](links.md#creating) to them, copied or cut: the clipboard keeps them.
 
 ## Interface
 

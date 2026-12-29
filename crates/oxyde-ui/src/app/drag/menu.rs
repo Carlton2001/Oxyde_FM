@@ -1,5 +1,6 @@
 //! The menu a drop made with the secondary button opens where the items land, as in
-//! Explorer: Copy, Move or Extract here, or nothing.
+//! Explorer: Copy, Move, Create shortcut or Extract here, or nothing.
+use super::super::new_link::per_system;
 use super::super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::components::dropdown::{DropdownItem, IconName};
 use crate::i18n::{I18nContext, Message};
@@ -12,12 +13,16 @@ pub(crate) struct PendingDrop {
     paths: Vec<String>,
     target: String,
     can_move: bool,
+    can_link: bool,
     streamed: Option<crate::platform::StreamedFiles>,
 }
 
 impl PendingDrop {
     pub(crate) fn new(paths: Vec<String>, target: String, can_move: bool) -> Self {
+        let linkable = crate::app::new_link::linkable;
+        let can_link = linkable(&target) && paths.iter().all(|path| linkable(path));
         Self {
+            can_link,
             paths,
             target,
             can_move,
@@ -31,6 +36,7 @@ impl PendingDrop {
             paths: Vec::new(),
             target,
             can_move: false,
+            can_link: false,
             streamed: Some(streamed),
         }
     }
@@ -40,6 +46,7 @@ impl PendingDrop {
 enum Choice {
     Copy,
     Move,
+    Link,
     Extract,
 }
 
@@ -61,6 +68,7 @@ impl OxydeApp {
                 .iter()
                 .all(|file| file.is_navigable_archive());
         let can_move = drop.can_move && drop.streamed.is_none();
+        let can_link = drop.can_link;
         let pending = Rc::new(RefCell::new(Some(drop)));
         let entry = |message: Message, icon: Option<IconName>, choice: Option<Choice>| {
             let handle = handle.clone();
@@ -89,6 +97,10 @@ impl OxydeApp {
                 Some(IconName::Scissors),
                 Some(Choice::Move),
             ));
+        }
+        if can_link {
+            let message = per_system(Message::DropCreateLinkHere, Message::DropCreateShortcutHere);
+            items.push(entry(message, Some(IconName::Link), Some(Choice::Link)));
         }
         if extract {
             items.push(entry(
@@ -127,6 +139,7 @@ impl OxydeApp {
             (_, Some(_)) => {}
             (Choice::Copy, None) => self.execute_file_copy(paths, target, cx),
             (Choice::Move, None) => self.execute_file_move(paths, target, cx),
+            (Choice::Link, None) => self.create_links_into(paths, target, cx),
             (Choice::Extract, None) => self.extract_archives_into(&paths, &target, cx),
         }
     }

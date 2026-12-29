@@ -5,6 +5,8 @@ pub enum TransactionType {
     Rename,
     Delete,
     NewFolder,
+    /// Links or shortcuts created on demand.
+    NewLink,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -37,6 +39,7 @@ pub struct TransactionDetails {
         Option<Vec<(std::path::PathBuf, crate::platform::DirectoryAttributes)>>,
     pub renamed_dirs: Option<Vec<HistoryRenamedDirectory>>,
     pub new_folder_identity: Option<HistoryFileIdentity>,
+    pub new_links: Vec<NewLink>,
     /// What an Undo whose administrator stopped answering left incomplete.
     pub undo_left: Vec<std::sync::Arc<crate::systems::administered_partial::Partial>>,
 }
@@ -50,6 +53,15 @@ pub struct HistoryLink {
     pub path: std::path::PathBuf,
     pub target: crate::platform::LinkTarget,
     pub identity: HistoryLinkIdentity,
+}
+
+/// A link or a shortcut created on demand. Undo removes only that same item, unchanged;
+/// Redo creates it again.
+#[derive(Debug, Clone)]
+pub struct NewLink {
+    pub path: std::path::PathBuf,
+    pub content: crate::platform::NewLinkContent,
+    pub identity: Option<HistoryFileIdentity>,
 }
 
 /// A folder a move renamed whole, as Nautilus does, from `source` to `path`. Undo

@@ -411,6 +411,18 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::undo(&tx.details)?;
             }
+            TransactionType::NewLink => {
+                let links = &tx.details.new_links;
+                if let Err((left, error)) = crate::systems::link_history::undo(links, None) {
+                    let error = CommandError::from(crate::systems::link_history::plain(error));
+                    // What stays is all the entry still tells of.
+                    if left.len() < links.len() {
+                        tx.details.new_links = left;
+                        operation.leave(tx.details.clone());
+                    }
+                    return Err(error);
+                }
+            }
         }
         operation.complete_with_details(tx.details.clone());
     }
@@ -666,6 +678,10 @@ async fn redo(
             }
             TransactionType::NewFolder => {
                 crate::systems::new_folder_history::redo(&mut tx.details)?;
+            }
+            TransactionType::NewLink => {
+                crate::systems::link_history::redo(&mut tx.details, None)
+                    .map_err(crate::systems::link_history::plain)?;
             }
         }
         operation.complete_with_details(tx.details.clone());

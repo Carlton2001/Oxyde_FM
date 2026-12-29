@@ -69,6 +69,11 @@ fn drag_copy_override(modifiers: Modifiers) -> Option<bool> {
     }
 }
 
+/// Ctrl and Shift together ask for links, as in Explorer and Nautilus.
+fn drag_link_override(modifiers: Modifiers) -> bool {
+    modifiers.control && modifiers.shift
+}
+
 /// Whether the pointer still holds the button of the interaction in progress: the
 /// secondary one for a file drag it started, else the primary one.
 fn holds_drag_button(pressed: Option<MouseButton>, secondary: bool) -> bool {
@@ -197,6 +202,7 @@ impl Render for FileDragPreview {
         let new_tab = self.app_handle.read(cx).drag_new_tab;
         let refused = self.app_handle.read(cx).drag_target_refused;
         let secondary = self.app_handle.read(cx).drag_secondary;
+        let link = self.app_handle.read(cx).drag_modifier_link;
         #[cfg(target_os = "windows")]
         if native::has_ghost(cx) {
             return div().into_any_element();
@@ -217,6 +223,7 @@ impl Render for FileDragPreview {
                     refused,
                     false,
                     secondary,
+                    Some(link),
                     cx,
                 )
                 .absolute()
@@ -336,12 +343,17 @@ fn ghost_content(
     unavailable: bool,
     link: bool,
     secondary: bool,
+    // Whether Ctrl+Shift asks for links; None where the keys cannot ask for them.
+    link_keys: Option<bool>,
     cx: &mut App,
 ) -> Div {
     // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
     // shows that alone: the keys choose between copy and move only.
     let link = link && !unavailable;
     let choice = !unavailable && !link;
+    // Held where no link can be made, the drop is refused: neither Copy nor Move is named.
+    let linking = link_keys == Some(true);
+    let link_keys = link_keys.filter(|_| paths.iter().all(|path| super::new_link::linkable(path)));
     let theme = *cx.theme();
 
     files_ghost(paths, single_is_dir, cx).child(
@@ -383,7 +395,7 @@ fn ghost_content(
                 row.child(drag_op_pill(
                     &cx.i18n().text(Message::KeyCtrl),
                     cx.i18n().text(Message::DragCopy).as_ref(),
-                    is_copy,
+                    is_copy && !linking,
                     &theme,
                 ))
             })
@@ -391,10 +403,26 @@ fn ghost_content(
                 row.child(drag_op_pill(
                     &cx.i18n().text(Message::KeyShift),
                     cx.i18n().text(Message::DragMove).as_ref(),
-                    !is_copy,
+                    !is_copy && !linking,
                     &theme,
                 ))
-            }),
+            })
+            .when(
+                !secondary && !new_tab && choice && link_keys.is_some(),
+                |row| {
+                    let keys = format!(
+                        "{}+{}",
+                        cx.i18n().text(Message::KeyCtrl),
+                        cx.i18n().text(Message::KeyShift)
+                    );
+                    row.child(drag_op_pill(
+                        &keys,
+                        cx.i18n().text(Message::DragLink).as_ref(),
+                        linking,
+                        &theme,
+                    ))
+                },
+            ),
     )
 }
 
@@ -402,6 +430,11 @@ impl OxydeApp {
     pub(super) fn sync_pointer_modifiers(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {
         if self.shift_delete != modifiers.shift {
             self.shift_delete = modifiers.shift;
+            cx.notify();
+        }
+        let link = drag_link_override(modifiers);
+        if self.drag_modifier_link != link {
+            self.drag_modifier_link = link;
             cx.notify();
         }
         let copy_override = drag_copy_override(modifiers);
@@ -616,7 +649,9 @@ impl OxydeApp {
             }
             return;
         }
-        if self.drag_copy_mode {
+        if self.drag_modifier_link {
+            self.create_links_into(paths, target, cx);
+        } else if self.drag_copy_mode {
             self.execute_file_copy(paths, target, cx);
         } else {
             self.execute_file_move(paths, target, cx);

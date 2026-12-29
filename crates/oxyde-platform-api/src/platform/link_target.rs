@@ -44,3 +44,12 @@ impl PartialEq for LinkTarget {
     }
 }
 impl Eq for LinkTarget {}
+
+/// What a link or a shortcut created on demand holds, which Redo writes again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NewLinkContent {
+    /// A symbolic link (Linux).
+    Symbolic(LinkTarget),
+    /// The bytes of a Windows shortcut, a `.lnk` file.
+    Shortcut(std::sync::Arc<[u8]>),
+}

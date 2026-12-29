@@ -70,6 +70,8 @@ En la barra lateral y las preferencias, las flechas, `Inicio`, `Fin` y las pági
 | Deshacer | `Ctrl+Z` |
 | Rehacer | `Ctrl+Mayús+Z` · `Ctrl+Y` |
 | Nueva carpeta | `Ctrl+Mayús+N` |
+| Crear un enlace a la selección (Windows: un acceso directo) | `Ctrl+Mayús+M` |
+| Pegar como enlace (Windows: pegar acceso directo) | `Ctrl+M` |
 | Calcular el tamaño de las carpetas | `Alt+Mayús+S` |
 
 ## Navegación

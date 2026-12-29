@@ -497,6 +497,7 @@ mod tests {
             copied_file_identities: None,
             copied_directory_identities: None,
             new_folder_identity: None,
+            new_links: Vec::new(),
             undo_left: Vec::new(),
         }
     }

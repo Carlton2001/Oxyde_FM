@@ -16,6 +16,19 @@ On Windows, links and junctions keep the single link icon. On Linux:
 - Folder size measures never measure or traverse a link.
 - `file_entry_from_metadata` follows the link outside Windows for type and size.
 
+## Creating
+
+The menu of items has Create link on Linux (a symbolic link) and Create shortcut on Windows (a `.lnk`), made beside each item (`app/new_link.rs`). While the clipboard holds files, the background menu has Paste as Link or Paste shortcut. Ctrl+Shift+M and Ctrl+M do the same, as in Nautilus, and a [drag](../interface/drag-and-drop.md#links) makes them too. The new items are selected, no renaming starts.
+
+- A symbolic link holds the absolute path as browsed, as in Nautilus. A link to a link points to that link.
+- A shortcut holds its target and, for a file, the folder to start in. The icon is left to Windows. A shortcut to a shortcut is a copy of it, as in Explorer. A long path is written with short names (`windows_shortcuts.rs`).
+- Windows symbolic links are not offered: `mklink` makes them.
+- Names follow Nautilus, "Link to a" then "Link to a (2)", with "a" itself first in another folder; and Explorer, "a - Shortcut.lnk" then "a - Shortcut (2).lnk". A name too long loses the end of the target's name.
+- Nothing is offered for the trash nor what it holds (`Platform::in_trash`), a server, a phone or an item inside an archive. A volume that holds no link says so.
+- On Windows, the menu of a drive in the sidebar has Create shortcut on Desktop, as no folder holds a drive.
+- In a protected folder, Oxyde [asks to continue as administrator](administrator.md). It does not offer the Desktop, as Explorer would.
+- Undo removes an item only if it is still the one created and unchanged, the content of a shortcut included; one already deleted counts as removed. Redo writes the same content again, all or none (`systems/link_history.rs`).
+
 ## Copy
 
 Like `cp -P` and Nautilus, the link is recreated with the same target, relative or absolute, never followed.

@@ -2,6 +2,7 @@
 //! the user's rights do not reach, and what the Recycle Bin gives back there: once refused, Oxyde asks whether to continue as
 //! administrator, in the window the action comes from, then the system asks in its own way.
 use super::new_item::NewItem;
+use super::new_link::{LinkRequest, Linked};
 use super::*;
 use crate::i18n::Language;
 use crate::platform::{Administrator, AdministratorError};
@@ -30,6 +31,8 @@ pub(crate) enum AdministeredWork {
     },
     /// Out of the Recycle Bin; never empty.
     Restore { items: Vec<ClosedItem> },
+    /// Links or shortcuts the folder refused; never empty.
+    Link { requests: Vec<LinkRequest> },
 }
 
 pub(crate) struct AdministratorPrompt {
@@ -59,6 +62,7 @@ enum Done {
     Replayed(Vec<PathBuf>),
     /// How many are back, then what stays in the bin and why.
     Restored(usize, Vec<(PathBuf, AdministratorError)>),
+    Linked(Linked),
 }
 
 impl AdministeredWork {
@@ -71,6 +75,10 @@ impl AdministeredWork {
             Self::Restore { items } => items
                 .first()
                 .map(ClosedItem::original_path)
+                .unwrap_or_default(),
+            Self::Link { requests } => requests
+                .first()
+                .map(|request| request.folder.clone())
                 .unwrap_or_default(),
         }
     }
@@ -89,6 +97,7 @@ impl AdministeredWork {
             Self::Restore { items } => items
                 .iter()
                 .any(|item| item.original_path().parent() != Some(&*folder)),
+            Self::Link { requests } => requests.iter().any(|request| request.folder != folder),
             _ => false,
         };
         (!elsewhere).then_some(folder)
@@ -97,7 +106,7 @@ impl AdministeredWork {
     pub(crate) fn folder(&self) -> PathBuf {
         let item = self.item();
         match self {
-            Self::Create { .. } => item,
+            Self::Create { .. } | Self::Link { .. } => item,
             _ => item.parent().map(Path::to_path_buf).unwrap_or(item),
         }
     }
@@ -143,6 +152,9 @@ impl AdministeredWork {
                     }
                 }
                 Ok(Done::Restored(items.len() - failures.len(), failures))
+            }
+            Self::Link { requests } => {
+                super::new_link::make(requests, language, Some(side)).map(Done::Linked)
             }
         }
     }
@@ -236,7 +248,7 @@ impl OxydeApp {
             // The entry stays the last one until it is answered.
             AdministeredWork::Replay { .. } => self.history_operation_in_progress = true,
             AdministeredWork::Restore { .. } => self.trash_busy = true,
-            AdministeredWork::Create { .. } => {}
+            AdministeredWork::Create { .. } | AdministeredWork::Link { .. } => {}
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.administrator_prompts.push_back(AdministratorPrompt {
@@ -280,7 +292,7 @@ impl OxydeApp {
             }
             AdministeredWork::Replay { .. } => self.history_operation_in_progress = false,
             AdministeredWork::Restore { .. } => self.trash_busy = false,
-            AdministeredWork::Create { .. } => {}
+            AdministeredWork::Create { .. } | AdministeredWork::Link { .. } => {}
         }
     }
 
@@ -438,7 +450,16 @@ impl OxydeApp {
                 }
                 self.refresh_all_tabs(cx);
             }
-            (AdministeredWork::Create { .. } | AdministeredWork::Restore { .. }, _) => {}
+            (AdministeredWork::Link { requests }, Done::Linked(linked)) => {
+                let selection = self.track_links(requests);
+                self.finish_links(linked, selection, cx);
+            }
+            (
+                AdministeredWork::Create { .. }
+                | AdministeredWork::Restore { .. }
+                | AdministeredWork::Link { .. },
+                _,
+            ) => {}
         }
     }
 
@@ -489,7 +510,9 @@ impl OxydeApp {
                     self.toast(ToastKind::Error, Message::ToastFailed, text, 0, cx);
                 }
             }
-            AdministeredWork::Create { .. } | AdministeredWork::Restore { .. } => {
+            AdministeredWork::Create { .. }
+            | AdministeredWork::Restore { .. }
+            | AdministeredWork::Link { .. } => {
                 let detail = text.unwrap_or_else(|| error.to_string());
                 self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
             }

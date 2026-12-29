@@ -10,6 +10,7 @@ pub(crate) struct ExternalDropState {
     pub effect: FileDropEffect,
     pub can_copy: bool,
     pub can_move: bool,
+    pub can_link: bool,
     pub submitted: bool,
     /// Dragged with the secondary button: the drop opens a menu of operations.
     pub secondary: bool,
@@ -27,6 +28,7 @@ impl Default for ExternalDropState {
             // Windows reads the source's allowed effects from OLE. GPUI's Wayland and X11
             // targets only negotiate Copy, so a Linux drop must never remove its source.
             can_move: cfg!(target_os = "windows"),
+            can_link: cfg!(target_os = "windows"),
             submitted: false,
             secondary: false,
             streamed: None,
@@ -130,6 +132,15 @@ fn choose_effect(
     } else {
         Modifiers::default()
     };
+    if super::drag_link_override(modifiers) {
+        let linkable = crate::app::new_link::linkable;
+        let links = state.can_link && linkable(target) && paths.iter().all(|path| linkable(path));
+        return if links {
+            FileDropEffect::Link
+        } else {
+            FileDropEffect::None
+        };
+    }
     let copy = super::drag_copy_override(modifiers).unwrap_or_else(|| {
         paths
             .iter()
@@ -237,6 +248,8 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
                     if effect == FileDropEffect::Copy {
                         app.import_streamed_files(streamed, target.clone(), cx);
                     }
+                } else if effect == FileDropEffect::Link {
+                    app.create_links_into(paths.to_vec(), target.clone(), cx);
                 } else if effect == FileDropEffect::Copy {
                     app.execute_file_copy(paths.to_vec(), target.clone(), cx);
                 } else {

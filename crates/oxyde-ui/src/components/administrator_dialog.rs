@@ -41,6 +41,13 @@ fn question(work: &AdministeredWork) -> Message {
             (Replay::Redo, _) => Message::AdministratorRedoNewFolder,
         },
         AdministeredWork::Restore { .. } => Message::AdministratorRestore,
+        AdministeredWork::Link { .. } => {
+            if cfg!(target_os = "windows") {
+                Message::AdministratorNewShortcut
+            } else {
+                Message::AdministratorNewLink
+            }
+        }
     }
 }
 

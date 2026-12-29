@@ -36,7 +36,14 @@ Stream-only files (ZIP folders, Outlook: `FileGroupDescriptorW`) are copy only (
 
 ### Secondary button
 
-The right button drags too (`SECONDARY_DRAG`): items select on press and open their menu on release. The drop opens Copy here, Move here, Extract here (all archives into a real folder), Cancel (`app/drag/menu.rs`). Inside Oxyde the other button cancels.
+The right button drags too (`SECONDARY_DRAG`): items select on press and open their menu on release. The drop opens Copy here, Move here, Create shortcut here, Extract here (all archives into a real folder), Cancel (`app/drag/menu.rs`). Inside Oxyde the other button cancels.
+
+## Links
+
+Ctrl and Shift held together make the drop create [links or shortcuts](../files/links.md#creating) in the target, as in Explorer and Nautilus, and the ghost names that action. Alt does nothing. Dropping on the folder that holds the items does nothing, as with Ctrl.
+
+- Drops from another application are answered with the link effect, on Windows only.
+- On Wayland the compositor reads the keys and offers copy or move alone, so Ctrl+Shift cannot ask for links there: Mutter then moves, and the ghost names that move.
 
 ## Linux
 

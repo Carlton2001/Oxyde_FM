@@ -29,6 +29,16 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
         return (Message::UndoRecoveryIncomplete, failure.locations.clone());
     }
 
+    if let CommandError::LinkHistory(failure) = error {
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
+        let message = match failure.issue {
+            Issue::Changed | Issue::Conflict | Issue::NotEmpty => Message::UndoNewLinkChanged,
+            Issue::Unverified => Message::UndoNewLinkUnverified,
+            Issue::Missing | Issue::ParentMissing => Message::UndoNewLinkMissing,
+        };
+        return (message, failure.path.clone());
+    }
+
     if let CommandError::NewFolderHistory(failure) = error {
         use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
         let message = match failure.issue {
@@ -75,6 +85,15 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
         return (message, failure.detail.clone());
     }
 
+    if let CommandError::LinkHistory(failure) = error {
+        use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
+        let message = match failure.issue {
+            Issue::Missing | Issue::ParentMissing => Message::RedoNewLinkParentMissing,
+            // Changed and unverified come from taking back what a Redo had made.
+            _ => Message::RedoNewLinkConflict,
+        };
+        return (message, failure.path.clone());
+    }
     if let CommandError::NewFolderHistory(failure) = error {
         use oxyde_core::models::error::NewFolderHistoryIssue as Issue;
         let message = match failure.issue {

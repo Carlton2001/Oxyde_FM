@@ -297,6 +297,7 @@ pub fn record_captured_rename(
             directory_attributes: None,
             renamed_dirs: None,
             new_folder_identity: None,
+            new_links: Vec::new(),
             undo_left: Vec::new(),
         },
     ));

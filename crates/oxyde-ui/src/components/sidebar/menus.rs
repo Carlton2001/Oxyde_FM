@@ -251,6 +251,23 @@ fn drive_context_menu_raw(
     .into_iter()
     .flatten()
     .collect();
+    // As Explorer: no folder holds a drive, its shortcut goes to the Desktop.
+    if cfg!(target_os = "windows") {
+        let h = h.clone();
+        let path = path.clone();
+        releases.push(
+            DropdownItem::new(
+                i18n.text(Message::CreateDesktopShortcut).to_string(),
+                move |_, app| {
+                    h.update(app, |this, cx| {
+                        this.context_menus.clear();
+                        this.create_desktop_shortcut(&path, cx);
+                    });
+                },
+            )
+            .icon(IconName::Link),
+        );
+    }
     if nameable {
         let h = h.clone();
         let path = path.clone();

@@ -24,6 +24,7 @@ pub(crate) mod history_move;
 pub(crate) mod history_move_redo;
 pub(crate) mod history_renamed_dirs;
 pub mod item_rename;
+pub mod link_history;
 mod link_moves;
 pub(crate) mod new_folder_history;
 pub use oxyde_platform_api::systems::quick_access_watcher;

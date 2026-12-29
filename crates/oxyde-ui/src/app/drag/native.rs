@@ -303,6 +303,7 @@ fn receive(
         app.external_drop.effect = FileDropEffect::None;
         app.external_drop.can_copy = event.can_copy;
         app.external_drop.can_move = event.can_move;
+        app.external_drop.can_link = event.can_link;
         app.external_drop.secondary = event.secondary;
         if event.phase == FileDropPhase::Enter {
             app.external_drop.submitted = false;

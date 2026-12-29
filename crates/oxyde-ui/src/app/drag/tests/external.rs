@@ -36,7 +36,8 @@ fn modifiers_respect_the_sources_allowed_operations() {
             },
             &state
         ),
-        FileDropEffect::Copy
+        // Both together ask for links.
+        FileDropEffect::Link
     );
 }
 
@@ -105,5 +106,33 @@ fn multiselection_from_mixed_volumes_defaults_to_copy() {
             &Default::default()
         ),
         FileDropEffect::Move
+    );
+}
+
+#[cfg(windows)]
+#[::core::prelude::v1::test]
+fn ctrl_and_shift_link_where_the_source_and_the_place_allow_it() {
+    let paths = vec!["C:/source/file".into()];
+    let keys = Modifiers {
+        control: true,
+        shift: true,
+        ..Default::default()
+    };
+    let state = ExternalDropState::default();
+    assert_eq!(
+        choose_effect(&paths, "C:/target", keys, &state),
+        FileDropEffect::Link
+    );
+    assert_eq!(
+        choose_effect(&paths, "smb://server/share", keys, &state),
+        FileDropEffect::None
+    );
+    let state = ExternalDropState {
+        can_link: false,
+        ..Default::default()
+    };
+    assert_eq!(
+        choose_effect(&paths, "C:/target", keys, &state),
+        FileDropEffect::None
     );
 }

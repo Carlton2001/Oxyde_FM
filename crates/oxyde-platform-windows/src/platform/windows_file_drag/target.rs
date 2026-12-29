@@ -87,11 +87,13 @@ impl Target {
             secondary: self.secondary.get(),
             can_copy: allowed.0 & DROPEFFECT_COPY.0 != 0,
             can_move: allowed.0 & DROPEFFECT_MOVE.0 != 0,
+            can_link: allowed.0 & DROPEFFECT_LINK.0 != 0,
             streamed,
         });
         match effect {
             FileDropEffect::Copy if allowed.0 & DROPEFFECT_COPY.0 != 0 => DROPEFFECT_COPY,
             FileDropEffect::Move if allowed.0 & DROPEFFECT_MOVE.0 != 0 => DROPEFFECT_MOVE,
+            FileDropEffect::Link if allowed.0 & DROPEFFECT_LINK.0 != 0 => DROPEFFECT_LINK,
             _ => DROPEFFECT_NONE,
         }
     }

@@ -70,6 +70,8 @@ Nella barra laterale e nelle preferenze, le frecce, `Home`, `Fine` e le pagine s
 | Annullare | `Ctrl+Z` |
 | Ripetere | `Ctrl+Maiusc+Z` · `Ctrl+Y` |
 | Nuova cartella | `Ctrl+Maiusc+N` |
+| Creare un collegamento alla selezione | `Ctrl+Maiusc+M` |
+| Incollare come collegamento | `Ctrl+M` |
 | Calcolare la dimensione delle cartelle | `Alt+Maiusc+S` |
 
 ## Navigazione

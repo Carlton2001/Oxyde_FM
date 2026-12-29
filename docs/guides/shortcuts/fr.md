@@ -70,6 +70,8 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 | Annuler | `Ctrl+Z` |
 | Rétablir | `Ctrl+Maj+Z` · `Ctrl+Y` |
 | Nouveau dossier | `Ctrl+Maj+N` |
+| Créer un lien vers la sélection (Windows : un raccourci) | `Ctrl+Maj+M` |
+| Coller comme lien (Windows : coller le raccourci) | `Ctrl+M` |
 | Calculer la taille des dossiers | `Alt+Maj+S` |
 
 ## Navigation

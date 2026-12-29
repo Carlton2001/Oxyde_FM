@@ -45,8 +45,8 @@ struct Ghost {
 /// What the ghost shows besides its items.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Shown {
-    /// The drag's copy, new tab, unavailable, link and secondary states.
-    Files(bool, bool, bool, bool, bool),
+    /// The drag's copy, new tab, unavailable, link, secondary and Ctrl+Shift states.
+    Files(bool, bool, bool, bool, bool, bool),
     /// What releasing the tab would do, outside its window.
     Tab(Option<OutsideTabDrop>),
 }
@@ -70,6 +70,7 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
             || (native.is_none() && app.drag_target_refused),
         native.is_some_and(|session| session.effect == FileDropEffect::Link),
         app.drag_secondary,
+        native.is_none() && app.drag_modifier_link,
     )
 }
 
@@ -78,10 +79,10 @@ impl Ghost {
         let app = self.app.upgrade();
         match self.content {
             Content::Tab { .. } => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
-            Content::Files { .. } => app
-                .map_or(Shown::Files(false, false, true, false, false), |app| {
-                    shown(app.read(cx))
-                }),
+            Content::Files { .. } => app.map_or(
+                Shown::Files(false, false, true, false, false, false),
+                |app| shown(app.read(cx)),
+            ),
         }
     }
 }
@@ -370,7 +371,7 @@ impl Render for Ghost {
         self.shown = Some(shown);
         let content = match &self.content {
             Content::Files { paths, is_dir } => {
-                let Shown::Files(copy, new_tab, unavailable, link, secondary) = shown else {
+                let Shown::Files(copy, new_tab, unavailable, link, secondary, keys) = shown else {
                     unreachable!("a files ghost shows the state of files")
                 };
                 super::super::ghost_content(
@@ -381,6 +382,7 @@ impl Render for Ghost {
                     unavailable,
                     link,
                     secondary,
+                    Some(keys),
                     cx,
                 )
                 .font_weight(FontWeight::NORMAL)

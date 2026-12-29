@@ -93,6 +93,7 @@ fn native_external_multiselection_copies_then_moves_once() {
                                 secondary: false,
                                 can_copy: true,
                                 can_move: true,
+                                can_link: true,
                                 streamed: None,
                             };
                             receive(&app, make(FileDropPhase::Enter), window, cx);
@@ -237,6 +238,7 @@ fn native_secondary_drop_asks_then_copies_what_the_menu_chooses() {
                             secondary: true,
                             can_copy: true,
                             can_move: true,
+                            can_link: true,
                             streamed: None,
                         };
                         receive(&app, make(FileDropPhase::Enter), window, cx);

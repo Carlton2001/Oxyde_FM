@@ -30,6 +30,7 @@ pub struct NativeFileDrop {
     pub secondary: bool,
     pub can_copy: bool,
     pub can_move: bool,
+    pub can_link: bool,
     /// At Drop only, for files the source provides as streams instead of paths:
     /// `paths` then name them in a staging folder that does not exist yet.
     pub streamed: Option<StreamedFiles>,

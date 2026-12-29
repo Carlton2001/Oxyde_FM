@@ -61,3 +61,16 @@ fn a_secondary_drag_lasts_while_its_button_is_held() {
     assert!(!holds_drag_button(None, true));
     assert!(!holds_drag_button(Some(MouseButton::Middle), true));
 }
+
+#[test]
+fn links_take_both_keys_held_together() {
+    let keys = |control, shift| Modifiers {
+        control,
+        shift,
+        ..Default::default()
+    };
+    assert!(super::drag_link_override(keys(true, true)));
+    for (control, shift) in [(false, false), (true, false), (false, true)] {
+        assert!(!super::drag_link_override(keys(control, shift)));
+    }
+}

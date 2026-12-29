@@ -539,6 +539,13 @@ impl Platform for WindowsPlatform {
         metadata.is_file()
             && (!self.file_attributes(metadata, "").2 || super::windows_links::is_served(file))
     }
+    fn in_trash(&self, path: &std::path::Path) -> bool {
+        path.components()
+            .any(|part| part.as_os_str().eq_ignore_ascii_case("$Recycle.Bin"))
+    }
+    fn new_link_content(&self, target: &std::path::Path) -> std::io::Result<super::NewLinkContent> {
+        super::windows_shortcuts::new_shortcut(target).map(super::NewLinkContent::Shortcut)
+    }
     fn create_link(
         &self,
         parent: &std::fs::File,

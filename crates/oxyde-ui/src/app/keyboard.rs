@@ -129,6 +129,10 @@ impl OxydeApp {
             Command::CopyName => self.execute_copy_text(true, cx),
             Command::Cut => self.execute_couper(cx),
             Command::Paste => self.execute_coller(cx),
+            // Held, the key would link the link it just made, again and again.
+            Command::CreateLink | Command::PasteLink if event.is_held => {}
+            Command::CreateLink => self.create_links_of_selection(cx),
+            Command::PasteLink => self.paste_links(cx),
             Command::Undo => self.execute_undo(cx),
             Command::Redo => self.execute_redo(cx),
             Command::Delete | Command::DeletePermanently => {

@@ -56,6 +56,7 @@ fn undo_copy_preserves_a_replacement_with_identical_contents() {
             renamed_item_identity: None,
             moved_directory_identities: None,
             new_folder_identity: None,
+            new_links: Vec::new(),
             undo_left: Vec::new(),
             moved_file_identities: None,
             copied_directory_identities: None,
@@ -152,6 +153,7 @@ fn redo_copy_rejects_incomplete_or_changed_journals_and_can_retry() {
                 renamed_item_identity: None,
                 moved_directory_identities: None,
                 new_folder_identity: None,
+                new_links: Vec::new(),
                 undo_left: Vec::new(),
                 moved_file_identities: None,
                 copied_directory_identities: Some(vec![(
@@ -299,6 +301,7 @@ fn undo_copy_directory_error_preserves_outputs_and_allows_retry() {
             renamed_item_identity: None,
             moved_directory_identities: None,
             new_folder_identity: None,
+            new_links: Vec::new(),
             undo_left: Vec::new(),
             moved_file_identities: None,
             copied_directory_identities: Some(vec![(
@@ -414,6 +417,7 @@ fn undo_copy_removes_its_verified_output_without_shell_trash() {
             renamed_item_identity: None,
             moved_directory_identities: None,
             new_folder_identity: None,
+            new_links: Vec::new(),
             undo_left: Vec::new(),
             moved_file_identities: None,
             copied_directory_identities: None,

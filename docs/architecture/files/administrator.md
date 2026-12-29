@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-In a folder the user's rights do not reach: New folder, New file and Rename, with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
+In a folder the user's rights do not reach: New folder, New file, Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 

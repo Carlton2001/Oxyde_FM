@@ -31,6 +31,7 @@ fn details(source: &Path, destination: &Path) -> TransactionDetails {
         renamed_item_identity: None,
         moved_directory_identities: None,
         new_folder_identity: None,
+        new_links: Vec::new(),
         undo_left: Vec::new(),
         moved_file_identities: Some(vec![(
             destination.to_string_lossy().into_owned(),

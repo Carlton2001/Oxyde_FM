@@ -144,6 +144,27 @@ impl OxydeApp {
     /// Pastes into `target_dir`: the folder shown, or a folder its menu was opened on.
     /// Only the target counts: a writable folder may lie in one the user cannot write.
     pub(crate) fn execute_coller_into(&mut self, target_dir: String, cx: &mut Context<Self>) {
+        self.paste_files(target_dir, false, cx);
+    }
+
+    /// Paste as link, or Paste shortcut: links in the folder shown to what the clipboard
+    /// holds, copied or cut, which stays there.
+    pub(crate) fn paste_links(&mut self, cx: &mut Context<Self>) {
+        let pane_id = self.state.active_pane_id.clone();
+        let Some(tab) = self.state.find_pane(&pane_id).map(|pane| pane.active_tab()) else {
+            return;
+        };
+        let (target_dir, in_archive) = (tab.path.clone(), tab.archive_root.is_some());
+        if in_archive
+            || !super::new_link::linkable(&target_dir)
+            || self.refuses_changes(&pane_id, &target_dir)
+        {
+            return;
+        }
+        self.paste_files(target_dir, true, cx);
+    }
+
+    fn paste_files(&mut self, target_dir: String, as_link: bool, cx: &mut Context<Self>) {
         if target_dir.starts_with("search://")
             || target_dir == "trash://"
             || self.refuses_writes(&target_dir)
@@ -168,7 +189,11 @@ impl OxydeApp {
                 .filter(|item| !own_files(item))
                 .and_then(external_paths)
             {
-                self.execute_file_copy(paths, target_dir, cx);
+                if as_link {
+                    self.create_links_into(paths, target_dir, cx);
+                } else {
+                    self.execute_file_copy(paths, target_dir, cx);
+                }
                 return;
             }
             system.and_then(|item| item.text())
@@ -182,13 +207,14 @@ impl OxydeApp {
                 let clipboard = crate::platform::platform().file_clipboard();
                 let files = clipboard.get_files(text)?;
                 // Files Oxyde cannot read go through the system's own Paste.
-                if files.0.is_empty() {
+                if files.0.is_empty() && !as_link {
                     clipboard.paste_with_system(&target)?;
                 }
                 Ok::<_, String>(files)
             })
             .await;
             let _ = this.update(cx, |this, cx| match result {
+                Ok(Ok((paths, _))) if as_link => this.link_pasted(paths, target_dir, cx),
                 Ok(Ok((paths, is_cut))) if !paths.is_empty() => {
                     if is_cut {
                         this.execute_file_move(paths, target_dir, cx);
