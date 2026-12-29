@@ -603,6 +603,27 @@ impl X11Client {
             .map_err(|err| anyhow!("Failed to initialize X11 event source: {err:?}"))?;
         self.0.borrow_mut().registrations.push(token);
 
+        // Oxyde: the clipboard's threads tell its changes to this loop.
+        let (changed, changes) = calloop::channel::channel::<()>();
+        let token = handle
+            .insert_source(changes, {
+                let this = this.clone();
+                move |event, _, _| {
+                    let calloop::channel::Event::Msg(()) = event else {
+                        return;
+                    };
+                    if let Some(client) = this.get_client() {
+                        client.handle_clipboard_change();
+                    }
+                }
+            })
+            .map_err(|err| anyhow!("Failed to initialize the clipboard source: {err:?}"))?;
+        self.0.borrow_mut().registrations.push(token);
+        self.0.borrow().clipboard.watch(Box::new(move || {
+            // The loop may be gone: nobody is left to tell.
+            let _ = changed.send(());
+        }));
+
         let token = handle
             .insert_source(XDPEventSource::new(&background_executor), {
                 let this = this.clone();
@@ -1618,6 +1639,19 @@ impl X11Client {
         Some(())
     }
 
+    // Oxyde
+    fn handle_clipboard_change(&self) {
+        let state = self.0.borrow();
+        let callback = state.common.borrow_mut().callbacks.clipboard_change.take();
+        if let Some(mut callback) = callback {
+            drop(state);
+            callback();
+            let state = self.0.borrow();
+            let mut common = state.common.borrow_mut();
+            common.callbacks.clipboard_change.get_or_insert(callback);
+        }
+    }
+
     fn handle_keyboard_layout_change(&self) {
         let mut state = self.0.borrow_mut();
         let layout_idx = state.xkb.serialize_layout(STATE_LAYOUT_EFFECTIVE);
@@ -1882,6 +1916,21 @@ impl X11Client {
             .get_any(clipboard::ClipboardKind::Primary)
             .context("X11: Failed to read from clipboard (primary)")
             .log_with_level(log::Level::Debug)
+    }
+
+    // Oxyde: the clipboard's types, from memory.
+    pub(crate) fn clipboard_types(&self) -> Option<Vec<String>> {
+        self.0.borrow().clipboard.types()
+    }
+
+    // Oxyde: the types of another application's clipboard.
+    pub(crate) fn clipboard_offers(&self, mime_type: &str) -> bool {
+        self.0.borrow().clipboard.offers(mime_type)
+    }
+
+    // Oxyde: the clipboard, to be read on another thread.
+    pub(crate) fn clipboard_source(&self) -> Option<Box<dyn gpui::ClipboardSource>> {
+        Some(self.0.borrow().clipboard.source())
     }
 
     pub(crate) fn read_from_clipboard(&self) -> Option<gpui::ClipboardItem> {

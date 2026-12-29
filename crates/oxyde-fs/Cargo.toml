@@ -22,6 +22,7 @@ log.workspace = true
 rayon.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "sync", "time", "rt-multi-thread"] }
 trash.workspace = true
 uuid = { workspace = true, features = ["serde", "v4"] }
@@ -34,7 +35,6 @@ rustix = { workspace = true, features = ["event", "fs", "pipe", "process", "std"
 ctor.workspace = true
 dirs.workspace = true
 env_logger.workspace = true
-tempfile.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 oxyde-platform-linux = { path = "../oxyde-platform-linux", features = ["test-support"] }

@@ -724,6 +724,7 @@ pub(crate) fn pane_actions(
     // As Nautilus and Explorer: only while there is something to paste.
     let paste_link =
         view.clipboard_has_files && !in_archive && crate::app::new_link::linkable(path);
+    let dim_paste = view.menu_dims_paste(&pane_id, path);
     items.extend(pane_context_menu_items_raw(
         i18n,
         h.clone(),
@@ -731,6 +732,12 @@ pub(crate) fn pane_actions(
         has_selection,
         paste_link,
     ));
+    // As Nautilus, dimmed while there is nothing to paste here (Linux).
+    if cfg!(not(target_os = "windows")) && dim_paste {
+        for item in &mut items {
+            item.is_dimmed |= item.label == i18n.text(Message::Paste).as_ref();
+        }
+    }
     let mut items = with_terminal_action(items, h.clone(), path, i18n);
     history_actions::insert_menu_items(&mut items, i18n, h, view);
     if path.starts_with("search://") {

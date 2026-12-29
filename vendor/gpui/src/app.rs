@@ -922,6 +922,8 @@ pub struct App {
     pub(crate) keystroke_observers: SingleSubscriberSet<KeystrokeObserver>,
     pub(crate) keystroke_interceptors: SingleSubscriberSet<KeystrokeObserver>,
     pub(crate) keyboard_layout_observers: SingleSubscriberSet<Handler>,
+    /// Oxyde: told when the clipboard's types may have changed.
+    pub(crate) clipboard_observers: SingleSubscriberSet<Handler>,
     pub(crate) text_scale_factor_observers: SingleSubscriberSet<Handler>,
     missing_glyph_callback: Rc<MissingGlyphCallbackSlot>,
     pub(crate) thermal_state_observers: SingleSubscriberSet<Handler>,
@@ -1082,6 +1084,7 @@ impl App {
                 keystroke_observers: SingleSubscriberSet::new(),
                 keystroke_interceptors: SingleSubscriberSet::new(),
                 keyboard_layout_observers: SingleSubscriberSet::new(),
+                clipboard_observers: SingleSubscriberSet::new(),
                 text_scale_factor_observers: SingleSubscriberSet::new(),
                 missing_glyph_callback: Rc::default(),
                 thermal_state_observers: SingleSubscriberSet::new(),
@@ -1135,6 +1138,19 @@ impl App {
                     cx.keyboard_layout = cx.platform.keyboard_layout();
                     cx.keyboard_mapper = cx.platform.keyboard_mapper();
                     cx.keyboard_layout_observers
+                        .clone()
+                        .retain(move |callback| (callback)(cx));
+                }
+            }
+        }));
+
+        // Oxyde
+        platform.on_clipboard_change(Box::new({
+            let app = Rc::downgrade(&app);
+            move || {
+                if let Some(app) = app.upgrade() {
+                    let cx = &mut app.borrow_mut();
+                    cx.clipboard_observers
                         .clone()
                         .retain(move |callback| (callback)(cx));
                 }
@@ -1367,6 +1383,17 @@ impl App {
         F: 'static + FnMut(&mut App),
     {
         self.keyboard_layout_observers.insert(Box::new(move |cx| {
+            callback(cx);
+            true
+        }))
+    }
+
+    /// Oxyde: invokes a handler when the clipboard's types may have changed. Linux only.
+    pub fn on_clipboard_change<F>(&self, mut callback: F) -> Subscription
+    where
+        F: 'static + FnMut(&mut App),
+    {
+        self.clipboard_observers.insert(Box::new(move |cx| {
             callback(cx);
             true
         }))
@@ -2046,6 +2073,17 @@ impl App {
     /// `mime_type`, without reading them. Only known under Wayland; false elsewhere.
     pub fn clipboard_offers(&self, mime_type: &str) -> bool {
         self.platform.clipboard_offers(mime_type)
+    }
+
+    /// Oxyde: the clipboard as it stands, to be read on another thread. Linux only.
+    pub fn clipboard_source(&self) -> Option<Box<dyn crate::ClipboardSource>> {
+        self.platform.clipboard_source()
+    }
+
+    /// Oxyde: the types the clipboard is offered as, from memory. None when they are not
+    /// known.
+    pub fn clipboard_types(&self) -> Option<Vec<String>> {
+        self.platform.clipboard_types()
     }
 
     /// Reads data from the platform clipboard, resolving once the contents

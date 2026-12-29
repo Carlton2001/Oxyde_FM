@@ -84,6 +84,7 @@ impl OxydeApp {
             .as_ref()
             .and_then(|file| file.cloud_status.map(|_| file.path.clone()));
         let shell_target = file.as_ref().map(|file| file.path.clone());
+        self.note_clipboard(cx);
         let items = match file {
             Some(file) => {
                 let pinned = self

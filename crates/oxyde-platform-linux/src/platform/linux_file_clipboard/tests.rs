@@ -82,3 +82,31 @@ fn outside_wayland_wl_paste_is_not_asked() {
     }
     assert_eq!(wayland::files(), None);
 }
+
+#[test]
+fn files_offered_beside_other_data_are_read_in_the_preferred_format() {
+    let types = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>()
+    };
+    let read = |mime_type: &str| match mime_type {
+        "x-special/gnome-copied-files" => Some(b"cut\nfile:///tmp/gnome".to_vec()),
+        "text/uri-list" => Some(b"file:///tmp/list\r\n".to_vec()),
+        _ => None,
+    };
+    let both = types(&["image/png", "text/uri-list", "x-special/gnome-copied-files"]);
+    assert_eq!(
+        LinuxFileClipboard.files_offered(&both, &read),
+        Some((vec!["/tmp/gnome".into()], true))
+    );
+    assert_eq!(
+        LinuxFileClipboard.files_offered(&types(&["image/png", "text/uri-list"]), &read),
+        Some((vec!["/tmp/list".into()], false))
+    );
+    assert_eq!(
+        LinuxFileClipboard.files_offered(&types(&["image/png", "text/html"]), &read),
+        None
+    );
+}

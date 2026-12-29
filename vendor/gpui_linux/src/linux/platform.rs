@@ -69,6 +69,8 @@ pub(crate) struct PlatformHandlers {
     pub(crate) will_open_app_menu: Option<Box<dyn FnMut()>>,
     pub(crate) validate_app_menu_command: Option<Box<dyn FnMut(&dyn Action) -> bool>>,
     pub(crate) keyboard_layout_change: Option<Box<dyn FnMut()>>,
+    /// Oxyde: the clipboard's types may have changed.
+    pub(crate) clipboard_change: Option<Box<dyn FnMut()>>,
     pub(crate) text_scale_factor_change: Option<Box<dyn FnMut()>>,
     pub(crate) system_sleep: Option<Box<dyn FnMut()>>,
     pub(crate) system_wake: Option<Box<dyn FnMut()>>,
@@ -1189,6 +1191,18 @@ impl Platform for LinuxPlatform {
         self.connection.borrow().clipboard_offers(mime_type)
     }
 
+    fn clipboard_source(&self) -> Option<Box<dyn gpui::ClipboardSource>> {
+        self.connection.borrow().clipboard_source()
+    }
+
+    fn clipboard_types(&self) -> Option<Vec<String>> {
+        self.connection.borrow().clipboard_types()
+    }
+
+    fn on_clipboard_change(&self, callback: Box<dyn FnMut()>) {
+        self.with_common(|common| common.callbacks.clipboard_change = Some(callback));
+    }
+
     fn add_recent_document(&self, _path: &Path) {}
 }
 
@@ -1369,6 +1383,61 @@ pub(super) fn read_fd_with_timeout(
                 if err.kind() == std::io::ErrorKind::WouldBlock
                     || err.kind() == std::io::ErrorKind::Interrupted => {}
             Err(err) => return Err(err.into()),
+        }
+    }
+}
+
+/// Oxyde: how long a clipboard owner read off the interface thread may send nothing, and
+/// how long the whole read may last.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) const CLIPBOARD_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) const CLIPBOARD_TOTAL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Oxyde: `read_fd_with_timeout` with a size limit and a total deadline, for data that may
+/// be large or never end.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub(super) fn read_fd_bounded(
+    mut fd: filedescriptor::FileDescriptor,
+    idle: Duration,
+    total: Duration,
+    limit: usize,
+) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, ErrorKind};
+    let failed = |error: filedescriptor::Error| Error::other(error.to_string());
+    fd.set_non_blocking(true).map_err(failed)?;
+    let deadline = std::time::Instant::now() + total;
+    let mut buffer = Vec::new();
+    let mut chunk = [0u8; 64 * 1024];
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let mut poll_fds = [filedescriptor::pollfd {
+            fd: fd.as_raw_fd(),
+            events: filedescriptor::POLLIN,
+            revents: 0,
+        }];
+        let ready = match filedescriptor::poll(&mut poll_fds, Some(idle.min(left))) {
+            Ok(ready) => ready,
+            Err(filedescriptor::Error::Poll(error)) if error.kind() == ErrorKind::Interrupted => {
+                continue;
+            }
+            Err(error) => return Err(failed(error)),
+        };
+        if ready == 0 || left.is_zero() {
+            return Err(ErrorKind::TimedOut.into());
+        }
+        match fd.read(&mut chunk) {
+            Ok(0) => return Ok(buffer),
+            Ok(length) if buffer.len() + length > limit => {
+                return Err(ErrorKind::FileTooLarge.into());
+            }
+            Ok(length) => buffer.extend_from_slice(&chunk[..length]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::WouldBlock | ErrorKind::Interrupted
+                ) => {}
+            Err(error) => return Err(error),
         }
     }
 }
@@ -2030,6 +2099,42 @@ mod tests {
             let bytes = read_fd_with_timeout(pipe.read, PIPE_READ_TIMEOUT).unwrap();
             writer.join().unwrap();
             assert_eq!(bytes, payload);
+        }
+
+        // Oxyde: the bounded read of the clipboard.
+        #[test]
+        fn a_bounded_read_stops_at_its_limit_and_its_deadlines() {
+            use super::super::read_fd_bounded;
+            use std::io::ErrorKind;
+            let long = std::time::Duration::from_secs(5);
+            let short = std::time::Duration::from_millis(100);
+
+            let pipe = filedescriptor::Pipe::new().unwrap();
+            let mut write = pipe.write;
+            write.write_all(b"12345").unwrap();
+            drop(write);
+            assert_eq!(read_fd_bounded(pipe.read, long, long, 5).unwrap(), b"12345");
+
+            let pipe = filedescriptor::Pipe::new().unwrap();
+            let mut write = pipe.write;
+            write.write_all(b"123456").unwrap();
+            let error = read_fd_bounded(pipe.read, long, long, 5).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::FileTooLarge);
+
+            // An owner that says nothing, then one that never stops.
+            for (idle, total) in [(short, long), (long, short)] {
+                let pipe = filedescriptor::Pipe::new().unwrap();
+                let mut write = pipe.write;
+                let writer = std::thread::spawn(move || {
+                    while total < idle && write.write_all(b"x").is_ok() {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    write
+                });
+                let error = read_fd_bounded(pipe.read, idle, total, usize::MAX).unwrap_err();
+                assert_eq!(error.kind(), ErrorKind::TimedOut);
+                drop(writer.join());
+            }
         }
     }
 }

@@ -190,14 +190,20 @@ impl DisplayConnection {
         dispatch!(self, connection => connection.read_from_clipboard(), headless => None)
     }
 
+    /// Oxyde: the clipboard as it stands, to be read on another thread.
+    pub(crate) fn clipboard_source(&self) -> Option<Box<dyn gpui::ClipboardSource>> {
+        dispatch!(self, connection => connection.clipboard_source(), headless => None)
+    }
+
+    /// Oxyde: the clipboard's types, from memory.
+    pub(crate) fn clipboard_types(&self) -> Option<Vec<String>> {
+        dispatch!(self, connection => connection.clipboard_types(), headless => None)
+    }
+
     /// Oxyde: whether another application's selection offers a type, without reading it.
-    /// Only Wayland tracks the offer; X11 and headless answer false.
+    /// Headless answers false.
     pub(crate) fn clipboard_offers(&self, mime_type: &str) -> bool {
-        match self {
-            #[cfg(feature = "wayland")]
-            DisplayConnection::Wayland(connection) => connection.clipboard_offers(mime_type),
-            _ => false,
-        }
+        dispatch!(self, connection => connection.clipboard_offers(mime_type), headless => false)
     }
 
     #[cfg(any(feature = "wayland", feature = "x11"))]

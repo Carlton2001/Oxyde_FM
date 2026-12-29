@@ -87,6 +87,7 @@ fn details(source: &std::path::Path, destination: &std::path::Path) -> Transacti
         moved_directory_identities: None,
         new_folder_identity: None,
         new_links: Vec::new(),
+        pasted_file: None,
         undo_left: Vec::new(),
         moved_file_identities: std::fs::File::open(destination).ok().map(|file| {
             vec![(

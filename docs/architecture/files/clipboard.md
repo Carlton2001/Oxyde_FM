@@ -1,6 +1,6 @@
 # File clipboard
 
-Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button). Copied text (paths, names) stays with GPUI.
+Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button), and on Linux [pasting a copied image](#pasting-an-image-linux) as a file. Copied text (paths, names) stays with GPUI.
 
 ## Paste targets
 
@@ -32,12 +32,23 @@ The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.
 
 ## Linux
 
-Under Wayland only the focused application reads or fills the clipboard, through its own connection, here GPUI's. Oxyde keeps the selection in memory for all its windows (`linux_file_clipboard.rs`).
+Under Wayland only the focused application reads or fills the clipboard, through its own connection, here GPUI's; under X11 any client does. Oxyde keeps the selection in memory for all its windows (`linux_file_clipboard.rs`).
 
 - Copy and cut write the paths as text. Under Wayland, the patched GPUI also offers them as `text/uri-list`, `x-special/gnome-copied-files` and `application/x-kde-cutselection`.
-- Paste takes, in order: files GPUI provides from another application (copy), Oxyde's selection while the clipboard text is still its own, then files read by `wl-paste`, if installed (`linux_file_clipboard/wayland.rs`).
+- Paste takes, in order: files GPUI provides from another application (copy), Oxyde's selection while the clipboard text is still its own, files read by `wl-paste` if installed (`linux_file_clipboard/wayland.rs`), then files another application offers, read through `App::clipboard_source`: `x-special/gnome-copied-files`, or `text/uri-list` with KDE's cut mark. Paste as link takes the same files. Under X11 the last step is the only way to them, and even the text is read on the worker.
 - `wl-paste` is killed after 3 s if the owner does not answer. It replaces GPUI's synchronous Wayland read, which would block the interface.
 - A cut selection pastes once.
-- After text is copied elsewhere, Paste stays active until the first paste. It also activates for Nautilus-format files offered elsewhere (`App::clipboard_offers`), which Wayland reports only while an Oxyde window has the keyboard.
+- After text is copied elsewhere, Paste stays active until the first paste.
+- Whether Paste has something to take comes from the announced types alone, kept by the patched GPUI and told when they change (`App::clipboard_types`, `App::on_clipboard_change`): Wayland's offer, known only while an Oxyde window has the keyboard, and on X11 the answer to one `TARGETS` request per change of owner (XFixes). A menu dims Paste only when the clipboard is known to hold nothing for it: never while the types are unknown.
+
+## Pasting an image (Linux)
+
+With no file on the clipboard, Paste writes the image it holds (a screenshot, a browser's Copy image) as a new file, as Nautilus and Dolphin. Explorer does not, so nothing changes on Windows. Code: `app/pasted_image.rs`, history in `oxyde-fs/src/systems/pasted_file.rs`.
+
+- Files win: paths under any file format are pasted instead. Text or HTML beside the image changes nothing. Right after Oxyde's own Copy image, the picture is what gets pasted, even if files were held before. Paste as link ignores images.
+- The bytes are written as offered, never decoded (PNG, else JPEG, WebP, GIF, AVIF, TIFF, BMP), after a check of the signature. SVG is left out. PNG and WebP must also be whole.
+- Read off the UI thread through `App::clipboard_source` (patched GPUI): at most 256 MiB, given up after 10 s of silence or 60 s in all. An owner that does not answer is told, and no file is left.
+- Named `Pasted image` in the interface's language, numbered from the second on, created exclusively, then selected. No renaming starts.
+- Undo removes the file while it is unchanged, and Redo writes it again. A protected folder [asks for an administrator](administrator.md). Archives, phones, the Trash, the Network view and search results take no image.
 
 Test on an NTFS volume too, not only Btrfs: some copy defects appear only with FUSE.

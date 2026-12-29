@@ -33,16 +33,24 @@ pub(super) fn files() -> Option<(Vec<String>, bool)> {
     // The compositor lists the types; only reading one asks the owner.
     let types = paste(&["--list-types"], deadline)?;
     let types: Vec<&str> = types.lines().map(str::trim).collect();
+    decode_offer(&types, |mime_type| {
+        paste(&["--no-newline", "--type", mime_type], deadline)
+    })
+}
+
+/// The files of an offer of `types`, `read` giving the data of one of them.
+pub(super) fn decode_offer(
+    types: &[&str],
+    read: impl Fn(&str) -> Option<String>,
+) -> Option<(Vec<String>, bool)> {
     if types.contains(&FORMAT) {
-        return decode(&paste(&["--no-newline", "--type", FORMAT], deadline)?);
+        return decode(&read(FORMAT)?);
     }
     if !types.contains(&URI_LIST) {
         return None;
     }
-    let paths = uris(paste(&["--no-newline", "--type", URI_LIST], deadline)?.lines())?;
-    let cut = types.contains(&KDE_CUT)
-        && paste(&["--no-newline", "--type", KDE_CUT], deadline)
-            .is_some_and(|text| text.trim() == "1");
+    let paths = uris(read(URI_LIST)?.lines())?;
+    let cut = types.contains(&KDE_CUT) && read(KDE_CUT).is_some_and(|text| text.trim() == "1");
     Some((paths, cut))
 }
 

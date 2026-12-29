@@ -131,6 +131,7 @@ pub(super) fn render_grid_file_list(
                 move |event, _, cx| {
                     h.update(cx, |this, cx| {
                         this.activate_pane(&pid, cx);
+                        this.note_clipboard(cx);
                         let items = with_grid_sort(
                             pane_context_menu_items(cx.i18n(), h.clone(), pid.clone(), this),
                             this,
@@ -501,6 +502,7 @@ pub(super) fn render_grid_file_list(
                     let position = e.position;
                     h.update(cx, |this, cx| {
                         this.activate_pane(&pid, cx);
+                        this.note_clipboard(cx);
                         this.context_menus.clear();
                         this.context_menus.push(ContextMenuInstance {
                             shortcuts: true,

@@ -100,14 +100,11 @@ fn add(
                 }
                 NewLinkContent::Shortcut(bytes) => {
                     // Written with the user's rights beside, then copied under its name.
-                    let beside = std::env::temp_dir()
-                        .join(format!("oxyde-shortcut-{}", uuid::Uuid::new_v4()));
+                    // In a folder of the user's own: the contents may be private.
+                    let folder = super::pasted_file::private_folder()?;
+                    let beside = folder.path().join("contents");
                     write_new(&beside, bytes)?;
-                    let made = side.create_file(&resolved, Some(&beside));
-                    if let Err(error) = std::fs::remove_file(&beside) {
-                        log::warn!("Temporary shortcut kept: {error}");
-                    }
-                    made?
+                    side.create_file(&resolved, Some(&beside))?
                 }
             };
             let file = found(parents, &parents.resolved_path(&made)?)?.ok_or_else(|| {
@@ -129,17 +126,18 @@ fn add(
     Ok((path.to_path_buf(), identity_of(&file)))
 }
 
-fn write_new(path: &Path, bytes: &[u8]) -> io::Result<File> {
+pub(super) fn write_new(path: &Path, bytes: &[u8]) -> io::Result<File> {
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create_new(true)
         .open(path)?;
-    if let Err(error) = file.write_all(bytes) {
+    // On disk before it counts as written: a full quota or a lost device tells late.
+    if let Err(error) = file.write_all(bytes).and_then(|()| file.sync_all()) {
         drop(file);
         // Created by this call: nothing of the user's is removed.
         if let Err(kept) = std::fs::remove_file(path) {
-            log::warn!("Unfinished shortcut kept: {kept}");
+            log::warn!("Unfinished file kept: {kept}");
         }
         return Err(error);
     }
@@ -221,7 +219,7 @@ pub(crate) fn redo(
     Ok(())
 }
 
-fn again(link: &NewLink, side: Side<'_>) -> Result<NewLink, AdministratorError> {
+pub(super) fn again(link: &NewLink, side: Side<'_>) -> Result<NewLink, AdministratorError> {
     let parents = HeldParents::new(&link.path).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => failure(Issue::ParentMissing, &link.path),
         _ => error.into(),
@@ -297,28 +295,39 @@ fn verify(link: &NewLink, found: &File, path: &Path) -> io::Result<()> {
 
 /// Removes `link` if it is as it was created. False when nothing is there any more.
 fn remove(link: &NewLink, side: Side<'_>) -> Result<bool, AdministratorError> {
-    let parents = match HeldParents::new(&link.path) {
+    let symbolic = matches!(link.content, NewLinkContent::Symbolic(_));
+    let checked = |found: &File, path: &Path| verify(link, found, path);
+    remove_verified(&link.path, symbolic, &checked, side)
+}
+
+/// Removes the file or the link at `path` that `verify` recognizes. False when nothing is
+/// there any more.
+pub(super) fn remove_verified(
+    path: &Path,
+    symbolic: bool,
+    verify: &dyn Fn(&File, &Path) -> io::Result<()>,
+    side: Side<'_>,
+) -> Result<bool, AdministratorError> {
+    let parents = match HeldParents::new(path) {
         Ok(parents) => parents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error.into()),
     };
-    let resolved = parents.resolved_path(&link.path)?;
-    let administrator =
-        side.filter(|(_, reach)| reach(ProtectedChange::Remove { item: &link.path }));
-    // A shortcut removed by the user is held so that nothing takes its place meanwhile; an
+    let resolved = parents.resolved_path(path)?;
+    let administrator = side.filter(|(_, reach)| reach(ProtectedChange::Remove { item: path }));
+    // A file removed by the user is held so that nothing takes its place meanwhile; an
     // administrator proves it itself, and takes a handle that shares its deletion.
-    let opened = match (&link.content, administrator.is_some()) {
-        (NewLinkContent::Shortcut(_), false) => {
-            platform().open_rename_item(parents.directory(), &resolved)
-        }
-        _ => platform().track_source_item(parents.directory(), &resolved),
+    let opened = if symbolic || administrator.is_some() {
+        platform().track_source_item(parents.directory(), &resolved)
+    } else {
+        platform().open_rename_item(parents.directory(), &resolved)
     };
     let held = match opened {
         Ok(held) => held,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(error.into()),
     };
-    verify(link, &held, &resolved)?;
+    verify(&held, &resolved)?;
     if let Some((side, _)) = administrator {
         let removal = ProtectedRemoval {
             path: resolved.clone(),
@@ -334,14 +343,13 @@ fn remove(link: &NewLink, side: Side<'_>) -> Result<bool, AdministratorError> {
             _ => Err(io::Error::other("The change was not begun").into()),
         };
     }
-    match &link.content {
-        NewLinkContent::Symbolic(_) => {
-            drop(held);
-            platform().remove_link(parents.directory(), &resolved, &mut |current| {
-                verify(link, current, &resolved)
-            })?;
-        }
-        NewLinkContent::Shortcut(_) => platform().remove_open_file(&held, &resolved)?,
+    if symbolic {
+        drop(held);
+        platform().remove_link(parents.directory(), &resolved, &mut |current| {
+            verify(current, &resolved)
+        })?;
+    } else {
+        platform().remove_open_file(&held, &resolved)?;
     }
     Ok(true)
 }

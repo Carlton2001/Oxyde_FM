@@ -105,7 +105,7 @@ compare both copies to the new upstream.
   the server's request limit stopped the clipboard's thread, and later copies with it.
 - `Platform::clipboard_offers` (`gpui/src/platform.rs`, false by default), `App::clipboard_offers`
   (`gpui/src/app.rs`), `DisplayConnection::clipboard_offers`
-  (`gpui_linux/src/linux/{platform,display_connection}.rs`, false under X11) and its Wayland version (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`): whether another
+  (`gpui_linux/src/linux/{platform,display_connection}.rs`; X11 answers as said below) and its Wayland version (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`): whether another
   client's selection announced a type, from the offer GPUI already tracks, without reading it.
   Oxyde enables Paste for files another file manager copied; upstream only exposes a read.
 - `gpui_linux/src/linux/x11/window.rs` and `Cargo.toml` (x11rb's `shape` feature): X11 windows
@@ -197,3 +197,25 @@ compare both copies to the new upstream.
   so its view lived until something else redrew the window. Oxyde's tooltips in a surface of
   their own close when that view is released: one stayed shown after the pointer left its
   element in a single move.
+- `Platform::clipboard_source` and the `ClipboardSource` trait (`gpui/src/platform.rs`, None by
+  default), `App::clipboard_source` (`gpui/src/app.rs`),
+  `gpui_linux/src/linux/{platform,display_connection}.rs` and both backends
+  (`gpui_linux/src/linux/wayland/{client,clipboard}.rs`, `x11/{client,clipboard}.rs`): the
+  clipboard's selection as a handle another thread reads, type by type, with a size limit and
+  deadlines (`FileTooLarge`, `TimedOut`), on Wayland from the offer the window received, on X11
+  by ICCCM transfers, `INCR` included. Oxyde pastes a copied image as a file with it: upstream
+  reads the clipboard on the calling thread only, without a limit, and Wayland's read has no
+  overall deadline.
+- `Platform::clipboard_types` and `Platform::on_clipboard_change` (`gpui/src/platform.rs`),
+  `App::clipboard_types` and `App::on_clipboard_change` (`gpui/src/app.rs`): the types the
+  clipboard is offered as, from memory, and when they change. Wayland answers from its offer,
+  while a window has the keyboard, and tells each selection and keyboard entry. X11
+  (`gpui_linux/src/linux/x11/{client,clipboard}.rs`) watches the clipboard's owner with
+  XFixes on the clipboard thread's connection and asks it `TARGETS` once per change, on a
+  thread of its own; `clipboard_offers` answers from that. Oxyde enables Paste with them.
+- `gpui_linux/src/linux/x11/clipboard.rs`: the size an `INCR` transfer announces is refused at
+  once past a bounded read's limit and never reserved whole (upstream looked for it in a
+  second read of a property the first had deleted). The clipboard is handed over when its
+  last handle drops, counted apart: a source or a reading thread also holds it. The module's
+  `oxyde_tests` need an X server; to run them, make the crate a workspace member for the run
+  and use `--features x11,wayland,test-support` under `xvfb-run`.

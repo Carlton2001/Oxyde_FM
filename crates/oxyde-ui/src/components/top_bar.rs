@@ -318,7 +318,7 @@ pub fn render_top_bar(
                 (!is_trash_path && can_redo, "redo-btn", "icons/redo-2.svg", Message::Redo, redo_tooltip.clone().unwrap_or_default(), 2),
                 (selected && !view.trash_busy && !refuses_changes && !selection_locked, "cut-btn", "icons/scissors.svg", Message::Cut, Command::Cut.label(_cx.i18n()), 3),
                 (selected && copyable, "copy-btn", "icons/copy.svg", Message::Copy, Command::Copy.label(_cx.i18n()), 4),
-                (folder && view.clipboard_has_files && !refuses_changes, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
+                (folder && view.offers_paste(&pane_id, &active_tab.path) && !refuses_changes, "paste-btn", "icons/clipboard-paste.svg", Message::Paste, Command::Paste.label(_cx.i18n()), 5),
                 (selected && !is_trash_path && !keeps_entries && !selection_locked,
                     "delete-btn", if permanent_delete { "icons/trash-off.svg" } else { "icons/trash.svg" },
                     if permanent_delete { Message::TrashDeletePermanent } else { Message::Delete }, String::new(), 6),

@@ -15,6 +15,7 @@ use crate::systems::administered_undo::{Reach, Undo};
 use crate::systems::history_delete;
 use crate::systems::item_rename::same_case_only_entry;
 use crate::systems::link_history;
+use crate::systems::pasted_file;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::path_text;
 use std::fs::File;
@@ -295,6 +296,15 @@ pub fn replayable(
             item,
         }));
     }
+    if transaction.op_type == TransactionType::PastedImage {
+        let undoing = replay == Replay::Undo;
+        let item = pasted_file::administered(&transaction.details, undoing, &in_reach);
+        return Ok(item.map(|item| AdministeredEntry {
+            id: transaction.id.clone(),
+            kind: transaction.op_type,
+            item,
+        }));
+    }
     let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
         return Ok(None);
     };
@@ -424,6 +434,15 @@ pub(crate) fn replay_in(
                 }
             }
             Replay::Redo => link_history::redo(&mut details, side)?,
+        }
+        operation.complete_with_details(details);
+        return Ok(Vec::new());
+    }
+    if transaction.op_type == TransactionType::PastedImage {
+        let side = Some((side, reach));
+        match replay {
+            Replay::Undo => pasted_file::undo(&mut details, side)?,
+            Replay::Redo => pasted_file::redo(&mut details, side)?,
         }
         operation.complete_with_details(details);
         return Ok(Vec::new());

@@ -33,6 +33,7 @@ fn open(
             .iter()
             .any(|item| paths_match(&item.path, path));
         this.select_for_context_menu(pane_id, path, cx);
+        this.note_clipboard(cx);
         this.context_menus.clear();
         this.context_menus.push(ContextMenuInstance {
             shortcuts: true,

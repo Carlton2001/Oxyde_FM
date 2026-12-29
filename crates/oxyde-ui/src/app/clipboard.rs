@@ -147,6 +147,61 @@ impl OxydeApp {
         self.paste_files(target_dir, false, cx);
     }
 
+    /// Whether Paste does something in `folder`, listed by the pane `pane_id`: files are
+    /// held, or an image (Linux) where one can be written.
+    pub(crate) fn offers_paste(&self, pane_id: &str, folder: &str) -> bool {
+        self.clipboard_has_files || (self.clipboard_has_image && self.takes_image(pane_id, folder))
+    }
+
+    /// Whether a menu, built once, dims Paste in `folder` (Linux): only when the clipboard
+    /// is known to hold nothing for it, never on doubt.
+    pub(crate) fn menu_dims_paste(&self, pane_id: &str, folder: &str) -> bool {
+        !self.clipboard_unknown && !self.offers_paste(pane_id, folder)
+    }
+
+    /// As `menu_dims_paste`, for Paste Into Folder, on a folder that takes changes.
+    pub(crate) fn menu_dims_paste_into(&self) -> bool {
+        !self.clipboard_unknown && !self.clipboard_has_files && !self.clipboard_has_image
+    }
+
+    /// Takes what the clipboard offers Paste from the types it announced, asking nobody
+    /// (Linux): when they change, and before a menu is built. Unknown ones leave what was
+    /// last known.
+    pub(crate) fn note_clipboard(&mut self, cx: &mut Context<Self>) {
+        #[cfg(not(target_os = "windows"))]
+        {
+            let types = cx.clipboard_types();
+            self.clipboard_unknown = types.is_none();
+            let Some(types) = types else { return };
+            let clipboard = crate::platform::platform().file_clipboard();
+            let files = clipboard.has_file_format()
+                || clipboard
+                    .external_files_types()
+                    .iter()
+                    .any(|mime_type| cx.clipboard_offers(mime_type));
+            let image = super::pasted_image::offers_image(&types);
+            if (self.clipboard_has_files, self.clipboard_has_image) != (files, image) {
+                self.clipboard_has_files = files;
+                self.clipboard_has_image = image;
+                cx.notify();
+            }
+        }
+        #[cfg(target_os = "windows")]
+        let _ = cx;
+    }
+
+    /// As New file, except on a phone and in an archive. Without disk access.
+    fn takes_image(&self, pane_id: &str, folder: &str) -> bool {
+        !folder.starts_with("search://")
+            && !Self::location_is_virtual(folder)
+            && !crate::paths::is_network_place(folder)
+            && !crate::platform::platform().is_portable_path(folder)
+            && self
+                .state
+                .find_pane(pane_id)
+                .is_some_and(|pane| pane.active_tab().archive_root.is_none())
+    }
+
     /// Paste as link, or Paste shortcut: links in the folder shown to what the clipboard
     /// holds, copied or cut, which stays there.
     pub(crate) fn paste_links(&mut self, cx: &mut Context<Self>) {
@@ -165,6 +220,25 @@ impl OxydeApp {
     }
 
     fn paste_files(&mut self, target_dir: String, as_link: bool, cx: &mut Context<Self>) {
+        #[cfg(not(target_os = "windows"))]
+        let source = cx.clipboard_source().map(Into::into);
+        self.paste_from(
+            #[cfg(not(target_os = "windows"))]
+            source,
+            target_dir,
+            as_link,
+            cx,
+        );
+    }
+
+    /// Paste, `source` being the clipboard as it stands (Linux).
+    pub(super) fn paste_from(
+        &mut self,
+        #[cfg(not(target_os = "windows"))] source: Option<std::sync::Arc<dyn ClipboardSource>>,
+        target_dir: String,
+        as_link: bool,
+        cx: &mut Context<Self>,
+    ) {
         if target_dir.starts_with("search://")
             || target_dir == "trash://"
             || self.refuses_writes(&target_dir)
@@ -173,11 +247,18 @@ impl OxydeApp {
         }
         #[cfg(target_os = "windows")]
         let text = None;
+        // Under X11 the worker reads the text: GPUI's read would wait for the owner here,
+        // and reads an image before any text.
+        #[cfg(not(target_os = "windows"))]
+        let read_on_worker = source.is_some()
+            && crate::platform::platform()
+                .file_clipboard()
+                .interface_reads_block();
         #[cfg(not(target_os = "windows"))]
         let text = {
             // Another application's clipboard is never read here: the interface would wait
             // as long as its owner does not answer. Its files are read on the worker below.
-            let system = if foreign_clipboard(cx) {
+            let system = if read_on_worker || foreign_clipboard(cx) {
                 None
             } else {
                 cx.read_from_clipboard()
@@ -199,12 +280,27 @@ impl OxydeApp {
             system.and_then(|item| item.text())
         };
         let gate = self.clipboard_gate.clone();
+        #[cfg(not(target_os = "windows"))]
+        let tab_id = self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| pane.active_tab().id.clone())
+            .unwrap_or_default();
+        #[cfg(not(target_os = "windows"))]
+        let origin = self.reporting_window();
         cx.spawn(async move |this, cx| {
             // A copy or cut asked before this paste finishes writing first.
-            let _turn = gate.lock().await;
+            let turn = gate.lock().await;
             let target = target_dir.clone();
+            #[cfg(not(target_os = "windows"))]
+            let held = source.clone().filter(|_| read_on_worker);
             let result = tokio::task::spawn_blocking(move || {
                 let clipboard = crate::platform::platform().file_clipboard();
+                #[cfg(not(target_os = "windows"))]
+                let text = match held {
+                    Some(source) => super::pasted_image::text(&*source),
+                    None => text,
+                };
                 let files = clipboard.get_files(text)?;
                 // Files Oxyde cannot read go through the system's own Paste.
                 if files.0.is_empty() && !as_link {
@@ -213,6 +309,35 @@ impl OxydeApp {
                 Ok::<_, String>(files)
             })
             .await;
+            // A copy or cut need not wait for the image to be read.
+            drop(turn);
+            // No file from the file clipboard: the files the clipboard's types offer, else
+            // the image it holds, which is written as one.
+            #[cfg(not(target_os = "windows"))]
+            if let Some(source) =
+                source.filter(|_| matches!(&result, Ok(Ok((paths, _))) if paths.is_empty()))
+            {
+                let target = target_dir.clone();
+                let offered = tokio::task::spawn_blocking(move || {
+                    let platform = crate::platform::platform();
+                    let refused = platform.is_portable_path(&target)
+                        || oxyde_core::utils::archive::resolve_virtual_path(std::path::Path::new(
+                            &target,
+                        ))
+                        .is_some();
+                    let images = (!as_link).then_some(refused);
+                    super::pasted_image::read(&*source, platform.file_clipboard(), images)
+                })
+                .await;
+                let _ = this.update(cx, |this, cx| {
+                    this.reporting_from(origin, |this| {
+                        this.paste_clipboard_content(
+                            offered, tab_id, target_dir, as_link, origin, cx,
+                        )
+                    })
+                });
+                return;
+            }
             let _ = this.update(cx, |this, cx| match result {
                 Ok(Ok((paths, _))) if as_link => this.link_pasted(paths, target_dir, cx),
                 Ok(Ok((paths, is_cut))) if !paths.is_empty() => {
@@ -234,6 +359,40 @@ impl OxydeApp {
             });
         })
         .detach();
+    }
+
+    /// What the clipboard held beyond the file clipboard's files, or why it was not
+    /// pasted.
+    #[cfg(not(target_os = "windows"))]
+    fn paste_clipboard_content(
+        &mut self,
+        offered: Result<Result<super::pasted_image::Offered, Message>, tokio::task::JoinError>,
+        tab_id: String,
+        target_dir: String,
+        as_link: bool,
+        origin: Option<WindowId>,
+        cx: &mut Context<Self>,
+    ) {
+        use super::pasted_image::Offered;
+        use crate::i18n::I18nContext;
+        let detail = match offered {
+            Ok(Ok(Offered::Image(item))) => {
+                return self.create_item_in(tab_id, target_dir, item, origin, cx)
+            }
+            Ok(Ok(Offered::Files(paths, _))) if as_link => {
+                return self.link_pasted(paths, target_dir, cx)
+            }
+            Ok(Ok(Offered::Files(paths, true))) => {
+                return self.execute_file_move(paths, target_dir, cx)
+            }
+            Ok(Ok(Offered::Files(paths, false))) => {
+                return self.execute_file_copy(paths, target_dir, cx)
+            }
+            Ok(Ok(Offered::Nothing)) => return,
+            Ok(Err(message)) => cx.i18n().text(message).to_string(),
+            Err(error) => error.to_string(),
+        };
+        self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
     }
 }
 

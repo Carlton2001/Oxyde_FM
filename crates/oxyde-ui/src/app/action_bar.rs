@@ -270,7 +270,7 @@ struct Listed {
     selection: u64,
     target: Option<String>,
     files: usize,
-    clipboard: bool,
+    clipboard: (bool, bool),
     history: (bool, bool, bool, bool),
     trash_busy: bool,
     cards: bool,
@@ -438,7 +438,7 @@ impl OxydeApp {
             selection: tab.selected_paths.stamp(),
             target: self.action_bar_target(pane_id),
             files: std::sync::Arc::as_ptr(&tab.cached_filtered_files) as usize,
-            clipboard: self.clipboard_has_files,
+            clipboard: (self.clipboard_has_files, self.clipboard_has_image),
             history: (
                 history.undo.is_some(),
                 history.redo.is_some(),
@@ -511,8 +511,11 @@ impl OxydeApp {
         }
         // Entries the menus offer even where they have no effect.
         let idle: Vec<Message> = [
-            (!self.clipboard_has_files, Message::Paste),
-            (!self.clipboard_has_files, Message::PasteIntoFolder),
+            (!self.offers_paste(pane_id, &tab.path), Message::Paste),
+            (
+                !self.clipboard_has_files && !self.clipboard_has_image,
+                Message::PasteIntoFolder,
+            ),
             (tab.files.is_empty(), Message::SelectAll),
         ]
         .into_iter()

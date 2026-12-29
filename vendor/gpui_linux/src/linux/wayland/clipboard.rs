@@ -2,6 +2,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Write},
     os::fd::{AsRawFd, BorrowedFd, OwnedFd},
+    sync::Arc,
 };
 
 use calloop::{LoopHandle, PostAction};
@@ -10,7 +11,10 @@ use strum::IntoEnumIterator;
 use wayland_client::{Connection, protocol::wl_data_offer::WlDataOffer};
 use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1;
 
-use crate::linux::platform::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
+use crate::linux::platform::{
+    CLIPBOARD_IDLE_TIMEOUT, CLIPBOARD_TOTAL_TIMEOUT, PIPE_READ_TIMEOUT, read_fd_bounded,
+    read_fd_with_timeout,
+};
 use gpui::{ClipboardEntry, ClipboardItem, Image, ImageFormat, hash};
 
 /// Text mime types that we'll offer to other programs.
@@ -100,7 +104,8 @@ pub(crate) struct Clipboard {
     self_mime: String,
 
     // Internal clipboard
-    contents: Option<ClipboardItem>,
+    /// Oxyde: shared with the sources, so an image is never copied for them.
+    contents: Option<Arc<ClipboardItem>>,
     primary_contents: Option<ClipboardItem>,
 
     // External clipboard
@@ -208,6 +213,52 @@ impl<T: ReceiveData> DataOffer<T> {
     }
 }
 
+/// Oxyde: a selection as it was offered. Its owner fills a pipe, read with a deadline.
+struct WaylandSource {
+    offer: WlDataOffer,
+    connection: Connection,
+    types: Vec<String>,
+    /// What this application put there, answered from memory.
+    own: Option<Arc<ClipboardItem>>,
+}
+
+impl gpui::ClipboardSource for WaylandSource {
+    fn owned(&self) -> bool {
+        self.own.is_some()
+    }
+
+    fn types(&self) -> std::io::Result<Vec<String>> {
+        Ok(match &self.own {
+            Some(item) => offered(item).into_iter().map(String::from).collect(),
+            None => self.types.clone(),
+        })
+    }
+
+    fn read(&self, mime_type: &str, limit: usize) -> std::io::Result<Vec<u8>> {
+        use std::io::{Error, ErrorKind};
+        if let Some(item) = &self.own {
+            let bytes = bytes_for(item, mime_type).ok_or(ErrorKind::NotFound)?;
+            if bytes.len() > limit {
+                return Err(ErrorKind::FileTooLarge.into());
+            }
+            return Ok(bytes);
+        }
+        let pipe = Pipe::new().map_err(|error| Error::other(error.to_string()))?;
+        // SAFETY: the descriptor stays open for the duration of the request, which
+        // duplicates it.
+        let write = unsafe { BorrowedFd::borrow_raw(pipe.write.as_raw_fd()) };
+        self.offer.receive(mime_type.to_string(), write);
+        self.connection.flush().map_err(Error::other)?;
+        drop(pipe.write);
+        read_fd_bounded(
+            pipe.read,
+            CLIPBOARD_IDLE_TIMEOUT,
+            CLIPBOARD_TOTAL_TIMEOUT,
+            limit,
+        )
+    }
+}
+
 impl Clipboard {
     pub fn new(connection: Connection, loop_handle: LoopHandle<'static, ()>) -> Self {
         Self {
@@ -226,7 +277,7 @@ impl Clipboard {
     }
 
     pub fn set(&mut self, item: ClipboardItem) {
-        self.contents = Some(item);
+        self.contents = Some(Arc::new(item));
     }
 
     pub fn set_primary(&mut self, item: ClipboardItem) {
@@ -264,12 +315,38 @@ impl Clipboard {
         }
     }
 
+    /// Oxyde: the types of the selection, from memory: what the item holds when this
+    /// application filled it, else what its owner announced.
+    pub fn types(&self) -> Vec<String> {
+        let Some(offer) = self.current_offer.as_ref() else {
+            return Vec::new();
+        };
+        match &self.contents {
+            Some(item) if offer.has_mime_type(&self.self_mime) => {
+                offered(item).into_iter().map(String::from).collect()
+            }
+            _ => offer.mime_types.clone(),
+        }
+    }
+
     /// Oxyde: whether another client's selection offers `mime_type`, from the types it
     /// announced, without reading it.
     pub fn offers(&self, mime_type: &str) -> bool {
         self.current_offer.as_ref().is_some_and(|offer| {
             offer.has_mime_type(mime_type) && !offer.has_mime_type(&self.self_mime)
         })
+    }
+
+    /// Oxyde: the current selection, read on another thread.
+    pub fn source(&self) -> Option<Box<dyn gpui::ClipboardSource>> {
+        let offer = self.current_offer.as_ref()?;
+        let own = offer.has_mime_type(&self.self_mime);
+        Some(Box::new(WaylandSource {
+            offer: offer.inner.clone(),
+            connection: self.connection.clone(),
+            types: offer.mime_types.clone(),
+            own: own.then(|| self.contents.clone()).flatten(),
+        }))
     }
 
     pub fn read(&mut self) -> Option<ClipboardItem> {
@@ -279,7 +356,7 @@ impl Clipboard {
         }
 
         if offer.has_mime_type(&self.self_mime) {
-            return self.contents.clone();
+            return self.contents.as_deref().cloned();
         }
 
         let item = offer

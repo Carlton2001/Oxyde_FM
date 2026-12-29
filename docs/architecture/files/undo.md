@@ -15,6 +15,7 @@ Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The
 | Rename | `app/rename.rs`, `commands::io::record_captured_rename` | Restores the old name, checked against the identity captured on its handle |
 | [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Restores every name in reverse order, one entry per batch |
 | New folder | `app/new_item.rs` | Removes the folder while empty; its first naming belongs to the creation |
+| [Pasted image](clipboard.md#pasting-an-image-linux) (Linux) | `app/new_item.rs` | Removes the file while unchanged; Redo writes it again |
 | [Links and shortcuts](links.md#creating) | `app/new_link.rs` | Removes each one still unchanged, one entry per action; those that stay keep the entry |
 
 Not recorded: permanent deletions, renames inside archives, renames and new folders on a phone, compression, extraction, permission and property changes.

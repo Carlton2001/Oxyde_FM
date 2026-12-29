@@ -385,18 +385,18 @@ pub(super) fn oxyde_context_menu_items_raw(
     {
         let h = h_app.clone();
         let target = path.clone();
-        items.push(
-            crate::components::dropdown::DropdownItem::new(
-                i18n.text(Message::PasteIntoFolder).to_string(),
-                move |_, app| {
-                    h.update(app, |this, cx| {
-                        this.context_menus.clear();
-                        this.execute_coller_into(target.clone(), cx);
-                    });
-                },
-            )
-            .icon(IconName::ClipboardPaste),
-        );
+        let mut paste = crate::components::dropdown::DropdownItem::new(
+            i18n.text(Message::PasteIntoFolder).to_string(),
+            move |_, app| {
+                h.update(app, |this, cx| {
+                    this.context_menus.clear();
+                    this.execute_coller_into(target.clone(), cx);
+                });
+            },
+        )
+        .icon(IconName::ClipboardPaste);
+        paste.is_dimmed = cfg!(not(target_os = "windows")) && view.menu_dims_paste_into();
+        items.push(paste);
     }
 
     // Beside the item: not for what has no path of its own, inside an archive or on a

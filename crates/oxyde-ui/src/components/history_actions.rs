@@ -13,6 +13,7 @@ pub(super) fn operation_label(i18n: &I18n, message: Message, operation: Transact
         TransactionType::NewFolder => Message::OpNewFolder,
         TransactionType::NewLink if cfg!(target_os = "windows") => Message::OpNewShortcut,
         TransactionType::NewLink => Message::OpNewLink,
+        TransactionType::PastedImage => Message::OpPasteImage,
     };
     let mut args = FluentArgs::new();
     args.set("operation", i18n.text(operation).to_string());

@@ -637,6 +637,22 @@ pub trait Platform: 'static {
         false
     }
 
+    /// Oxyde: the clipboard as it stands, to be read on another thread. Linux only; None
+    /// elsewhere.
+    fn clipboard_source(&self) -> Option<Box<dyn ClipboardSource>> {
+        None
+    }
+
+    /// Oxyde: the types the clipboard is offered as, from memory, asking nobody. None
+    /// when they are not known: Wayland without the keyboard, X11 until the owner has
+    /// told them, and outside Linux.
+    fn clipboard_types(&self) -> Option<Vec<String>> {
+        None
+    }
+
+    /// Oxyde: `callback` runs whenever the types may have changed. Linux only.
+    fn on_clipboard_change(&self, _callback: Box<dyn FnMut()>) {}
+
     /// Reads the clipboard, resolving once its contents are available.
     ///
     /// Most platforms read synchronously and return a ready task. Platforms
@@ -3260,6 +3276,19 @@ pub enum CursorStyle {
     /// A cursor indicating that the operation will result in a context menu
     /// corresponds to the CSS cursor value `context-menu`
     ContextualMenu,
+}
+
+/// Oxyde: the clipboard as it stood when asked for, read outside the interface thread: an
+/// owner that answers late or never only holds the thread that reads. Both calls block.
+pub trait ClipboardSource: Send + Sync {
+    /// Whether this application filled it.
+    fn owned(&self) -> bool;
+    /// The types offered. Under X11, their owner is asked, and fails with `TimedOut` when
+    /// it does not answer.
+    fn types(&self) -> std::io::Result<Vec<String>>;
+    /// The data offered as `mime_type`. Fails with `FileTooLarge` past `limit` bytes, and
+    /// with `TimedOut` once the owner stays silent.
+    fn read(&self, mime_type: &str, limit: usize) -> std::io::Result<Vec<u8>>;
 }
 
 /// A clipboard item that should be copied to the clipboard

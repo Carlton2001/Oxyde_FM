@@ -934,6 +934,24 @@ impl WaylandClientStatePtr {
         }
     }
 
+    // Oxyde: the selection changed, or the keyboard came back with its own.
+    fn handle_clipboard_change(&self) {
+        let client = self.get_client();
+        let callback = client
+            .borrow()
+            .common
+            .borrow_mut()
+            .callbacks
+            .clipboard_change
+            .take();
+        if let Some(mut callback) = callback {
+            callback();
+            let state = client.borrow();
+            let mut common = state.common.borrow_mut();
+            common.callbacks.clipboard_change.get_or_insert(callback);
+        }
+    }
+
     pub fn drop_window(&self, surface_id: &ObjectId) {
         let client = self.get_client();
         let mut state = client.borrow_mut();
@@ -1696,6 +1714,19 @@ impl WaylandConnection {
         self.0.borrow_mut().clipboard.read()
     }
 
+    // Oxyde: the selection, to be read on another thread.
+    pub(crate) fn clipboard_source(&self) -> Option<Box<dyn gpui::ClipboardSource>> {
+        self.0.borrow().clipboard.source()
+    }
+
+    // Oxyde: the types of the selection. Without the keyboard, the client is not told
+    // of the selections that follow: the one it holds may be gone.
+    pub(crate) fn clipboard_types(&self) -> Option<Vec<String>> {
+        let state = self.0.borrow();
+        state.keyboard_focused_window.as_ref()?;
+        Some(state.clipboard.types())
+    }
+
     // Oxyde: the announced types of another client's selection.
     pub(crate) fn clipboard_offers(&self, mime_type: &str) -> bool {
         self.0.borrow().clipboard.offers(mime_type)
@@ -2334,6 +2365,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                 if let Some(window) = state.keyboard_focused_window.clone() {
                     drop(state);
                     window.set_focused(true);
+                    // Oxyde: its selection was told before this Enter.
+                    this.handle_clipboard_change();
                 }
             }
             wl_keyboard::Event::Leave { surface, .. } => {
@@ -3188,6 +3221,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 } else {
                     state.clipboard.set_offer(None);
                 }
+                // Oxyde
+                drop(state);
+                this.handle_clipboard_change();
             }
 
             // Drag and drop

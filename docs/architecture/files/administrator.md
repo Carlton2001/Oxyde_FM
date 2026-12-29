@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-In a folder the user's rights do not reach: New folder, New file, Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
+In a folder the user's rights do not reach: New folder, New file, a [pasted image](clipboard.md#pasting-an-image-linux), Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 
@@ -87,7 +87,7 @@ It only creates, copies, renames, recycles, restores and removes (`Administrator
 
 - Windows numbers a name taken meanwhile: the change is taken back and the name reported as taken.
 - On Linux, GVfs also answers the same for polkit and for root's own refusal: a harmless read comes before each change to tell them apart.
-- A template is made in a temporary folder with the user's rights, then copied. Windows' elevated side reads it by its path: every file given to it goes through `HeldSource`, which keeps another from taking its place.
+- A template, a pasted image or a shortcut written again is made in a temporary folder only the user reads, with the user's rights, then copied. Windows' elevated side reads it by its path: every file given to it goes through `HeldSource`, which keeps another from taking its place.
 
 ## Tests
 

@@ -1,13 +1,15 @@
 //! New folder, New file and the documents of the New menu: created off the UI thread under the
-//! first free name, then named in place.
+//! first free name, then named in place. A pasted image (Linux) is created the same way,
+//! keeps its name and is selected.
 use super::{OxydeApp, ToastKind};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Language, Message};
 use crate::platform::{Administrator, AdministratorError, ProtectedChange};
 use gpui::*;
 use oxyde_fs::commands::administered;
 use oxyde_fs::models::transaction::{
-    HistoryFileIdentity, Transaction, TransactionDetails, TransactionType,
+    HistoryFileIdentity, PastedFile, Transaction, TransactionDetails, TransactionType,
 };
+use oxyde_fs::systems::pasted_file;
 use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
@@ -22,6 +24,12 @@ pub(crate) enum NewItem {
         template: std::sync::Arc<Path>,
         name: std::sync::Arc<str>,
     },
+    /// The image the clipboard held (Linux).
+    #[cfg(not(target_os = "windows"))]
+    Image {
+        bytes: std::sync::Arc<[u8]>,
+        extension: &'static str,
+    },
 }
 
 /// An item just created.
@@ -30,6 +38,8 @@ pub(super) struct Created {
     identity: Option<HistoryFileIdentity>,
     /// Undo removes the folder: neither in an archive nor on a phone.
     undoable: bool,
+    /// What the history keeps of a pasted image.
+    pasted: Option<PastedFile>,
 }
 
 impl NewItem {
@@ -47,6 +57,11 @@ impl NewItem {
 
     /// Oxyde's own names, numbered from the second on.
     fn name(&self, counter: usize, i18n: &I18n) -> String {
+        #[cfg(not(target_os = "windows"))]
+        if let Self::Image { extension, .. } = self {
+            let stem = without_isolates(i18n.text(Message::PastedImageName));
+            return numbered(&stem, &format!(".{extension}"), counter, i18n);
+        }
         let (plain, numbered) = if self.is_dir() {
             (Message::NewFolderName, Message::NewFolderNumbered)
         } else {
@@ -118,6 +133,28 @@ impl NewItem {
                 }
                 .map(Created::file)
             }
+            #[cfg(not(target_os = "windows"))]
+            Self::Image { bytes, .. } => {
+                if in_archive || crate::platform::platform().is_portable_path(folder) {
+                    return Err(std::io::ErrorKind::Unsupported.into());
+                }
+                for counter in 0.. {
+                    let path = path.join(name(counter));
+                    match pasted_file::write(&path, bytes) {
+                        Ok(pasted) => {
+                            return Ok(Some(Created {
+                                path,
+                                identity: None,
+                                undoable: false,
+                                pasted: Some(pasted),
+                            }))
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                unreachable!()
+            }
             Self::Folder | Self::EmptyFile => {
                 if crate::platform::platform().is_portable_path(folder) {
                     return oxyde_fs::commands::portable::create(
@@ -148,6 +185,7 @@ impl NewItem {
                                 path,
                                 identity,
                                 undoable: self.is_dir(),
+                                pasted: None,
                             }))
                         }
                         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -175,6 +213,7 @@ impl NewItem {
                         path,
                         identity,
                         undoable: true,
+                        pasted: None,
                     }
                 })
             }
@@ -183,15 +222,21 @@ impl NewItem {
             }
             // The document is made beside, with the user's rights, then copied under its name.
             _ => {
-                let beside = tempfile::tempdir()?;
+                let beside = pasted_file::private_folder()?;
                 let made = self
                     .create(&beside.path().to_string_lossy(), &i18n)?
                     .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
                 let name = made.path.file_name().unwrap_or_default();
                 let (stem, extension) = split(&name.to_string_lossy());
                 let mut names = (0..).map(|counter| numbered(&stem, &extension, counter, &i18n));
-                administered::create_file(side, folder, Some(&made.path), &mut names)
-                    .map(Created::file_made)
+                administered::create_file(side, folder, Some(&made.path), &mut names).map(|path| {
+                    Created {
+                        pasted: made
+                            .pasted
+                            .map(|pasted| pasted_file::written_at(pasted, path.clone())),
+                        ..Created::file_made(path)
+                    }
+                })
             }
         }
     }
@@ -207,6 +252,7 @@ impl Created {
             path,
             identity: None,
             undoable: false,
+            pasted: None,
         }
     }
 }
@@ -278,9 +324,21 @@ impl OxydeApp {
         {
             return;
         }
-        let language = cx.i18n().language();
         let tab_id = pane.active_tab().id.clone();
         let origin = self.reporting_window();
+        self.create_item_in(tab_id, folder, item, origin, cx);
+    }
+
+    /// Creates `item` in `folder`, asked from the tab `tab_id` of the window `origin`.
+    pub(super) fn create_item_in(
+        &mut self,
+        tab_id: String,
+        folder: String,
+        item: NewItem,
+        origin: Option<WindowId>,
+        cx: &mut Context<Self>,
+    ) {
+        let language = cx.i18n().language();
         let Some(handle) = self.handle.clone() else {
             return;
         };
@@ -343,7 +401,12 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) -> String {
         let path = created.path.to_string_lossy().into_owned();
-        self.queue_created_item_rename(tab_id, path.clone(), is_dir, cx);
+        if let Some(pasted) = created.pasted {
+            self.show_pasted_file(&folder, &created.path, cx);
+            self.history.push(pasted_file::transaction(pasted));
+        } else {
+            self.queue_created_item_rename(tab_id, path.clone(), is_dir, cx);
+        }
         if created.undoable {
             self.history
                 .push(new_folder_transaction(&path, created.identity, folder));
@@ -353,6 +416,17 @@ impl OxydeApp {
         self.reconcile_watchers(cx);
         cx.notify();
         path
+    }
+
+    /// Selects the file a paste wrote where its folder is shown, as Nautilus, which
+    /// starts no rename.
+    fn show_pasted_file(&mut self, folder: &str, path: &Path, cx: &mut Context<Self>) {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let operation = format!("pasted-file-{number}");
+        let group = self.track_created_items(&[Path::new(folder)], 1, true);
+        self.bind_created_items(group, &operation, Path::new(folder));
+        self.created_items_ended(&operation, vec![path.to_path_buf()], cx);
     }
 }
 

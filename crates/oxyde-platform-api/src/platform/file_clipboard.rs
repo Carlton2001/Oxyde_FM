@@ -22,6 +22,20 @@ pub trait FileClipboard: Send + Sync {
     fn external_files_types(&self) -> &'static [&'static str] {
         &[]
     }
+    /// Whether reading the interface's clipboard waits for its owner (X11): then even its
+    /// text is read on a worker, through the clipboard's source.
+    fn interface_reads_block(&self) -> bool {
+        false
+    }
+    /// Files among clipboard data the interface reads itself, when `get_files` gave none:
+    /// `read` gives the data of one of `types`.
+    fn files_offered(
+        &self,
+        _types: &[String],
+        _read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Option<(Vec<String>, bool)> {
+        None
+    }
     /// Hands the paste to the system when it offers files Oxyde cannot copy itself
     /// (virtual files, paths not written yet). Returns whether it did.
     fn paste_with_system(&self, _target: &str) -> Result<bool, String> {

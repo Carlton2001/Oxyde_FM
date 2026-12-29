@@ -27,6 +27,7 @@ pub mod item_rename;
 pub mod link_history;
 mod link_moves;
 pub(crate) mod new_folder_history;
+pub mod pasted_file;
 pub use oxyde_platform_api::systems::quick_access_watcher;
 mod source_directories;
 mod source_path_set;

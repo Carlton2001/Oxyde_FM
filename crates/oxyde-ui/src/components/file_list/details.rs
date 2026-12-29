@@ -709,6 +709,7 @@ fn background_menu(
         let position = event.position;
         handle.update(cx, |this, cx| {
             this.activate_pane(&pane_id, cx);
+            this.note_clipboard(cx);
             let items = with_grid_sort(
                 pane_context_menu_items(cx.i18n(), handle.clone(), pane_id.clone(), this),
                 this,

@@ -60,6 +60,8 @@ mod drag;
 mod new_item;
 pub(crate) mod new_link;
 mod new_menu;
+#[cfg(not(target_os = "windows"))]
+mod pasted_image;
 mod rename;
 pub(crate) mod volume_names;
 pub(crate) use drag::external::FileDropTargetExt;
@@ -399,6 +401,8 @@ pub struct OxydeApp {
     pub(super) drive_metadata_ready: bool,
     pub(super) drive_refresh_epoch: u64,
     pub _watcher_task: Option<Task<()>>,
+    #[cfg(not(target_os = "windows"))]
+    _clipboard_subscription: Option<Subscription>,
     pub(super) shell_features_task: Option<Task<()>>,
     calendar_task: Option<Task<()>>,
     pub(super) quick_access_request: u64,
@@ -529,6 +533,10 @@ pub struct OxydeApp {
     /// The whole Trash empties from its Properties, which may close and reopen meanwhile.
     trash_emptying: bool,
     pub(crate) clipboard_has_files: bool,
+    /// An image Paste can write as a file (Linux).
+    pub(crate) clipboard_has_image: bool,
+    /// The clipboard's types could not be told when last looked at (Linux).
+    pub(crate) clipboard_unknown: bool,
     pub breadcrumb_editing: bool,
     /// The rail's menu of pinned or favorite folders that is open.
     pub(crate) pinned_rail_open: Option<PlaceList>,
@@ -872,6 +880,8 @@ impl OxydeApp {
             drive_metadata_ready: false,
             drive_refresh_epoch: 0,
             _watcher_task: None,
+            #[cfg(not(target_os = "windows"))]
+            _clipboard_subscription: None,
             shell_features_task: None,
             calendar_task: None,
             quick_access_request: 0,
@@ -961,6 +971,8 @@ impl OxydeApp {
             trash_busy: false,
             trash_emptying: false,
             clipboard_has_files: false,
+            clipboard_has_image: false,
+            clipboard_unknown: cfg!(not(target_os = "windows")),
             favorites_checking: false,
             administrator_prompts: std::collections::VecDeque::new(),
             pending_file_operations: std::collections::VecDeque::new(),

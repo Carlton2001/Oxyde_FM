@@ -7,6 +7,8 @@ pub enum TransactionType {
     NewFolder,
     /// Links or shortcuts created on demand.
     NewLink,
+    /// A file written from the image the clipboard held.
+    PastedImage,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,6 +42,7 @@ pub struct TransactionDetails {
     pub renamed_dirs: Option<Vec<HistoryRenamedDirectory>>,
     pub new_folder_identity: Option<HistoryFileIdentity>,
     pub new_links: Vec<NewLink>,
+    pub pasted_file: Option<PastedFile>,
     /// What an Undo whose administrator stopped answering left incomplete.
     pub undo_left: Vec<std::sync::Arc<crate::systems::administered_partial::Partial>>,
 }
@@ -62,6 +65,18 @@ pub struct NewLink {
     pub path: std::path::PathBuf,
     pub content: crate::platform::NewLinkContent,
     pub identity: Option<HistoryFileIdentity>,
+}
+
+/// A file written from what the clipboard held. Undo removes it only unchanged, and keeps
+/// its bytes, which Redo writes again: they are held only while it is undone.
+#[derive(Debug, Clone)]
+pub struct PastedFile {
+    pub path: std::path::PathBuf,
+    pub length: u64,
+    /// BLAKE3 of the contents.
+    pub digest: [u8; 32],
+    pub identity: Option<HistoryFileIdentity>,
+    pub bytes: Option<std::sync::Arc<[u8]>>,
 }
 
 /// A folder a move renamed whole, as Nautilus does, from `source` to `path`. Undo

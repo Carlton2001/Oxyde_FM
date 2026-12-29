@@ -63,16 +63,27 @@ impl FileClipboard for LinuxFileClipboard {
             .unwrap_or_default())
     }
 
+    fn files_offered(
+        &self,
+        types: &[String],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Option<(Vec<String>, bool)> {
+        wayland::decode_offer(
+            &types.iter().map(String::as_str).collect::<Vec<_>>(),
+            |mime_type| read(mime_type).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()),
+        )
+    }
+
     fn has_file_format(&self) -> bool {
         selection().is_some()
     }
 
     fn external_files_types(&self) -> &'static [&'static str] {
-        if wayland::session() {
-            &wayland::TYPES
-        } else {
-            &[]
-        }
+        &wayland::TYPES
+    }
+
+    fn interface_reads_block(&self) -> bool {
+        !wayland::session()
     }
 }
 

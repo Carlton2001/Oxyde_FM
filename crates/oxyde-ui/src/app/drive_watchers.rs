@@ -715,12 +715,23 @@ impl OxydeApp {
             }
         }));
     }
+    /// Follows what the clipboard offers Paste, from the changes it tells (Linux).
+    #[cfg(not(target_os = "windows"))]
+    fn watch_clipboard(&mut self, app: Entity<Self>, cx: &mut Context<Self>) {
+        self._clipboard_subscription = Some(cx.on_clipboard_change(move |cx| {
+            app.update(cx, |this, cx| this.note_clipboard(cx));
+        }));
+        self.note_clipboard(cx);
+    }
+
     pub fn start_watcher_task(&mut self, cx: &mut Context<Self>) {
         self.follow_places(cx);
         self.start_calendar_task(cx);
         self.refresh_disk_images(cx);
         let changes = self.watcher_changes.clone();
         let h = self.handle.clone().expect("handle set");
+        #[cfg(not(target_os = "windows"))]
+        self.watch_clipboard(h.clone(), cx);
         self._watcher_task = Some(cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
