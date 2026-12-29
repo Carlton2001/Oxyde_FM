@@ -1132,6 +1132,17 @@ impl Platform for WindowsPlatform {
     fn folder_denies_writes(&self, path: &std::path::Path) -> bool {
         super::windows_write_access::denies_writes(path)
     }
+    fn administrator_reach(&self, change: super::ProtectedChange<'_>) -> bool {
+        super::windows_administrator::reach(change)
+    }
+    fn administrator(
+        &self,
+        _folder: &std::path::Path,
+        owner: Option<u64>,
+        _cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<std::sync::Arc<dyn super::Administrator>, super::AdministratorError> {
+        super::windows_administrator::ask(owner)
+    }
     fn largest_file(&self, folder: &std::fs::File) -> Option<u64> {
         super::windows_drives::largest_file(folder)
     }

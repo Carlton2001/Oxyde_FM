@@ -12,6 +12,7 @@ mod memory;
 pub mod network;
 #[path = "../../../platform-native/service.rs"]
 mod service;
+mod windows_administrator;
 mod windows_archive_io_worker;
 mod windows_archive_security;
 mod windows_archive_source;
@@ -22,6 +23,9 @@ mod windows_browsable_file;
 mod windows_cache;
 mod windows_cache_proof;
 mod windows_clipboard_write;
+#[cfg(test)]
+#[path = "../../../platform-native/windows_closed_folder_tests.rs"]
+mod windows_closed_folder_tests;
 mod windows_cloud_roots;
 mod windows_cloud_status;
 mod windows_com;

@@ -1,3 +1,4 @@
+pub mod administered;
 pub mod batch_rename;
 pub mod io;
 pub mod ops;

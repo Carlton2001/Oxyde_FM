@@ -73,7 +73,7 @@ fn points(entries: &[MountEntry]) -> Vec<String> {
 }
 
 /// The kernel writes space, tab, newline and backslash as three octal digits.
-fn unescape(field: &str) -> String {
+pub(in crate::platform) fn unescape(field: &str) -> String {
     let bytes = field.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;

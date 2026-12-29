@@ -129,7 +129,7 @@ pub fn rename_captured_with_checkpoint(
 
 /// Identity alone is insufficient: two hard links are independent directory
 /// entries. Only a name-equivalent spelling in the same bound parent qualifies.
-fn same_case_only_entry(
+pub(crate) fn same_case_only_entry(
     source_file: &std::fs::File,
     target_file: &std::fs::File,
     source_parent: &HeldParents,

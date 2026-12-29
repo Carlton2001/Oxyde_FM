@@ -22,6 +22,7 @@ mod inventory;
 mod kiod;
 mod layers;
 mod mounts;
+pub(super) use mounts::unescape;
 mod protection;
 mod secrets;
 mod signals;

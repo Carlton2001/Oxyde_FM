@@ -1,0 +1,452 @@
+//! New folder, New file and Rename where the user's rights do not reach, done by the
+//! `Administrator` the system granted. Everything but the effect itself keeps the user's
+//! rights: the choice of the names, the proof of the item, the check of what was done, and the
+//! history. Blocking.
+use crate::models::error::{
+    CaseOnlyRenameIgnored, HistoryIdentityIssue, HistoryRenameFailure, NewFolderHistoryFailure,
+    NewFolderHistoryIssue,
+};
+use crate::models::history::HistoryOperation;
+use crate::models::transaction::{HistoryFileIdentity, TransactionType};
+use crate::models::{CommandError, HistoryManager, TransactionDetails};
+use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
+use crate::systems::item_rename::same_case_only_entry;
+use crate::systems::path_parents::HeldParents;
+use crate::utils::path_text;
+use std::fs::File;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Creates a folder in `folder` under the first of `names` that is free.
+pub fn create_folder(
+    side: &dyn Administrator,
+    folder: &Path,
+    names: &mut dyn Iterator<Item = String>,
+) -> Result<(PathBuf, Option<HistoryFileIdentity>), AdministratorError> {
+    let (path, file) = create(folder, names, &|path| side.create_folder(path))?;
+    Ok((path, identity_of(&file)))
+}
+
+/// Creates a file as `create_folder`, empty or with what the user's file `contents` holds.
+pub fn create_file(
+    side: &dyn Administrator,
+    folder: &Path,
+    contents: Option<&Path>,
+    names: &mut dyn Iterator<Item = String>,
+) -> Result<PathBuf, AdministratorError> {
+    create(folder, names, &|path| side.create_file(path, contents)).map(|(path, _)| path)
+}
+
+fn create(
+    folder: &Path,
+    names: &mut dyn Iterator<Item = String>,
+    make: &dyn Fn(&Path) -> Result<PathBuf, AdministratorError>,
+) -> Result<(PathBuf, File), AdministratorError> {
+    let mut held = None;
+    for name in names {
+        let path = folder.join(&name);
+        if path.file_name() != Some(name.as_ref()) {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput).into());
+        }
+        let parents = match &held {
+            Some(parents) => parents,
+            None => held.insert(HeldParents::new(&path)?),
+        };
+        let resolved = parents.resolved_path(&path)?;
+        if found(parents, &resolved)?.is_some() {
+            continue;
+        }
+        match make(&resolved) {
+            Err(AdministratorError::Failed(error))
+                if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+            Ok(made) => {
+                let file = made_item(parents, &made)?;
+                let name = made.file_name().unwrap_or(name.as_ref());
+                return Ok((folder.join(name), file));
+            }
+        }
+    }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists).into())
+}
+
+/// Whether an administrator can make `change`. Not in an archive: its file is written anew.
+fn in_reach(change: ProtectedChange<'_>) -> bool {
+    change
+        .folder()
+        .is_some_and(|folder| crate::utils::archive::resolve_virtual_path(folder).is_none())
+        && platform().administrator_reach(change)
+}
+
+/// Whether an administrator can give `source` the name of `destination`, which the user's
+/// rights refused; nothing is asked for a name already taken.
+pub fn renamable(source: &Path, destination: &Path) -> Result<bool, CommandError> {
+    if !in_reach(ProtectedChange::Rename { item: source }) {
+        return Ok(false);
+    }
+    checked_rename(source, destination, None)?;
+    Ok(true)
+}
+
+/// Renames `source`, the item `expected` when the history knows it, to the free name of
+/// `destination` in the same folder, exactly. Returns its proof under the new name.
+pub fn rename(
+    side: &dyn Administrator,
+    source: &Path,
+    destination: &Path,
+    expected: Option<HistoryFileIdentity>,
+) -> Result<Option<HistoryFileIdentity>, AdministratorError> {
+    let (parents, from, to, case_only) = checked_rename(source, destination, expected)?;
+    let held = item(&parents, &from)?;
+    let proof = identity_of(&held);
+    let made = side
+        .rename(&from, &to, case_only)
+        .map_err(|error| match error {
+            // Linux sees both spellings as the same name there and changes nothing.
+            AdministratorError::Failed(error)
+                if case_only && error.kind() == io::ErrorKind::AlreadyExists =>
+            {
+                io::Error::new(io::ErrorKind::AlreadyExists, CaseOnlyRenameIgnored).into()
+            }
+            error => error,
+        })?;
+    drop(held);
+    let file = made_item(&parents, &made)?;
+    if !same_name(&parents, &made, &to)? {
+        // The name was taken between the check and the change: Windows numbered it.
+        side.rename(&made, &from, false)?;
+        return Err(taken().into());
+    }
+    let now = identity_of(&file);
+    if now != proof {
+        log::warn!(
+            "{} is not the item renamed as administrator: no Undo for it",
+            destination.display()
+        );
+        return Ok(None);
+    }
+    Ok(now)
+}
+
+/// What the history would undo or redo with an administrator.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdministeredEntry {
+    pub id: String,
+    pub kind: TransactionType,
+    /// The item to change, or the folder to create again.
+    pub item: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Replay {
+    Undo,
+    Redo,
+}
+
+impl Replay {
+    fn begin(self, history: &HistoryManager) -> Result<Option<HistoryOperation<'_>>, CommandError> {
+        match self {
+            Self::Undo => history.begin_undo(),
+            Self::Redo => history.begin_redo(),
+        }
+        .map_err(|error| CommandError::Other(error.into()))
+    }
+}
+
+/// The step an entry asks for, in whichever direction.
+enum Step {
+    RemoveFolder(PathBuf),
+    CreateFolder(PathBuf),
+    Rename { from: PathBuf, to: PathBuf },
+}
+
+impl Step {
+    /// None for the entries an administrator does not replay.
+    fn of(kind: TransactionType, details: &TransactionDetails, replay: Replay) -> Option<Self> {
+        match kind {
+            TransactionType::NewFolder => {
+                let [path] = details.paths.as_slice() else {
+                    return None;
+                };
+                let path = PathBuf::from(path);
+                Some(match replay {
+                    Replay::Undo => Self::RemoveFolder(path),
+                    Replay::Redo => Self::CreateFolder(path),
+                })
+            }
+            TransactionType::Rename => {
+                let old = path_text::decode(details.old_path.as_ref()?);
+                let new = path_text::decode(details.new_path.as_ref()?);
+                let (from, to) = match replay {
+                    Replay::Undo => (new, old),
+                    Replay::Redo => (old, new),
+                };
+                Some(Self::Rename { from, to })
+            }
+            _ => None,
+        }
+    }
+
+    fn item(&self) -> &Path {
+        match self {
+            Self::RemoveFolder(path) | Self::CreateFolder(path) => path,
+            Self::Rename { from, .. } => from,
+        }
+    }
+
+    fn change(&self) -> Option<ProtectedChange<'_>> {
+        Some(match self {
+            Self::RemoveFolder(item) => ProtectedChange::Remove { item },
+            Self::CreateFolder(path) => ProtectedChange::AddFolder {
+                folder: path.parent()?,
+            },
+            Self::Rename { from, .. } => ProtectedChange::Rename { item: from },
+        })
+    }
+}
+
+/// Whether an administrator can replay the next entry, which the user's rights refused; with
+/// its proofs checked, so that nothing is asked for a change that would then be refused.
+pub fn replayable(
+    history: &HistoryManager,
+    replay: Replay,
+) -> Result<Option<AdministeredEntry>, CommandError> {
+    let Some(operation) = replay.begin(history)? else {
+        return Ok(None);
+    };
+    let transaction = operation.transaction();
+    if transaction.batch_rename.is_some() {
+        return Ok(None);
+    }
+    let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
+        return Ok(None);
+    };
+    if !step.change().is_some_and(in_reach) {
+        return Ok(None);
+    }
+    match &step {
+        Step::RemoveFolder(path) => {
+            checked_removal(path, transaction.details.new_folder_identity)?;
+        }
+        Step::CreateFolder(path) => {
+            let parents = HeldParents::new(path)?;
+            if found(&parents, &parents.resolved_path(path)?)?.is_some() {
+                return Err(folder_failure(NewFolderHistoryIssue::Conflict, path).into());
+            }
+        }
+        Step::Rename { from, to } => {
+            checked_rename(from, to, Some(rename_proof(&transaction.details, from)?))?;
+        }
+    }
+    Ok(Some(AdministeredEntry {
+        id: transaction.id.clone(),
+        kind: transaction.op_type,
+        item: step.item().to_path_buf(),
+    }))
+}
+
+/// Replays the entry `id`, if it is still the next one.
+pub fn replay(
+    history: &HistoryManager,
+    id: &str,
+    replay: Replay,
+    side: &dyn Administrator,
+) -> Result<(), AdministratorError> {
+    let operation = replay
+        .begin(history)
+        .map_err(|error| io::Error::other(error.to_string()))?
+        .filter(|operation| operation.transaction().id == id)
+        .ok_or_else(|| io::Error::other("Another action came first in the history"))?;
+    let transaction = operation.transaction();
+    let mut details = transaction.details.clone();
+    match Step::of(transaction.op_type, &details, replay) {
+        Some(Step::RemoveFolder(path)) => {
+            checked_removal(&path, details.new_folder_identity)?
+                .remove(side)
+                .map_err(|error| match error {
+                    AdministratorError::Failed(error)
+                        if error.kind() == io::ErrorKind::DirectoryNotEmpty =>
+                    {
+                        folder_failure(NewFolderHistoryIssue::NotEmpty, &path).into()
+                    }
+                    error => error,
+                })?;
+        }
+        Some(Step::CreateFolder(path)) => {
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+            let folder = path.parent().unwrap_or(Path::new(""));
+            let conflict = || folder_failure(NewFolderHistoryIssue::Conflict, &path);
+            let mut names = std::iter::once(name.to_owned());
+            let (made, identity) =
+                create_folder(side, folder, &mut names).map_err(|error| match error {
+                    AdministratorError::Failed(error)
+                        if error.kind() == io::ErrorKind::AlreadyExists =>
+                    {
+                        conflict().into()
+                    }
+                    error => error,
+                })?;
+            if !same_name(&HeldParents::new(&path)?, &made, &path)? {
+                // Taken meanwhile, and numbered by Windows: a Redo gives back that very name.
+                checked_removal(&made, identity)?.remove(side)?;
+                return Err(conflict().into());
+            }
+            details.new_folder_identity = identity;
+        }
+        Some(Step::Rename { from, to }) => {
+            let proof = rename_proof(&details, &from)?;
+            let renamed = rename(side, &from, &to, Some(proof))?;
+            if let Some(identity) = &details.renamed_item_identity {
+                identity.refresh(renamed);
+            }
+        }
+        None => return Err(io::Error::from(io::ErrorKind::Unsupported).into()),
+    }
+    operation.complete_with_details(details);
+    Ok(())
+}
+
+/// The bound folder, both names in it, and whether they are one entry spelled otherwise.
+fn checked_rename(
+    source: &Path,
+    destination: &Path,
+    expected: Option<HistoryFileIdentity>,
+) -> io::Result<(HeldParents, PathBuf, PathBuf, bool)> {
+    if source.parent() != destination.parent() || source == destination {
+        return Err(io::Error::from(io::ErrorKind::InvalidInput));
+    }
+    let parents = HeldParents::new(source)?;
+    let from = parents.resolved_path(source)?;
+    let to = parents.resolved_path(destination)?;
+    let file = item(&parents, &from)?;
+    if let Some(expected) = expected {
+        if !expected.matches(&file)? {
+            return Err(rename_failure(HistoryIdentityIssue::Changed, source));
+        }
+    }
+    let case_only = match found(&parents, &to)? {
+        None => false,
+        Some(target) if same_case_only_entry(&file, &target, &parents, &parents, &from, &to)? => {
+            true
+        }
+        Some(_) => return Err(taken()),
+    };
+    Ok((parents, from, to, case_only))
+}
+
+/// A folder to remove, that nothing takes the place of before it is.
+struct Removal {
+    _parents: HeldParents,
+    _folder: File,
+    resolved: PathBuf,
+}
+
+impl Removal {
+    fn remove(self, side: &dyn Administrator) -> Result<(), AdministratorError> {
+        side.remove_empty_folder(&self.resolved)
+    }
+}
+
+/// The folder an entry created, still itself and still empty.
+fn checked_removal(path: &Path, expected: Option<HistoryFileIdentity>) -> io::Result<Removal> {
+    let expected =
+        expected.ok_or_else(|| folder_failure(NewFolderHistoryIssue::Unverified, path))?;
+    let missing = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => folder_failure(NewFolderHistoryIssue::Missing, path),
+        _ => error,
+    };
+    let parents = HeldParents::new(path).map_err(missing)?;
+    let resolved = parents.resolved_path(path)?;
+    let file = item(&parents, &resolved).map_err(missing)?;
+    let metadata = file.metadata()?;
+    if !metadata.is_dir()
+        || platform().file_attributes(&metadata, "").2
+        || !expected.matches(&file)?
+    {
+        return Err(folder_failure(NewFolderHistoryIssue::Changed, path));
+    }
+    // A folder that cannot be listed is left to its removal, which spares what it holds.
+    if std::fs::read_dir(&resolved).is_ok_and(|mut entries| entries.next().is_some()) {
+        return Err(folder_failure(NewFolderHistoryIssue::NotEmpty, path));
+    }
+    Ok(Removal {
+        _parents: parents,
+        _folder: file,
+        resolved,
+    })
+}
+
+fn rename_proof(details: &TransactionDetails, from: &Path) -> io::Result<HistoryFileIdentity> {
+    details
+        .renamed_item_identity
+        .as_ref()
+        .and_then(|proof| proof.snapshot())
+        .ok_or_else(|| rename_failure(HistoryIdentityIssue::Unverified, from))
+}
+
+/// The entry itself, opened for its attributes alone: a link is not followed.
+fn item(parents: &HeldParents, resolved: &Path) -> io::Result<File> {
+    platform().track_source_item(parents.directory(), resolved)
+}
+
+fn found(parents: &HeldParents, resolved: &Path) -> io::Result<Option<File>> {
+    match item(parents, resolved) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// What the administrator says it made is looked for with the user's rights.
+fn made_item(parents: &HeldParents, made: &Path) -> io::Result<File> {
+    item(parents, &parents.resolved_path(made)?).map_err(|error| {
+        io::Error::other(format!(
+            "{} was not found once changed as administrator: {error}",
+            made.display()
+        ))
+    })
+}
+
+/// The system may tell a name in another spelling than the one it wrote.
+fn same_name(parents: &HeldParents, made: &Path, wanted: &Path) -> io::Result<bool> {
+    let (Some(made), Some(wanted)) = (made.file_name(), wanted.file_name()) else {
+        return Ok(false);
+    };
+    if made == wanted {
+        return Ok(true);
+    }
+    let rules = platform().file_name_rules(parents.directory())?;
+    Ok(rules.key(made) == rules.key(wanted))
+}
+
+/// Without a proof the change stands, and the history leaves it alone.
+fn identity_of(file: &File) -> Option<HistoryFileIdentity> {
+    HistoryFileIdentity::from_file(file)
+        .map_err(|error| log::warn!("No identity for an administered item: {error}"))
+        .ok()
+}
+
+fn taken() -> io::Error {
+    io::Error::new(io::ErrorKind::AlreadyExists, "Rename target already exists")
+}
+
+fn folder_failure(issue: NewFolderHistoryIssue, path: &Path) -> io::Error {
+    io::Error::other(NewFolderHistoryFailure {
+        issue,
+        path: path.to_string_lossy().into_owned(),
+    })
+}
+
+fn rename_failure(issue: HistoryIdentityIssue, path: &Path) -> io::Error {
+    io::Error::other(HistoryRenameFailure {
+        issue,
+        path: path.to_string_lossy().into_owned(),
+    })
+}
+
+#[cfg(test)]
+#[path = "administered/tests/replay.rs"]
+mod tests;

@@ -904,6 +904,19 @@ impl Platform for LinuxPlatform {
         super::linux_write_access::write_refusal(path)
     }
 
+    fn administrator_reach(&self, change: super::ProtectedChange<'_>) -> bool {
+        super::linux_gio::administrator::reach(change)
+    }
+
+    fn administrator(
+        &self,
+        folder: &std::path::Path,
+        _owner: Option<u64>,
+        cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<std::sync::Arc<dyn super::Administrator>, super::AdministratorError> {
+        super::linux_gio::administrator::ask(folder, cancel)
+    }
+
     fn volume_answers(&self, folder: &std::path::Path) -> bool {
         super::linux_volumes::plugged(folder)
     }

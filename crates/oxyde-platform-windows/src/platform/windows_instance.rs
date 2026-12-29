@@ -104,7 +104,7 @@ impl Drop for Pipe {
 }
 
 /// Whether this process runs as administrator.
-fn elevated() -> bool {
+pub(super) fn elevated() -> bool {
     token_information(TokenElevation).is_some_and(|elevation| unsafe {
         (*elevation.as_ptr().cast::<TOKEN_ELEVATION>()).TokenIsElevated != 0
     })

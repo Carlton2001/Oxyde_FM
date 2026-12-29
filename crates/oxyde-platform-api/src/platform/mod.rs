@@ -1,5 +1,7 @@
+mod administrator;
 pub mod file_drag;
 mod file_names;
+pub use administrator::{Administrator, AdministratorError, ProtectedChange};
 pub use file_drag::{
     DropStaging, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop,
     StreamedFiles,
@@ -1698,6 +1700,22 @@ pub trait Platform: Send + Sync {
     /// Why, where the system tells a read-only volume from a missing right. Blocking.
     fn folder_write_refusal(&self, _path: &std::path::Path) -> Option<std::io::Error> {
         None
+    }
+    /// Whether the user's rights alone refuse `change`, on a local volume that takes writes,
+    /// and the system can ask for an administrator there. Asks nothing. Blocking.
+    fn administrator_reach(&self, _change: ProtectedChange<'_>) -> bool {
+        false
+    }
+    /// Has the system ask the user for administrator rights, over the native window `owner`, to act
+    /// in `folder`. Setting `cancel` gives up where the system allows it. Blocking for as long
+    /// as the user takes to answer.
+    fn administrator(
+        &self,
+        _folder: &std::path::Path,
+        _owner: Option<u64>,
+        _cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<std::sync::Arc<dyn Administrator>, AdministratorError> {
+        Err(AdministratorError::Unavailable("Unsupported".into()))
     }
     /// Whether the volume of this folder is still there, asked after a failure: a disk
     /// pulled out or a share gone fails every item. Blocking.

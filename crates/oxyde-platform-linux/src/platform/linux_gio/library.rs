@@ -36,6 +36,13 @@ library! { Gio from "libgio-2.0.so.0" {
     g_file_get_uri: fn(Object) -> *mut c_char;
     g_file_get_child: fn(Object, *const c_char) -> Object;
     g_file_copy: fn(Object, Object, c_uint, Object, Option<ProgressCallback>, *mut c_void, *mut *mut GError) -> c_int;
+    g_file_move: fn(Object, Object, c_uint, Object, Option<ProgressCallback>, *mut c_void, *mut *mut GError) -> c_int;
+    g_file_make_directory: fn(Object, Object, *mut *mut GError) -> c_int;
+    g_file_create: fn(Object, c_uint, Object, *mut *mut GError) -> Object;
+    g_output_stream_write_all: fn(Object, *const c_void, usize, *mut usize, Object, *mut *mut GError) -> c_int;
+    g_output_stream_close: fn(Object, Object, *mut *mut GError) -> c_int;
+    g_vfs_get_default: fn() -> Object;
+    g_vfs_get_supported_uri_schemes: fn(Object) -> *const *const c_char;
     g_file_query_exists: fn(Object, Object) -> c_int;
     g_file_delete: fn(Object, Object, *mut *mut GError) -> c_int;
     g_file_set_display_name: fn(Object, *const c_char, Object, *mut *mut GError) -> Object;

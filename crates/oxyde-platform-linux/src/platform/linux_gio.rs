@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+pub(super) mod administrator;
 pub(super) mod applications;
 mod cancellation;
 pub(super) mod kept_thumbnails;
@@ -303,10 +304,32 @@ fn mount(
     cancel: &AtomicBool,
     limit: Option<Duration>,
 ) -> Result<(), RemoteError> {
+    try_mount(gio, file, ask, cancel, limit).map_err(|refusal| match refusal {
+        MountRefusal::Unsupported => RemoteError::Unsupported,
+        MountRefusal::NoAnswer => RemoteError::Other(NO_ANSWER.into()),
+        MountRefusal::Declined => RemoteError::Cancelled,
+        MountRefusal::Failed(failure) => remote_error(failure),
+    })
+}
+
+enum MountRefusal {
+    Unsupported,
+    NoAnswer,
+    Declined,
+    Failed(Failure),
+}
+
+fn try_mount(
+    gio: &'static Gio,
+    file: &Owned,
+    ask: &mut dyn FnMut(&RemotePrompt) -> RemoteAnswer,
+    cancel: &AtomicBool,
+    limit: Option<Duration>,
+) -> Result<(), MountRefusal> {
     let context = ThreadContext::new(gio);
     // SAFETY: a new object, released at the end of this call.
     let operation = Owned::new(gio, unsafe { (gio.g_mount_operation_new)() })
-        .ok_or(RemoteError::Unsupported)?;
+        .ok_or(MountRefusal::Unsupported)?;
     let mut asking = Asking {
         gio,
         ask,
@@ -352,16 +375,16 @@ fn mount(
             finished.error.take()
         }
     })
-    .ok_or(RemoteError::Unsupported)?;
+    .ok_or(MountRefusal::Unsupported)?;
     match watched.result {
         None => Ok(()),
         Some(Failure {
             code: Some(ALREADY_MOUNTED),
             ..
         }) => Ok(()),
-        Some(_) if watched.expired => Err(RemoteError::Other(NO_ANSWER.into())),
-        Some(_) if asking.declined => Err(RemoteError::Cancelled),
-        Some(failure) => Err(remote_error(failure)),
+        Some(_) if watched.expired => Err(MountRefusal::NoAnswer),
+        Some(_) if asking.declined => Err(MountRefusal::Declined),
+        Some(failure) => Err(MountRefusal::Failed(failure)),
     }
 }
 
