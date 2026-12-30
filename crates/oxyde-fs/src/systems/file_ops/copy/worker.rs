@@ -380,6 +380,13 @@ impl FileOperationManager {
                               message: String,
                               received: Option<u64>,
                               change: Option<ProtectedChange<'_>>| {
+                    // Left out before it was begun: its room is promised no more.
+                    let left_out = |next: Next| {
+                        if next == Next::LeftOut && received.is_none() {
+                            operation.lock().unwrap().promises.begin(selected.size);
+                        }
+                        next
+                    };
                     // A selection can gather files of several devices.
                     let other = match &device {
                         Some(device) if device.holds(src) => None,
@@ -400,7 +407,8 @@ impl FileOperationManager {
                             let mut operation = operation.lock().unwrap();
                             let folder = left_out::folder_in(destination_tree.path(), dest);
                             operation.leave_out(src, folder, selected.size, message);
-                            return Ok(Next::LeftOut);
+                            drop(operation);
+                            return Ok(left_out(Next::LeftOut));
                         }
                         After::Gone => {
                             log::warn!("Device lost: {message}");
@@ -425,7 +433,7 @@ impl FileOperationManager {
                                 change,
                             };
                             match failures.decide(failure, &stopped) {
-                                Ok(next) => return Ok(next),
+                                Ok(next) => return Ok(left_out(next)),
                                 Err(message) => message,
                             }
                         }

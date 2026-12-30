@@ -94,6 +94,8 @@ impl Planned {
         // Counted as one, instead of all it was to hold.
         operation.total_files = operation.total_files + 1 - gone;
         operation.discount(bytes);
+        // Nor is their room promised any more.
+        operation.promises.begin(bytes);
         Ok(next)
     }
 }

@@ -267,6 +267,57 @@ fn a_file_skipped_leaves_the_rest_of_the_copy() {
     assert_eq!(fs::read(album.copied("4.jpg")).unwrap(), [4; 5000]);
 }
 
+/// Neither a file that cannot be read nor those of a folder that is refused.
+#[test]
+fn what_is_left_out_before_it_is_begun_takes_no_room() {
+    use super::super::{promises::Promises, space::pretended};
+    const MIB: usize = 1 << 20;
+    if reads_all() {
+        return;
+    }
+    let album = Album::here();
+    for name in ["4.jpg", "5.jpg", "sub/a.jpg"] {
+        fs::write(album.path(name), vec![1; MIB]).unwrap();
+    }
+    // Merged, with a file where a folder is to be.
+    fs::create_dir(album.target.path().join("album")).unwrap();
+    fs::write(album.copied("sub"), "taken").unwrap();
+    for (folder, volume) in [(&album.root, 6_012), (&album.target, 6_011)] {
+        let space = crate::platform::VolumeSpace {
+            free: 10 * MIB as u64,
+            volume,
+            compresses: false,
+            shares_blocks: false,
+            keeps_holes: false,
+        };
+        pretended::tell(folder.path(), Some(space));
+    }
+    let manager = FileOperationManager::new();
+    let mut operation = album.operation(FileOpType::Copy);
+    operation.promises.queued_in(&manager.operations);
+    let source = album.root.path().join("album").to_string_lossy().into();
+    operation.resolutions = Some([(source, crate::models::ConflictAction::Replace)].into());
+    let refused = Refused::file(&album.path("4.jpg"));
+    let run = run(operation, |_| Some(FailureAnswer::Skip));
+    drop(refused);
+    assert_eq!(run.names(), ["sub", "4.jpg"]);
+    let mut operation = run.operation;
+    assert!(format!("{:?}", operation.promises).contains("6011: 3"));
+    // As another transfer sees it, while its last file is being written.
+    operation.status = OpStatus::Running;
+    let first = Arc::new(Mutex::new(operation));
+    let other = Arc::new(Mutex::new(album.operation(FileOpType::Copy)));
+    other
+        .lock()
+        .unwrap()
+        .promises
+        .queued_in(&manager.operations);
+    let mut operations = manager.operations.lock().unwrap();
+    operations.insert("first".into(), first);
+    drop(operations);
+    assert_eq!(Promises::of_others(&other, 6_011), 0);
+}
+
 /// Something that is neither a file, a folder nor a link.
 #[cfg(unix)]
 fn special_item(path: &Path) {
