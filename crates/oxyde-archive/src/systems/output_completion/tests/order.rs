@@ -4,8 +4,9 @@ use std::io::Write;
 const MARK: &[u8] = b"[ZoneTransfer]\r\nZoneId=3\r\n";
 
 struct Decoded {
-    _temp: tempfile::TempDir,
+    /// Dropped first: its open folders would keep the temporary one.
     tree: OwnedTree,
+    _temp: tempfile::TempDir,
 }
 impl Decoded {
     fn new() -> Self {
@@ -13,7 +14,7 @@ impl Decoded {
         let root = temp.path().join("extracted");
         std::fs::create_dir(&root).unwrap();
         let tree = OwnedTree::new(&root, true).unwrap();
-        Self { _temp: temp, tree }
+        Self { tree, _temp: temp }
     }
     fn path(&self, index: usize) -> PathBuf {
         self.tree.path().join(format!("{}/{index}", index % 3))

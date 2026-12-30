@@ -65,7 +65,7 @@ fn one_never_stops_a_move_nor_keeps_its_folder() {
 
 #[::core::prelude::v1::test]
 fn one_whose_name_is_taken_stays_in_a_folder_that_stays() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let (source, target) = (root.path().join("Documents"), root.path().join("target"));
     let (own, other) = (root.path().join("own"), root.path().join("other"));
     fs::create_dir(&own).unwrap();
@@ -91,7 +91,7 @@ fn one_whose_name_is_taken_stays_in_a_folder_that_stays() {
 #[::core::prelude::v1::test]
 fn two_folders_of_one_name_move_together() {
     for kind in [FileOpType::Move, FileOpType::Copy] {
-        let root = tempfile::tempdir().unwrap();
+        let root = Root::new();
         let target = root.path().join("target");
         fs::create_dir(&target).unwrap();
         let sources = ["x", "y"].map(|name| root.path().join(name).join("Documents"));
@@ -117,7 +117,7 @@ fn two_folders_of_one_name_move_together() {
 
 #[::core::prelude::v1::test]
 fn those_chosen_themselves_are_links_like_any_other() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let (folder, target) = (root.path().join("Documents"), root.path().join("target"));
     fs::create_dir(&target).unwrap();
     documents(&folder, &["data.txt"], root.path());
@@ -154,7 +154,7 @@ fn native_ones_leave_for_exfat_only_with_their_folder() {
 /// Without elevation, no program creates one on the share of its own computer.
 #[::core::prelude::v1::test]
 fn ones_leave_for_a_share_with_their_folder() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let local = root.path().to_str().unwrap().replacen(":\\", "$\\", 1);
     let share = PathBuf::from(format!(r"\\localhost\{local}"));
     if share.read_dir().is_ok() {
@@ -165,7 +165,7 @@ fn ones_leave_for_a_share_with_their_folder() {
 /// Moves to `target`, where links may not exist, a folder that empties and one that keeps a
 /// file.
 fn refused_by(target: &Path) {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let (whole, partial) = (root.path().join("whole"), root.path().join("partial"));
     documents(&whole, &["a.txt"], root.path());
     documents(&whole.join("sub"), &[], &whole);
@@ -197,8 +197,8 @@ fn refused_by(target: &Path) {
 }
 
 /// `Documents`, which holds `b.txt` and `My Music`, moved where another has that name.
-fn left_behind() -> (tempfile::TempDir, PathBuf, Transfer) {
-    let root = tempfile::tempdir().unwrap();
+fn left_behind() -> (Root, PathBuf, Transfer) {
+    let root = Root::new();
     let (source, target) = (root.path().join("Documents"), root.path().join("target"));
     documents(&source, &["b.txt"], root.path());
     documents(&target.join("Documents"), &[], &target);

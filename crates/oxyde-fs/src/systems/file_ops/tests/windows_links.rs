@@ -52,16 +52,45 @@ fn closed(link: &Path) -> bool {
     fs::read_dir(link).is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
 }
 
+/// A folder for one test. Its links go first: `TempDir` stays on one closed to listing.
+struct Root(tempfile::TempDir);
+
+impl Root {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        fn remove_links(folder: &Path) {
+            for item in fs::read_dir(folder).into_iter().flatten().flatten() {
+                match item.file_type() {
+                    // The link, never what it leads to.
+                    Ok(kind) if kind.is_symlink() => drop(fs::remove_dir(item.path())),
+                    Ok(kind) if kind.is_dir() => remove_links(&item.path()),
+                    _ => {}
+                }
+            }
+        }
+        remove_links(self.path());
+    }
+}
+
 /// `folder`, which holds a file, each kind of link this account can create, one to the folder
 /// itself and a compatibility one; and `outside`, where they lead.
 struct Fixture {
-    root: tempfile::TempDir,
+    root: Root,
     links: Vec<(&'static str, LinkTarget)>,
 }
 
 impl Fixture {
     fn new() -> Self {
-        let root = tempfile::tempdir().unwrap();
+        let root = Root::new();
         let (folder, outside) = (root.path().join("folder"), root.path().join("outside"));
         fs::create_dir_all(folder.join("sub")).unwrap();
         fs::create_dir(&outside).unwrap();

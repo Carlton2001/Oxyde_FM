@@ -4,6 +4,25 @@ use crate::systems::path_parents::HeldParents;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// A folder for one test. The emptied notes its thread keeps go first: open, they would keep it.
+struct Root(tempfile::TempDir);
+
+impl Root {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        super::SPARES.with(|spares| spares.borrow_mut().clear());
+    }
+}
+
 /// Notes that still name something: an emptied note waits for the thread's next file.
 fn noted(notes: &Path) -> usize {
     std::fs::read_dir(notes)
@@ -54,7 +73,7 @@ fn end(mut entry: Entry) {
 
 #[test]
 fn an_ended_process_leaves_nothing_after_the_next_start() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = stage(root.path(), &notes, ".oxyde-copy-ended");
     end(entry);
@@ -71,7 +90,7 @@ fn a_name_that_is_no_text_is_noted_too() {
     let name: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![b'a', 0xe9]);
     #[cfg(windows)]
     let name: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x61, 0xd800]);
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let folder = root.path().join(name);
     std::fs::create_dir(&folder).unwrap();
     let notes = root.path().join("notes");
@@ -84,7 +103,7 @@ fn a_name_that_is_no_text_is_noted_too() {
 /// Such as what an archive gave on its way to a protected folder.
 #[test]
 fn a_private_folder_goes_whole_without_a_word() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let private = root.path().join("oxyde-extract-ended");
     std::fs::create_dir_all(private.join("album/below")).unwrap();
@@ -110,7 +129,7 @@ fn a_private_folder_goes_whole_without_a_word() {
 
 #[test]
 fn a_running_operation_keeps_its_staging() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = stage(root.path(), &notes, ".oxyde-copy-running");
     let recovered = recover_in(&notes);
@@ -122,7 +141,7 @@ fn a_running_operation_keeps_its_staging() {
 
 #[test]
 fn unknown_content_or_a_replaced_folder_is_left_in_place() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (foreign, entry) = stage(root.path(), &notes, ".oxyde-copy-foreign");
     std::fs::write(foreign.join("witness"), b"unowned").unwrap();
@@ -149,7 +168,7 @@ fn unknown_content_or_a_replaced_folder_is_left_in_place() {
 
 #[test]
 fn a_staging_on_an_unplugged_volume_is_cleaned_once_it_is_back() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let volume = root.path().join("volume");
     std::fs::create_dir(&volume).unwrap();
@@ -169,7 +188,7 @@ fn a_staging_on_an_unplugged_volume_is_cleaned_once_it_is_back() {
 
 #[test]
 fn a_partial_file_of_an_ended_process_is_removed() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = partial(root.path(), &notes, "copy.bin");
     end(entry);
@@ -199,7 +218,7 @@ fn apply_source_date(path: &Path) -> Option<std::time::SystemTime> {
 #[cfg(target_os = "windows")]
 #[test]
 fn a_finished_copy_with_its_source_date_noted_is_removed() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, mut entry) = partial(root.path(), &notes, "copy.bin");
     let created = apply_source_date(&path);
@@ -213,7 +232,7 @@ fn a_finished_copy_with_its_source_date_noted_is_removed() {
 #[cfg(target_os = "windows")]
 #[test]
 fn a_finished_copy_whose_date_was_not_noted_is_kept() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = partial(root.path(), &notes, "copy.bin");
     apply_source_date(&path);
@@ -225,7 +244,7 @@ fn a_finished_copy_whose_date_was_not_noted_is_kept() {
 
 #[test]
 fn a_running_copy_keeps_its_partial_file() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = partial(root.path(), &notes, "copy.bin");
     let recovered = recover_in(&notes);
@@ -237,7 +256,7 @@ fn a_running_copy_keeps_its_partial_file() {
 
 #[test]
 fn a_file_that_took_the_partial_files_name_is_kept() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = partial(root.path(), &notes, "copy.bin");
     end(entry);
@@ -253,7 +272,7 @@ fn a_file_that_took_the_partial_files_name_is_kept() {
 
 #[test]
 fn a_partial_file_without_a_creation_date_is_kept() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let path = root.path().join("copy.bin");
     std::fs::write(&path, b"partial copy").unwrap();
@@ -268,7 +287,7 @@ fn a_partial_file_without_a_creation_date_is_kept() {
 
 #[test]
 fn a_partial_file_whose_folder_went_away_waits_for_it() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let volume = root.path().join("volume");
     std::fs::create_dir(&volume).unwrap();
@@ -287,7 +306,7 @@ fn a_partial_file_whose_folder_went_away_waits_for_it() {
 
 #[test]
 fn a_kept_files_note_is_emptied_and_serves_the_next_file() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (_, entry) = partial(root.path(), &notes, "first.bin");
     let note = entry.path.clone();
@@ -302,7 +321,7 @@ fn a_kept_files_note_is_emptied_and_serves_the_next_file() {
 
 #[test]
 fn a_thread_removes_its_emptied_notes_when_it_ends() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let folder = root.path().to_path_buf();
     let worker_notes = notes.clone();
@@ -314,7 +333,7 @@ fn a_thread_removes_its_emptied_notes_when_it_ends() {
 
 #[test]
 fn an_emptied_note_left_by_an_ended_process_is_removed_without_a_report() {
-    let root = tempfile::tempdir().unwrap();
+    let root = Root::new();
     let notes = root.path().join("notes");
     let (path, entry) = partial(root.path(), &notes, "kept.bin");
     let note = entry.path.clone();

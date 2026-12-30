@@ -157,8 +157,9 @@ fn a_link_kept_for_old_programs_stays_closed_to_listing() {
     assert_ne!(rights(&copy), open);
     let refused = fs::read_dir(&copy).unwrap_err();
     assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
-    // It does not keep Oxyde from removing it.
+    // It does not keep Oxyde from removing it, only `TempDir`.
     remove(&parent, &copy, &mut |_| Ok(())).unwrap();
+    remove(&parent, &link, &mut |_| Ok(())).unwrap();
 }
 
 #[test]
