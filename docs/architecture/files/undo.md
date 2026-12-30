@@ -39,6 +39,7 @@ The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_o
 The journal records what each operation did (items created, moved or copied, with identities and proofs of content), not its request.
 
 - Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
+- A new folder, a pasted image, links or shortcuts all deleted since are already undone: the next Undo reaches the action before. Only where their volume answers (`systems/history_gone.rs`): on an unplugged drive or a disconnected share, Undo is refused and the entry stays. A pasted image then has no Redo, its bytes gone.
 - A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. If the source holds something else since, Undo is refused and names the copy: it goes back once the user has put that source elsewhere. Redo copies it again and leaves the source.
 - A copy that replaced files cannot be undone or redone: old contents are deliberately not kept.
 - Windows: an item trashed without a readable identity (volume without file identifiers) stays in the Recycle Bin on Undo, which names it (`UndoLeftInTrash`). Redo skips it. Undo is refused only when no item has an identity.

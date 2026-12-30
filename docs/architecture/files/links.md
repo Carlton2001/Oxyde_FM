@@ -27,7 +27,7 @@ The menu of items has Create link on Linux (a symbolic link) and Create shortcut
 - Nothing is offered for the trash nor what it holds (`Platform::in_trash`), a server, a phone or an item inside an archive. A volume that holds no link says so.
 - On Windows, the menu of a drive in the sidebar has Create shortcut on Desktop, as no folder holds a drive.
 - In a protected folder, Oxyde [asks to continue as administrator](administrator.md). It does not offer the Desktop, as Explorer would.
-- Undo removes an item only if it is still the one created and unchanged, the content of a shortcut included; one already deleted counts as removed. Redo writes the same content again, all or none (`systems/link_history.rs`).
+- Undo removes an item only if it is still the one created and unchanged, the content of a shortcut included; one already [deleted](undo.md#guarantees) counts as removed. Redo writes the same content again, all or none (`systems/link_history.rs`).
 
 ## Copy
 

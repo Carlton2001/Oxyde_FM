@@ -107,11 +107,12 @@ fn verified(pasted: &PastedFile, found: &File, path: &Path) -> io::Result<Vec<u8
     Ok(contents)
 }
 
-/// Removes the file if it is as it was written, keeping its bytes for Redo.
+/// Removes the file if it is as it was written, keeping its bytes for Redo. False when it was
+/// deleted since: nothing is left to undo, nor to write again.
 pub(crate) fn undo(
     details: &mut TransactionDetails,
     side: Side<'_>,
-) -> Result<(), AdministratorError> {
+) -> Result<bool, AdministratorError> {
     let pasted = entry(details)?;
     let contents = RefCell::new(None);
     let check = |found: &File, path: &Path| {
@@ -120,10 +121,13 @@ pub(crate) fn undo(
     };
     let there = link_history::remove_verified(&pasted.path, false, &check, side)?;
     if !there {
+        if super::history_gone::gone(&pasted.path, pasted.identity) {
+            return Ok(false);
+        }
         return Err(failure(Issue::Missing, &pasted.path).into());
     }
     pasted.bytes = contents.into_inner().map(Arc::from);
-    Ok(())
+    Ok(true)
 }
 
 /// Writes the file again at its own path, unless something took it.

@@ -116,10 +116,35 @@ fn undo_leaves_an_item_changed_since_and_keeps_only_it_in_the_entry() {
 }
 
 #[test]
-fn undo_tells_of_a_link_no_longer_there() {
+fn undo_of_a_link_deleted_since_gives_way_to_the_action_before() {
+    let (_root, target, folder) = place();
+    let made = link(&target, &folder, "gone");
+    let older = link(&target, &folder, "older");
+    let history = HistoryManager::new();
+    history.push(transaction(vec![older.clone()]));
+    history.push(transaction(vec![made.clone()]));
+    fs::remove_file(&made.path).unwrap();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    assert!(!gone(&older.path));
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    assert!(gone(&older.path));
+    // Its content is known: Redo makes both again.
+    runtime.block_on(redo_last_action(&history)).unwrap();
+    runtime.block_on(redo_last_action(&history)).unwrap();
+    assert!(!gone(&older.path) && !gone(&made.path));
+}
+
+/// Without an identity, nothing tells that it is not on a volume out of reach.
+#[test]
+fn undo_tells_of_a_link_that_may_be_out_of_reach() {
     let (_root, target, folder) = place();
     let made = link(&target, &folder, "gone");
     fs::remove_file(&made.path).unwrap();
+    let made = NewLink {
+        identity: None,
+        ..made
+    };
     let (left, error) = undo(&[made], None).unwrap_err();
     assert_eq!(left.len(), 1);
     assert_eq!(issue(plain(error).into()), Issue::Missing);

@@ -65,13 +65,21 @@ fn undo_keeps_a_file_changed_since() {
 }
 
 #[test]
-fn undo_tells_a_file_that_is_gone() {
-    let (_root, path, history, runtime) = pasted();
-    fs::remove_file(&path).unwrap();
+fn undo_of_a_file_deleted_since_gives_way_to_the_action_before() {
+    let (root, path, history, runtime) = pasted();
+    let newer = root.path().join("newer.png");
+    history.push(transaction(write(&newer, BYTES).unwrap()));
+    fs::remove_file(&newer).unwrap();
 
-    let error = runtime.block_on(undo_last_action(&history)).unwrap_err();
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    assert!(path.exists());
+    // Its bytes are gone: no Redo that would fail for ever.
+    assert!(history.get_state().redo_stack.is_empty());
+    runtime.block_on(undo_last_action(&history)).unwrap();
 
-    assert_eq!(issue(error), Issue::Missing);
+    assert!(!path.exists());
+    runtime.block_on(redo_last_action(&history)).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), BYTES);
 }
 
 #[test]

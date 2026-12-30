@@ -279,25 +279,41 @@ fn new_folder_history_requires_a_proof_and_a_single_created_path() {
     assert_eq!(history.get_state().undo_stack.len(), 1);
 }
 
+/// Deleted, with its folder or not, or renamed by another program: nothing is left to undo.
 #[test]
-fn new_folder_history_preserves_missing_sources_and_does_not_recreate_parents() {
+fn new_folder_history_goes_past_a_folder_gone_since() {
     let root = tempfile::tempdir().unwrap();
+    let older = root.path().join("older");
     let parent = root.path().join("parent");
     std::fs::create_dir(&parent).unwrap();
     let path = parent.join("created");
     let displaced = root.path().join("original");
     let history = HistoryManager::new();
+    history.push(created_transaction(&older));
     history.push(created_transaction(&path));
     std::fs::rename(&path, &displaced).unwrap();
     let runtime = runtime();
-    let error = runtime.block_on(undo_last_action(&history)).unwrap_err();
-    assert!(
-        matches!(error, CommandError::NewFolderHistory(failure) if failure.issue == crate::models::error::NewFolderHistoryIssue::Missing)
-    );
-    assert!(displaced.is_dir());
-    assert!(!path.exists());
-    assert_eq!(history.get_state().undo_stack.len(), 1);
-    std::fs::rename(&displaced, &path).unwrap();
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    assert!(displaced.is_dir() && older.is_dir());
+    // Redo makes it again, as after any Undo.
+    runtime.block_on(redo_last_action(&history)).unwrap();
+    assert!(path.is_dir());
+    std::fs::remove_dir_all(&parent).unwrap();
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    runtime.block_on(undo_last_action(&history)).unwrap();
+    assert!(!older.exists() && displaced.is_dir());
+    assert!(history.get_state().undo_stack.is_empty());
+}
+
+#[test]
+fn new_folder_history_does_not_recreate_parents() {
+    let root = tempfile::tempdir().unwrap();
+    let parent = root.path().join("parent");
+    std::fs::create_dir(&parent).unwrap();
+    let path = parent.join("created");
+    let history = HistoryManager::new();
+    history.push(created_transaction(&path));
+    let runtime = runtime();
     runtime.block_on(undo_last_action(&history)).unwrap();
     std::fs::remove_dir(&parent).unwrap();
     let error = runtime.block_on(redo_last_action(&history)).unwrap_err();

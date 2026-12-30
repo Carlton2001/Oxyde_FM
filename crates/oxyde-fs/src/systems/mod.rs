@@ -19,6 +19,7 @@ mod given_names;
 pub(crate) mod history_directories;
 pub(crate) mod history_directory_attributes;
 pub(crate) mod history_file_undo;
+mod history_gone;
 pub(crate) mod history_links;
 pub(crate) mod history_move;
 pub(crate) mod history_move_redo;

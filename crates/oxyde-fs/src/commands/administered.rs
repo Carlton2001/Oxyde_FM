@@ -499,7 +499,12 @@ pub(crate) fn replay_in(
     if transaction.op_type == TransactionType::PastedImage {
         let side = Some((side, reach));
         match replay {
-            Replay::Undo => pasted_file::undo(&mut details, side)?,
+            Replay::Undo => {
+                if !pasted_file::undo(&mut details, side)? {
+                    operation.complete_for_good();
+                    return Ok(Replayed::default());
+                }
+            }
             Replay::Redo => pasted_file::redo(&mut details, side)?,
         }
         operation.complete_with_details(details);

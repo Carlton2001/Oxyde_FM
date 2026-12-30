@@ -336,6 +336,7 @@ fn recycle_history_paths(paths: Vec<PathBuf>) -> Result<(), CommandError> {
 /// (an antivirus holding them open, for example), the deleted items left in the
 /// Recycle Bin because their identity was not recorded, and those whose rights were
 /// not put back.
+#[derive(Default)]
 pub struct UndoReport {
     pub transaction: Option<Transaction>,
     pub retained: Vec<PathBuf>,
@@ -449,8 +450,15 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
                 crate::systems::new_folder_history::undo(&tx.details)?;
             }
             TransactionType::PastedImage => {
-                crate::systems::pasted_file::undo(&mut tx.details, None)
+                let there = crate::systems::pasted_file::undo(&mut tx.details, None)
                     .map_err(crate::systems::link_history::plain)?;
+                if !there {
+                    operation.complete_for_good();
+                    return Ok(UndoReport {
+                        transaction,
+                        ..Default::default()
+                    });
+                }
             }
             TransactionType::NewLink => {
                 let links = &tx.details.new_links;
