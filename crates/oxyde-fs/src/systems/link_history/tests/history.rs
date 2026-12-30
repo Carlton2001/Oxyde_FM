@@ -251,8 +251,11 @@ fn a_redo_that_loses_its_administrator_asks_nothing_more() {
         let before = seen.fetch_add(1, Ordering::Relaxed);
         (before >= 2).then(|| AdministratorError::Unavailable("no agent".into()))
     });
-    redo(&mut details(links), Some((&gone, &reach))).unwrap_err();
+    // The two links made stay: the folder is to be checked.
+    let error = redo(&mut details(links), Some((&gone, &reach))).unwrap_err();
+    assert!(matches!(error, AdministratorError::Lost(_)), "{error}");
     assert_eq!(calls.load(Ordering::Relaxed), 3);
+    assert_eq!(closed.names(), ["one", "two"]);
 }
 
 #[test]
@@ -262,17 +265,27 @@ fn a_failed_redo_takes_back_its_links_while_the_administrator_answers() {
     if everywhere_at_home() {
         return;
     }
-    let closed = Closed::new();
-    let links = protected_links(&closed);
-    let reach = |_: ProtectedChange<'_>| true;
-    let side = StandIn::new(&closed);
-    assert!(undo(&links, Some((&side, &reach))).is_ok());
-    let calls = AtomicUsize::new(0);
-    let unnamed = StandIn::new(&closed).with(move |path| {
-        let third = calls.fetch_add(1, Ordering::Relaxed) == 2;
-        third.then(|| AdministratorError::Unnamed(path.display().to_string()))
-    });
-    let error = redo(&mut details(links), Some((&unnamed, &reach))).unwrap_err();
-    assert!(matches!(error, AdministratorError::Unnamed(_)), "{error}");
-    assert!(closed.names().is_empty());
+    // Whether the administrator then refuses to remove "one".
+    for refused in [false, true] {
+        let closed = Closed::new();
+        let links = protected_links(&closed);
+        let reach = |_: ProtectedChange<'_>| true;
+        let side = StandIn::new(&closed);
+        assert!(undo(&links, Some((&side, &reach))).is_ok());
+        let calls = AtomicUsize::new(0);
+        let unnamed =
+            StandIn::new(&closed).with(move |path| match calls.fetch_add(1, Ordering::Relaxed) {
+                2 => Some(AdministratorError::Unnamed(path.display().to_string())),
+                4 if refused => Some(AdministratorError::Refused("5".into())),
+                _ => None,
+            });
+        let error = redo(&mut details(links), Some((&unnamed, &reach))).unwrap_err();
+        if refused {
+            assert!(matches!(error, AdministratorError::Lost(_)), "{error}");
+            assert_eq!(closed.names(), ["one"]);
+        } else {
+            assert!(matches!(error, AdministratorError::Unnamed(_)), "{error}");
+            assert!(closed.names().is_empty());
+        }
+    }
 }

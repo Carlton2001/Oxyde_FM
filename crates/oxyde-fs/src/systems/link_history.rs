@@ -212,6 +212,8 @@ pub(crate) fn undo(
 }
 
 /// Creates every link again, at its own path. All or none: a name taken creates nothing.
+/// Links the administrator made and did not take back are told as `Lost`: the folder is to
+/// be checked.
 pub(crate) fn redo(
     details: &mut TransactionDetails,
     side: Side<'_>,
@@ -222,15 +224,22 @@ pub(crate) fn redo(
             Ok(link) => made.push(link),
             Err(error) => {
                 let mut over = administrator_gone(&error);
+                let mut left = 0;
                 for link in made.iter().rev() {
                     if over {
                         log::warn!("Link kept after a failed Redo: {}", link.path.display());
+                        left += 1;
                     } else if let Err(kept) = remove(link, side) {
                         log::warn!("Link kept after a failed Redo: {kept}");
+                        left += 1;
                         over = administrator_gone(&kept);
                     }
                 }
-                return Err(error);
+                if left == 0 || side.is_none() {
+                    return Err(error);
+                }
+                log::warn!("Redo of links failed: {error}");
+                return Err(AdministratorError::Lost(format!("{left} links kept")));
             }
         }
     }
