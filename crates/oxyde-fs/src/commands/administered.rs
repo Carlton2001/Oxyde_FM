@@ -232,7 +232,9 @@ impl AdministeredEntry {
     }
 }
 
-/// The folders a Redo creates in. The proofs of the items tell all the others.
+/// The folders a Redo creates in. An Undo has none: the proofs of its items tell a changed
+/// path, except for the folder that the Undo of a move puts them back in, only resolved
+/// after the answer.
 fn places(transaction: &Transaction, replay: Replay) -> Vec<Place> {
     if replay == Replay::Undo {
         return Vec::new();

@@ -55,6 +55,26 @@ pub(in crate::app) fn restore_summary(
     format!("{summary}\n{first}")
 }
 
+/// As `restore_summary`, for a restoration that stopped before its last item, `first` being
+/// where.
+pub(in crate::app) fn restore_stopped_summary(
+    restored: usize,
+    left: usize,
+    first: &str,
+    cx: &App,
+) -> String {
+    let number = |count| crate::format::format_number(count as u64, cx.i18n().language());
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("restored", restored);
+    args.set("number", number(restored));
+    args.set("left", left);
+    args.set("left_number", number(left));
+    let summary = cx
+        .i18n()
+        .text_with_args(Message::TrashRestoreStopped, &args);
+    format!("{summary}\n{first}")
+}
+
 impl OxydeApp {
     fn prompt_delete(
         &mut self,

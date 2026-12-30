@@ -1615,6 +1615,14 @@ settings-cloud-roots = Espaces cloud
 settings-cloud-roots-description = Afficher les espaces cloud enregistrés dans la barre latérale.
 
 trash-restore-summary = Restauration terminée : { $restored } élément(s) restauré(s), { $failed } en échec. Les autres éléments ont été traités. Consultez le journal pour le détail des erreurs.
+trash-restore-stopped =
+    Restauration interrompue : { $restored ->
+        [one] { $number } élément restauré
+       *[other] { $number } éléments restaurés
+    }, { $left ->
+        [one] { $left_number } restant
+       *[other] { $left_number } restants
+    }.
 transfer-destination-changed = Des éléments de même nom sont arrivés dans la destination depuis vos réponses. Rien n’a été transféré. Relancez le transfert pour choisir ce qu’ils deviennent.
 delete-mount-not-entered = Un autre volume ou un dossier monté se trouve à { $path } : Oxyde n’y entre pas pour supprimer. Démontez-le d’abord.
 archive-link-refused = Oxyde ne peut pas mettre le lien { $path } dans une archive : elle ne peut pas enregistrer ce vers quoi il mène, par exemple un disque entier ou une application du Microsoft Store. Rien n’a été modifié.

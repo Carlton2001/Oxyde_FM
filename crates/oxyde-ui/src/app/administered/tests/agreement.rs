@@ -236,7 +236,11 @@ fn a_restoration_stopped_midway_says_what_is_back() {
         let left = vec![(PathBuf::from("kept.txt"), gone)];
         app.finish_administered(work, Done::Restored(2, left), Arc::new(Side), cx);
         let why = cx.i18n().text(Message::AdministratorLost).to_string();
-        assert!(app.toasts[0].detail.contains(&why));
+        let detail = app.toasts[0].detail.clone();
+        assert!(detail.contains(&why) && detail.contains("kept.txt"));
+        // The others were not all processed, unlike what this one says.
+        let whole = trash_settings::restore_summary(2, 1, "", cx);
+        assert!(!detail.contains(whole.trim_end()), "{detail}");
     });
 }
 
@@ -254,6 +258,8 @@ fn a_restoration_says_what_stays_in_the_bin_and_why() {
             panic!("one report");
         };
         assert!(toast.detail.contains("kept.txt") && toast.detail.contains(&why));
+        let whole = trash_settings::restore_summary(2, 1, "", cx);
+        assert!(toast.detail.contains(whole.trim_end()));
     });
 }
 

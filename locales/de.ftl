@@ -1947,6 +1947,14 @@ settings-cloud-roots = Cloud-Laufwerke
 settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenleiste anzeigen.
 
 trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
+trash-restore-stopped =
+    Wiederherstellung unterbrochen: { $restored ->
+        [one] { $number } Element wiederhergestellt
+       *[other] { $number } Elemente wiederhergestellt
+    }, { $left ->
+        [one] { $left_number } verbleibt
+       *[other] { $left_number } verbleiben
+    }.
 transfer-destination-changed = Seit Ihren Antworten sind gleichnamige Elemente im Ziel hinzugekommen. Es wurde nichts übertragen. Starten Sie die Übertragung erneut, um zu wählen, was mit ihnen geschieht.
 delete-mount-not-entered = Unter { $path } befindet sich ein anderer Datenträger oder ein eingehängter Ordner: Oxyde löscht nicht darin. Hängen Sie ihn zuerst aus.
 archive-link-refused = Oxyde kann den Link { $path } nicht in ein Archiv aufnehmen: Ein Archiv kann sein Ziel nicht speichern, zum Beispiel ein ganzes Laufwerk oder eine App aus dem Microsoft Store. Es wurde nichts geändert.

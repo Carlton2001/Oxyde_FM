@@ -1947,6 +1947,14 @@ settings-cloud-roots = Unità cloud
 settings-cloud-roots-description = Mostra le unità cloud registrate nella barra laterale.
 
 trash-restore-summary = Ripristino terminato: { $restored } elemento/i ripristinato/i, { $failed } non riuscito/i. Gli altri elementi sono stati elaborati. Consulta il registro per i dettagli.
+trash-restore-stopped =
+    Ripristino interrotto: { $restored ->
+        [one] { $number } elemento ripristinato
+       *[other] { $number } elementi ripristinati
+    }, { $left ->
+        [one] { $left_number } rimanente
+       *[other] { $left_number } rimanenti
+    }.
 transfer-destination-changed = Dalle tue risposte sono comparsi nella destinazione elementi con lo stesso nome. Nulla è stato trasferito. Avvia di nuovo il trasferimento per scegliere cosa farne.
 delete-mount-not-entered = In { $path } si trova un altro volume o una cartella montata: Oxyde non vi entra per eliminare. Smontala prima.
 archive-link-refused = Oxyde non può inserire il link { $path } in un archivio: un archivio non può registrare ciò a cui porta, per esempio un’intera unità o un’app del Microsoft Store. Non è stato modificato nulla.

@@ -14,7 +14,7 @@ mod render;
 #[cfg(target_os = "windows")]
 mod settings;
 
-pub(super) use actions::restore_summary;
+pub(super) use actions::{restore_stopped_summary, restore_summary};
 pub(crate) use confirmation::render_delete_confirmation;
 pub(crate) use deletion_policy::{read_drive_policy, DeletePolicy};
 #[cfg(not(target_os = "windows"))]

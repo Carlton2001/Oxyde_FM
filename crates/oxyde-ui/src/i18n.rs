@@ -1288,6 +1288,7 @@ pub enum Message {
     TrashRestoreConflict,
     TrashRestoreUnavailable,
     TrashRestoreSummary,
+    TrashRestoreStopped,
     HistoryDeleteChanged,
     HistoryDeleteUnverified,
 
@@ -2839,6 +2840,7 @@ impl Message {
             Self::TrashRestoreConflict => "trash-restore-conflict",
             Self::TrashRestoreUnavailable => "trash-restore-unavailable",
             Self::TrashRestoreSummary => "trash-restore-summary",
+            Self::TrashRestoreStopped => "trash-restore-stopped",
             Self::HistoryDeleteChanged => "history-delete-changed",
             Self::HistoryDeleteUnverified => "history-delete-unverified",
 

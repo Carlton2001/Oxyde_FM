@@ -1609,6 +1609,14 @@ settings-cloud-roots = Cloud drives
 settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 
 trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
+trash-restore-stopped =
+    Restoration interrupted: { $restored ->
+        [one] { $number } item restored
+       *[other] { $number } items restored
+    }, { $left ->
+        [one] { $left_number } remains
+       *[other] { $left_number } remain
+    }.
 transfer-destination-changed = Items with the same names have appeared in the destination since you answered. Nothing has been transferred. Start the transfer again to choose what becomes of them.
 delete-mount-not-entered = Another volume or a mounted folder is at { $path }: Oxyde does not enter it to delete. Unmount it first.
 archive-link-refused = Oxyde cannot put the link { $path } into an archive: an archive cannot store what it leads to, such as a whole drive or a Microsoft Store app. Nothing has been changed.

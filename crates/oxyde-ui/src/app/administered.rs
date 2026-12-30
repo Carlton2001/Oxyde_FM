@@ -169,20 +169,25 @@ fn put_back<T>(
 ) -> Result<Done, AdministratorError> {
     let mut restored = 0;
     let mut failures = Vec::new();
+    let kept = |item: &T, error: AdministratorError| {
+        let path = path(item);
+        log::warn!("Not restored as administrator: {}: {error}", path.display());
+        (path, error)
+    };
     for (index, item) in items.iter().enumerate() {
         match restore(item) {
             Ok(()) => restored += 1,
             // Another item may have better luck.
             Err(error @ (AdministratorError::Failed(_) | AdministratorError::Refused(_))) => {
-                failures.push((path(item), error))
+                failures.push(kept(item, error))
             }
-            Err(error) if restored == 0 => return Err(error),
+            Err(error) if restored == 0 => return Err(kept(item, error).1),
             Err(error) => {
                 // First: it is why all the next ones stay.
-                failures.insert(0, (path(item), error));
+                failures.insert(0, kept(item, error));
                 let left = items[index + 1..].iter();
                 failures.extend(
-                    left.map(|item| (path(item), AdministratorError::Lost("not reached".into()))),
+                    left.map(|item| kept(item, AdministratorError::Lost("not reached".into()))),
                 );
                 break;
             }
@@ -484,12 +489,15 @@ impl OxydeApp {
                         None => crate::format::error_detail(&error.to_string(), cx.i18n()),
                     };
                     let path = path.to_string_lossy();
-                    let detail = trash_settings::restore_summary(
-                        restored,
-                        failures.len(),
-                        &format!("{path}\n{reason}"),
-                        cx,
-                    );
+                    // Any other reason stopped it there: some items were not processed.
+                    let summary = match error {
+                        AdministratorError::Failed(_) | AdministratorError::Refused(_) => {
+                            trash_settings::restore_summary
+                        }
+                        _ => trash_settings::restore_stopped_summary,
+                    };
+                    let first = format!("{path}\n{reason}");
+                    let detail = summary(restored, failures.len(), &first, cx);
                     self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
                 } else {
                     self.toast(

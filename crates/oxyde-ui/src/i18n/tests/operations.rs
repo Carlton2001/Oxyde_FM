@@ -89,3 +89,46 @@ fn the_way_back_from_the_trash_speaks_of_one_item_or_of_several() {
         }
     }
 }
+
+#[test]
+fn an_interrupted_restoration_counts_both_sides() {
+    for (language, one_back, three_back) in [
+        (
+            Language::French,
+            "Restauration interrompue : 1 élément restauré, 3 restants.",
+            "Restauration interrompue : 3 éléments restaurés, 1 restant.",
+        ),
+        (
+            Language::English,
+            "Restoration interrupted: 1 item restored, 3 remain.",
+            "Restoration interrupted: 3 items restored, 1 remains.",
+        ),
+        (
+            Language::German,
+            "Wiederherstellung unterbrochen: 1 Element wiederhergestellt, 3 verbleiben.",
+            "Wiederherstellung unterbrochen: 3 Elemente wiederhergestellt, 1 verbleibt.",
+        ),
+        (
+            Language::Spanish,
+            "Restauración interrumpida: 1 elemento restaurado, 3 pendientes.",
+            "Restauración interrumpida: 3 elementos restaurados, 1 pendiente.",
+        ),
+        (
+            Language::Italian,
+            "Ripristino interrotto: 1 elemento ripristinato, 3 rimanenti.",
+            "Ripristino interrotto: 3 elementi ripristinati, 1 rimanente.",
+        ),
+    ] {
+        let i18n = I18n::for_language(language);
+        for (restored, left, expected) in [(1, 3, one_back), (3, 1, three_back)] {
+            let mut args = FluentArgs::new();
+            args.set("restored", restored);
+            args.set("number", restored.to_string());
+            args.set("left", left);
+            args.set("left_number", left.to_string());
+            let text = i18n.text_with_args(Message::TrashRestoreStopped, &args);
+            let text = text.replace(['\u{2068}', '\u{2069}'], "");
+            assert_eq!(text, expected);
+        }
+    }
+}
