@@ -620,6 +620,9 @@ impl Platform for LinuxPlatform {
     fn on_network(&self, file: &std::fs::File) -> bool {
         super::linux_file_names::on_network(file)
     }
+    fn shows_many_volumes(&self, folder: &std::fs::File) -> bool {
+        super::linux_file_names::on_network_fuse(folder)
+    }
     fn restore_access_date(
         &self,
         file: &std::fs::File,

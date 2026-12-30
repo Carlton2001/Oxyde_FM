@@ -1229,6 +1229,11 @@ pub trait Platform: Send + Sync {
     fn on_network(&self, _file: &std::fs::File) -> bool {
         false
     }
+    /// Whether the volume holding `folder` may show others as its own folders, which go once
+    /// disconnected, as GVfs does of shares and phones.
+    fn shows_many_volumes(&self, _folder: &std::fs::File) -> bool {
+        false
+    }
     /// Whether a program may be writing to `file` right now. False where the system does
     /// not tell: its change time then does.
     fn open_for_writing(&self, _file: &std::fs::File) -> bool {

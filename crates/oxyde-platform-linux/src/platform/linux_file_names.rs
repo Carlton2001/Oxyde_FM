@@ -69,18 +69,24 @@ const REMOTE: [i64; 7] = [
     0x00c3_6400,
 ];
 
-/// Whether reading `file` again may cross a network. A FUSE mount counts, except those
-/// of a block device: GVfs, SSHFS and cloud drives look alike.
+/// Whether reading `file` again may cross a network.
+pub(super) fn on_network(file: &File) -> bool {
+    system_type(file).is_some_and(|kind| REMOTE.contains(&kind)) || on_network_fuse(file)
+}
+
+/// Whether `file` is on a FUSE mount, except those of a block device: GVfs, SSHFS and cloud
+/// drives look alike.
+pub(super) fn on_network_fuse(file: &File) -> bool {
+    system_type(file) == Some(FUSE) && !fuse_type(file).is_some_and(|kind| block_fuse(&kind))
+}
+
 #[allow(
     clippy::unnecessary_cast,
     reason = "`f_type` is narrower on 32-bit targets"
 )]
-pub(super) fn on_network(file: &File) -> bool {
-    match rustix::fs::fstatfs(file).map(|status| status.f_type as i64) {
-        Ok(FUSE) => !fuse_type(file).is_some_and(|kind| block_fuse(&kind)),
-        Ok(kind) => REMOTE.contains(&kind),
-        Err(_) => false,
-    }
+fn system_type(file: &File) -> Option<i64> {
+    let status = rustix::fs::fstatfs(file).ok()?;
+    Some(status.f_type as i64)
 }
 
 fn block_fuse(kind: &str) -> bool {

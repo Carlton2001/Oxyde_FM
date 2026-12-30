@@ -14,12 +14,12 @@ use std::path::Path;
 pub(super) fn gone(path: &Path, created: Option<HistoryFileIdentity>) -> bool {
     created.is_some_and(|created| {
         gone_from(path, created.volume(), &|folder| {
-            platform().on_network(folder)
+            platform().shows_many_volumes(folder)
         })
     })
 }
 
-fn gone_from(path: &Path, volume: u64, on_network: &dyn Fn(&File) -> bool) -> bool {
+fn gone_from(path: &Path, volume: u64, many_volumes: &dyn Fn(&File) -> bool) -> bool {
     // The nearest folder still there answers for those that went with the item.
     for (climbed, item) in path.ancestors().enumerate() {
         let parents = match HeldParents::new(item) {
@@ -30,7 +30,7 @@ fn gone_from(path: &Path, volume: u64, on_network: &dyn Fn(&File) -> bool) -> bo
         let folder = parents.directory();
         // GVfs shows every share and phone in one volume, where the folder of one that is
         // disconnected goes like a deleted one.
-        if climbed > 0 && on_network(folder) {
+        if climbed > 0 && many_volumes(folder) {
             return false;
         }
         return platform()
