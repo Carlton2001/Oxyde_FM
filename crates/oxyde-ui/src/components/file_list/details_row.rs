@@ -3,7 +3,9 @@ use super::presentation::{
     size_histogram, size_loading,
 };
 use crate::app::results::ResultFolders;
-use crate::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
+use crate::app::{
+    may_take_files, FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp, ProgramDropExt,
+};
 use crate::components::icons::render_file_icon;
 use crate::components::tooltip::hover::SharedTooltipExt;
 use crate::components::tooltip::NativeTooltipExt;
@@ -55,6 +57,7 @@ pub(super) struct DetailsRowParams<'a> {
     pub(super) provisional_size: bool,
     pub(super) size_flash: Option<std::time::Instant>,
     pub(super) trash_panel: bool,
+    pub(super) programs: &'a crate::app::ProgramRows,
     pub(super) language: crate::i18n::Language,
 }
 
@@ -93,6 +96,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
         provisional_size,
         size_flash,
         trash_panel,
+        programs,
         language,
     } = params;
     let can_browse = is_dir || file.is_navigable_archive() || file.needs_mount_for_browsing();
@@ -140,6 +144,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
             } else {
                 theme.background
             })
+            .when(programs.is_over(&path), |row| row.bg(theme.drag_hover))
             .when(!is_selected, |s| s.hover(|s| s.bg(theme.hover)))
             .file_tooltip(
                 h.clone(),
@@ -288,6 +293,18 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     .items_center()
                     .overflow_hidden()
                     .when(is_dimmed, |d| d.opacity(HIDDEN_OPACITY))
+                    // The name alone, so that a drop beside it goes to the folder shown.
+                    .when(
+                        !trash_panel && !network_panel && may_take_files(file),
+                        |cell| {
+                            cell.program_drop(
+                                h.clone(),
+                                path.clone(),
+                                file_name.clone().into(),
+                                programs.takes(&path),
+                            )
+                        },
+                    )
                     .when(show_checkboxes, |d| {
                         d.child(div().ml(rems(0.5)).flex_none().child(selection_checkbox(
                             is_selected,

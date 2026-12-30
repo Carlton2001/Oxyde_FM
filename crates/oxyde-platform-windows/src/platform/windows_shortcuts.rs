@@ -72,6 +72,59 @@ pub(super) fn get_shortcut_info(path: &std::path::Path) -> Option<crate::models:
     }
 }
 
+/// What a shortcut opens.
+pub(super) struct Link {
+    /// Its file or folder, environment variables expanded; None when it names none.
+    pub target: Option<std::path::PathBuf>,
+    pub arguments: String,
+    /// It starts an application of the Apps folder, a packaged one having no file.
+    pub application: bool,
+}
+
+/// Reads the shortcut at `path`. Blocking.
+pub(super) fn link(path: &std::path::Path) -> Option<Link> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::{Interface, PCWSTR};
+    use windows::Win32::System::Com::{
+        CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
+    };
+    use windows::Win32::UI::Shell::{
+        FOLDERID_AppsFolder, ILFree, ILIsParent, IShellLinkW, SHGetKnownFolderIDList, ShellLink,
+    };
+    let _com = super::windows_com::ComApartment::sta().ok()?;
+    let wide = crate::utils::path_text::hstring(path).ok()?;
+    let mut file_name = vec![0u16; 32768];
+    let mut arguments = vec![0u16; 32768];
+    let text = |found: &[u16]| {
+        let end = found.iter().position(|unit| *unit == 0).unwrap_or(0);
+        std::ffi::OsString::from_wide(&found[..end])
+    };
+    // SAFETY: COM calls in this apartment, on buffers that outlive them; the item lists
+    // are freed once compared.
+    let application = unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let file: IPersistFile = link.cast().ok()?;
+        file.Load(PCWSTR(wide.as_ptr()), STGM_READ).ok()?;
+        // A shortcut to no file answers with an empty path, or an error.
+        let _ = link.GetPath(&mut file_name, &mut Default::default(), 0);
+        link.GetArguments(&mut arguments).ok()?;
+        let applications = SHGetKnownFolderIDList(&FOLDERID_AppsFolder, 0, None).ok()?;
+        let item = link.GetIDList().ok();
+        let found = item.is_some_and(|item| ILIsParent(applications, item, true).as_bool());
+        if let Some(item) = item {
+            ILFree(Some(item));
+        }
+        ILFree(Some(applications));
+        found
+    };
+    let target = text(&file_name);
+    Some(Link {
+        target: (!target.is_empty()).then(|| target.into()),
+        arguments: text(&arguments).to_string_lossy().into_owned(),
+        application,
+    })
+}
+
 /// The largest shortcut copied for a shortcut to a shortcut.
 const MAX_SHORTCUT: u64 = 1024 * 1024;
 

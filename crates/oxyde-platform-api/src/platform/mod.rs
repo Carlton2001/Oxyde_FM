@@ -32,7 +32,8 @@ pub use file_clipboard::FileClipboard;
 pub use link_target::{LinkTarget, NewLinkContent};
 pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use programs::{
-    undisguised, Launch, Program, ProgramKind, ProgramStamp, ProgramTerminal, RunBlock, RunError,
+    undisguised, DropOnFile, FileSlot, Launch, Program, ProgramKind, ProgramStamp, ProgramTerminal,
+    RunBlock, RunError,
 };
 pub use quick_access::QuickAccess;
 pub use remote::{PasswordSave, RemoteAnswer, RemoteError, RemoteLocation, RemotePrompt};
@@ -1908,17 +1909,32 @@ pub trait Platform: Send + Sync {
     fn program_at(&self, _path: &str) -> Option<Program> {
         None
     }
-    /// Runs the program asked about, in a terminal that then waits for Enter after
-    /// `closing_prompt` when `terminal` is set. Waits a moment for one that fails at once.
+    /// Runs the program asked about, with `files` it was given, in a terminal that then
+    /// waits for Enter after `closing_prompt` when `terminal` is set. Waits a moment for
+    /// one that fails at once.
     fn run_program(
         &self,
         _path: &str,
         _program: &Program,
+        _files: &[String],
         _terminal: bool,
         _closing_prompt: &str,
     ) -> Result<(), RunError> {
         Err(RunError::Other(
             "Programs cannot be run on this system".into(),
+        ))
+    }
+    /// What dropping files on the file at `path` does; None for one that takes none. Reads
+    /// the file and asks the system, as long as its mount takes to answer: keep it off the
+    /// UI thread.
+    fn drop_on_file(&self, _path: &str) -> Option<DropOnFile> {
+        None
+    }
+    /// Hands `files` to the file at `path` as the system's own drop does, for a
+    /// `DropOnFile::Shell`. Blocks as long as the system shows a question or an error.
+    fn drop_on_shell_file(&self, _path: &str, _files: &[String]) -> Result<(), RunError> {
+        Err(RunError::Other(
+            "Files cannot be dropped on a program on this system".into(),
         ))
     }
     /// Shows a text program in an application, without running it.

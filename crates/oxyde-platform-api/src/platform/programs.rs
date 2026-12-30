@@ -52,10 +52,60 @@ pub struct Launch {
     pub name: String,
     /// The program and its arguments, field codes replaced.
     pub arguments: Vec<OsString>,
+    /// Where its command takes files; None when it takes none.
+    pub files: Option<FileSlot>,
     /// The working folder it asks for.
     pub folder: Option<String>,
     /// The entry does not start without it.
     pub try_exec: Option<String>,
+}
+
+/// Where the command of a desktop entry takes the files it is given (`%f` `%F` `%u` `%U`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileSlot {
+    /// Where in `arguments` they go.
+    pub at: usize,
+    /// `%F` and `%U` take every file at once; `%f` and `%u` one, a run for each.
+    pub all: bool,
+    /// The argument at `at` is what its word leaves without a file, and gives way to it.
+    pub replaces: bool,
+    /// What surrounds the file in its argument, as in `--open=%f`.
+    pub before: OsString,
+    pub after: OsString,
+    /// The code as written, shown in the command.
+    pub code: char,
+}
+
+impl Launch {
+    /// The program and its arguments given `files`, one for `%f` and `%u`.
+    pub fn with_files(&self, files: &[OsString]) -> Vec<OsString> {
+        let mut arguments = self.arguments.clone();
+        let Some(slot) = &self.files else {
+            return arguments;
+        };
+        if slot.replaces {
+            arguments.remove(slot.at);
+        }
+        let filled = files.iter().map(|file| {
+            let mut argument = slot.before.clone();
+            argument.push(file);
+            argument.push(&slot.after);
+            argument
+        });
+        arguments.splice(slot.at..slot.at, filled);
+        arguments
+    }
+}
+
+/// What files dropped on a file do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DropOnFile {
+    /// Oxyde runs the program with them, after the question it asks to run it.
+    Program(Box<Program>),
+    /// The system hands them to it without a question, as Explorer.
+    Shell,
+    /// A shortcut to this folder or archive, which receives them as it would.
+    Folder(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +146,8 @@ pub enum RunError {
     MissingProgram(String),
     /// No application can show it.
     NoViewer,
+    /// A batch would be given this name, which `cmd` reads as more than a name.
+    UnsafeName(String),
     Other(String),
 }
 

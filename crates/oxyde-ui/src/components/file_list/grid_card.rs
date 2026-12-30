@@ -1,6 +1,8 @@
 use super::card_body::{self, CardBody};
 use super::presentation::{action_target_border, selection_checkbox};
-use crate::app::{FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp};
+use crate::app::{
+    may_take_files, FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp, ProgramDropExt,
+};
 use crate::components::tooltip::hover::SharedTooltipExt;
 use crate::components::tooltip::Tooltip;
 use crate::scale::rem_pixels;
@@ -37,6 +39,7 @@ pub(super) struct GridCardParams<'a> {
     pub(super) search_results: bool,
     /// The pane lists the trash: a drag from it moves items out instead of copying.
     pub(super) trash_panel: bool,
+    pub(super) programs: &'a crate::app::ProgramRows,
     pub(super) show_grid_thumbnails: bool,
     pub(super) use_system_icons: bool,
     pub(super) show_checkboxes: bool,
@@ -70,6 +73,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         show_media_previews,
         search_results,
         trash_panel,
+        programs,
         show_grid_thumbnails,
         use_system_icons,
         show_checkboxes,
@@ -77,6 +81,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         expanded,
     } = params;
     let grid = matches!(layout, CardLayout::Grid(_));
+    let label = SharedString::from(name.clone());
     let pane_fill = if active {
         theme.active_background
     } else {
@@ -119,7 +124,9 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         .rounded_md()
         .border(CARD_BORDER)
         .border_color(border)
-        .bg(if is_selected {
+        .bg(if programs.is_over(&path) {
+            theme.drag_hover
+        } else if is_selected {
             theme.selected
         } else {
             pane_fill
@@ -245,7 +252,9 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         expanded,
         border,
         // A hovered card's fill replaces its own; the overlay lays it over the pane's.
-        fill: if is_selected {
+        fill: if programs.is_over(&path) {
+            theme.drag_hover
+        } else if is_selected {
             theme.selected
         } else if expanded {
             theme.hover
@@ -285,6 +294,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                     });
                 }
             });
+    } else if !trash_panel && may_take_files(file) {
+        card = card.program_drop(h.clone(), path.clone(), label, programs.takes(&path));
     }
     card.when(grid && show_checkboxes, |d| {
         d.child(

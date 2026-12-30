@@ -175,6 +175,7 @@ pub(super) fn render_grid_file_list(
             let folder_subdirectory_flags = folder_subdirectory_flags.clone();
             let hovered_card = hovered_card.clone();
             let cloud_badges = view.cloud_badge_snapshot();
+            let programs = view.program_rows();
             let result_folders = tab.result_folders();
             move |range: std::ops::Range<usize>, cx: &mut App| {
                 range
@@ -263,6 +264,7 @@ pub(super) fn render_grid_file_list(
                                         show_media_previews,
                                         search_results,
                                         trash_panel,
+                                        programs: &programs,
                                         show_grid_thumbnails,
                                         use_system_icons,
                                         show_checkboxes,

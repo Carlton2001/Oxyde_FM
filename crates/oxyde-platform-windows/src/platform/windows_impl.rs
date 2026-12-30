@@ -234,6 +234,12 @@ impl Platform for WindowsPlatform {
     fn open_terminal(&self, path: &str) -> Result<(), String> {
         super::windows_terminal::open(path)
     }
+    fn drop_on_file(&self, path: &str) -> Option<super::DropOnFile> {
+        super::windows_drop_on_file::probe(path)
+    }
+    fn drop_on_shell_file(&self, path: &str, files: &[String]) -> Result<(), super::RunError> {
+        super::windows_drop_on_file::drop_files(path, files)
+    }
     fn offers_open_with(&self) -> bool {
         true
     }

@@ -1,6 +1,6 @@
 # Running programs
 
-On Linux `xdg-open` runs no program, so Oxyde asks before running one. Windows runs its programs by opening them: nothing differs there. Entry points: `app/run_program.rs`, `components/run_program_dialog.rs`, `crates/oxyde-platform-linux/src/platform/linux_programs.rs`.
+On Linux `xdg-open` runs no program, so Oxyde asks before running one. Windows runs its programs by opening them: only [drops](#files-dropped-on-a-program) differ from a file there. Entry points: `app/run_program.rs`, `components/run_program_dialog.rs`, `crates/oxyde-platform-linux/src/platform/linux_programs.rs`.
 
 ## What is a program
 
@@ -32,6 +32,25 @@ The content decides, so that documents keep opening where every file has the exe
 
 - Allowing gives it to the owner only, on the held file, once checked to be the one asked about (`ProgramStamp`).
 - On a `noexec` volume, on a read-only one lacking the bit, or when the user may not run the file, the dialog says why and offers no run.
+
+## Files dropped on a program
+
+Files and folders dropped on the name column of a list row, or on a card, are opened with that file (`app/drag/programs.rs`). Only the file the pointer is really on takes them. Oxyde's ghost names it, the row highlights, and Ctrl and Shift change nothing. The rest of the row stays the folder shown. A release starts the program named and no other: where a refresh or a scroll has put something else under the pointer, nothing is done.
+
+- What a file takes is read off the UI thread as the drag passes over it, once per drag and one folder's file at a time, so that a silent mount keeps one thread waiting. Archives Oxyde writes and disk images keep their own drop; cloud placeholders, archive members, the trash and phones are not read.
+- A program takes real files only, from Oxyde or another application. Not from the trash, the secondary button, a source of streams or the file chooser. The source never loses its files.
+- It is never a target of a drag that carries it. In the folder dragged from, the pointer must also travel a few pixels, so that a slip on a press starts nothing.
+- Linux asks the question above, which says what the program receives. Binaries, AppImages and scripts that already have the execute bit take files, and desktop entries with `%f` `%F` `%u` `%U`: a drop allows nothing. The paths are the arguments; `%f` and `%u` start the entry once for each.
+
+### Windows
+
+Windows asks nothing, as Explorer (`windows_drop_on_file.rs`).
+
+- Only what runs takes a drop: `.exe` `.com` `.bat` `.cmd` `.scr` `.pif`, the scripts of Windows Script Host (`.js` `.jse` `.vbs` `.vbe` `.wsf` `.wsh`) where the Shell offers it, and shortcuts to these or to an application of the Apps folder. Other files have a drop handler too, and are left alone: a library moves what it is given.
+- The Shell's drop handler of the file gets the items, to copy or link and never to move. It quotes their paths, asks for elevation and reports a command line over 32,767 characters.
+- The program starts in the folder of the dropped files, or in the one its shortcut names. A batch too: the Shell's drop cannot give it its own folder.
+- The Shell quotes a path that has a space and no other. A drop on a batch, or on a shortcut to a batch or to `cmd.exe`, is refused with a notice when a path holds `&` or `^` and no space, or when the line holds two `%`. PowerShell takes a drop only where `-File` names a script. A shortcut expands `%VARIABLE%` in the names it is given.
+- A shortcut to a folder or to an archive receives the items by Oxyde's own operations.
 
 ## How a program runs
 

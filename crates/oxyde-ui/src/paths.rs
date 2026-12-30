@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 /// extended-length prefix, trailing separators and case, except inside a WSL
 /// distribution, whose Linux names keep their case; elsewhere paths compare by
 /// component, so only a trailing separator differs.
-fn comparable(path: &Path) -> PathBuf {
+pub(crate) fn comparable(path: &Path) -> PathBuf {
     #[cfg(target_os = "windows")]
     {
         let mut text = path.to_string_lossy().replace('/', "\\");

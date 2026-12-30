@@ -124,7 +124,7 @@ fn a_script_runs_in_its_folder_once_allowed_for_its_owner() {
     );
     let program = probe(&path).unwrap();
     assert!(program.needs_permission);
-    run(&path, &program, false, "").unwrap();
+    run(&path, &program, &[], false, "").unwrap();
     assert_eq!(mode(&path), 0o740);
     let out = written(&folder.path().join("out"));
     let mut lines = out.lines();
@@ -141,7 +141,7 @@ fn a_file_swapped_after_the_question_is_neither_allowed_nor_run() {
     let other = file(folder.path(), "other", b"#!/bin/sh\ntouch ran\n", 0o644);
     std::fs::remove_file(&path).unwrap();
     std::os::unix::fs::symlink(&other, &path).unwrap();
-    assert_eq!(run(&path, &program, false, ""), Err(RunError::Changed));
+    assert_eq!(run(&path, &program, &[], false, ""), Err(RunError::Changed));
     assert_eq!(mode(&other), 0o644);
 }
 
@@ -151,7 +151,7 @@ fn what_keeps_a_program_from_starting_is_told() {
     let error = |name: &str, content: &[u8]| {
         let path = file(folder.path(), name, content, 0o755);
         let program = probe(&path).unwrap();
-        run(&path, &program, false, "").unwrap_err()
+        run(&path, &program, &[], false, "").unwrap_err()
     };
     assert_eq!(
         error("lost", b"#!/nonexistent/python\n"),
@@ -213,7 +213,7 @@ fn a_desktop_entry_tells_and_runs_its_command() {
         program.launch.as_ref().unwrap().arguments,
         ["/usr/bin/touch".into(), out.clone().into_os_string()]
     );
-    run(&path, &program, false, "").unwrap();
+    run(&path, &program, &[], false, "").unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !out.exists() {
         assert!(Instant::now() < deadline);
@@ -228,7 +228,7 @@ fn a_desktop_entry_tells_and_runs_its_command() {
     let program = probe(&missing).unwrap();
     assert_eq!(program.terminal, ProgramTerminal::Required);
     assert_eq!(
-        run(&missing, &program, true, ""),
+        run(&missing, &program, &[], true, ""),
         Err(RunError::MissingProgram("oxyde-no-such-program".into()))
     );
     let tried = entry(
@@ -237,7 +237,7 @@ fn a_desktop_entry_tells_and_runs_its_command() {
     );
     let program: Program = probe(&tried).unwrap();
     assert_eq!(
-        run(&tried, &program, false, ""),
+        run(&tried, &program, &[], false, ""),
         Err(RunError::MissingProgram("/nonexistent/tool".into()))
     );
 }
@@ -384,7 +384,7 @@ fn an_entry_for_the_session_bus_runs_the_command_that_is_shown() {
     );
     let path = desktop_entry(folder.path(), "org.example.Oxyde.desktop", text.as_bytes());
     let program = probe(&path).unwrap();
-    run(&path, &program, false, "").unwrap();
+    run(&path, &program, &[], false, "").unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !marker.exists() {
         assert!(Instant::now() < deadline, "Exec was not run");
@@ -407,7 +407,7 @@ fn a_file_rewritten_with_its_size_and_date_kept_is_not_run() {
         .unwrap()
         .set_modified(date)
         .unwrap();
-    assert_eq!(run(&path, &program, false, ""), Err(RunError::Changed));
+    assert_eq!(run(&path, &program, &[], false, ""), Err(RunError::Changed));
 }
 
 #[test]
@@ -439,7 +439,10 @@ fn a_file_the_kernel_refuses_is_not_handed_to_the_terminal_s_shell() {
     foreign[18..20].copy_from_slice(&0xfffe_u16.to_le_bytes());
     let path = file(folder.path(), "foreign", &foreign, 0o755);
     let program = probe(&path).unwrap();
-    assert_eq!(run(&path, &program, true, ""), Err(RunError::WrongFormat));
+    assert_eq!(
+        run(&path, &program, &[], true, ""),
+        Err(RunError::WrongFormat)
+    );
 }
 
 /// `xdg-open` starts a desktop entry on Xfce, whoever asks it to open one.
@@ -492,4 +495,116 @@ fn xdg_open_is_never_given_a_desktop_entry() {
     }
     assert!(child.output().unwrap().status.success());
     assert_eq!(written(&log), format!("{}\n", notes.display()));
+}
+
+#[test]
+fn an_entry_takes_files_where_its_command_names_them() {
+    let given = |exec: &str, files: &[&str]| {
+        let text = format!("[Desktop Entry]\nType=Application\nName=a\nExec={exec}\n");
+        let (launch, _) = launcher::read(&text, Path::new("/a.desktop")).unwrap();
+        let files: Vec<OsString> = files.iter().map(OsString::from).collect();
+        let takes = launch.files.as_ref().map(|slot| slot.all);
+        (takes, launch.with_files(&files))
+    };
+    let arguments = |list: &[&str]| list.iter().map(OsString::from).collect::<Vec<_>>();
+    assert_eq!(
+        given("run %F --end", &["/a b", "/c"]),
+        (Some(true), arguments(&["run", "/a b", "/c", "--end"]))
+    );
+    assert_eq!(
+        given("run -x %U", &["/a"]),
+        (Some(true), arguments(&["run", "-x", "/a"]))
+    );
+    assert_eq!(
+        given("run --open=%f -v", &["/100% sure"]),
+        (Some(false), arguments(&["run", "--open=/100% sure", "-v"]))
+    );
+    assert_eq!(
+        given("run %u %F", &["/a"]),
+        (Some(false), arguments(&["run", "/a"]))
+    );
+    // No code, a list within an argument, a file in place of the program: no file.
+    for exec in ["run -x", "run --list=%F", "%f run"] {
+        assert_eq!(given(exec, &["/a"]).0, None, "{exec}");
+    }
+}
+
+#[test]
+fn files_are_given_to_a_script_and_to_an_entry_as_they_are_named() {
+    let folder = folder();
+    let dir = folder.path();
+    let names = ["-a b", "it's \"q\" $HOME & ^ %f.txt", "é à ç", "new\tline"];
+    let files: Vec<PathBuf> = names.iter().map(|name| dir.join(name)).collect();
+    let lines = |out: &str, count: usize| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let text = std::fs::read_to_string(dir.join(out)).unwrap_or_default();
+            let mut lines: Vec<PathBuf> = text.lines().map(PathBuf::from).collect();
+            if lines.len() == count {
+                lines.sort();
+                return lines;
+            }
+            assert!(Instant::now() < deadline, "{out}: {text:?}");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let mut expected = files.clone();
+    expected.sort();
+    let run_with = |path: &Path| {
+        run(path, &probe(path).unwrap(), &files, false, "").unwrap();
+    };
+
+    run_with(&file(
+        dir,
+        "all.sh",
+        b"#!/bin/sh\nprintf '%s\\n' \"$@\" > script\n",
+        0o755,
+    ));
+    assert_eq!(lines("script", files.len()), expected);
+
+    // One line for each file a run receives, then the number it received.
+    let tool = file(
+        dir,
+        "tool",
+        b"#!/bin/sh\nout=$1\nshift\nfor f; do printf '%s\\n' \"$f\" >> $out; done\n\
+          echo $# >> $out.runs\n",
+        0o755,
+    );
+    for (code, runs) in [("%F", 1), ("%f", files.len())] {
+        let out = format!("entry{runs}");
+        let text = format!(
+            "[Desktop Entry]\nType=Application\nPath={}\nExec={} {out} {code}\n",
+            dir.display(),
+            tool.display()
+        );
+        run_with(&desktop_entry(
+            dir,
+            &format!("{out}.desktop"),
+            text.as_bytes(),
+        ));
+        assert_eq!(lines(&out, files.len()), expected);
+        assert_eq!(lines(&format!("{out}.runs"), runs).len(), runs);
+    }
+}
+
+#[test]
+fn only_a_program_that_takes_files_receives_a_drop() {
+    let folder = folder();
+    let dir = folder.path();
+    let takes = |path: &Path| super::drop_on(path).is_some();
+    assert!(takes(&file(dir, "tool", &executable(), 0o755)));
+    assert!(takes(&file(dir, "run", b"#!/bin/sh\n", 0o755)));
+    // Dropping on a program is no way to give it the permission to run.
+    assert!(!takes(&file(dir, "new", b"#!/bin/sh\n", 0o644)));
+    let mut appimage = executable();
+    appimage[8..11].copy_from_slice(b"AI\x02");
+    assert!(!takes(&file(dir, "New.AppImage", &appimage, 0o644)));
+    assert!(takes(&file(dir, "Ready.AppImage", &appimage, 0o755)));
+    assert!(!takes(&file(dir, "notes.txt", b"notes\n", 0o755)));
+    let entry = |name: &str, exec: &str| {
+        let text = format!("[Desktop Entry]\nType=Application\nExec={exec}\n");
+        desktop_entry(dir, name, text.as_bytes())
+    };
+    assert!(takes(&entry("files.desktop", "true %U")));
+    assert!(!takes(&entry("none.desktop", "true")));
 }

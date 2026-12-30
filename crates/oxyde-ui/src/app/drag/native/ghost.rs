@@ -45,8 +45,9 @@ struct Ghost {
 /// What the ghost shows besides its items.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Shown {
-    /// The drag's copy, new tab, unavailable, link, secondary and Ctrl+Shift states.
-    Files(bool, bool, bool, bool, bool, bool),
+    /// The drag's copy, new tab, unavailable, link, secondary and Ctrl+Shift states, and
+    /// the program it is over, told apart by its name's hash.
+    Files(bool, bool, bool, bool, bool, bool, u64),
     /// What releasing the tab would do, outside its window.
     Tab(Option<OutsideTabDrop>),
 }
@@ -71,6 +72,11 @@ pub(super) fn shown(app: &OxydeApp) -> Shown {
         native.is_some_and(|session| session.effect == FileDropEffect::Link),
         app.drag_secondary,
         native.is_none() && app.drag_modifier_link,
+        app.dragged_program().map_or(0, |name| {
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            std::hash::Hash::hash(name, &mut hasher);
+            std::hash::Hasher::finish(&hasher)
+        }),
     )
 }
 
@@ -80,7 +86,7 @@ impl Ghost {
         match self.content {
             Content::Tab { .. } => Shown::Tab(app.and_then(|app| app.read(cx).tab_drag_action)),
             Content::Files { .. } => app.map_or(
-                Shown::Files(false, false, true, false, false, false),
+                Shown::Files(false, false, true, false, false, false, 0),
                 |app| shown(app.read(cx)),
             ),
         }
@@ -371,9 +377,14 @@ impl Render for Ghost {
         self.shown = Some(shown);
         let content = match &self.content {
             Content::Files { paths, is_dir } => {
-                let Shown::Files(copy, new_tab, unavailable, link, secondary, keys) = shown else {
+                let Shown::Files(copy, new_tab, unavailable, link, secondary, keys, _) = shown
+                else {
                     unreachable!("a files ghost shows the state of files")
                 };
+                let program = self
+                    .app
+                    .upgrade()
+                    .and_then(|app| app.read(cx).dragged_program().map(str::to_owned));
                 super::super::ghost_content(
                     paths,
                     *is_dir,
@@ -383,6 +394,7 @@ impl Render for Ghost {
                     link,
                     secondary,
                     Some(keys),
+                    program,
                     cx,
                 )
                 .font_weight(FontWeight::NORMAL)

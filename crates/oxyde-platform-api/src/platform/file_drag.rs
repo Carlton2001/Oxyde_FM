@@ -34,6 +34,8 @@ pub struct NativeFileDrop {
     /// At Drop only, for files the source provides as streams instead of paths:
     /// `paths` then name them in a staging folder that does not exist yet.
     pub streamed: Option<StreamedFiles>,
+    /// The source provides streams: before the drop, `paths` name no file.
+    pub virtual_files: bool,
 }
 
 /// Files another application holds only as streams (an Explorer ZIP folder,

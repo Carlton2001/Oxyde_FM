@@ -68,6 +68,7 @@ pub(crate) use drag::external::FileDropTargetExt;
 #[cfg(target_os = "windows")]
 pub(crate) use drag::native::close as close_file_drag;
 pub(crate) use drag::outgoing::resolver as outgoing_drag;
+pub(crate) use drag::programs::{may_take_files, ProgramDropExt, ProgramRows};
 pub(crate) use drag::SECONDARY_DRAG;
 mod dialog_windows;
 pub(crate) use dialog_windows::close_dialog_windows;
@@ -488,6 +489,8 @@ pub struct OxydeApp {
     pub(crate) drag_new_tab: bool,
     pub(crate) file_drag_origin: Option<(String, String)>,
     external_drop: drag::external::ExternalDropState,
+    /// What the drag in progress does over the files of the lists.
+    program_drop: drag::programs::ProgramDrop,
     #[cfg(target_os = "windows")]
     file_drag_session: Option<drag::native::Outgoing>,
     /// The tab being dragged, as its ghost shows it, with where the pointer holds it.
@@ -952,6 +955,7 @@ impl OxydeApp {
             drag_new_tab: false,
             file_drag_origin: None,
             external_drop: Default::default(),
+            program_drop: Default::default(),
             #[cfg(target_os = "windows")]
             file_drag_session: None,
             #[cfg(target_os = "windows")]

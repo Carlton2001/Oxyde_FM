@@ -1218,11 +1218,19 @@ impl Platform for LinuxPlatform {
         &self,
         path: &str,
         program: &super::Program,
+        files: &[String],
         terminal: bool,
         closing_prompt: &str,
     ) -> Result<(), super::RunError> {
         let path = crate::utils::path_text::decode(path);
-        super::linux_programs::run(&path, program, terminal, closing_prompt)
+        let files: Vec<_> = files
+            .iter()
+            .map(|file| crate::utils::path_text::decode(file))
+            .collect();
+        super::linux_programs::run(&path, program, &files, terminal, closing_prompt)
+    }
+    fn drop_on_file(&self, path: &str) -> Option<super::DropOnFile> {
+        super::linux_programs::drop_on(&crate::utils::path_text::decode(path))
     }
     fn show_program(&self, path: &str, program: &super::Program) -> Result<(), super::RunError> {
         super::linux_programs::show(path, program)

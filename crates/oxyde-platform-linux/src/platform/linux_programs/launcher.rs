@@ -1,7 +1,7 @@
 //! A desktop entry that starts an application, and its `Exec` line as the Desktop Entry
 //! specification reads it. Oxyde starts what it read and showed, never another reading.
 use super::super::linux_templates::desktop_entries::{languages, unescape};
-use crate::platform::Launch;
+use crate::platform::{FileSlot, Launch};
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::Path;
@@ -26,7 +26,7 @@ pub(super) fn read(text: &str, location: &Path) -> Option<(Launch, bool)> {
         .find_map(|language| value(&format!("Name[{language}]")))
         .or_else(|| value("Name"))
         .unwrap_or_default();
-    let arguments = match value("Exec") {
+    let (arguments, files) = match value("Exec") {
         Some(exec) => arguments(exec, name, value("Icon"), location)?,
         // Only the session bus can start it: the command that asks it to is shown and run.
         None => {
@@ -34,12 +34,14 @@ pub(super) fn read(text: &str, location: &Path) -> Option<(Launch, bool)> {
             if !is_true("DBusActivatable") || !is_bus_name(stem) {
                 return None;
             }
-            ["gapplication", "launch", stem].map(OsString::from).into()
+            let command = ["gapplication", "launch", stem].map(OsString::from);
+            (command.into(), None)
         }
     };
     let launch = Launch {
         name: name.to_owned(),
         arguments,
+        files,
         folder: value("Path").map(str::to_owned),
         try_exec: value("TryExec").map(str::to_owned),
     };
@@ -92,14 +94,15 @@ fn is_bus_name(name: &str) -> bool {
 }
 
 /// The program and arguments of `exec`, opening no file, for the entry of that `name` and
-/// `icon` at `location`. None when the line does not parse.
+/// `icon` at `location`, and where its files go. None when the line does not parse.
 pub(super) fn arguments(
     exec: &str,
     name: &str,
     icon: Option<&str>,
     location: &Path,
-) -> Option<Vec<OsString>> {
+) -> Option<(Vec<OsString>, Option<FileSlot>)> {
     let mut arguments = Vec::new();
+    let mut files = None;
     for word in split(exec)? {
         if word == "%i" {
             if let Some(icon) = icon {
@@ -110,6 +113,8 @@ pub(super) fn arguments(
         }
         let mut expanded = OsString::new();
         let mut code = false;
+        // What comes before a file code in this word, and the code.
+        let mut file = None;
         let mut chars = word.chars();
         let mut plain = [0; 4];
         while let Some(c) = chars.next() {
@@ -121,16 +126,45 @@ pub(super) fn arguments(
                 '%' => expanded.push("%"),
                 'c' => expanded.push(name),
                 'k' => expanded.push(location),
+                // The first file code takes the files; the specification allows one.
+                found @ ('f' | 'F' | 'u' | 'U') => {
+                    code = true;
+                    if files.is_none() && file.is_none() {
+                        file = Some((std::mem::take(&mut expanded), found));
+                    }
+                }
                 // No file is given; unknown and deprecated codes are removed, as GLib does.
                 _ => code = true,
             }
         }
+        let slot = file.map(|(before, code)| {
+            let after = expanded.clone();
+            expanded = before.clone();
+            expanded.push(&after);
+            (before, after, code)
+        });
+        let at = arguments.len();
         // An argument made of a code with nothing to stand for goes away.
-        if !(code && expanded.is_empty()) {
+        let kept = !(code && expanded.is_empty());
+        if kept {
             arguments.push(expanded);
         }
+        if let Some((before, after, code)) = slot {
+            let all = matches!(code, 'F' | 'U');
+            // Nothing takes the place of the program, and a list is an argument of its own.
+            if at > 0 && (!all || !kept) {
+                files = Some(FileSlot {
+                    at,
+                    all,
+                    replaces: kept,
+                    before,
+                    after,
+                    code,
+                });
+            }
+        }
     }
-    (!arguments.is_empty()).then_some(arguments)
+    (!arguments.is_empty()).then_some((arguments, files))
 }
 
 /// Splits `line` into words as GLib's shell parser does, which the specification's double

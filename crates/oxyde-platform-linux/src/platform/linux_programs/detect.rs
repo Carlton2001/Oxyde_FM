@@ -41,20 +41,25 @@ pub(super) fn may_execute(path: &Path) -> bool {
 }
 
 /// The program at `path`, read on a thread of its own that a silent network mount may
-/// keep. GVfs locations and the trash hold none, as they hold none to run.
+/// keep.
 pub(in crate::platform) fn program_at(path: &Path) -> Option<Program> {
-    if super::super::linux_gio::fuse_root().is_some_and(|root| path.starts_with(root)) {
-        return None;
-    }
     let path = path.to_path_buf();
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let found = (!super::super::linux_trash::inside_trash(&path))
-            .then(|| probe(&path))
-            .flatten();
-        let _ = sender.send(found);
+        let _ = sender.send(read_at(&path));
     });
     receiver.recv_timeout(DEADLINE).ok()?
+}
+
+/// The program at `path`, however long its mount takes to answer. GVfs locations and the
+/// trash hold none, as they hold none to run.
+pub(super) fn read_at(path: &Path) -> Option<Program> {
+    if super::super::linux_gio::fuse_root().is_some_and(|root| path.starts_with(root))
+        || super::super::linux_trash::inside_trash(path)
+    {
+        return None;
+    }
+    probe(path)
 }
 
 pub(super) fn probe(path: &Path) -> Option<Program> {

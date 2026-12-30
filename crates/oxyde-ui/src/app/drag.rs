@@ -14,6 +14,7 @@ pub(super) use icon::open_tab as wayland_tab_icon;
 pub(super) mod native;
 pub(crate) mod outgoing;
 mod popup;
+pub(super) mod programs;
 mod tree;
 pub(super) mod volumes;
 pub(crate) use menu::PendingDrop;
@@ -116,6 +117,7 @@ impl FileDragPreview {
         app_handle.update(cx, |app, cx| {
             // Modifier events follow the focus path, including with a stationary pointer.
             window.focus(&app.focus_handle, cx);
+            app.begin_program_drag(window.mouse_position(), &paths);
             app.sync_pointer_modifiers(window.modifiers(), cx);
             // A completed drag must never become a filename rename click.
             app.suppress_item_selection_click = true;
@@ -175,6 +177,9 @@ fn drag_op_pill(key_hint: &str, label: &str, active: bool, theme: &OxydeTheme) -
         .when(active, |pill| pill.bg(theme.selected))
         .child(
             div()
+                // A program's name can be as long as a file's.
+                .max_w(rems(22.0))
+                .truncate()
                 .text_color(if active {
                     theme.accent
                 } else {
@@ -203,6 +208,11 @@ impl Render for FileDragPreview {
         let refused = self.app_handle.read(cx).drag_target_refused;
         let secondary = self.app_handle.read(cx).drag_secondary;
         let link = self.app_handle.read(cx).drag_modifier_link;
+        let program = self
+            .app_handle
+            .read(cx)
+            .dragged_program()
+            .map(str::to_owned);
         #[cfg(target_os = "windows")]
         if native::has_ghost(cx) {
             return div().into_any_element();
@@ -224,6 +234,7 @@ impl Render for FileDragPreview {
                     false,
                     secondary,
                     Some(link),
+                    program,
                     cx,
                 )
                 .absolute()
@@ -345,8 +356,18 @@ fn ghost_content(
     secondary: bool,
     // Whether Ctrl+Shift asks for links; None where the keys cannot ask for them.
     link_keys: Option<bool>,
+    // The program a release would open the files with, which is then all it does.
+    program: Option<String>,
     cx: &mut App,
 ) -> Div {
+    if let Some(name) = program {
+        let theme = *cx.theme();
+        let mut args = FluentArgs::new();
+        args.set("name", crate::platform::undisguised(&name));
+        let label = cx.i18n().text_with_args(Message::DragOpenWith, &args);
+        return files_ghost(paths, single_is_dir, cx)
+            .child(ghost_actions().child(drag_op_pill("", &label, true, &theme)));
+    }
     // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
     // shows that alone: the keys choose between copy and move only.
     let link = link && !unavailable;
@@ -470,6 +491,9 @@ impl OxydeApp {
         self.drag_secondary = false;
         self.drag_tree_expand = None;
         self.drag_target_refused = false;
+        if self.end_program_drag() {
+            cx.notify();
+        }
         // The next drag, or an external one, must not inherit this source's read-only copy.
         if std::mem::take(&mut self.drag_source_read_only) {
             self.update_drag_copy_mode(cx);

@@ -27,9 +27,11 @@ const UNTRACED: i32 = libc::ENOTRECOVERABLE;
 const IN_TERMINAL: &str = "oxyde_prompt=$1\nshift\ntrap : INT\n\"$@\"\n\
                            printf '\\n%s ' \"$oxyde_prompt\"\nread -r _";
 
+/// Runs `program`, the file at `path`, with `files` it was given.
 pub(in crate::platform) fn run(
     path: &Path,
     program: &Program,
+    files: &[PathBuf],
     terminal: bool,
     closing_prompt: &str,
 ) -> Result<(), RunError> {
@@ -42,16 +44,19 @@ pub(in crate::platform) fn run(
     }
     drop(file);
     let folder = path.parent().unwrap_or(Path::new("/"));
-    let argument = path.as_os_str().to_owned();
+    let arguments = std::iter::once(path)
+        .chain(files.iter().map(PathBuf::as_path))
+        .map(|path| path.as_os_str().to_owned())
+        .collect::<Vec<_>>();
     match program.kind {
         ProgramKind::DesktopEntry => {
             let read = program.launch.as_ref().ok_or(RunError::Changed)?;
-            launch(read, terminal, closing_prompt)
+            launch(read, files, terminal, closing_prompt)
         }
-        _ if terminal => in_terminal(folder, vec![argument], closing_prompt),
+        _ if terminal => in_terminal(folder, arguments, closing_prompt),
         kind => start(
             path,
-            &[argument],
+            &arguments,
             folder,
             &environment::of_program(),
             kind == ProgramKind::AppImage,
@@ -343,8 +348,14 @@ fn find(name: &OsStr, folder: &Path, environment: &Environment) -> Result<PathBu
     found.ok_or_else(|| RunError::MissingProgram(name.to_string_lossy().into_owned()))
 }
 
-/// Starts what a desktop entry says, as it was read and shown.
-fn launch(launch: &Launch, terminal: bool, closing_prompt: &str) -> Result<(), RunError> {
+/// Starts what a desktop entry says, as it was read and shown: once with all of `files`,
+/// or once for each as its command takes them.
+fn launch(
+    launch: &Launch,
+    files: &[PathBuf],
+    terminal: bool,
+    closing_prompt: &str,
+) -> Result<(), RunError> {
     let home = dirs::home_dir().unwrap_or_else(|| PathBuf::from("/"));
     let folder = launch
         .folder
@@ -357,15 +368,26 @@ fn launch(launch: &Launch, terminal: bool, closing_prompt: &str) -> Result<(), R
     if let Some(name) = &launch.try_exec {
         find(OsStr::new(name), &folder, &environment)?;
     }
-    let mut arguments = launch.arguments.clone();
-    let name = arguments.first().ok_or(RunError::Changed)?;
+    let name = launch.arguments.first().ok_or(RunError::Changed)?;
     let program = find(name, &folder, &environment)?;
-    if terminal {
-        arguments[0] = program.into_os_string();
-        return in_terminal(&folder, arguments, closing_prompt);
+    let once = |mut arguments: Vec<OsString>| {
+        if terminal {
+            arguments[0] = program.clone().into_os_string();
+            return in_terminal(&folder, arguments, closing_prompt);
+        }
+        start(&program, &arguments, &folder, &environment, false)
+            .map_err(|error| refused(error, &program))?
+    };
+    if files.is_empty() {
+        return once(launch.arguments.clone());
     }
-    start(&program, &arguments, &folder, &environment, false)
-        .map_err(|error| refused(error, &program))?
+    // A command that takes no file was not offered any.
+    let slot = launch.files.as_ref().ok_or(RunError::Changed)?;
+    let files: Vec<OsString> = files.iter().map(|file| file.into()).collect();
+    for files in files.chunks(if slot.all { files.len() } else { 1 }) {
+        once(launch.with_files(files))?;
+    }
+    Ok(())
 }
 
 /// Shows a script or a desktop entry in an application, which never runs it.

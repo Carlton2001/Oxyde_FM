@@ -1910,6 +1910,7 @@ properties-calculating-size = Calculando el tamaño…
 drag-new-tab = Crear una nueva pestaña
 drag-unavailable = No se puede soltar aquí
 drag-tab-join-window = Mover a esta ventana
+drag-open-with = Abrir con { $name }
 properties-loading = Cargando las propiedades…
 
 storage-unavailable = No se pudo acceder a los datos de Oxyde. En modo portátil, la carpeta data debe permitir la escritura.
@@ -2173,6 +2174,10 @@ run-program-fuse = Esta AppImage necesita FUSE, que no está instalado (suele se
 run-program-no-terminal = No se ha encontrado ningún terminal.
 run-program-missing = No se ha encontrado «{ $value }».
 run-program-no-viewer = Ninguna aplicación puede mostrarlo.
+run-program-receives = Recibe «{ $name }».
+run-program-receives-items = Recibe { $number } elementos.
+run-program-once-each = Se inicia una vez para cada uno.
+run-program-unsafe-name = El intérprete de comandos no tomaría «{ $value }» como un simple nombre. No se ha iniciado nada.
 programs-not-run = { $count ->
     [one] No se ha ejecutado un programa: los programas se ejecutan de uno en uno.
    *[other] No se han ejecutado { $number } programas: los programas se ejecutan de uno en uno.

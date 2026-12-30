@@ -283,7 +283,12 @@ fn receive(
 ) -> FileDropEffect {
     if event.phase == FileDropPhase::Leave {
         window.dispatch_event(FileDropEvent::Exited.to_platform_input(), cx);
-        app.update(cx, |app, _| app.external_drop = Default::default());
+        app.update(cx, |app, cx| {
+            app.external_drop = Default::default();
+            if app.end_program_drag() {
+                cx.notify();
+            }
+        });
         return FileDropEffect::None;
     }
     let scale = window.scale_factor().max(0.1);
@@ -307,6 +312,7 @@ fn receive(
         app.external_drop.secondary = event.secondary;
         if event.phase == FileDropPhase::Enter {
             app.external_drop.submitted = false;
+            app.external_drop.virtual_files = event.virtual_files;
         }
     });
     if event.phase == FileDropPhase::Enter {

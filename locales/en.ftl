@@ -1572,6 +1572,7 @@ properties-calculating-size = Calculating size…
 drag-new-tab = Create a new tab
 drag-unavailable = Drop unavailable
 drag-tab-join-window = Move to this window
+drag-open-with = Open with { $name }
 properties-loading = Loading properties…
 
 storage-unavailable = Could not access Oxyde data. In portable mode, the data folder must be writable.
@@ -1835,6 +1836,10 @@ run-program-fuse = This AppImage needs FUSE, which is not installed (often the l
 run-program-no-terminal = No terminal was found.
 run-program-missing = “{ $value }” was not found.
 run-program-no-viewer = No application can display it.
+run-program-receives = It receives “{ $name }”.
+run-program-receives-items = It receives { $number } items.
+run-program-once-each = It starts once for each of them.
+run-program-unsafe-name = The command interpreter would not take “{ $value }” as a plain name. Nothing was started.
 programs-not-run = { $count ->
     [one] One program was not run: programs run one at a time.
    *[other] { $number } programs were not run: programs run one at a time.

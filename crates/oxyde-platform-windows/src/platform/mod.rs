@@ -36,6 +36,7 @@ mod windows_dib;
 mod windows_disk_images;
 mod windows_download;
 mod windows_drives;
+mod windows_drop_on_file;
 mod windows_eject_holders;
 mod windows_executables;
 mod windows_explorer_browse;

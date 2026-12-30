@@ -129,7 +129,12 @@ impl Render for OxydeApp {
                                 FileDropEvent::Ended if this.dragging_tab.is_some() => {
                                     this.finish_pointer_drag(cx)
                                 }
-                                FileDropEvent::Exited => this.tab_drag_left_window(cx),
+                                FileDropEvent::Exited => {
+                                    this.tab_drag_left_window(cx);
+                                    if this.end_program_drag() {
+                                        cx.notify();
+                                    }
+                                }
                                 _ => {}
                             });
                         });
@@ -185,7 +190,9 @@ impl Render for OxydeApp {
             .on_drag_move::<ExternalPaths>({
                 let h = handle.clone();
                 move |event, _, cx| {
+                    let drag = h.read(cx).external_drag(event.drag(cx));
                     h.update(cx, |app, cx| {
+                        app.external_drag_moved(drag, cx);
                         app.external_drop.effect = crate::platform::FileDropEffect::None;
                         app.external_drop.submitted = false;
                         app.sync_pointer_modifiers(event.event.modifiers, cx);
@@ -194,7 +201,14 @@ impl Render for OxydeApp {
             })
             .on_drag_move::<FileDragData>({
                 let h = handle.clone();
-                move |_, _, cx| h.update(cx, |this, cx| this.set_file_drag_new_tab(false, cx))
+                move |event, _, cx| {
+                    let data = event.drag(cx);
+                    let (paths, trashed) = (data.paths.clone(), data.from_trash);
+                    h.update(cx, |this, cx| {
+                        this.set_file_drag_new_tab(false, cx);
+                        this.drag_moved(&paths, false, trashed, cx);
+                    })
+                }
             })
             .child(
                 canvas(|bounds, _, _| bounds, {
@@ -497,6 +511,8 @@ impl Render for OxydeApp {
         }
 
         root = root.child(deferred(self.render_toasts(_window, cx)));
+        // After the lists, whose listeners it must follow.
+        root = root.child(crate::app::drag::programs::release_guard(handle.clone()));
         crate::components::client_decorations::frame(root, theme.border, _window, cx)
     }
 }

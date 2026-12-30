@@ -89,6 +89,7 @@ impl Target {
             can_move: allowed.0 & DROPEFFECT_MOVE.0 != 0,
             can_link: allowed.0 & DROPEFFECT_LINK.0 != 0,
             streamed,
+            virtual_files: self.listing.borrow().is_some(),
         });
         match effect {
             FileDropEffect::Copy if allowed.0 & DROPEFFECT_COPY.0 != 0 => DROPEFFECT_COPY,

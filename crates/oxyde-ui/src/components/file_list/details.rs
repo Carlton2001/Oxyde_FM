@@ -124,6 +124,7 @@ pub(super) fn render_details_file_list(
     let rename_shake_id = view.rename_shake_id;
     let folder_subdirectory_flags = view.folder_has_subdirs.clone();
     let cloud_badges = view.cloud_badge_snapshot();
+    let programs = view.program_rows();
 
     let mut container = div()
         .on_scroll(|_, window, cx| crate::components::tooltip::hover::dismiss(window, cx))
@@ -231,6 +232,7 @@ pub(super) fn render_details_file_list(
                                 let size_flashes = active_tab.folder_sizes.size_flashes();
                                 let provisional_sizes = active_tab.folder_sizes.provisional_paths();
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
+                                let programs = programs.clone();
                                 move |range, _, cx| {
                                     let folder_subdirectory_flags =
                                         folder_subdirectory_flags.clone();
@@ -329,6 +331,7 @@ pub(super) fn render_details_file_list(
                                                     provisional_size,
                                                     size_flash,
                                                     trash_panel,
+                                                    programs: &programs,
                                                     language,
                                                 },
                                                 cx,

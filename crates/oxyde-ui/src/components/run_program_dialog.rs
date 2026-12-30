@@ -9,7 +9,7 @@ use crate::components::{
 };
 use crate::elements::button::ButtonVariant;
 use crate::format::display_paths;
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
 use crate::platform::{undisguised, ProgramKind, ProgramTerminal, RunBlock};
 use crate::theme::ThemeContext;
 use gpui::prelude::*;
@@ -51,6 +51,14 @@ pub(crate) fn render(
             theme,
         ));
     }
+    let takes_each = program
+        .launch
+        .as_ref()
+        .and_then(|launch| launch.files.as_ref())
+        .is_some_and(|slot| !slot.all);
+    for line in received(&prompt.files, takes_each, i18n) {
+        details.push(confirmation::detail(line, theme));
+    }
     // A launcher's name can lie: it is shown beside what runs, and where.
     if let Some(launch) = &program.launch {
         let valued = |message, value: &str| {
@@ -67,7 +75,13 @@ pub(crate) fn render(
                     div()
                         .min_w_0()
                         .font_family("JetBrains Mono")
-                        .child(shown_command(&launch.arguments)),
+                        // With files, the command names where they go.
+                        .child(shown_command(&match &launch.files {
+                            Some(slot) if !prompt.files.is_empty() => {
+                                launch.with_files(&[format!("%{}", slot.code).into()])
+                            }
+                            _ => launch.arguments.clone(),
+                        })),
                 )
                 .into_any_element(),
         );
@@ -185,3 +199,35 @@ pub(crate) fn render(
         })
         .child(modal)
 }
+
+/// What the question says of the files dropped on the program; `takes_each` for a
+/// command that takes one at a time.
+fn received(files: &[String], takes_each: bool, i18n: &I18n) -> Vec<String> {
+    let mut args = FluentArgs::new();
+    match files {
+        [] => Vec::new(),
+        [file] => {
+            let file = oxyde_core::utils::path_text::decode(file);
+            let name = file.file_name().unwrap_or(file.as_os_str());
+            args.set("name", undisguised(&display(&name.to_string_lossy())));
+            vec![i18n
+                .text_with_args(Message::RunProgramReceives, &args)
+                .to_string()]
+        }
+        files => {
+            let number = crate::format::format_number(files.len() as u64, i18n.language());
+            args.set("number", number);
+            let mut lines = vec![i18n
+                .text_with_args(Message::RunProgramReceivesItems, &args)
+                .to_string()];
+            if takes_each {
+                lines.push(i18n.text(Message::RunProgramOnceEach).to_string());
+            }
+            lines
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "run_program_dialog/tests/received.rs"]
+mod tests;

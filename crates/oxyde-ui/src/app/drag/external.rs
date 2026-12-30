@@ -16,6 +16,8 @@ pub(crate) struct ExternalDropState {
     pub secondary: bool,
     /// Files a source provides as streams, handed over at Drop only.
     pub streamed: Option<crate::platform::StreamedFiles>,
+    /// They exist nowhere until then.
+    pub virtual_files: bool,
     directory_paths: Vec<String>,
     directories: Vec<String>,
     directory_lease: std::rc::Rc<()>,
@@ -32,6 +34,7 @@ impl Default for ExternalDropState {
             submitted: false,
             secondary: false,
             streamed: None,
+            virtual_files: false,
             directory_paths: Vec::new(),
             directories: Vec::new(),
             directory_lease: std::rc::Rc::new(()),
@@ -53,7 +56,7 @@ thread_local! {
     static CONVERTED: RefCell<Converted> = RefCell::default();
 }
 
-fn paths(data: &ExternalPaths) -> Rc<Vec<String>> {
+pub(in crate::app) fn paths(data: &ExternalPaths) -> Rc<Vec<String>> {
     CONVERTED.with_borrow_mut(|cached| {
         let source = data.paths();
         let same = cached.source.len() == source.len()

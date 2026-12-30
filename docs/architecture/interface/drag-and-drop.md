@@ -6,6 +6,8 @@ The ghost shows the name, then the actions, the current one highlighted. The cur
 
 Folders, lists, sidebar entries and tabs share the targets of `app/drag/external.rs`. A drop on empty tab space opens folders. A collapsed tree folder opens when a drag rests on it (`DRAG_TAB_SWITCH_DELAY`, `drag/tree.rs`).
 
+In the lists, [programs take files](../system/programs.md#files-dropped-on-a-program) too.
+
 ## Windows
 
 `Platform::install_file_drop_target` replaces GPUI's receiver to pass modifiers and effects.

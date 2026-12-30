@@ -16,6 +16,8 @@ pub(crate) struct RunProgramPrompt {
     pub(super) id: u64,
     pub(crate) path: String,
     pub(crate) program: Program,
+    /// The files dropped on it, which it receives.
+    pub(crate) files: Vec<String>,
     /// The main window it was opened from.
     pub(super) window: Option<WindowId>,
     pub(crate) cancel: FocusHandle,
@@ -69,7 +71,7 @@ fn sorted_together(paths: Vec<String>, program: impl Fn(&str) -> Option<Program>
 
 /// Whether the menu of `file` gets « Run as a program »: what its name and permissions tell
 /// without reading it, which opening the menu cannot wait for.
-fn may_be_program(file: &FileEntry) -> bool {
+pub(super) fn may_be_program(file: &FileEntry) -> bool {
     let path = oxyde_core::utils::path_text::decode(&file.path);
     let extension = path
         .extension()
@@ -138,6 +140,7 @@ pub(crate) fn run_error_text(error: &RunError, i18n: &I18n) -> String {
         RunError::NoTerminal => Message::RunProgramNoTerminal,
         RunError::MissingProgram(name) => return named(Message::RunProgramMissing, name),
         RunError::NoViewer => Message::RunProgramNoViewer,
+        RunError::UnsafeName(name) => return named(Message::RunProgramUnsafeName, name),
         RunError::Other(text) => return text.clone(),
     };
     i18n.text(message).to_string()
@@ -164,7 +167,7 @@ impl OxydeApp {
                     this.enter_window(window);
                 }
                 match program {
-                    Some(program) => this.ask_run_program(path, program, window, cx),
+                    Some(program) => this.ask_run_program(path, program, Vec::new(), window, cx),
                     None => this.open_external_item(path, cx),
                 }
             });
@@ -291,8 +294,10 @@ impl OxydeApp {
                 }
                 match program {
                     Some(program) => match runs_directly(&program) {
-                        Some(terminal) => this.run_program_now(path, program, terminal, cx),
-                        None => this.ask_run_program(path, program, window, cx),
+                        Some(terminal) => {
+                            this.run_program_now(path, program, Vec::new(), terminal, cx)
+                        }
+                        None => this.ask_run_program(path, program, Vec::new(), window, cx),
                     },
                     None => this.run_failed(&RunError::Changed, cx),
                 }
@@ -301,10 +306,11 @@ impl OxydeApp {
         .detach();
     }
 
-    fn ask_run_program(
+    pub(super) fn ask_run_program(
         &mut self,
         path: String,
         program: Program,
+        files: Vec<String>,
         window: Option<WindowId>,
         cx: &mut Context<Self>,
     ) {
@@ -316,6 +322,7 @@ impl OxydeApp {
             id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             path,
             program,
+            files,
             window,
             cancel: cx.focus_handle(),
             show: cx.focus_handle(),
@@ -332,15 +339,20 @@ impl OxydeApp {
         if let Some(window) = prompt.window {
             self.enter_window(window);
         }
-        let RunProgramPrompt { path, program, .. } = prompt;
+        let RunProgramPrompt {
+            path,
+            program,
+            files,
+            ..
+        } = prompt;
         match answer {
             RunAnswer::Cancel => {}
             RunAnswer::Show => self.show_program(path, program, cx),
             RunAnswer::Run => {
                 let terminal = program.terminal == ProgramTerminal::Required;
-                self.run_program_now(path, program, terminal, cx);
+                self.run_program_now(path, program, files, terminal, cx);
             }
-            RunAnswer::Terminal => self.run_program_now(path, program, true, cx),
+            RunAnswer::Terminal => self.run_program_now(path, program, files, true, cx),
         }
         cx.notify();
     }
@@ -349,6 +361,7 @@ impl OxydeApp {
         &mut self,
         path: String,
         program: Program,
+        files: Vec<String>,
         terminal: bool,
         cx: &mut Context<Self>,
     ) {
@@ -356,7 +369,7 @@ impl OxydeApp {
         let closing = cx.i18n().text(Message::RunProgramPressEnter).to_string();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
-                crate::platform::platform().run_program(&path, &program, terminal, &closing)
+                crate::platform::platform().run_program(&path, &program, &files, terminal, &closing)
             })
             .await
             .unwrap_or_else(|error| Err(RunError::Other(error.to_string())));
@@ -382,7 +395,7 @@ impl OxydeApp {
         .detach();
     }
 
-    fn run_failed(&mut self, error: &RunError, cx: &mut Context<Self>) {
+    pub(super) fn run_failed(&mut self, error: &RunError, cx: &mut Context<Self>) {
         let detail = run_error_text(error, cx.i18n());
         self.toast(ToastKind::Error, Message::RunProgramFailed, detail, 0, cx);
         cx.notify();
