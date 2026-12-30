@@ -1,4 +1,4 @@
-use super::{drop_files, probe, read_by_cmd, runs_a_script};
+use super::{drop_files, probe, read_by_cmd, runs_a_script, Batch};
 use crate::platform::{DropOnFile, RunError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -155,10 +155,21 @@ fn a_handler_that_is_no_program_takes_nothing() {
     assert_eq!(std::fs::read_dir(&shelf).unwrap().count(), 0);
 }
 
-/// The name `x&md,injected`, unquoted, has `cmd` make a folder.
+/// A folder whose path has no space: the Shell would quote every name in it.
+fn folder_without_space() -> tempfile::TempDir {
+    let shared = std::env::var_os("ProgramData").map(PathBuf::from);
+    let folder = std::iter::once(std::env::temp_dir())
+        .chain(shared)
+        .find(|folder| !folder.to_string_lossy().contains(' '))
+        .expect("a temporary folder without a space");
+    tempfile::tempdir_in(folder).unwrap()
+}
+
+/// The name `x&md,injected`, unquoted, has `cmd` make a folder. So does `x &md,injected`
+/// where `cmd` itself takes the outer quotes off its line.
 #[test]
 fn a_batch_is_given_no_name_cmd_would_run() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = folder_without_space();
     let dir = folder.path();
     let batch = file(
         dir,
@@ -168,10 +179,18 @@ fn a_batch_is_given_no_name_cmd_would_run() {
     let to_batch = link(dir, "batch.lnk", &text(&batch), "");
     let comspec = std::env::var("ComSpec").unwrap();
     let to_cmd = link(dir, "cmd.lnk", &comspec, "/c rem");
-    let hostile = file(dir, "x&md,injected", b"");
-    for target in [&batch, &to_batch, &to_cmd] {
-        let dropped = drop_files(&text(target), &[text(&hostile)]);
-        let refused = Err(RunError::UnsafeName("x&md,injected".into()));
+    let quoted = format!("/c \"{}\"", text(&batch));
+    let to_quoted = link(dir, "quoted.lnk", &comspec, &quoted);
+    let [close, spaced] = ["x&md,injected", "x &md,injected"];
+    for (target, name) in [
+        (&batch, close),
+        (&to_batch, close),
+        (&to_cmd, close),
+        (&to_quoted, close),
+        (&to_quoted, spaced),
+    ] {
+        let dropped = drop_files(&text(target), &[text(&file(dir, name, b""))]);
+        let refused: Result<(), _> = Err(RunError::UnsafeName(name.into()));
         assert_eq!(dropped, refused, "{target:?}");
     }
     std::thread::sleep(Duration::from_secs(2));
@@ -220,7 +239,11 @@ fn a_drop_reaches_a_batch_through_its_shortcut() {
 fn cmd_is_given_no_name_it_would_read_otherwise() {
     let read = |files: &[&str], batch: &str| {
         let files: Vec<String> = files.iter().map(|file| file.to_string()).collect();
-        read_by_cmd(&files, batch)
+        let batch = Batch {
+            line: batch.into(),
+            unquotes: batch.contains("cmd.exe"),
+        };
+        read_by_cmd(&files, &batch)
     };
     let batch = r"C:\tools\run.bat ";
     let named = |name: &str| Some(name.to_owned());
@@ -243,6 +266,11 @@ fn cmd_is_given_no_name_it_would_read_otherwise() {
         assert_eq!(read(&[safe], batch), None, "{safe}");
     }
     assert_eq!(read(&[r"C:\a(1),b;c=d!.txt"], r"C:\%a%\run.bat "), None);
+    // `cmd` itself takes the outer quotes off: a name with a space is no longer quoted.
+    let shell = r#"C:\Windows\System32\cmd.exe /c "C:\run.bat""#;
+    assert_eq!(read(&[r"C:\a &b.txt"], shell), named("a &b.txt"));
+    assert_eq!(read(&[r"C:\x ^y\z.txt"], shell), named("x ^y"));
+    assert_eq!(read(&[r"C:\my files\z.txt"], shell), None);
 }
 
 #[test]

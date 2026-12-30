@@ -25,11 +25,19 @@ const RUNS: [&str; 12] = [
 
 /// What a file does with a drop.
 enum Taker {
-    /// Its drop handler. `batch`: what `cmd` then reads, with the shortcut's arguments.
+    /// Its drop handler. `batch`: what `cmd` then reads before the dropped files.
     Shell {
-        batch: Option<String>,
+        batch: Option<Batch>,
     },
     Folder(PathBuf),
+}
+
+struct Batch {
+    /// The program, with the shortcut's arguments.
+    line: String,
+    /// `cmd` itself: it takes the first and the last quote off what follows `/c`, and a
+    /// quoted name may no longer be.
+    unquotes: bool,
 }
 
 /// What dropping files on the file at `path` does; None when it starts nothing.
@@ -89,8 +97,11 @@ fn runs(file: &Path, arguments: &str) -> Option<Taker> {
     if (named("powershell.exe") || named("pwsh.exe")) && !runs_a_script(arguments) {
         return None;
     }
-    let batch = (has_extension(file, &["bat", "cmd"]) || named("cmd.exe"))
-        .then(|| format!("{} {arguments}", file.display()));
+    let unquotes = named("cmd.exe");
+    let batch = (unquotes || has_extension(file, &["bat", "cmd"])).then(|| Batch {
+        line: format!("{} {arguments}", file.display()),
+        unquotes,
+    });
     Some(Taker::Shell { batch })
 }
 
@@ -175,7 +186,7 @@ fn words(line: &str) -> Vec<String> {
 /// The name among the dropped `files` that `cmd`, running `batch`, would read as more
 /// than a name. The Shell quotes a path that has a space and no other: `&` and `^` then
 /// split the line, and two `%` anywhere in it make a variable.
-fn read_by_cmd(files: &[String], batch: &str) -> Option<String> {
+fn read_by_cmd(files: &[String], batch: &Batch) -> Option<String> {
     let files: Vec<String> = files
         .iter()
         .map(|file| {
@@ -189,7 +200,9 @@ fn read_by_cmd(files: &[String], batch: &str) -> Option<String> {
             .find(|part| part.contains(marks))
             .map(str::to_owned)
     };
-    let unquoted = files.iter().filter(|file| !file.contains(' '));
+    let unquoted = files
+        .iter()
+        .filter(|file| batch.unquotes || !file.contains(' '));
     if let Some(name) = unquoted
         .into_iter()
         .find_map(|file| part(file, &['&', '^']))
@@ -198,7 +211,7 @@ fn read_by_cmd(files: &[String], batch: &str) -> Option<String> {
     }
     let percents = |text: &str| text.matches('%').count();
     let dropped: usize = files.iter().map(|file| percents(file)).sum();
-    (dropped + percents(batch) >= 2)
+    (dropped + percents(&batch.line) >= 2)
         .then(|| files.iter().find_map(|file| part(file, &['%'])))
         .flatten()
 }
