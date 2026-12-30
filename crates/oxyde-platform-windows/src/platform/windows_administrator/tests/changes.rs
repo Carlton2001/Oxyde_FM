@@ -679,6 +679,25 @@ fn a_copy_done_without_a_name_is_not_taken_for_the_one_asked() {
     }
 }
 
+/// Nobody waits for it any more: written on, it would pass for a file of the user.
+#[test]
+fn a_file_under_way_stops_once_given_up() {
+    for names in [&["a.txt"][..], &["a.txt", "b.txt"]] {
+        let receipt = Arc::new(Mutex::new(Receipt::default()));
+        let sink: IFileOperationProgressSink = Sink(receipt.clone()).into();
+        let awaited = names.iter().map(|name| named(Path::new(name), 100));
+        let expected = sink::locked(&receipt).expect(Change::Copy, awaited.collect(), None);
+        expected.unwrap();
+        unsafe {
+            sink.PreCopyItem(0, None, None, &HSTRING::from("a.txt"))
+                .unwrap();
+            sink.UpdateProgress(10, 5).unwrap();
+            sink::locked(&receipt).give_up();
+            sink.UpdateProgress(10, 6).unwrap_err();
+        }
+    }
+}
+
 fn proved(path: &Path) -> ProtectedRemoval {
     ProtectedRemoval {
         file: Arc::new(entry(path).unwrap()),

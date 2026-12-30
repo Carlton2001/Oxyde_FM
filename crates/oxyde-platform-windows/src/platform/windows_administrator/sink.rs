@@ -73,7 +73,7 @@ pub(super) struct Receipt {
     /// How many of them Windows announced.
     begun: usize,
     control: Option<Arc<BatchControl>>,
-    /// Nobody waits for the changes any more: nothing begins.
+    /// Nobody waits for the changes any more: nothing begins, and a file under way stops.
     given_up: bool,
     /// When Windows last told of them.
     heard: Option<Instant>,
@@ -205,6 +205,9 @@ impl Receipt {
     /// short, but the operation serves no more: small files end first.
     fn progress(&mut self, total: u32, done: u32, cancelled: bool) -> windows::core::Result<()> {
         self.heard = Some(Instant::now());
+        if self.given_up {
+            return Err(Error::from_hresult(E_ABORT));
+        }
         let [item] = self.items.as_slice() else {
             return Ok(());
         };
