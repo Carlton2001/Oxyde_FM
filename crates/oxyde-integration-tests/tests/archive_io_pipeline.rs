@@ -1475,6 +1475,12 @@ fn a_repeated_name_is_listed_as_its_last_member() {
 }
 
 #[test]
+fn a_move_out_counts_what_it_moved() {
+    let _slot = slot();
+    archive_questions::a_move_out_counts_what_it_moved();
+}
+
+#[test]
 fn an_archive_that_repeats_a_name_is_never_changed() {
     let _slot = slot();
     archive_links::an_archive_that_repeats_a_name_is_never_changed();

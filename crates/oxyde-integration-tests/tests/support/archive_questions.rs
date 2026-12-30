@@ -1007,6 +1007,43 @@ pub fn a_member_moved_between_archives_replaces_the_one_there() {
 }
 
 /// Gives `file` another date, which Windows allows while a program reads it.
+/// Those of the archive, written again, are not those of the move.
+pub fn a_move_out_counts_what_it_moved() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let members: [(&str, &[u8]); 4] = [("a", b"a"), ("b", b"b"), ("c", b"c"), ("keep", b"k")];
+        let closed = temp.path().join("closed.txt");
+        fs::write(&closed, "closed").unwrap();
+        let _closed = Closed::new(&closed);
+        for archive in archives(temp.path(), &members) {
+            let target = tempfile::tempdir().unwrap();
+            let mut sources = ["a", "b", "c"].map(|name| archive.join(name)).to_vec();
+            sources.push(closed.clone());
+            let kind = FileOpType::Move;
+            let ((result, counted), asked) = asked(
+                kind,
+                &sources.clone(),
+                false,
+                |_| FailureAnswer::Skip,
+                |op| {
+                    let target = Some(target.path().to_path_buf());
+                    let result =
+                        FileOperationManager::perform_copy(op, sources, target, true, None);
+                    let op = op.lock().unwrap();
+                    (result, (op.processed_files, op.total_files))
+                },
+            );
+            let told = left(result);
+            let what = format!("{archive:?}");
+            assert_eq!((told.failed, told.total, asked.len()), (1, 4, 1), "{what}");
+            assert_eq!(counted, (3, 4), "{what}");
+            assert_eq!(files(target.path()).len(), 3, "{what}");
+            let kept: Vec<_> = content(&archive).into_keys().collect();
+            assert_eq!(kept, ["keep"], "{what}");
+        }
+    });
+}
+
 fn dated(file: &Path, date: std::time::SystemTime) {
     let mut options = fs::OpenOptions::new();
     #[cfg(windows)]

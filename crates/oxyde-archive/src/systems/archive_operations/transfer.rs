@@ -263,8 +263,19 @@ pub(in crate::systems) fn transfer_with(
     remaining.sort();
     let received = target_changed.is_some();
     let ordered: Vec<_> = target_changed.into_iter().chain(remaining).collect();
+    // Each archive written again counts its own members: the report is about the transfer.
+    let (files, bytes) = {
+        let op = op.lock().unwrap();
+        let files = (op.processed_files, op.total_files);
+        (files, (op.processed_bytes, op.total_bytes))
+    };
     let published =
         crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &rebuild)?;
+    {
+        let mut op = op.lock().unwrap();
+        (op.processed_files, op.total_files) = files;
+        (op.processed_bytes, op.total_bytes) = bytes;
+    }
     let mut published = published.into_iter().next().filter(|_| received);
     if let Some(archive) = published.as_mut().filter(|_| is_move) {
         archive.hold();
