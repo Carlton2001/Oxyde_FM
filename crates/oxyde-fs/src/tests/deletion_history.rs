@@ -1,6 +1,8 @@
-use crate::models::{HistoryManager, Transaction, TransactionDetails, TransactionType};
+use crate::models::HistoryManager;
 use crate::platform::platform;
+use crate::systems::file_ops::{FileOpType, FileOperation, FileOperationManager, OpStatus};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 struct Fixture {
     root: tempfile::TempDir,
@@ -23,46 +25,21 @@ impl Fixture {
 
     fn verify_cycle(&self, verify: impl Fn()) {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let history = HistoryManager::new();
-        platform().shell_delete(&self.paths, true).unwrap();
+        let history = Arc::new(HistoryManager::new());
+        let sources = self.paths.clone();
+        let operation = FileOperation::new(FileOpType::Trash, sources, None, None);
+        let manager = FileOperationManager::new();
+        let id = manager.queue_operation_on(runtime.handle(), history.clone(), operation);
+        let status = loop {
+            match manager.get_operation(&id).unwrap().status {
+                OpStatus::Queued | OpStatus::Calculating | OpStatus::Running => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                ended => break ended,
+            }
+        };
+        assert_eq!(status, OpStatus::Completed);
         assert!(self.paths.iter().all(|path| !path.exists()));
-        history.push(Transaction::new(
-            TransactionType::Delete,
-            TransactionDetails {
-                deleted_items: None,
-                created_links: None,
-                moved_links: None,
-                directory_attributes: None,
-                renamed_dirs: None,
-                renamed_item_identity: None,
-                moved_directory_identities: None,
-                new_folder_identity: None,
-                new_links: Vec::new(),
-                pasted_file: None,
-                left_links: Vec::new(),
-                undo_left: Vec::new(),
-                moved_file_identities: None,
-                copied_directory_identities: None,
-                copied_file_identities: None,
-                paths: self
-                    .paths
-                    .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
-                    .collect(),
-                target_dir: None,
-                old_path: None,
-                new_path: None,
-                created_files: None,
-                created_dirs: None,
-                overwritten_files: None,
-                moved_files: None,
-                trash_metadata_backups: None,
-                moved_dirs: None,
-                copied_files: None,
-                shared_copies: None,
-                copied_file_hashes: None,
-            },
-        ));
         runtime.block_on(async {
             crate::commands::ops::undo_last_action(&history)
                 .await
