@@ -56,24 +56,33 @@ fn a_shortcut_to_a_folder_receives_in_its_place() {
     assert_eq!(taken(&link), None);
 }
 
+/// The script host opens no window, unlike a batch.
 #[test]
 fn dropped_files_reach_the_program_as_arguments() {
     let folder = tempfile::tempdir().unwrap();
     let dir = folder.path();
-    let batch = file(
+    let root = std::env::var("SystemRoot").unwrap();
+    let host = format!(r"{root}\System32\wscript.exe");
+    // The first file is the script, which records the others.
+    let script = file(
         dir,
-        "record.bat",
-        b"@echo off\r\necho %*>\"%~dp0out.txt\"\r\n",
+        "record.js",
+        b"var out = new ActiveXObject('Scripting.FileSystemObject')\r\n\
+          .CreateTextFile(WScript.ScriptFullName + '.txt');\r\n\
+          for (var i = 0; i < WScript.Arguments.length; i++)\r\n\
+          out.WriteLine(WScript.Arguments(i));\r\n\
+          out.Close();\r\n",
     );
     let spaced = file(dir, "one two.txt", b"");
     let joined = file(dir, "a & b.txt", b"");
-    let files = [spaced, joined].map(|path| path.to_string_lossy().into_owned());
-    drop_files(&batch.to_string_lossy(), &files).unwrap();
-    let out = dir.join("out.txt");
+    let files = [script, spaced, joined].map(|path| text(&path));
+    drop_files(&host, &files).unwrap();
+    let expected = format!("{}\r\n{}\r\n", files[1], files[2]);
+    let out = dir.join("record.js.txt");
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let written = std::fs::read_to_string(&out).unwrap_or_default();
-        if written.contains("one two.txt\"") && written.contains("a & b.txt\"") {
+        if written == expected {
             break;
         }
         assert!(Instant::now() < deadline, "{written:?}");
@@ -82,10 +91,12 @@ fn dropped_files_reach_the_program_as_arguments() {
 }
 
 /// A shortcut saved as the user's own: to the shell item `target`, with `arguments`.
+/// What it starts is minimized and leaves the focus where it is.
 fn link(folder: &Path, name: &str, target: &str, arguments: &str) -> PathBuf {
     use windows::core::{Interface, HSTRING};
     use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER};
     use windows::Win32::UI::Shell::{ILFree, IShellLinkW, SHParseDisplayName, ShellLink};
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWMINNOACTIVE;
     let path = folder.join(name);
     let _com = super::super::windows_com::ComApartment::sta().unwrap();
     // SAFETY: COM calls on objects made here, with strings that outlive them.
@@ -96,6 +107,7 @@ fn link(folder: &Path, name: &str, target: &str, arguments: &str) -> PathBuf {
         link.SetIDList(item).unwrap();
         ILFree(Some(item));
         link.SetArguments(&HSTRING::from(arguments)).unwrap();
+        link.SetShowCmd(SW_SHOWMINNOACTIVE).unwrap();
         let file: IPersistFile = link.cast().unwrap();
         file.Save(&HSTRING::from(path.as_os_str()), true).unwrap();
     }
@@ -222,12 +234,13 @@ fn a_drop_reaches_a_batch_through_its_shortcut() {
         b"@echo off\r\necho %*>\"%~dp0out.txt\"\r\n",
     );
     let shortcut = link(dir, "batch.lnk", &text(&batch), "first");
-    let spaced = file(dir, "one two.txt", b"");
-    drop_files(&text(&shortcut), &[text(&spaced)]).unwrap();
+    let files = ["one two.txt", "a & b.txt"].map(|name| text(&file(dir, name, b"")));
+    drop_files(&text(&shortcut), &files).unwrap();
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let written = std::fs::read_to_string(dir.join("out.txt")).unwrap_or_default();
-        if written.starts_with("first ") && written.contains("one two.txt\"") {
+        let both = ["one two.txt\"", "a & b.txt\""];
+        if written.starts_with("first ") && both.iter().all(|name| written.contains(name)) {
             break;
         }
         assert!(Instant::now() < deadline, "{written:?}");
