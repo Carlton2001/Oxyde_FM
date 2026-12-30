@@ -1,9 +1,10 @@
 //! OLE sessions run from a posted message, outside any GPUI App/Window borrow.
 mod data;
+mod promised;
 mod shell_ids;
 mod streams;
 mod target;
-use super::{FileDragFeedback, FileDragItems, FileDropEffect};
+use super::{FileDragFeedback, FileDragItems, FileDropEffect, PromisedFiles};
 use raw_window_handle::RawWindowHandle;
 use std::{
     cell::{Cell, RefCell},
@@ -36,6 +37,7 @@ struct Pending {
     items: FileDragItems,
     /// Dragged with the secondary button: the target asks what to do with the files.
     secondary: bool,
+    promised: Option<PromisedFiles>,
     feedback: Feedback,
 }
 #[derive(Clone, Copy)]
@@ -52,6 +54,8 @@ thread_local! {
     static PENDING: RefCell<HashMap<isize, Pending>> = RefCell::new(HashMap::new());
     static PLACEMENTS: RefCell<HashMap<isize, Placement>> = RefCell::new(HashMap::new());
     static DISMISSED: RefCell<HashSet<isize>> = RefCell::new(HashSet::new());
+    /// A session runs, its drag loop or the writing of its files.
+    static RUNNING: Cell<bool> = const { Cell::new(false) };
 }
 
 pub(super) fn hwnd(raw: RawWindowHandle) -> std::result::Result<HWND, String> {
@@ -94,6 +98,7 @@ pub(super) fn queue(
     paths: Vec<String>,
     items: FileDragItems,
     secondary: bool,
+    promised: Option<PromisedFiles>,
     callback: Box<dyn FnMut(FileDragFeedback)>,
 ) -> std::result::Result<(), String> {
     if paths.is_empty()
@@ -103,6 +108,9 @@ pub(super) fn queue(
         })
     {
         return Err("Invalid file drag paths".into());
+    }
+    if RUNNING.get() {
+        return Err("A native file drag is already running".into());
     }
     let window = hwnd(raw)?;
     if !unsafe { SetWindowSubclass(window, Some(subclass), SUBCLASS, 0) }.as_bool() {
@@ -119,6 +127,7 @@ pub(super) fn queue(
                 paths,
                 items,
                 secondary,
+                promised,
                 feedback: Rc::new(RefCell::new(callback)),
             },
         );
@@ -385,6 +394,11 @@ struct Source {
     preview_dismissed: Cell<bool>,
     /// The drag holds the secondary button: the other one cancels it.
     secondary: bool,
+    /// What the target last answered.
+    effect: Cell<DROPEFFECT>,
+    /// Files to write at a release over another application.
+    promised: Option<promised::Promise>,
+    writing: Cell<bool>,
 }
 #[allow(non_snake_case)]
 impl IDropSource_Impl for Source_Impl {
@@ -394,7 +408,11 @@ impl IDropSource_Impl for Source_Impl {
         } else {
             (MK_LBUTTON, MK_RBUTTON)
         };
-        let result = if escape.as_bool()
+        // The writing dispatches messages: the drag loop holds until it ends.
+        if self.writing.get() {
+            return S_OK;
+        }
+        let mut result = if escape.as_bool()
             || keys.0 & other.0 != 0
             || !unsafe { IsWindow(Some(self.owner)) }.as_bool()
         {
@@ -415,11 +433,25 @@ impl IDropSource_Impl for Source_Impl {
             });
             flush_dismissals();
         }
+        // A release that a target takes, unless it is Oxyde's own.
+        if let Some(promised) = self.promised.as_ref().filter(|_| {
+            result == DRAGDROP_S_DROP
+                && self.effect.get() != DROPEFFECT_NONE
+                && promised::own_over().is_none()
+        }) {
+            self.writing.set(true);
+            if !promised.write(self.owner) {
+                result = DRAGDROP_S_CANCEL;
+            }
+            self.writing.set(false);
+        }
         result
     }
     fn GiveFeedback(&self, current: DROPEFFECT) -> HRESULT {
+        self.effect.set(current);
         (self.feedback.borrow_mut())(FileDragFeedback {
-            effect: effect(current),
+            // Over its own windows, Oxyde moves members that OLE only lets it copy.
+            effect: promised::own_over().unwrap_or_else(|| effect(current)),
             dismiss_preview: self.preview_dismissed.get(),
             finished: false,
             cancelled: false,
@@ -451,54 +483,81 @@ fn run(window: HWND, pending: Pending) {
     } else {
         VK_LBUTTON
     };
+    let feedback = pending.feedback.clone();
     if unsafe { GetAsyncKeyState(held.0 as i32) } < 0 && unsafe { IsWindow(Some(window)) }.as_bool()
     {
-        if unsafe { GetCapture() } == window {
-            let _ = unsafe { ReleaseCapture() };
-        }
-        let mut formats = BTreeMap::from([(
-            CF_HDROP.0,
-            super::windows_clipboard_write::file_bytes(&pending.paths),
-        )]);
-        if let Some(ids) = pending.items.0 {
-            formats.insert(data::registered(w!("Shell IDList Array")), ids);
-        }
-        let formats = Rc::new(RefCell::new(formats));
-        let object: IDataObject = data::FileData {
-            formats: formats.clone(),
-        }
-        .into();
-        let source: IDropSource = Source {
-            feedback: pending.feedback.clone(),
-            owner: window,
-            preview_dismissed: Cell::new(false),
-            secondary: pending.secondary,
-        }
-        .into();
-        let performed = data::registered(w!("Performed DropEffect"));
-        let mut current = DROPEFFECT_NONE;
-        let status = unsafe {
-            DoDragDrop(
-                &object,
-                &source,
-                DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK,
-                &mut current,
-            )
-        };
-        result.effect = effect(current);
-        result.cancelled = status != DRAGDROP_S_DROP;
-        let reported = formats
-            .borrow()
-            .get(&performed)
-            .and_then(|bytes| bytes.get(..4))
-            .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()));
+        RUNNING.set(true);
+        result = session(window, pending);
+        RUNNING.set(false);
+    }
+    (feedback.borrow_mut())(result);
+    flush_dismissals();
+}
+
+/// The drag loop of `pending`, from the window that holds its button.
+fn session(window: HWND, pending: Pending) -> FileDragFeedback {
+    if unsafe { GetCapture() } == window {
+        let _ = unsafe { ReleaseCapture() };
+    }
+    let mut formats = BTreeMap::from([(
+        CF_HDROP.0,
+        super::windows_clipboard_write::file_bytes(&pending.paths),
+    )]);
+    if let Some(ids) = pending.items.0 {
+        formats.insert(data::registered(w!("Shell IDList Array")), ids);
+    }
+    // Files written for the drag are copies: the target never moves them.
+    let allowed = if pending.promised.is_some() {
+        formats.insert(
+            data::registered(w!("Preferred DropEffect")),
+            DROPEFFECT_COPY.0.to_le_bytes().to_vec(),
+        );
+        DROPEFFECT_COPY
+    } else {
+        DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK
+    };
+    let formats = Rc::new(RefCell::new(formats));
+    let object: IDataObject = data::FileData {
+        formats: formats.clone(),
+    }
+    .into();
+    let (promised, _session) = pending
+        .promised
+        .map(|promised| promised::Promise::new(promised, &object, formats.clone()))
+        .unzip();
+    let copies = promised.is_some();
+    let source: IDropSource = Source {
+        feedback: pending.feedback,
+        owner: window,
+        preview_dismissed: Cell::new(false),
+        secondary: pending.secondary,
+        effect: Cell::new(DROPEFFECT_NONE),
+        promised,
+        writing: Cell::new(false),
+    }
+    .into();
+    let performed = data::registered(w!("Performed DropEffect"));
+    let mut current = DROPEFFECT_NONE;
+    let status = unsafe { DoDragDrop(&object, &source, allowed, &mut current) };
+    let cancelled = status != DRAGDROP_S_DROP;
+    let reported = formats
+        .borrow()
+        .get(&performed)
+        .and_then(|bytes| bytes.get(..4))
+        .map(|bytes| u32::from_le_bytes(bytes.try_into().unwrap()));
+    FileDragFeedback {
+        effect: effect(current),
+        dismiss_preview: true,
+        finished: true,
+        cancelled,
         // Optimized Shell targets have already moved the files themselves. Only
         // the explicit unoptimized move acknowledgement permits source cleanup.
-        result.delete_sources =
-            !result.cancelled && current == DROPEFFECT_MOVE && reported == Some(DROPEFFECT_MOVE.0);
+        delete_sources: !copies
+            && !cancelled
+            && current == DROPEFFECT_MOVE
+            && reported == Some(DROPEFFECT_MOVE.0),
+        target_draws_action: false,
     }
-    (pending.feedback.borrow_mut())(result);
-    flush_dismissals();
 }
 
 #[cfg(test)]
@@ -512,3 +571,7 @@ mod preview_tests;
 #[cfg(test)]
 #[path = "windows_file_drag/tests/secondary.rs"]
 mod secondary_tests;
+
+#[cfg(test)]
+#[path = "windows_file_drag/tests/promised.rs"]
+mod promised_tests;

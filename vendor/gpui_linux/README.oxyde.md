@@ -146,6 +146,21 @@ compare both copies to the new upstream.
   targets work from one window to the next. The source learns whether a drag was cancelled
   (`Cancelled`) or dropped (`Ended`), and is told nothing when the drop closed it. Oxyde drags
   its tabs between main windows this way; upstream ended the drag at the window's edge.
+- `ExternalDragPayload::Promised`, `FilePromise`, `PromisedDrop` and `PromisedState`
+  (`gpui/src/interactive.rs`, `gpui/src/window.rs`, `gpui/src/platform/test/window.rs`) and
+  their Wayland version (`gpui_linux/src/linux/wayland/{client,promised}.rs`): files that exist
+  only once dropped. The drag goes to the compositor as it starts, offering `text/uri-list` and
+  the types the application answers itself; the client's own windows resume the typed drag, as
+  for a private one. A read of the list before the drop is held until the files are written,
+  at the drop when a reader waits, or at the first read after it. A receiver that closes its
+  reads and leaves is told as abandoned. A read of a type the application answers may be how a
+  receiver takes the files another way (`FilePromise::taken_when` then tells, and nothing is
+  written), or not, as Plasma reads them all on hover: with such types offered, writing waits
+  300 ms after the drop, and a second more when one of them was read.
+  A promise that may only be copied (`FilePromise::copying_only`, real files dragged with
+  members of archives) offers no move, and the keys held are then not told in the client's
+  windows. Upstream offers existing paths only. Tested by `cargo test -p gpui_linux --lib promised`;
+  upstream's tests in `linux/platform.rs` are built with `test-support` only.
 - `WindowOptions::drag_icon` and `WindowParams::drag_icon` (`gpui/src/platform.rs`,
   `gpui/src/window.rs`) and their Wayland version (`gpui_linux/src/linux/wayland/{client,window}.rs`,
   `WaylandSurfaceState::DragIcon`): a window that waits, with no role and unseen, to be the

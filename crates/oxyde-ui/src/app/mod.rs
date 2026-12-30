@@ -493,6 +493,9 @@ pub struct OxydeApp {
     program_drop: drag::programs::ProgramDrop,
     #[cfg(target_os = "windows")]
     file_drag_session: Option<drag::native::Outgoing>,
+    /// Alive while the files of a drag to another application are written.
+    #[cfg(target_os = "windows")]
+    drag_writing: std::rc::Weak<()>,
     /// The tab being dragged, as its ghost shows it, with where the pointer holds it.
     #[cfg(target_os = "windows")]
     pub(crate) tab_drag_ghost: Option<(crate::components::tabs::TabDragPreview, Point<Pixels>)>,
@@ -958,6 +961,8 @@ impl OxydeApp {
             program_drop: Default::default(),
             #[cfg(target_os = "windows")]
             file_drag_session: None,
+            #[cfg(target_os = "windows")]
+            drag_writing: Default::default(),
             #[cfg(target_os = "windows")]
             tab_drag_ghost: None,
             #[cfg(target_os = "windows")]

@@ -441,7 +441,7 @@ impl FileOperationManager {
             let locked = op.lock().unwrap();
             let names = opened.as_ref().map(|(_, names)| names.clone());
             let names = names.unwrap_or_else(|| GivenNames::new(&locked.copy_name_suffix, rules));
-            let decisions = Decisions::new(resolutions.as_ref(), !locked.folders.is_empty());
+            let decisions = Decisions::new(resolutions.as_ref(), locked.retried());
             (names, locked.folders.clone(), decisions)
         };
         let settles = |path: &Path| failures.asks() || names.gave(path);
@@ -454,6 +454,7 @@ impl FileOperationManager {
         let batch = Batch::new(op, &names, &decisions, places, roots);
 
         let view_links = ViewLinks::new(op, &target_dir, deferred_moves.is_some());
+        let drag_out = op.lock().unwrap().for_drag;
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
             let first_planned = planned.len();
@@ -466,6 +467,9 @@ impl FileOperationManager {
                 .filter(|folder| !folder.as_os_str().is_empty());
             let mut dest_root = Self::planned_root(op, &target_dir, src, &source_name(src)?);
             let dest_folder = dest_root.parent().unwrap_or(&target_dir).to_path_buf();
+            // What a link may lead to stays within what is received: the folder of a drag
+            // out that takes the item is not part of it.
+            let links_within = if drag_out { &dest_folder } else { &target_dir };
             let self_transfer = crate::systems::transfer_naming::same_entry(src, &dest_root)
                 || dest_root == src
                 || (dest_root.exists()
@@ -694,7 +698,7 @@ impl FileOperationManager {
                 }
                 if view_links.concern(&entry) {
                     let place = places.of(entry.path())?;
-                    let place = place.strip_prefix(&target_dir).unwrap_or(&place);
+                    let place = place.strip_prefix(links_within).unwrap_or(&place);
                     match view_links
                         .find(&entry, place)
                         .map_err(|error| error.to_string())?

@@ -176,8 +176,10 @@ pub struct FileOperation {
     left_out: left_out::LeftOut,
     /// The links and special files of an archive that were not created, and why.
     pub archived_left: Vec<(String, crate::models::error::MemberLeft)>,
-    /// For a retry, the folder each source goes in, from the destination.
+    /// For a retry or a drag out, the folder each source goes in, from the destination.
     folders: HashMap<PathBuf, PathBuf>,
+    /// Writes for a drag to another application, into no place of the user's.
+    for_drag: bool,
     /// A copy the user did not ask for as such, which Undo leaves alone.
     unrecorded: bool,
     /// The copy of a Redo, which runs in place of a transfer.
@@ -285,6 +287,7 @@ impl FileOperation {
             left_out: Default::default(),
             archived_left: Vec::new(),
             folders: HashMap::new(),
+            for_drag: self.for_drag,
             unrecorded: self.unrecorded,
             redo_copy: None,
             volume_format: self.volume_format.clone(),
@@ -376,6 +379,7 @@ impl FileOperation {
             left_out: Default::default(),
             archived_left: Vec::new(),
             folders: HashMap::new(),
+            for_drag: false,
             unrecorded: false,
             redo_copy: None,
             volume_format: None,
@@ -408,6 +412,23 @@ impl FileOperation {
         guards: Vec<(PathBuf, Arc<dyn archives::ArchiveViewGuard>)>,
     ) {
         self.archive_owned_roots = guards;
+    }
+
+    /// Writes the files of a drag to another application, each source into its folder of
+    /// the destination: nothing is recorded, and no destination is shown.
+    pub fn for_drag(mut self, folders: HashMap<PathBuf, PathBuf>) -> Self {
+        self.folders = folders;
+        self.for_drag = true;
+        self.unrecorded()
+    }
+
+    /// `sources` are read from `real`, their temporary views: the folders follow.
+    pub fn follow_folders(&mut self, sources: &[PathBuf], real: &[PathBuf]) {
+        for (source, real) in sources.iter().zip(real) {
+            if let Some(folder) = self.folders.get(source).cloned() {
+                self.folders.insert(real.clone(), folder);
+            }
+        }
     }
 
     /// Keeps the operation out of the history: a copy made to open a file.

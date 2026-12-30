@@ -20,6 +20,7 @@ mod linux_archive_list;
 mod linux_bulk_expand;
 mod linux_cache;
 mod linux_download;
+mod linux_drag_extraction;
 mod linux_extended_attributes;
 mod linux_file_clipboard;
 mod linux_file_copy;

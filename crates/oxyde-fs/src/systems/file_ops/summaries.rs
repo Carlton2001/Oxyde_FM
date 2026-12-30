@@ -141,7 +141,7 @@ impl FileOperationManager {
             first_source: op.first_sources.first().cloned(),
             source_count: op.sources.len(),
             source_parent: op.source_parent.clone(),
-            destination: op.destination.clone(),
+            destination: op.destination.clone().filter(|_| !op.for_drag),
         })
     }
 

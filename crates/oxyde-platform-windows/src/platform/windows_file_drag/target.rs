@@ -1,4 +1,4 @@
-use super::{data, hwnd, streams};
+use super::{data, hwnd, promised, streams};
 use crate::platform::{FileDropEffect, FileDropPhase, NativeFileDrop, StreamedFiles};
 use raw_window_handle::RawWindowHandle;
 use std::cell::{Cell, RefCell};
@@ -25,6 +25,8 @@ struct Target {
     /// not at each entry of the pointer; the reference keeps its identity unique.
     source: RefCell<Option<IUnknown>>,
     allowed: Cell<DROPEFFECT>,
+    /// The drag is Oxyde's own, of archive members: `paths` then are the members.
+    own: Cell<bool>,
     /// Dragged with the secondary button, as last seen while a button was held.
     secondary: Cell<bool>,
     helper: Option<IDropTargetHelper>,
@@ -89,8 +91,16 @@ impl Target {
             can_move: allowed.0 & DROPEFFECT_MOVE.0 != 0,
             can_link: allowed.0 & DROPEFFECT_LINK.0 != 0,
             streamed,
-            virtual_files: self.listing.borrow().is_some(),
+            virtual_files: self.own.get() || self.listing.borrow().is_some(),
         });
+        // Members: Oxyde moves or links itself, while OLE was only told of copies.
+        if self.own.get() && phase != FileDropPhase::Leave {
+            promised::set_own_over(Some(effect));
+            return match effect {
+                FileDropEffect::None => DROPEFFECT_NONE,
+                _ => DROPEFFECT_COPY,
+            };
+        }
         match effect {
             FileDropEffect::Copy if allowed.0 & DROPEFFECT_COPY.0 != 0 => DROPEFFECT_COPY,
             FileDropEffect::Move if allowed.0 & DROPEFFECT_MOVE.0 != 0 => DROPEFFECT_MOVE,
@@ -113,14 +123,24 @@ impl IDropTarget_Impl for Target_Impl {
         let offered = *output;
         *output = DROPEFFECT_NONE;
         let object = object.ok()?;
-        if self.read_from(object).is_none() {
+        let members = promised::own_members(object);
+        self.own.set(members.is_some());
+        if let Some(members) = members {
+            *self.paths.borrow_mut() = members;
+            *self.listing.borrow_mut() = None;
+            *self.source.borrow_mut() = None;
+        } else if self.read_from(object).is_none() {
             let (paths, listing) = Target::read(object);
             *self.paths.borrow_mut() = paths;
             *self.listing.borrow_mut() = listing;
             *self.source.borrow_mut() = object.cast::<IUnknown>().ok();
         }
-        // Streamed files are written by Oxyde: the source keeps them.
-        self.allowed.set(if self.listing.borrow().is_some() {
+        // Streamed files are written by Oxyde: the source keeps them. Its own members
+        // take every operation their archive allows.
+        self.allowed.set(if self.own.get() {
+            promised::set_own_over(Some(FileDropEffect::None));
+            DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK
+        } else if self.listing.borrow().is_some() {
             DROPEFFECT(offered.0 & DROPEFFECT_COPY.0)
         } else {
             offered
@@ -171,6 +191,9 @@ impl IDropTarget_Impl for Target_Impl {
             MODIFIERKEYS_FLAGS(0),
             None,
         );
+        if self.own.get() {
+            promised::set_own_over(None);
+        }
         // Paths stay with their source: the pointer may come back in this drag.
         if let Some(helper) = &self.helper {
             let _ = unsafe { helper.DragLeave() };
@@ -189,7 +212,8 @@ impl IDropTarget_Impl for Target_Impl {
         let object = object.ok()?;
         // Validate the final object, rather than trusting a previous DragEnter
         // made with another one.
-        if self.read_from(object).is_none() {
+        // Members are named by the session, not by the object.
+        if !self.own.get() && self.read_from(object).is_none() {
             let (paths, listing) = Target::read(object);
             // A streamed object read again would name another staging folder.
             if listing.is_some() || self.listing.borrow().is_some() || paths != *self.paths.borrow()
@@ -237,6 +261,9 @@ impl IDropTarget_Impl for Target_Impl {
         self.paths.borrow_mut().clear();
         self.listing.borrow_mut().take();
         self.source.borrow_mut().take();
+        if self.own.take() {
+            promised::set_own_over(None);
+        }
         Ok(())
     }
 }
@@ -257,6 +284,7 @@ pub(in crate::platform) fn install_target(
         listing: RefCell::default(),
         source: RefCell::default(),
         allowed: Cell::new(DROPEFFECT_NONE),
+        own: Cell::new(false),
         secondary: Cell::new(false),
         helper: unsafe { CoCreateInstance(&CLSID_DragDropHelper, None, CLSCTX_INPROC_SERVER) }.ok(),
     }

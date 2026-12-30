@@ -7,8 +7,9 @@ pub use administrator::{
     ProtectedRemoval,
 };
 pub use file_drag::{
-    DropStaging, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop,
-    StreamedFiles,
+    DragExtraction, DropStaging, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase,
+    NativeFileDrop, PromisedFiles, PromisedOutcome, StagingRecord, StreamedFiles,
+    DRAG_EXTRACTION_TYPES,
 };
 mod memory;
 pub mod viewer_media;
@@ -555,6 +556,14 @@ pub trait Platform: Send + Sync {
     fn read_file_drag_items(&self, _paths: &[String]) -> FileDragItems {
         FileDragItems::default()
     }
+    /// Linux: serves what a receiver of a drag may ask of its source instead of reading
+    /// the files: to write them into a folder, which `requested` gets. None without it.
+    fn serve_drag_extraction(
+        &self,
+        _requested: Box<dyn Fn(String) + Send + Sync>,
+    ) -> Option<DragExtraction> {
+        None
+    }
     /// Queue a native session after GPUI releases its App/Window borrows.
     fn queue_file_drag(
         &self,
@@ -562,6 +571,7 @@ pub trait Platform: Send + Sync {
         _paths: Vec<String>,
         _items: FileDragItems,
         _secondary: bool,
+        _promised: Option<PromisedFiles>,
         _callback: Box<dyn FnMut(FileDragFeedback)>,
     ) -> Result<(), String> {
         Err("Native file dragging unavailable".into())

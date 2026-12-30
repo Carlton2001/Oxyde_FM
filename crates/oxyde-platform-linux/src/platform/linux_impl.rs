@@ -1,4 +1,4 @@
-use super::{Platform, ThreadPriority};
+use super::{DragExtraction, Platform, ThreadPriority};
 
 pub struct LinuxPlatform;
 pub fn install() {
@@ -20,6 +20,13 @@ fn name_attributes(name: &str) -> (bool, bool, bool) {
 }
 
 impl Platform for LinuxPlatform {
+    fn serve_drag_extraction(
+        &self,
+        requested: Box<dyn Fn(String) + Send + Sync>,
+    ) -> Option<DragExtraction> {
+        Some(super::linux_drag_extraction::serve(requested))
+    }
+
     fn office_text_preview(&self, path: String) -> Result<String, crate::models::CommandError> {
         super::thumbnails::get_office_text_preview(path)
     }

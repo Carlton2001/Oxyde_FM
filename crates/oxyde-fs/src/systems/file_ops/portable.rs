@@ -329,7 +329,7 @@ pub(super) fn transfer(
     trash_entries: &[crate::platform::TrashTransferEntry],
 ) -> Result<(), String> {
     let run = Run::new(op);
-    let retried = !op.lock().unwrap().folders.is_empty();
+    let retried = op.lock().unwrap().retried();
     let decisions = Decisions::new(resolutions.as_ref(), retried);
     let (from_devices, from_disk): (Vec<_>, Vec<_>) =
         sources.into_iter().partition(|source| is_portable(source));

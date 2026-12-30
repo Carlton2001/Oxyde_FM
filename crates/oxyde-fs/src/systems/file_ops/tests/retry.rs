@@ -83,3 +83,13 @@ fn archive_transfer_is_retried_whole_only_before_it_wrote_anything() {
     op.item_started(Path::new("archive.zip/a"));
     assert!(op.untouched_retry().is_none());
 }
+
+#[test]
+fn what_a_drag_out_writes_is_never_offered_again() {
+    let folders = HashMap::from([(PathBuf::from("first"), PathBuf::from("0"))]);
+    let mut op = failed_copy(&["first", "second"]).for_drag(folders);
+    assert!(!op.retried());
+    op.status = OpStatus::Error("password".into());
+    assert!(op.untouched_retry().is_none());
+    assert!(op.left_out_retry().is_none());
+}

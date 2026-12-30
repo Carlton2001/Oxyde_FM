@@ -4,6 +4,7 @@ use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::scale::rem_pixels;
 use gpui::prelude::*;
 use gpui::*;
+pub(super) mod export;
 pub(super) mod external;
 #[cfg(not(target_os = "windows"))]
 mod icon;

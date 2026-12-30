@@ -1,7 +1,12 @@
 //! Bridge between OLE and GPUI. Native callbacks enter GPUI only from the message loop.
 mod ghost;
-use super::super::OxydeApp;
-use crate::platform::{platform, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop};
+use super::super::{OxydeApp, ToastKind};
+use super::export::Export;
+use crate::i18n::Message;
+use crate::platform::{
+    platform, FileDragFeedback, FileDragItems, FileDropEffect, FileDropPhase, NativeFileDrop,
+    PromisedFiles, PromisedOutcome,
+};
 use gpui::*;
 use raw_window_handle::HasWindowHandle;
 
@@ -10,7 +15,13 @@ pub(crate) struct Outgoing {
     paths: Vec<String>,
     /// Read with the check that `paths` are real files.
     items: FileDragItems,
+    /// Members of archives among `paths`, written at a release over another application.
+    export: Option<Export>,
+    /// The folders among members, which Oxyde's tabs open: none is on the disk.
+    folders: Vec<String>,
     pub(super) native: bool,
+    /// Released over another application, its files being written for it.
+    released: bool,
     ready: bool,
     outside: bool,
     effect: FileDropEffect,
@@ -30,11 +41,15 @@ pub(super) fn begin(
 ) {
     let token = cx.entity().entity_id();
     app.update(cx, |app, _| {
+        let folders = app.listed_folders(&paths);
         app.file_drag_session = Some(Outgoing {
             token,
             paths: paths.clone(),
             items: FileDragItems::default(),
+            export: None,
+            folders,
             native: false,
+            released: false,
             ready: false,
             outside: false,
             effect: FileDropEffect::None,
@@ -57,18 +72,20 @@ pub(super) fn begin(
     ghost::open(token, paths.clone(), is_dir, app.downgrade(), window, cx);
     let owner = Window::window_handle(window);
     cx.spawn(async move |_, cx| {
-        // Real files only. Archive members need materialization before they can
-        // be offered to a foreign process; never export their virtual paths.
-        let (real, items) = tokio::task::spawn_blocking(move || {
+        // Real files are offered as they are. Archive members are written only at the
+        // release: never offer their virtual paths to a foreign process.
+        let (real, items, export) = tokio::task::spawn_blocking(move || {
             let real = paths.iter().all(|path| {
                 std::path::Path::new(path).is_absolute() && std::fs::symlink_metadata(path).is_ok()
             });
-            let items = if real {
-                platform().read_file_drag_items(&paths)
+            if real {
+                (true, platform().read_file_drag_items(&paths), None)
             } else {
-                FileDragItems::default()
-            };
-            (real, items)
+                let member = |path: &str| {
+                    super::export::named_as_member(path) && std::fs::symlink_metadata(path).is_err()
+                };
+                (false, FileDragItems::default(), Export::of(&paths, member))
+            }
         })
         .await
         .unwrap_or_default();
@@ -81,8 +98,9 @@ pub(super) fn begin(
                 {
                     // Other applications would take a trashed item's content without
                     // its record: Explorer moves it out of the Recycle Bin.
-                    session.ready = real && !from_trash;
+                    session.ready = (real || export.is_some()) && !from_trash;
                     session.items = items;
+                    session.export = export;
                     app.promote_file_drag(window, cx);
                 }
             })
@@ -150,65 +168,66 @@ impl OxydeApp {
         if !outside {
             return;
         }
+        if self.refuse_while_writing(cx) {
+            return;
+        }
+        let Some(session) = self.file_drag_session.as_ref() else {
+            return;
+        };
         let Ok(raw) = HasWindowHandle::window_handle(window) else {
             return;
         };
         let token = session.token;
         let paths = session.paths.clone();
         let items = session.items.clone();
+        let export = session.export.clone();
         let weak = cx.entity().downgrade();
         let owner = Window::window_handle(window);
         let asynchronous = cx.to_async();
-        let callback = Box::new(move |feedback: crate::platform::FileDragFeedback| {
+        let callback = Box::new(move |feedback: FileDragFeedback| {
             let mut asynchronous = asynchronous.clone();
+            let mut untold = Some(feedback);
             let _ = owner.update(&mut asynchronous, |_, window, cx| {
-                let _ = weak.update(cx, |app, cx| {
-                    let Some(session) = app
-                        .file_drag_session
-                        .as_mut()
-                        .filter(|session| session.token == token)
-                    else {
-                        return;
-                    };
-                    session.effect = feedback.effect;
-                    if feedback.dismiss_preview {
-                        ghost::close(cx);
-                    }
-                    if feedback.finished {
-                        let paths = session.paths.clone();
-                        let origin = app.file_drag_origin.take();
-                        cx.stop_active_drag(window);
-                        app.file_drag_session = None;
-                        app.finish_pointer_drag(cx);
-                        ghost::close(cx);
-                        if feedback.delete_sources {
-                            let tab = origin.as_ref().map(|(_, tab)| tab.clone());
-                            app.delete_dropped(paths, tab.as_deref(), cx);
-                        }
-                        if feedback.cancelled {
-                            if let Some((pane, tab)) =
-                                origin.filter(|(pane, _)| app.enter_window_of_pane(pane))
-                            {
-                                if let Some(index) = app.state.find_pane(&pane).and_then(|pane| {
-                                    pane.tabs.iter().position(|item| item.id == tab)
-                                }) {
-                                    app.switch_tab(&pane, index, cx);
-                                }
-                            }
-                        }
-                        app.refresh_all_tabs(cx);
-                        cx.notify();
-                    } else {
-                        ghost::set_aside(feedback.target_draws_action, cx);
-                        // Only the ghost shows the feedback: rendering the main window
-                        // on every pointer move would slow the OLE loop that moves it.
-                        ghost::sync(true, ghost::shown(app), window, cx);
-                    }
-                });
+                if let Some(feedback) = untold.take() {
+                    let _ = weak.update(cx, |app, cx| {
+                        app.follow_file_drag(token, feedback, Some(window), cx)
+                    });
+                }
             });
+            // Its window closed while the files were written.
+            if let Some(feedback) = untold {
+                let _ = weak.update(&mut asynchronous, |app, cx| {
+                    app.follow_file_drag(token, feedback, None, cx)
+                });
+            }
         });
-        match platform().queue_file_drag(raw.as_raw(), paths, items, self.drag_secondary, callback)
-        {
+        let promised = export.map(|export| {
+            let offered = export
+                .paths()
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            let write = write_members(export, token, owner, cx.entity().downgrade(), cx.to_async());
+            (
+                offered,
+                PromisedFiles {
+                    members: paths.clone(),
+                    write,
+                },
+            )
+        });
+        let (paths, promised) = match promised {
+            Some((offered, promised)) => (offered, Some(promised)),
+            None => (paths, None),
+        };
+        match platform().queue_file_drag(
+            raw.as_raw(),
+            paths,
+            items,
+            self.drag_secondary,
+            promised,
+            callback,
+        ) {
             Ok(()) => {
                 self.file_drag_session.as_mut().unwrap().native = true;
                 // The native target now owns all releases, including re-entry.
@@ -221,7 +240,164 @@ impl OxydeApp {
     }
 }
 
+/// Writes the members of `export` once released over another application.
+fn write_members(
+    export: Export,
+    token: EntityId,
+    owner: AnyWindowHandle,
+    app: WeakEntity<OxydeApp>,
+    mut cx: AsyncApp,
+) -> Box<dyn FnOnce(std::rc::Rc<PromisedOutcome>)> {
+    Box::new(move |outcome: std::rc::Rc<PromisedOutcome>| {
+        let (abandoned, written) = (outcome.clone(), outcome.clone());
+        let started = owner.update(&mut cx, |_, _, cx| {
+            app.update(cx, |app, cx| {
+                let writing = app.writing_files(token);
+                app.write_export(
+                    export,
+                    move || {
+                        if abandoned.abandoned() {
+                            gpui::PromisedState::Abandoned
+                        } else {
+                            gpui::PromisedState::Waiting
+                        }
+                    },
+                    move |paths| {
+                        drop(writing);
+                        written.finish(
+                            paths
+                                .iter()
+                                .map(|path| path.to_string_lossy().into_owned())
+                                .collect(),
+                        )
+                    },
+                    cx,
+                )
+            })
+        });
+        if !matches!(started, Ok(Ok(()))) {
+            outcome.finish(Vec::new());
+        }
+    })
+}
+
 impl OxydeApp {
+    /// The folders among `paths`, as the tabs list them.
+    fn listed_folders(&self, paths: &[String]) -> Vec<String> {
+        let dragged: std::collections::HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let mut folders = Vec::new();
+        self.state.layout.visit_panes(&mut |pane| {
+            for file in pane.tabs.iter().flat_map(|tab| tab.files.iter()) {
+                if file.is_dir && dragged.contains(file.path.as_str()) {
+                    folders.push(file.path.clone());
+                }
+            }
+        });
+        folders.sort();
+        folders.dedup();
+        folders
+    }
+
+    /// What the OLE session of the drag `token` tells, with its source `window` unless it
+    /// closed meanwhile.
+    fn follow_file_drag(
+        &mut self,
+        token: EntityId,
+        feedback: FileDragFeedback,
+        window: Option<&mut Window>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(session) = self
+            .file_drag_session
+            .as_mut()
+            .filter(|session| session.token == token)
+        else {
+            return;
+        };
+        session.effect = feedback.effect;
+        if feedback.dismiss_preview {
+            ghost::close(cx);
+        }
+        if !feedback.finished {
+            if let Some(window) = window {
+                ghost::set_aside(feedback.target_draws_action, cx);
+                // Only the ghost shows the feedback: rendering the main window on every
+                // pointer move would slow the OLE loop that moves it.
+                ghost::sync(true, ghost::shown(self), window, cx);
+            }
+            return;
+        }
+        let (paths, released) = (session.paths.clone(), session.released);
+        let origin = self.file_drag_origin.take();
+        if let Some(window) = window {
+            cx.stop_active_drag(window);
+        }
+        self.file_drag_session = None;
+        self.finish_pointer_drag(cx);
+        ghost::close(cx);
+        if feedback.delete_sources {
+            let tab = origin.as_ref().map(|(_, tab)| tab.clone());
+            self.delete_dropped(paths, tab.as_deref(), cx);
+        }
+        // A drag given up brings its tab back, unless it went on to another application,
+        // as long as the writing lasted.
+        if feedback.cancelled && !released {
+            if let Some((pane, tab)) = origin.filter(|(pane, _)| self.enter_window_of_pane(pane)) {
+                if let Some(index) = self
+                    .state
+                    .find_pane(&pane)
+                    .and_then(|pane| pane.tabs.iter().position(|item| item.id == tab))
+                {
+                    self.switch_tab(&pane, index, cx);
+                }
+            }
+        }
+        self.refresh_all_tabs(cx);
+        cx.notify();
+    }
+
+    /// The files of the drag `token` are being written, until the lease returned is dropped.
+    fn writing_files(&mut self, token: EntityId) -> std::rc::Rc<()> {
+        if let Some(session) = self
+            .file_drag_session
+            .as_mut()
+            .filter(|session| session.token == token)
+        {
+            session.released = true;
+        }
+        let lease = std::rc::Rc::new(());
+        self.drag_writing = std::rc::Rc::downgrade(&lease);
+        lease
+    }
+
+    /// The loop that writes the files of the previous drag takes no other: this one stays
+    /// in Oxyde, which is told once.
+    fn refuse_while_writing(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.drag_writing.upgrade().is_none() {
+            return false;
+        }
+        if let Some(session) = &mut self.file_drag_session {
+            session.ready = false;
+        }
+        self.toast(
+            ToastKind::Info,
+            Message::DragExportBusy,
+            String::new(),
+            0,
+            cx,
+        );
+        cx.notify();
+        true
+    }
+
+    /// For the drag of the archive members `paths`, its folders: the disk holds none.
+    pub(in crate::app) fn dragged_member_folders(&self, paths: &[String]) -> Option<Vec<String>> {
+        self.file_drag_session
+            .as_ref()
+            .filter(|session| session.native && session.export.is_some() && session.paths == paths)
+            .map(|session| session.folders.clone())
+    }
+
     /// Over a tab strip GPUI draws the tab being dragged; off the strips a ghost window
     /// takes over, with the same look and held at the same point, which goes on where
     /// GPUI cannot draw, outside `window`. There, with the pointer at `position`, the
@@ -380,3 +556,7 @@ pub(crate) fn close(cx: &mut App) {
 #[cfg(test)]
 #[path = "tests/native_transfer.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/native.rs"]
+mod session_tests;

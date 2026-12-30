@@ -85,6 +85,7 @@ pub(in crate::systems) fn transfer_with(
         .zip(real_sources)
         .partition(|(_, real)| workspaces.is_left(real));
     let (sources, real_sources): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+    op.lock().unwrap().follow_folders(&sources, &real_sources);
     op.lock().unwrap().set_archive_path_mappings(
         workspaces
             .0

@@ -52,6 +52,9 @@ fn release_hides_the_preview_before_drop_without_ending_the_transfer() {
             owner: owner.0,
             preview_dismissed: Cell::new(false),
             secondary: false,
+            effect: Cell::new(DROPEFFECT_NONE),
+            promised: None,
+            writing: Cell::new(false),
             feedback: Rc::new(RefCell::new(Box::new(move |feedback: FileDragFeedback| {
                 observed
                     .borrow_mut()

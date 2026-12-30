@@ -256,7 +256,7 @@ pub(super) fn render_details_row(params: DetailsRowParams<'_>, cx: &mut App) -> 
                     }
                 },
             )
-            .external_drag_payload(crate::app::outgoing_drag())
+            .external_drag_payload(crate::app::outgoing_drag(h.clone()))
             .when(can_drop, |row| {
                 let h_drop = h.clone();
                 let target_path = path.clone();

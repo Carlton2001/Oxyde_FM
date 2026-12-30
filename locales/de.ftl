@@ -2178,6 +2178,9 @@ run-program-receives = Es erhält „{ $name }“.
 run-program-receives-items = Es erhält { $number } Elemente.
 run-program-once-each = Es wird für jedes davon einmal gestartet.
 run-program-unsafe-name = Die Eingabeaufforderung würde „{ $value }“ nicht als bloßen Namen lesen. Es wurde nichts gestartet.
+drag-export-failed = Die Elemente konnten nicht entpackt werden, daher hat die andere Anwendung nichts erhalten.
+drag-export-cancelled = Entpacken abgebrochen: Die andere Anwendung hat nichts erhalten.
+drag-export-busy = Die Dateien des vorherigen Ziehens werden noch geschrieben. Ziehen Sie erneut, sobald sie fertig sind.
 programs-not-run = { $count ->
     [one] Ein Programm wurde nicht ausgeführt: Programme werden einzeln ausgeführt.
    *[other] { $number } Programme wurden nicht ausgeführt: Programme werden einzeln ausgeführt.

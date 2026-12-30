@@ -269,6 +269,11 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
                 if event.bounds.contains(&event.event.position) {
                     let paths = paths(event.drag(cx));
                     app.update(cx, |app, cx| {
+                        #[cfg(target_os = "windows")]
+                        if let Some(folders) = app.dragged_member_folders(&paths) {
+                            app.external_drop.directory_paths = paths.to_vec();
+                            app.external_drop.directories = folders;
+                        }
                         if app.external_drop.directory_paths != *paths {
                             app.external_drop.directory_paths = paths.to_vec();
                             let paths = paths.to_vec();

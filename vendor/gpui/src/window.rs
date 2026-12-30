@@ -6573,7 +6573,11 @@ impl Window {
         let Some(payload) = payload_source(self, cx) else {
             return;
         };
-        let any_window = matches!(payload, crate::ExternalDragPayload::Private { .. });
+        // Oxyde: the typed drag of files to be written resumes in any window too.
+        let any_window = matches!(
+            payload,
+            crate::ExternalDragPayload::Private { .. } | crate::ExternalDragPayload::Promised(_)
+        );
         if self.platform_window.start_external_drag(&payload)
             && cx.hand_active_drag_to_platform(self.handle.window_id(), any_window, icon)
         {

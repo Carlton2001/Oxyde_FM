@@ -20,6 +20,14 @@ use windows::{
 use crate::*;
 use gpui::*;
 
+// Oxyde
+fn modal_key_down_message() -> u32 {
+    static MESSAGE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| unsafe {
+        RegisterWindowMessageW(windows::core::w!("Oxyde.GpuiModalKeyDown"))
+    });
+    *MESSAGE
+}
+
 pub(crate) const WM_GPUI_CURSOR_STYLE_CHANGED: u32 = WM_USER + 1;
 pub(crate) const WM_GPUI_CLOSE_ONE_WINDOW: u32 = WM_USER + 2;
 pub(crate) const WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD: u32 = WM_USER + 3;
@@ -192,6 +200,11 @@ impl WindowsWindowInner {
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
             WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
+            // Oxyde: a key press read by a modal loop of the application, answered 1 when
+            // taken, as `translate_accelerator` in GPUI's own loop.
+            message if message == modal_key_down_message() => {
+                Some((self.handle_keydown_msg(wparam, lparam) == Some(0)) as isize)
+            }
             WM_GPUI_CURSOR_STYLE_CHANGED
             | WM_GPUI_FORCE_UPDATE_WINDOW
             | WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(handle, msg, wparam, lparam),

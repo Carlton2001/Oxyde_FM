@@ -98,3 +98,9 @@ marked `Oxyde:`):
 
 The tests live in `src/tests/vsync_rest.rs` and run like the atlas ones, with
 `rustc --test src/vsync_rest.rs --edition 2024 -o <test.exe>`.
+
+Key presses in the application's modal loops (`src/events.rs`, marked `Oxyde:`): a
+registered message, `Oxyde.GpuiModalKeyDown`, gives a `WM_KEYDOWN` to the window as
+`translate_accelerator` does in GPUI's own loop, and answers 1 when it was taken. Without it,
+Enter, Escape, Backspace or the arrows were dead while Oxyde wrote the files of a drag inside
+its own loop (`windows_file_drag/promised.rs`).

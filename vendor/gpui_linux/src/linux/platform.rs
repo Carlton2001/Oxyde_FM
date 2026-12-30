@@ -1837,7 +1837,8 @@ async fn await_idle_sleep_prevention(
     }
 }
 
-#[cfg(test)]
+// Oxyde: upstream's tests need gpui's, so that the crate's own run without them.
+#[cfg(all(test, feature = "test-support"))]
 mod tests {
     use super::*;
     use gpui::{Point, px};

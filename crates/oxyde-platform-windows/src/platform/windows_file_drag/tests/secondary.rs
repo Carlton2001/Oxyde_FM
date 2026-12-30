@@ -26,6 +26,9 @@ fn the_buttons_swap_roles_in_a_secondary_drag() {
             owner,
             preview_dismissed: Cell::new(false),
             secondary,
+            effect: Cell::new(DROPEFFECT_NONE),
+            promised: None,
+            writing: Cell::new(false),
         }
         .into();
         unsafe { source.QueryContinueDrag(false, keys) }

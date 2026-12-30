@@ -154,7 +154,12 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
         return last_copy(detail, i18n);
     }
     if let Some(left) = FilesNotGiven::from_message(detail) {
-        return files_left(left, retry.is_some(), i18n);
+        let mut notice = files_left(left, retry.is_some(), i18n);
+        // Some files listed, but none of them given: the drag was all or nothing.
+        if key == Message::DragExportFailed {
+            notice.note = Some(i18n.text(Message::DragExportFailed));
+        }
+        return notice;
     }
     if let Some((failure, _)) =
         oxyde_platform_api::commands::volume_format::FormatFailure::from_message(detail)
@@ -235,6 +240,7 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
     }
     let (title, heading) = match key {
         Message::TransferFailed => (Message::TransferFailedTitle, Message::TransferFailedHeading),
+        Message::DragExportFailed => (Message::TransferFailedTitle, Message::DragExportFailed),
         Message::PrepareFailed => (Message::PrepareFailedTitle, Message::PrepareFailedHeading),
         Message::OpenWithFailed => (Message::OpenWithFailed, Message::OpenWithFailedHeading),
         _ => (Message::OperationFailed, Message::OperationFailedHeading),

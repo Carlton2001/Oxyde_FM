@@ -3,6 +3,8 @@ mod clipboard;
 mod cursor;
 mod display;
 mod popup;
+// Oxyde
+mod promised;
 mod serial;
 mod window;
 

@@ -229,7 +229,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
                 }
             },
         )
-        .external_drag_payload(crate::app::outgoing_drag())
+        .external_drag_payload(crate::app::outgoing_drag(h.clone()))
         .when(grid, |card| card.child(hover_tracker(&h, &pid, &path)));
     let body = CardBody {
         file,

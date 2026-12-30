@@ -89,6 +89,7 @@ use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
 
 use super::{
     display::{WaylandDisplay, refresh_interval_from_millihertz},
+    promised::Promised,
     window::{ImeInput, WaylandWindowStatePtr},
 };
 
@@ -412,6 +413,9 @@ pub(crate) struct WaylandClientState {
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
     external_drag: Option<ExternalDrag>,
+    /// Oxyde: drags of files to be written, dropped on other applications, until those
+    /// are done with them.
+    dropped_drags: Vec<ExternalDrag>,
     /// Oxyde: the window to activate once the keyboard comes back after a drag.
     pending_activation: Option<WaylandWindowStatePtr>,
     /// Oxyde: a release of this client's drag over its windows copies, keys aside.
@@ -559,10 +563,17 @@ pub(crate) struct ExternalDrag {
     window: WaylandWindowStatePtr,
     /// Oxyde: the type of a private drag, which only this client's windows take.
     private_mime: Option<String>,
+    /// Oxyde: the receivers of files to be written, which this client's windows take as
+    /// its typed drag.
+    promise: Option<Promised>,
+    /// Oxyde: the drag is over one of this client's windows, then whether it was dropped
+    /// there.
+    over_own: bool,
+    dropped_on_own: bool,
 }
 
 
-fn file_uri_list(paths: &FileDragPaths) -> String {
+pub(super) fn file_uri_list(paths: &FileDragPaths) -> String {
     paths
         .entries()
         .iter()
@@ -793,7 +804,7 @@ impl WaylandClientStatePtr {
         };
 
         // Oxyde: a private drag offers its own type, with no data, to be moved.
-        let (mime, bytes, actions, private_mime) = match payload {
+        let (mime, bytes, actions, private_mime, promise) = match payload {
             ExternalDragPayload::Files(paths) => {
                 let uri_list = file_uri_list(paths);
                 if uri_list.is_empty() {
@@ -804,6 +815,7 @@ impl WaylandClientStatePtr {
                     uri_list.into_bytes(),
                     DndAction::Copy | DndAction::Move,
                     None,
+                    None,
                 )
             }
             ExternalDragPayload::Private { mime } => (
@@ -811,13 +823,39 @@ impl WaylandClientStatePtr {
                 Vec::new(),
                 DndAction::Move,
                 Some(mime.to_string()),
+                None,
+            ),
+            // Oxyde: as files that exist, so that the keys held still tell what a drop in
+            // this client's windows does. A receiver that moves takes what was written
+            // for it, never what it was written from. Files that are there already, among
+            // others that are not, are for copying only.
+            ExternalDragPayload::Promised(promise) => (
+                FILE_LIST_MIME_TYPE.to_string(),
+                Vec::new(),
+                if promise.copies_only() {
+                    DndAction::Copy
+                } else {
+                    DndAction::Copy | DndAction::Move
+                },
+                None,
+                Some(Promised::new(state.loop_handle.clone(), promise.clone())),
             ),
         };
 
         let serial = state.serial_tracker.get(SerialKind::MousePress);
         let source =
             data_device_manager.create_data_source(&state.globals.qh, DataSourceKind::Drag);
+        // Oxyde: the drop that starts the writing is told from version 3.
+        if promise.is_some() && source.version() < 3 {
+            source.destroy();
+            return false;
+        }
         source.offer(mime);
+        if let Some(promise) = &promise {
+            for kind in promise.types() {
+                source.offer(kind.to_string());
+            }
+        }
         source.set_actions(actions);
         // Oxyde: a window waiting for it becomes the drag's icon.
         let icon = state
@@ -834,6 +872,9 @@ impl WaylandClientStatePtr {
             bytes,
             window,
             private_mime,
+            promise,
+            over_own: false,
+            dropped_on_own: false,
         });
         drop(state);
         if let Some(icon) = icon {
@@ -1266,6 +1307,7 @@ impl WaylandConnection {
                 uri_read_generation: 0,
             },
             external_drag: None,
+            dropped_drags: Vec::new(),
             pending_activation: None,
             drag_prefers_copy: false,
             drag_action_modifiers: Modifiers::default(),
@@ -3265,6 +3307,34 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                         return;
                     }
 
+                    // Oxyde: files to be written enter one of this client's windows, which
+                    // takes its own typed drag: there is nothing to read. The keys held
+                    // are told as for files that exist.
+                    let promised = state.external_drag.as_mut().is_some_and(|drag| {
+                        drag.over_own = true;
+                        drag.promise.is_some()
+                    });
+                    if promised {
+                        data_offer.accept(serial, Some(FILE_LIST_MIME_TYPE.to_string()));
+                        data_offer.set_actions(
+                            DndAction::Copy | DndAction::Move,
+                            preferred_action(state.drag_prefers_copy),
+                        );
+                        let position = Point::new(x.into(), y.into());
+                        let input = state.drag.complete_uri_read(
+                            uri_read_generation,
+                            data_offer,
+                            drag_window,
+                            position,
+                            gpui::ExternalPaths(SmallVec::new()),
+                        );
+                        drop(state);
+                        if let Some((drag_window, input)) = input {
+                            drag_window.handle_input(input);
+                        }
+                        return;
+                    }
+
                     // Oxyde: the application chooses itself what its own files dropped in
                     // its windows do, the compositor's action telling the keys held.
                     if state.external_drag.is_some() {
@@ -3356,6 +3426,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 drag_window.handle_input(input);
             }
             wl_data_device::Event::Leave => {
+                // Oxyde
+                if let Some(drag) = state.external_drag.as_mut() {
+                    drag.over_own = false;
+                }
                 let input = state.drag.handle_leave();
                 drop(state);
                 if let Some((drag_window, input)) = input {
@@ -3363,6 +3437,10 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 }
             }
             wl_data_device::Event::Drop => {
+                // Oxyde
+                if let Some(drag) = state.external_drag.as_mut() {
+                    drag.dropped_on_own |= drag.over_own;
+                }
                 let input = state.drag.handle_drop();
                 drop(state);
                 if let Some((drag_window, input)) = input {
@@ -3396,10 +3474,11 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandClientStatePtr {
             dnd_action: WEnum::Value(action),
         } = event
         {
-            let own_files = state
-                .external_drag
-                .as_ref()
-                .is_some_and(|drag| drag.private_mime.is_none());
+            // A drag that may only copy tells nothing of the keys held.
+            let own_files = state.external_drag.as_ref().is_some_and(|drag| {
+                drag.private_mime.is_none()
+                    && !drag.promise.as_ref().is_some_and(Promised::copies_only)
+            });
             let current = state
                 .drag
                 .data_offer
@@ -3469,22 +3548,71 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
             (DataSourceKind::Clipboard, wl_data_source::Event::Cancelled) => {
                 data_source.destroy();
             }
-            (DataSourceKind::Drag, wl_data_source::Event::Send { fd, .. }) => {
-                let Some(external_drag) = state.external_drag.as_ref() else {
+            (DataSourceKind::Drag, wl_data_source::Event::Send { mime_type, fd }) => {
+                let mut drags = state.external_drag.iter().chain(&state.dropped_drags);
+                let Some(external_drag) = drags.find(|drag| drag.source == *data_source) else {
                     return;
                 };
+                // Oxyde
+                if let Some(promise) = external_drag.promise.clone() {
+                    drop(state);
+                    promise.request(&mime_type, fd);
+                    return;
+                }
                 let bytes = external_drag.bytes.clone();
                 state.clipboard.send_bytes(fd, bytes);
+            }
+            // Oxyde: files to be written, dropped on another application. The drag is over
+            // for this one; the source stays until the receiver is done.
+            (DataSourceKind::Drag, wl_data_source::Event::DndDropPerformed) => {
+                let elsewhere = state.external_drag.as_ref().is_some_and(|drag| {
+                    drag.source == *data_source && !drag.over_own && !drag.dropped_on_own
+                });
+                let Some(external_drag) = state.external_drag.take_if(|_| elsewhere) else {
+                    return;
+                };
+                let Some(promise) = external_drag.promise.clone() else {
+                    state.external_drag = Some(external_drag);
+                    return;
+                };
+                let window = external_drag.window.clone();
+                let open = state.windows.contains_key(&window.surface().id());
+                state.dropped_drags.push(external_drag);
+                drop(state);
+                if open {
+                    window.handle_input(PlatformInput::FileDrop(FileDropEvent::Ended));
+                }
+                promise.dropped();
             }
             (
                 DataSourceKind::Drag,
                 event @ (wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled),
             ) => {
                 let cancelled = matches!(event, wl_data_source::Event::Cancelled);
-                let Some(external_drag) = state.external_drag.take() else {
+                // Oxyde: the receiver of a drag dropped earlier is done, or gave up.
+                let dropped = state.dropped_drags.iter();
+                if let Some(index) = dropped
+                    .enumerate()
+                    .find_map(|(index, drag)| (drag.source == *data_source).then_some(index))
+                {
+                    let external_drag = state.dropped_drags.remove(index);
+                    drop(state);
+                    external_drag.source.destroy();
+                    if let Some(promise) = external_drag.promise {
+                        promise.abandon();
+                    }
+                    return;
+                }
+                let Some(external_drag) = state
+                    .external_drag
+                    .take_if(|drag| drag.source == *data_source)
+                else {
                     return;
                 };
                 external_drag.source.destroy();
+                if let Some(promise) = &external_drag.promise {
+                    promise.abandon();
+                }
                 // Oxyde: a source window closed by the drop (its last tab left) is told nothing.
                 if !state
                     .windows

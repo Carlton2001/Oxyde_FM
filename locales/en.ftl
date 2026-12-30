@@ -1840,6 +1840,9 @@ run-program-receives = It receives “{ $name }”.
 run-program-receives-items = It receives { $number } items.
 run-program-once-each = It starts once for each of them.
 run-program-unsafe-name = The command interpreter would not take “{ $value }” as a plain name. Nothing was started.
+drag-export-failed = The items could not be extracted, so the other application received nothing.
+drag-export-cancelled = Extraction cancelled: the other application received nothing.
+drag-export-busy = The files of the previous drag are still being written. Drag again once they are done.
 programs-not-run = { $count ->
     [one] One program was not run: programs run one at a time.
    *[other] { $number } programs were not run: programs run one at a time.

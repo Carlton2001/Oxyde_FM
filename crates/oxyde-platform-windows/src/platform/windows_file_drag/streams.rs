@@ -22,8 +22,6 @@ use windows::{
 const MAX_ENTRIES: usize = 50_000;
 const CHUNK: usize = 1024 * 1024;
 const STAGING: &str = "oxyde-drops";
-/// Staging folders left by a crash are removed by a later drop once this old.
-const STALE: Duration = Duration::from_secs(24 * 60 * 60);
 const CLSID_STD_GLOBAL_INTERFACE_TABLE: GUID =
     GUID::from_u128(0x00000323_0000_0000_c000_000000000046);
 
@@ -255,10 +253,10 @@ fn finish(object: Option<&IDataObject>, cookie: u32, asynchronous: bool, copied:
 
 fn write_all(object: &IDataObject, listing: &Listing) -> std::result::Result<DropStaging, String> {
     let parent = listing.staging.parent().ok_or("staging without parent")?;
-    remove_stale(parent);
+    crate::platform::file_drag::remove_stale_staging(parent);
     std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     // From here on, a failure removes what was written.
-    let staging =
+    let mut staging =
         DropStaging::create(listing.staging.clone()).map_err(|error| error.to_string())?;
     let root = ExtractionRoot::new(&listing.staging).map_err(|error| error.to_string())?;
     let contents = data::registered(CFSTR_FILECONTENTS);
@@ -282,6 +280,7 @@ fn write_all(object: &IDataObject, listing: &Listing) -> std::result::Result<Dro
         )
         .map_err(|error| format!("{}: {error}", entry.relative.display()))?;
     }
+    staging.note();
     Ok(staging)
 }
 
@@ -382,23 +381,6 @@ fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8
 
 fn io_error(error: std::io::Error) -> Error {
     Error::new(E_FAIL, error.to_string())
-}
-
-fn remove_stale(parent: &Path) {
-    let Ok(children) = std::fs::read_dir(parent) else {
-        return;
-    };
-    for child in children.flatten() {
-        let stale = child
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > STALE);
-        if stale {
-            let _ = std::fs::remove_dir_all(child.path());
-        }
-    }
 }
 
 #[cfg(test)]

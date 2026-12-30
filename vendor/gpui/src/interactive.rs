@@ -3,7 +3,7 @@ use crate::{
     Modifiers, Pixels, Point, Render, SharedString, TouchDragEvent, Window, point, seal::Sealed,
 };
 use smallvec::SmallVec;
-use std::{any::Any, fmt::Debug, ops::Deref, path::PathBuf};
+use std::{any::Any, cell::Cell, fmt::Debug, ops::Deref, path::PathBuf, rc::Rc};
 
 /// An event from a platform input source.
 pub trait InputEvent: Sealed + 'static {
@@ -733,6 +733,150 @@ pub enum ExternalDragPayload {
         /// The type offered, which other applications do not accept.
         mime: SharedString,
     },
+    /// Oxyde: files that do not exist yet, offered to other applications and written once
+    /// one takes them. In the application's windows the typed drag goes on.
+    Promised(FilePromise),
+}
+
+/// Oxyde: writes the files of an [`ExternalDragPayload::Promised`] drag, when they are
+/// dropped on another application.
+#[derive(Clone)]
+pub struct FilePromise {
+    write: Rc<dyn Fn(PromisedDrop)>,
+    types: &'static [&'static str],
+    answer: Rc<dyn Fn(&str) -> Option<Vec<u8>>>,
+    taken: Rc<dyn Fn() -> bool>,
+    copy_only: bool,
+}
+
+impl FilePromise {
+    /// `write` gets the receiver waiting for the files.
+    pub fn new(write: impl Fn(PromisedDrop) + 'static) -> Self {
+        Self {
+            write: Rc::new(write),
+            types: &[],
+            answer: Rc::new(|_| None),
+            taken: Rc::new(|| false),
+            copy_only: false,
+        }
+    }
+
+    /// Also offers `types`, each given by `answer` once asked for: the means for a receiver
+    /// to take the files another way, which [`Self::taken_when`] tells.
+    pub fn offering(
+        mut self,
+        types: &'static [&'static str],
+        answer: impl Fn(&str) -> Option<Vec<u8>> + 'static,
+    ) -> Self {
+        self.types = types;
+        self.answer = Rc::new(answer);
+        self
+    }
+
+    /// `taken` tells whether a receiver asked for the files another way: nothing is then
+    /// written for it. Reading a type of [`Self::offering`] is not asking.
+    pub fn taken_when(mut self, taken: impl Fn() -> bool + 'static) -> Self {
+        self.taken = Rc::new(taken);
+        self
+    }
+
+    /// See [`Self::taken_when`].
+    pub fn taken(&self) -> bool {
+        (self.taken)()
+    }
+
+    /// Receivers may copy these files, not move them: some of them are not written for
+    /// the drag, and are the files themselves.
+    pub fn copying_only(mut self) -> Self {
+        self.copy_only = true;
+        self
+    }
+
+    /// See [`Self::copying_only`].
+    pub fn copies_only(&self) -> bool {
+        self.copy_only
+    }
+
+    /// Called by the platform once the files are dropped.
+    pub fn write(&self, drop: PromisedDrop) {
+        (self.write)(drop)
+    }
+
+    /// The types of [`Self::offering`].
+    pub fn types(&self) -> &'static [&'static str] {
+        self.types
+    }
+
+    /// What a receiver asking for `kind` gets, one of [`Self::types`].
+    pub fn answer(&self, kind: &str) -> Option<Vec<u8>> {
+        (self.answer)(kind)
+    }
+}
+
+impl Debug for FilePromise {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("FilePromise")
+    }
+}
+
+impl PartialEq for FilePromise {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.write, &other.write)
+    }
+}
+
+impl Eq for FilePromise {}
+
+/// Oxyde: what the receiver of promised files still waits for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PromisedState {
+    /// The files.
+    #[default]
+    Waiting,
+    /// Nothing: it gave up.
+    Abandoned,
+    /// Nothing: it takes them another way.
+    Taken,
+}
+
+/// Oxyde: a receiver waiting for the files of a drag. Dropped unanswered, it gets nothing.
+pub struct PromisedDrop {
+    state: Rc<Cell<PromisedState>>,
+    deliver: Option<Box<dyn FnOnce(Option<Vec<PathBuf>>)>>,
+}
+
+impl PromisedDrop {
+    /// `deliver` hands the receiver its files, or nothing. `state` tells what it still
+    /// waits for.
+    pub fn new(
+        state: Rc<Cell<PromisedState>>,
+        deliver: impl FnOnce(Option<Vec<PathBuf>>) + 'static,
+    ) -> Self {
+        Self {
+            state,
+            deliver: Some(Box::new(deliver)),
+        }
+    }
+
+    /// What the receiver still waits for, as it goes on.
+    pub fn state(&self) -> Rc<Cell<PromisedState>> {
+        self.state.clone()
+    }
+
+    /// Hands the receiver `paths`, all there now.
+    pub fn deliver(mut self, paths: Vec<PathBuf>) {
+        if let Some(deliver) = self.deliver.take() {
+            deliver((!paths.is_empty()).then_some(paths));
+        }
+    }
+}
+
+impl Drop for PromisedDrop {
+    fn drop(&mut self) {
+        if let Some(deliver) = self.deliver.take() {
+            deliver(None);
+        }
+    }
 }
 
 /// Paths handed to the platform for a native file drag. Directory metadata is

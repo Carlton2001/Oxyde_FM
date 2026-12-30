@@ -29,6 +29,19 @@ impl FileOperationManager {
         operation.left_out_retry()
     }
 
+    /// Whether transfer `id` ended having copied all but links that its archives hold.
+    pub fn gave_all_but_links(&self, id: &str) -> bool {
+        let operations = self.operations.lock().unwrap();
+        let Some(operation) = operations.get(id) else {
+            return false;
+        };
+        let op = operation.lock().unwrap();
+        matches!(&op.status, OpStatus::Error(error)
+            if op.left_out.files.is_empty()
+                && !op.archived_left.is_empty()
+                && op.without_left_out().as_ref() == Err(error))
+    }
+
     /// The sources of a retry under the names they have now, then those the device no longer
     /// has: an iPhone set to its originals since names its photos otherwise. Any other
     /// operation keeps its sources.
@@ -37,7 +50,7 @@ impl FileOperationManager {
         sources: Vec<PathBuf>,
     ) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
         let first = match sources.first() {
-            Some(first) if !op.lock().unwrap().folders.is_empty() => first.clone(),
+            Some(first) if op.lock().unwrap().retried() => first.clone(),
             _ => return Ok((sources, Vec::new())),
         };
         let mut names = Self::present(op, &sources)?;
@@ -135,8 +148,15 @@ pub(super) fn moved_folders(
 }
 
 impl FileOperation {
+    /// Whether this completes an earlier transfer. The folders of a drag out name where
+    /// each item goes without that.
+    pub(super) fn retried(&self) -> bool {
+        !self.for_drag && !self.folders.is_empty()
+    }
+
     pub(super) fn untouched_retry(&self) -> Option<FileOperation> {
-        if !FileOperationManager::is_final(&self.status) {
+        // What a drag out writes is for the application it went to, which has its answer.
+        if self.for_drag || !FileOperationManager::is_final(&self.status) {
             return None;
         }
         let outcomes = self.snapshot_item_outcomes();
@@ -162,6 +182,9 @@ impl FileOperation {
         let OpStatus::Error(error) = &self.status else {
             return None;
         };
+        if self.for_drag {
+            return None;
+        }
         let missing: Vec<(PathBuf, PathBuf)> = if !self.folders.is_empty() {
             let done = |outcome| matches!(outcome, ItemOutcome::Completed | ItemOutcome::Skipped);
             self.sources

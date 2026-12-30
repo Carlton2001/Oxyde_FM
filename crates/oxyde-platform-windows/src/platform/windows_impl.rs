@@ -1615,9 +1615,10 @@ impl Platform for WindowsPlatform {
         paths: Vec<String>,
         items: super::FileDragItems,
         secondary: bool,
+        promised: Option<super::PromisedFiles>,
         callback: Box<dyn FnMut(super::FileDragFeedback)>,
     ) -> Result<(), String> {
-        super::windows_file_drag::queue(window, paths, items, secondary, callback)
+        super::windows_file_drag::queue(window, paths, items, secondary, promised, callback)
     }
 
     fn place_drag_window(
