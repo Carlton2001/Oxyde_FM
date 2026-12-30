@@ -267,6 +267,9 @@ fn a_refused_agreement_is_asked_again_or_left_out() {
     assert_eq!(left.left().failed, 2);
     assert_eq!(files.mine_now(), ["a", "b"]);
     assert!(files.closed.names().is_empty());
+    // Neither takes its room any more.
+    let promises = format!("{:?}", left.operation.promises);
+    assert!(promises.contains("begun: 2,"), "{promises}");
 }
 
 #[test]

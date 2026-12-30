@@ -285,6 +285,8 @@ impl Stage<'_> {
             operation.resized(job.file.size, file.size);
             drop(operation);
             waiting.push_front(Job { file, ..job });
+        } else if !job.begun {
+            inputs.op.lock().unwrap().promises.begin(job.file.size);
         }
         Ok(())
     }
