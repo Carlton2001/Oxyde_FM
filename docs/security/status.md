@@ -13,6 +13,7 @@ The parent is trusted; a worker may be compromised by a codec. Kernel, launch an
 
 - The parent keeps sources, checks and writes. Launch is suspended until the job is attached; only allowed IPC and source handles are passed.
 - A worker starts from a private checked copy of its executable, held without write sharing and remade when the installed file changes. AppContainers may only read and execute it.
+- Two workers alive at once never share a package identity. One that has ended leaves its own to a later worker, with nothing attached: its profile was deleted before it ran, its named objects went with it (`windows_worker_sandbox/identities.rs`).
 - Accepted ACL exception: access granted to the worker's exact SID or to `ALL RESTRICTED APPLICATION PACKAGES` may remain possible.
 - The application never reads `OXYDE_TEST_*` to select a worker.
 - Office search results are bounded text; a limit or failure is reported as unverified content ([details](../architecture/interface/content-search.md#office-documents)).

@@ -31,49 +31,59 @@ fn owned(raw: HANDLE) -> OwnedHandle {
     unsafe { OwnedHandle::from_raw_handle(raw.0) }
 }
 
+mod identities;
 mod profiles;
 mod shared;
 pub(super) use shared::release as release_shared_runtimes;
 
+static RESERVE: identities::Reserve = identities::Reserve::new();
+
+fn reserve() -> &'static identities::Reserve {
+    #[cfg(test)]
+    if let Some(own) = OWN_RESERVE.get() {
+        return own;
+    }
+    &RESERVE
+}
+
 struct Profile {
     sid: PSID,
-    name: Vec<u16>,
-    registered: bool,
+    identity: identities::Identity,
 }
 impl Profile {
     fn create() -> io::Result<Self> {
         profiles::sweep_once();
-        let name = wide(format!("Oxyde.Archive.{}", uuid::Uuid::new_v4()));
-        // A fresh moniker determines a unique package SID. The parent creates
-        // the bootstrap store and removes it before the initial thread resumes.
-        let sid = unsafe {
-            CreateAppContainerProfile(
-                PCWSTR(name.as_ptr()),
-                PCWSTR(name.as_ptr()),
-                PCWSTR(name.as_ptr()),
-                None,
-            )
-        }
-        .map_err(native)?;
-        Ok(Self {
-            sid,
-            name,
-            registered: true,
-        })
+        // The moniker determines the package SID, which no other worker alive has. The
+        // parent creates the bootstrap store and removes it before the initial thread resumes.
+        let (identity, sid) = reserve()
+            .register(|moniker| {
+                let name = wide(moniker);
+                unsafe {
+                    CreateAppContainerProfile(
+                        PCWSTR(name.as_ptr()),
+                        PCWSTR(name.as_ptr()),
+                        PCWSTR(name.as_ptr()),
+                        None,
+                    )
+                }
+            })
+            .map_err(native)?;
+        Ok(Self { sid, identity })
     }
     fn remove_before_execution(&mut self) -> io::Result<()> {
-        unsafe { DeleteAppContainerProfile(PCWSTR(self.name.as_ptr())) }.map_err(native)?;
-        self.registered = false;
+        let name = wide(self.identity.moniker());
+        unsafe { DeleteAppContainerProfile(PCWSTR(name.as_ptr())) }.map_err(native)?;
+        self.identity.registered = false;
         Ok(())
     }
 }
 impl Drop for Profile {
     fn drop(&mut self) {
-        if self.registered {
+        if self.identity.registered {
             if let Err(error) = self.remove_before_execution() {
                 log::warn!(
                     "Archive LPAC bootstrap profile residue: {}: {error}",
-                    String::from_utf16_lossy(&self.name)
+                    self.identity.moniker()
                 );
             }
         }
@@ -133,7 +143,7 @@ impl Runtime {
         };
         runtime.directory = Some(retain_for_delete(&runtime.root, true)?);
         // Any application package may read and run it, as Windows grants on an installed
-        // program: the copy serves workers that each have an identity of their own.
+        // program: the copy serves workers whose identities differ.
         let sddl = wide(format!(
             "D:P(A;OICI;FA;;;{})(A;OICI;FA;;;SY)(A;OICI;GRGX;;;S-1-15-2-1)(A;OICI;GRGX;;;S-1-15-2-2)",
             parent_user_sid()?,
@@ -532,7 +542,7 @@ impl Worker {
     ) -> io::Result<(Self, File, File)> {
         checkpoint()?;
         let budget = super::windows_worker_budget::acquire(pool, memory, checkpoint)?;
-        let profile = Profile::create()?;
+        let mut profile = Profile::create()?;
         let runtime = shared::runtime(Path::new(command.get_program()), checkpoint)?;
         checkpoint()?;
         let job = super::windows_preview_worker::job(memory)?;
@@ -655,7 +665,7 @@ impl Worker {
         start.StartupInfo.hStdError = handles[2];
         start.lpAttributeList = attributes.list;
         let mut info = PROCESS_INFORMATION::default();
-        unsafe {
+        let created = unsafe {
             CreateProcessW(
                 PCWSTR(app.as_ptr()),
                 Some(PWSTR(line.as_mut_ptr())),
@@ -671,8 +681,9 @@ impl Worker {
                 &start.StartupInfo,
                 &mut info,
             )
-        }
-        .map_err(|error| io::Error::other(format!("LPAC CreateProcess: {error}")))?;
+        };
+        profile.identity.running = created.is_ok();
+        created.map_err(|error| io::Error::other(format!("LPAC CreateProcess: {error}")))?;
         drop(attributes); // Attribute values and SID remain alive until this point.
         drop(inherited); // Close child endpoints before releasing the shared lock.
         let thread = owned(info.hThread);
@@ -731,8 +742,11 @@ impl Drop for Worker {
             } else {
                 std::mem::forget(runtime);
             }
-        } else if let Some(runtime) = self.runtime.take() {
-            drop(runtime);
+        } else {
+            if let Some(profile) = &mut self.profile {
+                profile.identity.running = false;
+            }
+            drop(self.runtime.take());
         }
     }
 }
@@ -778,6 +792,8 @@ mod security_tests;
 
 #[cfg(test)]
 thread_local! {
+    /// The identities of the workers this thread starts, apart from those of other tests.
+    static OWN_RESERVE: std::cell::Cell<Option<&'static identities::Reserve>> = const { std::cell::Cell::new(None) };
     static HANDLE_TRANSITION_HOOK: std::cell::RefCell<Option<HandleTransitionHook>> = const { std::cell::RefCell::new(None) };
 }
 

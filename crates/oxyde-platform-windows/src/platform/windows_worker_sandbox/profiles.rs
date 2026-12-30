@@ -1,5 +1,6 @@
 //! AppContainer profiles left behind when Oxyde was killed while preparing a worker:
-//! each launch registers `Oxyde.Archive.<uuid>` and removes it before the process runs.
+//! each launch registers `Oxyde.Archive.<uuid>`, an identity of `identities.rs`, and removes
+//! it before the process runs.
 use windows::core::{w, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{ERROR_SUCCESS, FILETIME};
 use windows::Win32::Security::Isolation::DeleteAppContainerProfile;
