@@ -16,7 +16,7 @@ pub(super) fn read(text: &str, location: &Path) -> Option<(Launch, bool)> {
             .map(|value| value.as_str())
             .filter(|value| !value.is_empty())
     };
-    let is_true = |key| matches!(value(key).map(str::trim_end), Some("true" | "1"));
+    let is_true = |key| is_true(&entry, key);
     if value("Type")?.trim_end() != "Application" || is_true("Hidden") {
         return None;
     }
@@ -46,6 +46,51 @@ pub(super) fn read(text: &str, location: &Path) -> Option<(Launch, bool)> {
         try_exec: value("TryExec").map(str::to_owned),
     };
     Some((launch, is_true("Terminal")))
+}
+
+fn is_true(entry: &HashMap<&str, String>, key: &str) -> bool {
+    matches!(
+        entry.get(key).map(|value| value.trim_end()),
+        Some("true" | "1")
+    )
+}
+
+/// The web page or the mail recipient the entry of `text` links to. None for any other
+/// address: a `file` one could lead to an entry that starts a program.
+pub(super) fn link(text: &str) -> Option<String> {
+    let entry = keys(text)?;
+    if entry.get("Type")?.trim_end() != "Link" || is_true(&entry, "Hidden") {
+        return None;
+    }
+    let address = match (entry.get("URL"), entry.get("URL[$e]")) {
+        (Some(address), None) => address.clone(),
+        (None, Some(address)) => without_variables(address)?,
+        _ => return None,
+    };
+    let address = address.trim_end();
+    let (scheme, rest) = address.split_once(':')?;
+    let rest = if scheme.eq_ignore_ascii_case("mailto") {
+        rest
+    } else if ["http", "https"]
+        .iter()
+        .any(|web| scheme.eq_ignore_ascii_case(web))
+    {
+        rest.strip_prefix("//")?
+    } else {
+        return None;
+    };
+    // Whole: KDE writes a space as it is; bytes outside UTF-8 were replaced.
+    let unclear = |c: char| {
+        c.is_control() || (c.is_whitespace() && c != ' ') || c == char::REPLACEMENT_CHARACTER
+    };
+    (!rest.is_empty() && !address.contains(unclear)).then(|| address.replace(' ', "%20"))
+}
+
+/// A value KDE wrote under a `[$e]` key, where `$$` stands for `$`. None where KDE would
+/// put a variable or the output of a command.
+fn without_variables(value: &str) -> Option<String> {
+    let parts: Vec<_> = value.split("$$").collect();
+    (!parts.iter().any(|part| part.contains('$'))).then(|| parts.join("$"))
 }
 
 /// The keys of the `[Desktop Entry]` group. None for what readers disagree about: a group

@@ -156,13 +156,20 @@ pub enum RunError {
 pub fn undisguised(text: &str) -> String {
     text.chars()
         .map(|c| match c {
-            // Direction marks, zero width characters and line breaks outside ASCII.
-            '\u{61c}'
+            // Direction marks, characters that draw nothing and line breaks outside ASCII.
+            '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{180e}'
             | '\u{200b}'..='\u{200f}'
             | '\u{2028}'..='\u{202e}'
-            | '\u{2060}'
+            | '\u{2060}'..='\u{2064}'
             | '\u{2066}'..='\u{2069}'
-            | '\u{feff}' => '\u{fffd}',
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{feff}'
+            | '\u{ffa0}' => '\u{fffd}',
             c if c.is_control() => '\u{fffd}',
             c => c,
         })

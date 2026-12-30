@@ -183,12 +183,14 @@ pub(super) fn failed_item_window(
 }
 
 pub(super) fn activate_trash_window(cx: &mut App) {
+    activate_window_of(DialogKind::Trash, cx);
+}
+
+/// Brings forward the prompt of `kind`, when one is open.
+pub(super) fn activate_window_of(kind: DialogKind, cx: &mut App) {
     for handle in cx.windows() {
         if let Some(handle) = handle.downcast::<DialogWindow>() {
-            if handle
-                .read(cx)
-                .is_ok_and(|view| matches!(view.kind, DialogKind::Trash))
-            {
+            if handle.read(cx).is_ok_and(|view| view.kind == kind) {
                 let _ = handle.update(cx, |_, window, _| window.activate_window());
                 return;
             }

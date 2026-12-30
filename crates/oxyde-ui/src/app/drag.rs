@@ -154,6 +154,7 @@ impl FileDragPreview {
         Self {
             paths,
             single_is_dir,
+            linkable: Default::default(),
             cursor_offset,
             app_handle,
             _subscription: sub,
@@ -222,6 +223,9 @@ impl Render for FileDragPreview {
         if cx.platform_drag_shows_icon() {
             return div().into_any_element();
         }
+        let linkable = *self
+            .linkable
+            .get_or_init(|| super::new_link::all_linkable(&self.paths));
         let offset = self.cursor_offset;
         div()
             .relative()
@@ -234,7 +238,7 @@ impl Render for FileDragPreview {
                     refused,
                     false,
                     secondary,
-                    Some(link),
+                    Some((link, linkable)),
                     program,
                     cx,
                 )
@@ -355,8 +359,9 @@ fn ghost_content(
     unavailable: bool,
     link: bool,
     secondary: bool,
-    // Whether Ctrl+Shift asks for links; None where the keys cannot ask for them.
-    link_keys: Option<bool>,
+    // Whether Ctrl+Shift asks for links, and whether the items can be linked to, too long
+    // to find at each frame for many; None where the keys cannot ask for them.
+    link_keys: Option<(bool, bool)>,
     // The program a release would open the files with, which is then all it does.
     program: Option<String>,
     cx: &mut App,
@@ -374,8 +379,8 @@ fn ghost_content(
     let link = link && !unavailable;
     let choice = !unavailable && !link;
     // Held where no link can be made, the drop is refused: neither Copy nor Move is named.
-    let linking = link_keys == Some(true);
-    let link_keys = link_keys.filter(|_| paths.iter().all(|path| super::new_link::linkable(path)));
+    let linking = link_keys.is_some_and(|(asked, _)| asked);
+    let linkable = link_keys.is_some_and(|(_, linkable)| linkable);
     let theme = *cx.theme();
 
     files_ghost(paths, single_is_dir, cx).child(
@@ -429,22 +434,19 @@ fn ghost_content(
                     &theme,
                 ))
             })
-            .when(
-                !secondary && !new_tab && choice && link_keys.is_some(),
-                |row| {
-                    let keys = format!(
-                        "{}+{}",
-                        cx.i18n().text(Message::KeyCtrl),
-                        cx.i18n().text(Message::KeyShift)
-                    );
-                    row.child(drag_op_pill(
-                        &keys,
-                        cx.i18n().text(Message::DragLink).as_ref(),
-                        linking,
-                        &theme,
-                    ))
-                },
-            ),
+            .when(!secondary && !new_tab && choice && linkable, |row| {
+                let keys = format!(
+                    "{}+{}",
+                    cx.i18n().text(Message::KeyCtrl),
+                    cx.i18n().text(Message::KeyShift)
+                );
+                row.child(drag_op_pill(
+                    &keys,
+                    cx.i18n().text(Message::DragLink).as_ref(),
+                    linking,
+                    &theme,
+                ))
+            }),
     )
 }
 

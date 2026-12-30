@@ -393,7 +393,7 @@ impl Render for Ghost {
                     unavailable,
                     link,
                     secondary,
-                    Some(keys),
+                    Some((keys, crate::app::new_link::all_linkable(paths))),
                     program,
                     cx,
                 )

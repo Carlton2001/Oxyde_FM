@@ -318,7 +318,7 @@ fn conclude(conversation: &mut Conversation<'_>) -> io::Result<Duration> {
             break;
         }
     }
-    if !conversation.worker.wait_exit(limit)?.success() {
+    if !conversation.worker.wait_exit(limit)? {
         return Err(invalid());
     }
     Ok(conversation.active())

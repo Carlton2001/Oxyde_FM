@@ -119,7 +119,7 @@ fn a_script_runs_in_its_folder_once_allowed_for_its_owner() {
     let path = file(
         folder.path(),
         name,
-        b"#!/bin/sh\n{ pwd; printf '%s\\n' \"$0\"; } > out\n",
+        b"#!/bin/sh\n{ pwd; printf '%s\\n' \"$0\"; } > part\nmv part out\n",
         0o640,
     );
     let program = probe(&path).unwrap();
@@ -468,12 +468,21 @@ fn xdg_open_is_never_given_a_desktop_entry() {
     let notes = file(dir, "notes.txt", b"notes\n", 0o644);
     let link = dir.join("link");
     std::os::unix::fs::symlink(&entry, &link).unwrap();
+    let site = b"[Desktop Entry]\nType=Link\nURL=https://example.org/a?b=1&c\n";
+    let site = desktop_entry(dir, "site.desktop", site);
+    let trap = format!(
+        "[Desktop Entry]\nType=Link\nURL=file://{}\n",
+        entry.display()
+    );
+    let trap = desktop_entry(dir, "trap.desktop", trap.as_bytes());
     let items = [
         entry.display().to_string(),
         format!("file://{}", entry.display()),
         link.display().to_string(),
         desktop_entry(dir, "B.DESKTOP", b"").display().to_string(),
+        trap.display().to_string(),
         notes.display().to_string(),
+        format!("file://{}", site.display()),
     ];
     let name = module_path!().split_once("::").unwrap().1;
     let mut child = std::process::Command::new(std::env::current_exe().unwrap());
@@ -494,7 +503,78 @@ fn xdg_open_is_never_given_a_desktop_entry() {
         child.env(variable, &empty);
     }
     assert!(child.output().unwrap().status.success());
-    assert_eq!(written(&log), format!("{}\n", notes.display()));
+    // Of a link to a page, the address and not the file.
+    assert_eq!(
+        written(&log),
+        format!("{}\nhttps://example.org/a?b=1&c\n", notes.display())
+    );
+}
+
+#[test]
+fn only_a_link_to_a_page_or_a_mail_address_is_followed() {
+    let link = |keys: &str| super::launcher::link(&format!("[Desktop Entry]\n{keys}\n"));
+    for address in [
+        "https://example.org/a?b=1&c#d",
+        "HTTP://example.org",
+        "mailto:someone@example.org",
+        "https://example.org/\u{e9}t\u{e9}",
+    ] {
+        let keys = format!("Type=Link\nName=x\nURL={address}");
+        assert_eq!(link(&keys).as_deref(), Some(address));
+    }
+    for (keys, address) in [
+        ("URL=https://x.org/a b", "https://x.org/a%20b"),
+        ("URL=https://x.org/a\\sb", "https://x.org/a%20b"),
+        ("URL=https://x.org/a$$b$c", "https://x.org/a$$b$c"),
+        ("URL[$e]=https://x.org/a", "https://x.org/a"),
+        ("URL[$e]=https://x.org/a$$b", "https://x.org/a$b"),
+        ("URL[$e]=https://x.org/a $$$$b", "https://x.org/a%20$$b"),
+    ] {
+        assert_eq!(
+            link(&format!("Type=Link\n{keys}")).as_deref(),
+            Some(address)
+        );
+    }
+    for address in [
+        "",
+        "https:",
+        "https://",
+        "mailto:",
+        "example.org",
+        "/home/user/a.desktop",
+        "file:///home/user/a.desktop",
+        "smb://server/share",
+        "javascript:alert(1)",
+        "--help",
+        "https://example.org/a\\nb",
+        "https://example.org/a\\tb",
+        "https://example.org/a\u{a0}b",
+        "https://example.org/\u{fffd}",
+    ] {
+        assert_eq!(
+            link(&format!("Type=Link\nURL={address}")),
+            None,
+            "{address}"
+        );
+    }
+    for keys in [
+        "Type=Application\nExec=true\nURL=https://example.org",
+        "Type=Link\nHidden=true\nURL=https://example.org",
+        "Type=Link\nURL=https://example.org\nURL=https://example.com",
+        "Type=Link\nURL[de]=https://example.org",
+        "Type=Link\nURL[$i]=https://example.org",
+        // As KDE writes it, which puts variables and the output of commands there.
+        "Type=Link\nURL=https://example.org\nURL[$e]=https://example.org",
+        "Type=Link\nURL[$e]=https://$(id).org",
+        "Type=Link\nURL[$e]=https://example.org/${HOME}",
+        "Type=Link\nURL[$e]=https://example.org/$$$HOME",
+        "Type=Link\nURL[$e]=https://example.org/$",
+        "Type=Link\nURL[$e]=$HOME/x",
+        "Type=Link\nURL[$e]=file:///home/user/a.desktop",
+        "URL=https://example.org",
+    ] {
+        assert_eq!(link(keys), None, "{keys}");
+    }
 }
 
 #[test]
@@ -607,4 +687,28 @@ fn only_a_program_that_takes_files_receives_a_drop() {
     };
     assert!(takes(&entry("files.desktop", "true %U")));
     assert!(!takes(&entry("none.desktop", "true")));
+}
+
+#[test]
+fn a_silent_folder_is_waited_for_once() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static SILENT: AtomicUsize = AtomicUsize::new(0);
+    fn read(path: &Path) -> Option<Program> {
+        if path.starts_with("/silent") {
+            SILENT.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(Duration::from_secs(60));
+        }
+        probe(Path::new("/proc/self/exe"))
+    }
+    let mut paths: Vec<PathBuf> = (0..15).map(|n| format!("/silent/{n}").into()).collect();
+    paths.insert(0, "/a/first".into());
+    paths.push("/z/last".into());
+    paths.push("/a/second".into());
+    let started = Instant::now();
+    let programs = super::detect::programs_read_by(paths, read, Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert_eq!(SILENT.load(Ordering::SeqCst), 1);
+    let found: Vec<_> = (0..18).filter(|&n| programs[n].is_some()).collect();
+    // The folders that answer are read, before it and after it.
+    assert_eq!(found, [0, 16, 17]);
 }

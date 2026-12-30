@@ -157,6 +157,7 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<Source>) -> io
     });
     arguments.add(["--".into(), executable.as_os_str().to_owned()]);
     let mut command = Command::new(BWRAP);
+    lead_session(&mut command);
     command.args(arguments.0);
     inherit(&mut command, &descriptors);
     Ok(Launch {
@@ -164,6 +165,20 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<Source>) -> io
         source,
         _descriptors: descriptors,
     })
+}
+
+/// Gives `command` a session and a process group of its own, which no process of the worker
+/// can leave: without a terminal to type into, and ended whole by one signal. Bubblewrap's
+/// `--new-session` would take its inner processes out of that group. The first step of a
+/// launch, since the filter refuses it afterwards.
+fn lead_session(command: &mut Command) {
+    // SAFETY: a single system call between fork and exec.
+    unsafe {
+        command.pre_exec(|| {
+            rustix::process::setsid()?;
+            Ok(())
+        });
+    }
 }
 
 /// Leaves `descriptors` open in the program `command` starts. Its launch keeps them open.
@@ -190,6 +205,7 @@ fn without_bubblewrap(
     source: Option<Source>,
 ) -> io::Result<Launch> {
     let mut command = Command::new(executable);
+    lead_session(&mut command);
     command.env_clear().env("MALLOC_ARENA_MAX", "2");
     if let Some(home) = dirs::home_dir() {
         command.env("HOME", home);
@@ -379,7 +395,6 @@ impl Arguments {
             "--unshare-uts",
             "--unshare-cgroup-try",
             "--disable-userns",
-            "--new-session",
             "--ro-bind",
             "/usr",
             "/usr",
@@ -510,3 +525,7 @@ fn available() -> bool {
 #[cfg(test)]
 #[path = "linux_sandbox/tests/sandbox.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "linux_sandbox/tests/ending.rs"]
+mod ending_tests;

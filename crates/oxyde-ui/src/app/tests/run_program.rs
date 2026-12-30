@@ -43,13 +43,14 @@ fn items_opened_together_are_never_run() {
     let paths = ["a.txt", "b.sh", "c.AppImage", "d.desktop", "tool"]
         .map(String::from)
         .to_vec();
-    let together = sorted_together(paths, |path| match path {
-        "b.sh" => Some(program(ProgramKind::Script)),
-        "c.AppImage" => Some(program(ProgramKind::AppImage)),
-        "d.desktop" => Some(program(ProgramKind::DesktopEntry)),
-        "tool" => Some(program(ProgramKind::Binary)),
-        _ => None,
-    });
+    let programs = vec![
+        None,
+        Some(program(ProgramKind::Script)),
+        Some(program(ProgramKind::AppImage)),
+        Some(program(ProgramKind::DesktopEntry)),
+        Some(program(ProgramKind::Binary)),
+    ];
+    let together = sorted_together(paths, programs);
     assert_eq!(together.open, ["a.txt"]);
     let shown: Vec<_> = together.show.iter().map(|(path, _)| path).collect();
     assert_eq!(shown, ["b.sh", "d.desktop"]);
@@ -66,6 +67,11 @@ fn the_command_shown_keeps_each_argument_apart() {
     // What would hide a part of it, or show it in another order, is made visible.
     let disguised = "a\u{61c}\u{200b}\u{200d}\u{2028}\u{2029}\u{202e}\u{2060}\u{feff}\nb";
     assert_eq!(shown(&[disguised]), format!("'a{}b'", "\u{fffd}".repeat(9)));
+    // Letters or signs that draw nothing.
+    let blank = "a\u{ad}\u{34f}\u{115f}\u{1160}\u{180e}\u{2061}\u{2064}\u{2800}\u{3164}\u{ffa0}b";
+    assert!(shown(&[blank]).contains(&format!("a{}b", "\u{fffd}".repeat(10))));
+    let plain = "\u{e9}t\u{e9}-\u{d55c}\u{ae00}-\u{1112}\u{1161}-\u{4e2d}";
+    assert_eq!(shown(&[plain]), plain);
 }
 
 #[test]

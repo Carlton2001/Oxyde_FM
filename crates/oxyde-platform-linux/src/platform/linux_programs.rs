@@ -6,7 +6,7 @@ mod environment;
 mod launcher;
 mod run;
 
-pub(super) use detect::program_at;
+pub(super) use detect::{link_at, program_at, programs_at};
 pub(super) use run::{desktop_entry_at, run, show, show_entry};
 
 /// The program at `path` that takes dropped files: one that may run as it is, and for a

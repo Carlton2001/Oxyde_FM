@@ -1187,10 +1187,17 @@ impl Platform for LinuxPlatform {
     /// desktop it may run the application itself, which is then reaped in the background.
     fn open_item(&self, path: &str) -> Result<(), String> {
         use std::process::Stdio;
+        let mut address = None;
         if let Some(entry) = super::linux_programs::desktop_entry_at(path) {
-            return super::linux_programs::show_entry(&entry)
-                .map_err(|_| format!("No application can display {path}"));
+            let entry_path = crate::utils::path_text::decode(&entry);
+            address = super::linux_programs::link_at(&entry_path);
+            if address.is_none() {
+                return super::linux_programs::show_entry(&entry)
+                    .map_err(|_| format!("No application can display {path}"));
+            }
         }
+        // Of a link, `xdg-open` gets the address and never the file.
+        let path = address.as_deref().unwrap_or(path);
         let mut command = std::process::Command::new("xdg-open");
         super::linux_gpu::leave_out_of(&mut command);
         super::linux_open_files::leave_out_of(&mut command);
@@ -1228,6 +1235,12 @@ impl Platform for LinuxPlatform {
     }
     fn program_at(&self, path: &str) -> Option<super::Program> {
         super::linux_programs::program_at(&crate::utils::path_text::decode(path))
+    }
+    fn programs_at(&self, paths: &[String]) -> Vec<Option<super::Program>> {
+        let paths = paths
+            .iter()
+            .map(|path| crate::utils::path_text::decode(path));
+        super::linux_programs::programs_at(paths.collect())
     }
     fn run_program(
         &self,

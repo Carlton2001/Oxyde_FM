@@ -1941,6 +1941,11 @@ pub trait Platform: Send + Sync {
     fn program_at(&self, _path: &str) -> Option<Program> {
         None
     }
+    /// `program_at` for each of `paths`, in their order. A folder that does not answer is
+    /// waited for once: what is left in it is taken for documents.
+    fn programs_at(&self, paths: &[String]) -> Vec<Option<Program>> {
+        paths.iter().map(|path| self.program_at(path)).collect()
+    }
     /// Runs the program asked about, with `files` it was given, in a terminal that then
     /// waits for Enter after `closing_prompt` when `terminal` is set. Waits a moment for
     /// one that fails at once.

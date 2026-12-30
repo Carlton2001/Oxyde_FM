@@ -51,6 +51,25 @@ fn trash_content_is_recognized_only_under_a_trash_root() {
 }
 
 #[test]
+fn the_disk_is_read_only_for_a_folder_named_as_a_trash() {
+    let asked = std::cell::RefCell::new(Vec::new());
+    let under = |path: &str| {
+        under_trash(Path::new(path), |root| {
+            asked.borrow_mut().push(root.to_path_buf());
+            true
+        })
+    };
+    assert!(!under("/srv/files/photos/files/a.jpg"));
+    assert!(!under("/srv/Trash/files/a.jpg"));
+    assert!(asked.borrow().is_empty());
+    assert!(under("/media/key/.Trash-1000/files/folder/a.jpg"));
+    assert!(under("/media/key/.Trash/1000/files/a.jpg"));
+    let home = dirs::data_dir().unwrap().join("Trash");
+    assert!(under(home.join("files/a.jpg").to_str().unwrap()));
+    assert_eq!(asked.borrow().len(), 3);
+}
+
+#[test]
 fn mount_trashes_are_named_by_the_user_at_the_top_of_a_mount() {
     assert_eq!(
         mount_trash_top(Path::new("/media/key/.Trash-1000")),

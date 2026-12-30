@@ -15,8 +15,9 @@ The content decides, so that documents keep opening where every file has the exe
 
 - A desktop entry is read once, as bytes: what the dialog shows is what runs. One over 64 KiB, or with a group, a key or a line readers disagree about, is no program.
 - `xdg-open` never gets a local `*.desktop`, as Xfce among others would start it: every way of opening one that is not asked about displays it as plain text.
-- Shared libraries, `Type=Link` entries, other users' files that nobody may run and everything else open as before.
-- Not looked at: GVfs locations, the trash, archive members, phones, the file chooser. A mount that does not answer is given up on.
+- A `Type=Link` entry opens its address when it is `http`, `https` or `mailto`, as KDE does, whose own links have the key `URL[$e]`: `xdg-open` gets the address, never the file. One with a variable or a command to expand is displayed. Any other link is displayed, since a `file` one could lead to a program.
+- Shared libraries, other users' files that nobody may run and everything else open as before.
+- Not looked at: GVfs locations, the trash, archive members, phones, the file chooser. A mount that does not answer is given up on, once for a whole selection.
 
 ## Opening and the menu
 
@@ -26,6 +27,7 @@ The content decides, so that documents keep opening where every file has the exe
 - Display opens the default application of the type, else of plain text. A desktop entry is always shown as plain text, so that no desktop starts it.
 - **Run as a program**, in the menu of a single item, runs binaries and AppImages at once and scripts in a terminal, as Nautilus. Desktop entries and files still to be allowed are asked about.
 - The row follows Open from the start for a name or permissions that may be a program's, disabled until the file is read, so that no row moves. A file that proves none gets no row in its next menu.
+- One question at a time: a program opened meanwhile from another window brings it forward.
 - Opening several items runs none: scripts and desktop entries are displayed, binaries and AppImages are left out and counted in a toast.
 
 ## The execute permission

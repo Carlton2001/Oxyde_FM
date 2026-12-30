@@ -3,15 +3,18 @@
 use super::library::{gio, GList, Gio, Object};
 use super::{borrowed, failure, taken, text, Owned};
 use crate::models::{ApplicationChoice, ApplicationFit, ApplicationIcon};
+use crate::utils::path_text;
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::ffi::CString;
+use std::os::unix::ffi::OsStringExt;
+use std::path::PathBuf;
 
 /// The file types of `paths`, without repeats, in their order.
 fn content_types(paths: &[String]) -> Vec<String> {
     let mut types: Vec<String> = Vec::new();
     for path in paths {
-        let path = Path::new(path);
-        let name = crate::platform::linux_mime::mime_type(path, path.is_dir(), "").name;
+        let path = path_text::decode(path);
+        let name = crate::platform::linux_mime::mime_type(&path, path.is_dir(), "").name;
         if !types.contains(&name) {
             types.push(name);
         }
@@ -282,18 +285,23 @@ pub(in crate::platform) fn launch(
     Ok(())
 }
 
+/// The URI of the file whose name is written as `path`, by its bytes: they may not be UTF-8,
+/// and the name without them can be another file's.
+fn uri(gio: &'static Gio, path: &str) -> Result<CString, String> {
+    let bytes = path_text::decode(path).into_os_string().into_vec();
+    let name = CString::new(bytes).map_err(|_| format!("No file {}", path_text::display(path)))?;
+    // SAFETY: a path; the file is owned and its URI copied.
+    let file = Owned::new(gio, unsafe { (gio.g_file_new_for_path)(name.as_ptr()) });
+    file.and_then(|file| unsafe { taken(gio, (gio.g_file_get_uri)(file.1)) })
+        .and_then(|uri| CString::new(uri).ok())
+        .ok_or_else(|| format!("No address for {}", path_text::display(path)))
+}
+
 fn start(gio: &'static Gio, app: &Owned, id: &str, paths: &[String]) -> Result<(), String> {
     let uris: Vec<_> = paths
         .iter()
-        .map(|path| {
-            let path = text(path);
-            // SAFETY: a path; the file is owned and its URI copied.
-            let file = Owned::new(gio, unsafe { (gio.g_file_new_for_path)(path.as_ptr()) });
-            file.and_then(|file| unsafe { taken(gio, (gio.g_file_get_uri)(file.1)) })
-                .map(|uri| std::ffi::CString::new(uri).unwrap_or_default())
-                .unwrap_or_default()
-        })
-        .collect();
+        .map(|path| uri(gio, path))
+        .collect::<Result<_, _>>()?;
     // GIO only reads the list: its cells live here.
     let mut cells: Vec<GList> = uris
         .iter()

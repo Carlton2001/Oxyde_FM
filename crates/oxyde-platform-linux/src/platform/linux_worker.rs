@@ -1,6 +1,9 @@
 //! Self-workers for native decoders, as Nautilus runs its thumbnailers apart: a
 //! hostile file only reaches a confined process, bounded in private memory and in time.
-use super::linux_sandbox::{self, Profile, Source};
+use super::linux_sandbox::{self, Launch, Profile, Source};
+use rustix::process::{
+    kill_process_group, waitid, Pid, Signal, WaitId, WaitIdOptions, WaitIdStatus,
+};
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -80,7 +83,16 @@ impl Worker {
     ) -> io::Result<Self> {
         // glibc reserves 64 MiB per thread arena, which decoders with many threads would
         // spend on reservations rather than pixels: the launch limits arenas to two.
-        let mut launch = linux_sandbox::command(executable, profile, source)?;
+        let launch = linux_sandbox::command(executable, profile, source)?;
+        Self::begin(launch, memory_bytes, arguments)
+    }
+
+    /// Starts the worker of `launch`, which its `arguments` complete.
+    pub(super) fn begin(
+        mut launch: Launch,
+        memory_bytes: u64,
+        arguments: impl FnOnce(&mut Command, Option<&OsStr>),
+    ) -> io::Result<Self> {
         let command = &mut launch.command;
         arguments(command, launch.source.as_deref());
         command
@@ -103,8 +115,7 @@ impl Worker {
         }
         let mut child = command.spawn()?;
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            let _ = child.kill();
-            let _ = child.wait();
+            end(&mut child);
             return Err(io::Error::other("Preview worker pipes are missing"));
         };
         let mut worker = Self {
@@ -194,11 +205,18 @@ impl Worker {
         poll_one(&self.input, rustix::event::PollFlags::OUT, timeout)
     }
 
-    /// The worker's exit status, once it has ended by itself before `limit`.
-    pub(super) fn wait_exit(&mut self, limit: Instant) -> io::Result<std::process::ExitStatus> {
+    /// The worker's exit status, once it has ended by itself. It is reaped on release only,
+    /// so that its number, which is also its group's, stays its own until then.
+    fn ended(&self) -> io::Result<Option<WaitIdStatus>> {
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        Ok(waitid(WaitId::Pid(Pid::from_child(&self.child)), options)?)
+    }
+
+    /// Whether the worker succeeded, once it has ended by itself before `limit`.
+    pub(super) fn wait_exit(&self, limit: Instant) -> io::Result<bool> {
         loop {
-            if let Some(status) = self.child.try_wait()? {
-                return Ok(status);
+            if let Some(status) = self.ended()? {
+                return Ok(status.exit_status() == Some(0));
             }
             if Instant::now() >= limit {
                 return Err(io::Error::new(
@@ -211,10 +229,10 @@ impl Worker {
     }
 
     /// Lets the worker end on its own after a close request, then reaps it.
-    pub(super) fn finish(mut self, timeout: Duration) {
+    pub(super) fn finish(self, timeout: Duration) {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
-            if !matches!(self.child.try_wait(), Ok(None)) {
+            if !matches!(self.ended(), Ok(None)) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(5));
@@ -252,9 +270,15 @@ fn poll_one(
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        end(&mut self.child);
     }
+}
+
+/// Ends a worker not reaped yet with all it started, by the group the sandbox gives it.
+/// Bubblewrap is several processes, and killing the first alone leaves the others.
+fn end(child: &mut Child) {
+    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+    let _ = child.wait();
 }
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {

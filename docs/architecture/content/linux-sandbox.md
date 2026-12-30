@@ -6,7 +6,7 @@ As Nautilus delegates to external thumbnailers, Oxyde decodes in workers, so a b
 
 - Executables: `oxyde` (`--oxyde-preview-worker-v1`) for previews, `oxyde-archive-list-worker` and `oxyde-archive-io-worker` for archives. [The packages](../../guides/linux-distribution.md) install all three; a launch failure never triggers local decoding.
 - System libraries (GIO, poppler, GStreamer) load on first use (`library!` in `linux_library.rs`): without one, only its feature is missing, and no `-devel` package is needed to build.
-- `linux_worker.rs`: piped I/O, start byte `0xA7`, time-bounded reads, `SIGKILL` and reaping on release.
+- `linux_worker.rs`: piped I/O, start byte `0xA7`, time-bounded reads, `SIGKILL` to the whole process group and reaping on release.
 - Memory is capped by `RLIMIT_DATA`, not `RLIMIT_AS`, which would count the binary's mapped code. `MALLOC_ARENA_MAX=2`.
 - A worker thread watches the parent's end of stdin and kills the worker when it closes. `PR_SET_PDEATHSIG` follows the launching thread, which a pool may retire.
 
@@ -14,7 +14,8 @@ As Nautilus delegates to external thumbnailers, Oxyde decodes in workers, so a b
 
 `linux_sandbox.rs` launches each worker through `bwrap`, as GNOME does for thumbnailers.
 
-- Namespaces: user (no nesting), process, network, IPC, hostname, cgroup; new session.
+- Namespaces: user (no nesting), process, network, IPC, hostname, cgroup.
+- A session and process group of its own, taken before `bwrap` starts: no terminal of the user's, and one signal ends all of it. `bwrap --new-session` would leave its inner processes out of that group; `--die-with-parent` follows the launching thread.
 - Files: empty root; read-only `/usr` and its links, `/etc/ld.so.cache`, minimal `/proc` and `/dev`, empty `/tmp`. Oxyde's binary alone if outside `/usr` and the Nix and Guix stores.
 - The document is mounted alone at `/oxyde/source.<extension>` through its descriptor.
 - The environment is cleared; only store entries of `LD_LIBRARY_PATH` and GStreamer plugin paths survive, for NixOS and Guix.
@@ -28,7 +29,7 @@ As Nautilus delegates to external thumbnailers, Oxyde decodes in workers, so a b
 
 ### Seccomp
 
-`linux_sandbox/seccomp.rs` builds a denylist with libseccomp, as Flatpak: kernel administration, other processes' memory, mounts, namespaces, `bpf`, `io_uring`, `userfaultfd`, perf, keys, terminal ioctls, `personality`. They return `EPERM`; non-`AF_UNIX` sockets return `EAFNOSUPPORT`; a foreign architecture kills the worker. An allowlist would break with library versions.
+`linux_sandbox/seccomp.rs` builds a denylist with libseccomp, as Flatpak: kernel administration, other processes' memory, mounts, namespaces, `bpf`, `io_uring`, `userfaultfd`, perf, keys, sessions and process groups, terminal ioctls, `personality`. They return `EPERM`; non-`AF_UNIX` sockets return `EAFNOSUPPORT`; a foreign architecture kills the worker. An allowlist would break with library versions.
 
 ### Without bubblewrap
 

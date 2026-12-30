@@ -24,22 +24,28 @@ fn trash_root(info: &Path) -> Option<&Path> {
 
 /// Recognizes `$trash/files/...`, so transfers never split content from its record.
 pub(super) fn inside_trash(path: &Path) -> bool {
-    path.ancestors().skip(1).any(|ancestor| {
-        ancestor.file_name() == Some(OsStr::new("files"))
-            && ancestor
-                .parent()
-                .is_some_and(|root| root.join("info").is_dir() && is_trash_root(root))
+    under_trash(path, |root| {
+        root.join("info").is_dir()
+            && (is_home_trash(root) || mount_trash_top(root).is_some_and(mount_top))
     })
 }
 
-/// The home trash, or a trash of the specification at the top of a mount: `.Trash-$uid`,
-/// or `.Trash/$uid`. Another folder with `files` and `info`, such as a copy of an old
-/// home trash, is an ordinary folder.
-fn is_trash_root(root: &Path) -> bool {
-    if dirs::data_dir().is_some_and(|data| root == data.join("Trash")) {
-        return true;
-    }
-    mount_trash_top(root).is_some_and(mount_top)
+/// `is_trash` reads the disk: it is asked only about a folder named as a trash, since the
+/// interface asks for each item it drags, on mounts that may not answer.
+fn under_trash(path: &Path, is_trash: impl Fn(&Path) -> bool) -> bool {
+    path.ancestors().skip(1).any(|ancestor| {
+        ancestor.file_name() == Some(OsStr::new("files"))
+            && ancestor.parent().is_some_and(|root| {
+                (is_home_trash(root) || mount_trash_top(root).is_some()) && is_trash(root)
+            })
+    })
+}
+
+/// Beside it, a trash of the specification is at the top of a mount: `.Trash-$uid`, or
+/// `.Trash/$uid`. Another folder with `files` and `info`, such as a copy of an old home
+/// trash, is an ordinary folder.
+fn is_home_trash(root: &Path) -> bool {
+    dirs::data_dir().is_some_and(|data| root == data.join("Trash"))
 }
 
 /// The folder a mount trash would be at the top of, from the trash's name alone.

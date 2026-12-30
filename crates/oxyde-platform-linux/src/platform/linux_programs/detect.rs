@@ -4,10 +4,12 @@
 use super::launcher;
 use crate::platform::{Launch, Program, ProgramKind, ProgramStamp, ProgramTerminal, RunBlock};
 use rustix::fs::{Access, Mode, OFlags, StatVfsMountFlags};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::Read;
 use std::os::unix::fs::{FileExt, MetadataExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 /// A longer desktop entry is not one: none is read in part.
@@ -49,6 +51,48 @@ pub(in crate::platform) fn program_at(path: &Path) -> Option<Program> {
         let _ = sender.send(read_at(&path));
     });
     receiver.recv_timeout(DEADLINE).ok()?
+}
+
+/// The programs at `paths`, in their order, one thread reading each folder in turn.
+pub(in crate::platform) fn programs_at(paths: Vec<PathBuf>) -> Vec<Option<Program>> {
+    programs_read_by(paths, read_at, DEADLINE)
+}
+
+/// A file that gives nothing by `deadline` leaves the rest of its folder unread, and the
+/// next folders little time: they are likely on the same silent mount.
+pub(super) fn programs_read_by(
+    paths: Vec<PathBuf>,
+    read: fn(&Path) -> Option<Program>,
+    deadline: Duration,
+) -> Vec<Option<Program>> {
+    let mut programs = vec![None; paths.len()];
+    let mut folders = BTreeMap::<_, Vec<_>>::new();
+    for (index, path) in paths.into_iter().enumerate() {
+        let folder = path.parent().map(Path::to_path_buf);
+        folders.entry(folder).or_default().push((index, path));
+    }
+    let mut wait = deadline;
+    for files in folders.into_values() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for (index, path) in files {
+                if sender.send((index, read(&path))).is_err() {
+                    return;
+                }
+            }
+        });
+        loop {
+            match receiver.recv_timeout(wait) {
+                Ok((index, program)) => programs[index] = program,
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => {
+                    wait = deadline / 10;
+                    break;
+                }
+            }
+        }
+    }
+    programs
 }
 
 /// The program at `path`, however long its mount takes to answer. GVfs locations and the
@@ -133,13 +177,22 @@ pub(super) fn probe(path: &Path) -> Option<Program> {
 
 /// What the desktop entry held by `file` starts, and whether in a terminal; `read` holds
 /// its first bytes. A byte outside UTF-8 is replaced, in what is shown as in what runs.
-fn entry(mut file: &File, mut read: Vec<u8>, path: &Path) -> Option<(Launch, bool)> {
+fn entry(file: &File, read: Vec<u8>, path: &Path) -> Option<(Launch, bool)> {
+    launcher::read(&entry_text(file, read)?, path)
+}
+
+/// The address the desktop entry at `path` links to, when it is one to open.
+pub(in crate::platform) fn link_at(path: &Path) -> Option<String> {
+    launcher::link(&entry_text(&open(path)?, Vec::new())?)
+}
+
+fn entry_text(mut file: &File, mut read: Vec<u8>) -> Option<String> {
     let left = MAX_ENTRY_BYTES + 1 - read.len() as u64;
     (&mut file).take(left).read_to_end(&mut read).ok()?;
     if read.len() as u64 > MAX_ENTRY_BYTES {
         return None;
     }
-    launcher::read(&String::from_utf8_lossy(&read), path)
+    Some(String::from_utf8_lossy(&read).into_owned())
 }
 
 /// What follows `#!` on the first line, up to a space: the interpreter.

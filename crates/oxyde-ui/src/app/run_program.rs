@@ -57,10 +57,11 @@ struct Together {
     left_out: usize,
 }
 
-fn sorted_together(paths: Vec<String>, program: impl Fn(&str) -> Option<Program>) -> Together {
+/// `programs` tells what each of `paths` is, in their order.
+fn sorted_together(paths: Vec<String>, programs: Vec<Option<Program>>) -> Together {
     let mut together = Together::default();
-    for path in paths {
-        match program(&path) {
+    for (path, program) in paths.into_iter().zip(programs) {
+        match program {
             None => together.open.push(path),
             Some(program) if program.is_text() => together.show.push((path, program)),
             Some(_) => together.left_out += 1,
@@ -183,8 +184,8 @@ impl OxydeApp {
         let window = self.reporting_window();
         cx.spawn(async move |this, cx| {
             let together = tokio::task::spawn_blocking(move || {
-                let platform = crate::platform::platform();
-                sorted_together(paths, |path| platform.program_at(path))
+                let programs = crate::platform::platform().programs_at(&paths);
+                sorted_together(paths, programs)
             })
             .await
             .unwrap_or_default();
@@ -315,6 +316,9 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         if self.run_program.is_some() {
+            // One question at a time: the one that waits, maybe behind this window, is shown.
+            use super::dialog_windows::{activate_window_of, DialogKind};
+            cx.defer(|cx| activate_window_of(DialogKind::RunProgram, cx));
             return;
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);

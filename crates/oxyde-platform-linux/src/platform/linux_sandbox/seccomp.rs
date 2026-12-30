@@ -1,6 +1,6 @@
 //! System calls a worker never needs, refused as Flatpak and GNOME's thumbnailers refuse
-//! them: kernel administration, other processes' memory, mounts and namespaces, and all
-//! sockets but local ones. libseccomp compiles the filter; bubblewrap installs it just
+//! them: kernel administration, other processes' memory, mounts, namespaces and sessions,
+//! and all sockets but local ones. libseccomp compiles the filter; bubblewrap installs it just
 //! before the worker starts. Calls of another architecture end the worker.
 use super::super::linux_library::library;
 use std::ffi::{c_char, c_int, c_uint, c_void, CString};
@@ -77,6 +77,9 @@ const REFUSED: &[&str] = &[
     "request_key",
     "set_mempolicy",
     "setns",
+    // Leaving the group a worker is ended by.
+    "setpgid",
+    "setsid",
     "settimeofday",
     "swapoff",
     "swapon",

@@ -468,6 +468,16 @@ struct DragState<DataOffer = wl_data_offer::WlDataOffer, Window = WaylandWindowS
     uri_read_generation: u64,
 }
 
+/// Oxyde: the offer to give up when more are held than the clipboard's, the one about to
+/// replace it and a drag's: the oldest that is not `in_use`.
+fn surplus_offer<T: PartialEq>(held: &[T], in_use: &[Option<T>]) -> Option<usize> {
+    if held.len() <= 3 {
+        return None;
+    }
+    held.iter()
+        .position(|offer| !in_use.iter().flatten().any(|used| used == offer))
+}
+
 impl<DataOffer, Window> DragState<DataOffer, Window> {
     fn begin_uri_read(&mut self) -> u64 {
         self.invalidate_uri_read();
@@ -3260,9 +3270,20 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
             // Clipboard
             wl_data_device::Event::DataOffer { id: data_offer } => {
                 state.data_offers.push(DataOffer::new(data_offer));
-                if state.data_offers.len() > 2 {
-                    // At most we store a clipboard offer and a drag and drop offer.
-                    state.data_offers.remove(0).inner.destroy();
+                // Oxyde: the clipboard's stays valid through any number of drags, whose own
+                // are destroyed as they end.
+                state.data_offers.retain(|offer| offer.inner.is_alive());
+                let offers: Vec<_> = state
+                    .data_offers
+                    .iter()
+                    .map(|offer| offer.inner.id())
+                    .collect();
+                let in_use = [
+                    state.clipboard.offer_id(),
+                    state.drag.data_offer.as_ref().map(|offer| offer.id()),
+                ];
+                if let Some(index) = surplus_offer(&offers, &in_use) {
+                    state.data_offers.remove(index).inner.destroy();
                 }
             }
             wl_data_device::Event::Selection { id: data_offer } => {
@@ -3805,6 +3826,16 @@ mod tests {
         assert!(wl_output_version(1).is_err());
         assert_eq!(wl_seat_version(5).expect("minimum seat version"), 5);
         assert_eq!(wl_output_version(2).expect("minimum output version"), 2);
+    }
+
+    #[test]
+    fn the_clipboard_offer_outlives_the_drags_after_it() {
+        let in_use = [Some("clipboard"), Some("drag 3")];
+        assert_eq!(surplus_offer(&["clipboard", "drag 1", "drag 2"], &in_use), None);
+        assert_eq!(surplus_offer(&["clipboard", "drag 1", "drag 2", "drag 3"], &in_use), Some(1));
+        // A selection made during a drag replaces neither before it is announced as such.
+        assert_eq!(surplus_offer(&["old", "clipboard", "drag 3", "new"], &in_use), Some(0));
+        assert_eq!(surplus_offer(&["a", "b", "c", "d"], &[None, None]), Some(0));
     }
 
     #[derive(Clone)]

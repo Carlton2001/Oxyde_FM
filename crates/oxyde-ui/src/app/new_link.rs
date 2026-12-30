@@ -52,6 +52,10 @@ pub(crate) fn linkable(path: &str) -> bool {
         && !platform().in_trash(Path::new(path))
 }
 
+pub(crate) fn all_linkable(paths: &[String]) -> bool {
+    paths.iter().all(|path| linkable(path))
+}
+
 /// The longest name a file system takes, in the units it counts.
 const NAME_LIMIT: usize = 255;
 

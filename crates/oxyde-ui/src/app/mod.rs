@@ -298,6 +298,8 @@ pub struct FileDragData {
 pub struct FileDragPreview {
     pub paths: Vec<String>,
     single_is_dir: bool,
+    /// Whether links can be made of all of them, found at the first frame.
+    linkable: std::cell::OnceCell<bool>,
     pub cursor_offset: Point<Pixels>,
     pub app_handle: Entity<OxydeApp>,
     _subscription: Subscription,

@@ -52,17 +52,35 @@ pub(super) fn write_pages(path: &Path, pages: &[(u32, u32, u32)], contents: &[St
     std::fs::write(path, pdf).unwrap();
 }
 
-fn document(pages: &[(u32, u32, u32)]) -> (tempfile::TempDir, Document) {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("pages.pdf");
+/// A folder, and Poppler for one test at a time: it makes the color profiles it shares at
+/// first use, without a lock, and two threads there free one twice. A worker has one thread.
+struct Alone {
+    directory: tempfile::TempDir,
+    _poppler: std::sync::MutexGuard<'static, ()>,
+}
+
+fn alone() -> Alone {
+    static POPPLER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    Alone {
+        directory: tempfile::tempdir().unwrap(),
+        _poppler: POPPLER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    }
+}
+
+/// The document is released first, as the caller names it last.
+fn document(pages: &[(u32, u32, u32)]) -> (Alone, Document) {
+    let alone = alone();
+    let path = alone.directory.path().join("pages.pdf");
     write_pdf(&path, pages);
     let document = Document::open(&path).unwrap();
-    (directory, document)
+    (alone, document)
 }
 
 #[test]
 fn pages_render_as_premultiplied_bgra_within_the_requested_side() {
-    let (_directory, document) = document(&[(72, 144, 0), (144, 72, 0)]);
+    let (_alone, document) = document(&[(72, 144, 0), (144, 72, 0)]);
     let first = document.render(0, 1024).unwrap();
     assert_eq!(first.dimensions(), (512, 1024));
     // Red is B, G, R, A in the UI's byte order.
@@ -72,7 +90,7 @@ fn pages_render_as_premultiplied_bgra_within_the_requested_side() {
 
 #[test]
 fn sizes_and_pixels_follow_page_rotation() {
-    let (_directory, document) = document(&[(72, 144, 90)]);
+    let (_alone, document) = document(&[(72, 144, 90)]);
     assert_eq!(document.sizes().unwrap(), "144 72\n");
     let page = document.render(0, 128).unwrap();
     assert_eq!(page.dimensions(), (128, 64));
@@ -80,18 +98,18 @@ fn sizes_and_pixels_follow_page_rotation() {
 }
 
 /// "Hello" near the top left and "world" below it, on a 200 × 100 pt page.
-fn text_document(rotation: u32) -> (tempfile::TempDir, Document) {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("text.pdf");
+fn text_document(rotation: u32) -> (Alone, Document) {
+    let alone = alone();
+    let path = alone.directory.path().join("text.pdf");
     let content = "BT /F1 10 Tf 20 80 Td (Hello) Tj 0 -40 Td (world) Tj ET\n".to_string();
     write_pages(&path, &[(200, 100, rotation)], &[content]);
     let document = Document::open(&path).unwrap();
-    (directory, document)
+    (alone, document)
 }
 
 #[test]
 fn page_text_comes_with_one_box_per_character_from_the_top_left() {
-    let (_directory, document) = text_document(0);
+    let (_alone, document) = text_document(0);
     let page = document.text(0).unwrap();
     assert_eq!(page.text.trim_end(), "Hello\nworld");
     assert_eq!(page.boxes.len(), page.text.chars().count());
@@ -107,7 +125,7 @@ fn page_text_comes_with_one_box_per_character_from_the_top_left() {
 
 #[test]
 fn page_text_boxes_follow_page_rotation() {
-    let (_directory, document) = text_document(90);
+    let (_alone, document) = text_document(90);
     let page = document.text(0).unwrap();
     assert_eq!(page.text.trim_end(), "Hello\nworld");
     // Turned a quarter clockwise, the text runs top to bottom near the right edge.
@@ -118,7 +136,7 @@ fn page_text_boxes_follow_page_rotation() {
 
 #[test]
 fn a_page_without_text_has_none() {
-    let (_directory, document) = document(&[(72, 72, 0)]);
+    let (_alone, document) = document(&[(72, 72, 0)]);
     let page = document.text(0).unwrap();
     assert!(page.text.trim().is_empty());
     assert!(document.text(1).is_err());
@@ -126,15 +144,15 @@ fn a_page_without_text_has_none() {
 
 #[test]
 fn a_page_beyond_the_document_is_an_error() {
-    let (_directory, document) = document(&[(72, 72, 0)]);
+    let (_alone, document) = document(&[(72, 72, 0)]);
     assert!(document.render(1, 128).is_err());
     assert!(document.render(CLOSE_DOCUMENT, 128).is_err());
 }
 
 #[test]
 fn preview_modes_render_the_first_page_at_their_side() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("modes.pdf");
+    let alone = alone();
+    let path = alone.directory.path().join("modes.pdf");
     write_pdf(&path, &[(200, 100, 0), (50, 50, 0)]);
     for (mode, size) in [("pdf", (1024, 512)), ("pdf-grid", (128, 64))] {
         let Reply::Images { frames, .. } = decode(mode, &path) else {
@@ -147,11 +165,11 @@ fn preview_modes_render_the_first_page_at_their_side() {
 
 #[test]
 fn a_file_that_is_not_a_pdf_is_refused() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("fake.pdf");
+    let alone = alone();
+    let path = alone.directory.path().join("fake.pdf");
     std::fs::write(&path, b"%PDF-1.4\nnot really").unwrap();
     assert!(Document::open(&path).is_err());
-    assert!(Document::open(&directory.path().join("missing.pdf")).is_err());
+    assert!(Document::open(&alone.directory.path().join("missing.pdf")).is_err());
 }
 
 #[test]
