@@ -86,8 +86,12 @@ fn add_conflict_recursive(
 
     // A link is copied as a link: one to a folder is one item rather than a merged folder.
     if source_entry.is_dir && !source_entry.is_symlink {
-        summaries.get(source_path).apply(&mut source_entry);
-        summaries.get(target_path).apply(&mut target_entry);
+        summaries
+            .get(source_path, checkpoint)?
+            .apply(&mut source_entry);
+        summaries
+            .get(target_path, checkpoint)?
+            .apply(&mut target_entry);
         let merges = !target_entry.is_symlink;
 
         // Add the folder conflict itself

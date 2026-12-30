@@ -1,5 +1,5 @@
 //! Per-preparation totals, never retained across queue admission/revalidation.
-use crate::models::FileEntry;
+use crate::models::{CommandError, FileEntry};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -31,9 +31,14 @@ pub(super) struct TreeSummaries {
     visits: usize,
 }
 impl TreeSummaries {
-    pub(super) fn get(&mut self, root: &Path) -> Totals {
+    /// `checkpoint` refuses to go on once the user stops it.
+    pub(super) fn get(
+        &mut self,
+        root: &Path,
+        checkpoint: &dyn Fn() -> Result<(), CommandError>,
+    ) -> Result<Totals, CommandError> {
         if let Some(totals) = self.totals.get(root) {
-            return *totals;
+            return Ok(*totals);
         }
         // Prune already summarized child roots, including overlapping selections
         // encountered from deepest to shallowest. Fold fresh directories in reverse.
@@ -41,6 +46,7 @@ impl TreeSummaries {
         let mut directories = Vec::new();
         let mut walker = walkdir::WalkDir::new(root).into_iter();
         while let Some(result) = walker.next() {
+            checkpoint()?;
             let Ok(entry) = result else {
                 continue;
             };
@@ -90,7 +96,7 @@ impl TreeSummaries {
             }
         }
         self.totals.extend(collected);
-        *self.totals.entry(root.to_path_buf()).or_default()
+        Ok(*self.totals.entry(root.to_path_buf()).or_default())
     }
 }
 

@@ -1,5 +1,9 @@
 use super::*;
 
+fn total(summaries: &mut TreeSummaries, root: &Path) -> Totals {
+    summaries.get(root, &|| Ok(())).unwrap()
+}
+
 #[cfg(windows)]
 #[test]
 fn junction_roots_and_nested_links_keep_walkdir_totals() {
@@ -14,7 +18,7 @@ fn junction_roots_and_nested_links_keep_walkdir_totals() {
     for paths in [[&root, &link], [&link, &root]] {
         let mut cache = TreeSummaries::default();
         for path in paths {
-            let actual = cache.get(path);
+            let actual = total(&mut cache, path);
             let mut expected = Totals::default();
             for entry in walkdir::WalkDir::new(path)
                 .into_iter()
@@ -51,7 +55,7 @@ fn nested_conflicts_visit_each_entry_once_and_keep_legacy_totals() {
     let mut cache = TreeSummaries::default();
     let mut legacy_visits = 0;
     for directory in &directories {
-        let actual = cache.get(directory);
+        let actual = total(&mut cache, directory);
         let mut expected = Totals::default();
         for entry in walkdir::WalkDir::new(directory)
             .into_iter()
@@ -83,8 +87,8 @@ fn nested_conflicts_visit_each_entry_once_and_keep_legacy_totals() {
     );
     let mut reverse = TreeSummaries::default();
     for directory in directories.iter().rev() {
-        let actual = reverse.get(directory);
-        let expected = cache.get(directory);
+        let actual = total(&mut reverse, directory);
+        let expected = total(&mut cache, directory);
         assert_eq!(
             (actual.bytes, actual.directories, actual.files),
             (expected.bytes, expected.directories, expected.files)
@@ -93,5 +97,27 @@ fn nested_conflicts_visit_each_entry_once_and_keep_legacy_totals() {
     assert!(reverse.visits <= 2 * cache.visits);
     std::fs::write(path.join("payload"), [42; 14]).unwrap();
     let mut revalidation = TreeSummaries::default();
-    assert_eq!(revalidation.get(root.path()).bytes, 24 * 7 + 7);
+    assert_eq!(total(&mut revalidation, root.path()).bytes, 24 * 7 + 7);
+}
+
+/// Stopped in the middle of a tree, not once it is walked.
+#[test]
+fn a_total_stops_at_the_next_entry() {
+    let root = tempfile::tempdir().unwrap();
+    for index in 0..20 {
+        std::fs::write(root.path().join(index.to_string()), [42; 7]).unwrap();
+    }
+    let asked = std::cell::Cell::new(0);
+    let stopped = || {
+        asked.set(asked.get() + 1);
+        match asked.get() {
+            5 => Err(CommandError::Other("stopped".into())),
+            _ => Ok(()),
+        }
+    };
+    let mut summaries = TreeSummaries::default();
+    assert!(summaries.get(root.path(), &stopped).is_err());
+    assert_eq!(summaries.visits, 4);
+    // Nothing half counted is kept.
+    assert_eq!(total(&mut summaries, root.path()).files, 20);
 }
