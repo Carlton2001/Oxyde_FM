@@ -198,6 +198,48 @@ fn a_restoration_declined_or_left_without_an_answer_frees_the_trash() {
     });
 }
 
+/// The items of an administrator who restores up to the one before `gone`, `refused` left out.
+fn stopped(gone: usize, refused: usize) -> Result<(usize, Vec<PathBuf>), AdministratorError> {
+    let items: Vec<usize> = (0..5).collect();
+    let path = |item: &usize| PathBuf::from(item.to_string());
+    let done = put_back(&items, &path, &|item| match *item {
+        item if item == refused => Err(AdministratorError::Refused("5".into())),
+        item if item == gone => Err(AdministratorError::Lost("no answer".into())),
+        item if item > gone => panic!("asked again"),
+        _ => Ok(()),
+    })?;
+    let Done::Restored(restored, failures) = done else {
+        panic!("a restoration");
+    };
+    if gone < items.len() {
+        assert!(matches!(failures[0].1, AdministratorError::Lost(_)));
+    }
+    let left = failures.into_iter().map(|(path, _)| path).collect();
+    Ok((restored, left))
+}
+
+#[::core::prelude::v1::test]
+fn a_restoration_stopped_midway_says_what_is_back() {
+    let left = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+    // The reason the last ones were not reached comes first.
+    assert_eq!(stopped(3, 1).unwrap(), (2, left(&["3", "1", "4"])));
+    assert_eq!(stopped(4, 9).unwrap(), (4, left(&["4"])));
+    assert_eq!(stopped(9, 1).unwrap(), (4, left(&["1"])));
+    // Nothing is back.
+    for refused in [0, 9] {
+        let error = stopped(if refused == 0 { 1 } else { 0 }, refused).unwrap_err();
+        assert!(matches!(error, AdministratorError::Lost(_)));
+    }
+    with_app(|app, cx| {
+        let work = AdministeredWork::Restore { items: Vec::new() };
+        let gone = AdministratorError::Lost("no answer".into());
+        let left = vec![(PathBuf::from("kept.txt"), gone)];
+        app.finish_administered(work, Done::Restored(2, left), Arc::new(Side), cx);
+        let why = cx.i18n().text(Message::AdministratorLost).to_string();
+        assert!(app.toasts[0].detail.contains(&why));
+    });
+}
+
 #[::core::prelude::v1::test]
 fn a_restoration_says_what_stays_in_the_bin_and_why() {
     with_app(|app, cx| {

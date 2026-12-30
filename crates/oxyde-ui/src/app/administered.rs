@@ -150,26 +150,45 @@ impl AdministeredWork {
                 entry.check_places()?;
                 administered::replay(history, &entry.id, *replay, side).map(Done::Replayed)
             }
-            Self::Restore { items } => {
-                let mut failures = Vec::new();
-                for item in items {
-                    match item.put_back(side) {
-                        Ok(()) => {}
-                        // Another item may have better luck.
-                        Err(
-                            error
-                            @ (AdministratorError::Failed(_) | AdministratorError::Refused(_)),
-                        ) => failures.push((item.original_path(), error)),
-                        Err(error) => return Err(error),
-                    }
-                }
-                Ok(Done::Restored(items.len() - failures.len(), failures))
-            }
+            Self::Restore { items } => put_back(items, &ClosedItem::original_path, &|item| {
+                item.put_back(side)
+            }),
             Self::Link { requests } => {
                 super::new_link::make(requests, language, Some(side)).map(Done::Linked)
             }
         }
     }
+}
+
+/// Restores each of `items`, whose place `path` gives. Without the administrator from some
+/// point on, tells what is back all the same.
+fn put_back<T>(
+    items: &[T],
+    path: &dyn Fn(&T) -> PathBuf,
+    restore: &dyn Fn(&T) -> Result<(), AdministratorError>,
+) -> Result<Done, AdministratorError> {
+    let mut restored = 0;
+    let mut failures = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        match restore(item) {
+            Ok(()) => restored += 1,
+            // Another item may have better luck.
+            Err(error @ (AdministratorError::Failed(_) | AdministratorError::Refused(_))) => {
+                failures.push((path(item), error))
+            }
+            Err(error) if restored == 0 => return Err(error),
+            Err(error) => {
+                // First: it is why all the next ones stay.
+                failures.insert(0, (path(item), error));
+                let left = items[index + 1..].iter();
+                failures.extend(
+                    left.map(|item| (path(item), AdministratorError::Lost("not reached".into()))),
+                );
+                break;
+            }
+        }
+    }
+    Ok(Done::Restored(restored, failures))
 }
 
 /// How long an administrator who created an item waits for its first name.
@@ -460,7 +479,10 @@ impl OxydeApp {
             (AdministeredWork::Restore { .. }, Done::Restored(restored, failures)) => {
                 self.leave_administered(&work);
                 if let Some((path, error)) = failures.first() {
-                    let reason = crate::format::error_detail(&error.to_string(), cx.i18n());
+                    let reason = match failure_message(error) {
+                        Some(message) => cx.i18n().text(message).to_string(),
+                        None => crate::format::error_detail(&error.to_string(), cx.i18n()),
+                    };
                     let path = path.to_string_lossy();
                     let detail = trash_settings::restore_summary(
                         restored,
