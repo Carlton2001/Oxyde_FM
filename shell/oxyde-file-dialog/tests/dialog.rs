@@ -6,7 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 use windows::core::{implement, w, AsImpl, Interface, Ref, GUID, HRESULT, HSTRING, PCSTR, PCWSTR};
-use windows::Win32::Foundation::{ERROR_CANCELLED, E_NOTIMPL, S_FALSE};
+use windows::Win32::Foundation::{FreeLibrary, ERROR_CANCELLED, E_NOTIMPL, HMODULE, S_FALSE};
 use windows::Win32::System::Com::{
     CoInitializeEx, CoTaskMemFree, IClassFactory, COINIT_APARTMENTTHREADED,
 };
@@ -28,7 +28,16 @@ type GetClassObject =
 /// The library and the fake launcher side by side, as Oxyde installs them.
 struct Installed {
     folder: PathBuf,
+    library: HMODULE,
     classes: GetClassObject,
+}
+
+/// Its dialogs are gone by then: Windows keeps the file of a library in use.
+impl Drop for Installed {
+    fn drop(&mut self) {
+        let _ = unsafe { FreeLibrary(self.library) };
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
 }
 
 impl Installed {
@@ -63,6 +72,7 @@ impl Installed {
                 GetProcAddress(library, PCSTR(c"DllGetClassObject".as_ptr().cast())).unwrap();
             Self {
                 folder,
+                library,
                 classes: std::mem::transmute::<unsafe extern "system" fn() -> isize, GetClassObject>(
                     classes,
                 ),
