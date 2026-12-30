@@ -212,7 +212,7 @@ impl FileOperationManager {
                         .map_err(|error| agreement.refusal(error.into()))
                         .and_then(|proof| {
                             let link = ProtectedRemoval {
-                                path: source.to_path_buf(),
+                                path: link.resolved_path(),
                                 file: Arc::new(proof),
                                 checked: None,
                             };

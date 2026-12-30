@@ -134,6 +134,9 @@ impl SelectedLink {
     pub fn path(&self) -> &Path {
         &self.link.path
     }
+    pub fn resolved_path(&self) -> PathBuf {
+        self.parent.resolved.join(self.path().file_name().unwrap())
+    }
     pub fn target(&self) -> &LinkTarget {
         &self.link.target
     }

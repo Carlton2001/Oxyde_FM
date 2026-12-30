@@ -555,6 +555,47 @@ fn a_move_out_of_a_closed_folder_asks_for_its_sources() {
     assert!(files.closed.names().is_empty());
 }
 
+/// The user went there through a link of their own, which may lead elsewhere meanwhile.
+#[test]
+fn the_administrator_gets_the_resolved_folders() {
+    let files = Files::inside(&[]);
+    files.closed.opened(|| {
+        fs::create_dir_all(files.there("album/below")).unwrap();
+        fs::write(files.there("album/below/a"), "a").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink("album", files.there("link")).unwrap();
+    });
+    let way = files.mine("way");
+    #[cfg(windows)]
+    crate::platform::windows_reparse_tests::junction(&way, &files.closed.folder());
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(files.closed.folder(), &way).unwrap();
+    let target = files.mine("target");
+    fs::create_dir(&target).unwrap();
+    let seen = Arc::new(Mutex::new(Vec::<PathBuf>::new()));
+    let given = seen.clone();
+    let side = Side::new(&files.closed).with(move |path| {
+        given.lock().unwrap().push(path.to_path_buf());
+        None
+    });
+    let system = System::new(&files.closed, [Ok(Arc::new(side))]);
+    let names: &[&str] = if cfg!(unix) {
+        &["album", "link"]
+    } else {
+        &["album"]
+    };
+    let sources = names.iter().map(|name| way.join(name)).collect();
+    let operation = files.operation(FileOpType::Move, sources, target, &system);
+    let run = run(operation, |item| item.administrator.then_some(AGREES));
+    assert_eq!(run.operation.status, OpStatus::Completed);
+    assert!(files.closed.names().is_empty());
+    let seen = seen.lock().unwrap();
+    for name in names {
+        assert!(seen.iter().any(|path| path.ends_with(name)), "{seen:?}");
+    }
+    assert!(!seen.iter().any(|path| path.starts_with(&way)), "{seen:?}");
+}
+
 /// It is planned alone, and the others still wait.
 #[test]
 fn the_only_file_of_a_folder_that_cannot_move_whole_may_be_left_out() {

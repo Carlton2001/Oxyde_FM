@@ -153,8 +153,8 @@ impl FileOperationManager {
                     let mut administered = None;
                     let error = match side.map(|side| {
                         // Held by its identity until the call: another put there stays.
-                        held()?;
-                        side.remove_empty_folder(directory)
+                        let (_parents, resolved) = held()?;
+                        side.remove_empty_folder(&resolved)
                     }) {
                         Some(Ok(())) => return Ok(Settled::Removed),
                         Some(Err(AdministratorError::Failed(left)))

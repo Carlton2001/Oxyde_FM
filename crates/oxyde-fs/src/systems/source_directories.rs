@@ -14,8 +14,8 @@ use std::{
 };
 
 type BeforeRemove<'a> = dyn FnMut(&Path, &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> + 'a;
-type Refused<'a> =
-    dyn FnMut(&Path, &Path, io::Error, &dyn Fn() -> io::Result<()>) -> io::Result<Settled> + 'a;
+type Itself<'a> = dyn Fn() -> io::Result<(HeldParents, PathBuf)> + 'a;
+type Refused<'a> = dyn FnMut(&Path, &Path, io::Error, &Itself<'_>) -> io::Result<Settled> + 'a;
 
 type Removed<'a> = dyn FnMut(&Path, &Path, FileIdentity, &[FoundLink]) -> io::Result<()> + 'a;
 
@@ -241,7 +241,7 @@ impl SourceDirectories {
 
     /// As `remove_empty`, leaving the folders `kept`, which still hold something. `refused` is
     /// told of one that cannot go, with its place in the destination, and can check that its
-    /// name still leads to it. `removed` is told of the links that left with a folder.
+    /// name still leads to it: NotFound when it is gone, else its resolved path, held. `removed` is told of the links that left with a folder.
     pub fn remove_empty_but(
         mut self,
         kept: &HashSet<PathBuf>,
@@ -356,12 +356,24 @@ impl SourceDirectories {
                             ),
                         );
                         let itself = || {
-                            let found = platform().track_source_item(&entry.parent, &entry.path)?;
-                            if platform().file_identity(&found)? == entry.identity {
-                                Ok(())
-                            } else {
-                                Err(io::Error::other("Source directory changed"))
-                            }
+                            let changed = || io::Error::other("Source directory changed");
+                            let same = |parent: &File, path: &Path| {
+                                let found = platform().track_source_item(parent, path)?;
+                                let same = platform().file_identity(&found)? == entry.identity;
+                                same.then_some(()).ok_or_else(changed)
+                            };
+                            same(&entry.parent, &entry.path)?;
+                            // What its path goes through may lead elsewhere since.
+                            let resolved = || {
+                                let parents = HeldParents::new(&entry.path)?;
+                                let path = parents.resolved_path(&entry.path)?;
+                                same(parents.directory(), &path)?;
+                                Ok((parents, path))
+                            };
+                            resolved().map_err(|error: io::Error| match error.kind() {
+                                io::ErrorKind::NotFound => changed(),
+                                _ => error,
+                            })
                         };
                         match refused(&entry.path, &entry.destination, error, &itself)? {
                             Settled::Again => continue,
