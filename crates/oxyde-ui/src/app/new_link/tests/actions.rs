@@ -195,6 +195,47 @@ fn paste_as_link_says_when_the_files_offered_cannot_be_linked() {
     assert_eq!(*said.borrow(), [impossible.to_string()]);
 }
 
+/// One is made, one is in a folder of the system, and one fails for good or not.
+#[::core::prelude::v1::test]
+fn the_failure_of_a_link_is_told_while_another_is_asked_about() {
+    let system = PathBuf::from(if cfg!(windows) { r"C:\Windows" } else { "/usr" });
+    // Never where the test itself could write.
+    if !platform().administrator_reach(addition(&system)) {
+        return;
+    }
+    for fails in [true, false] {
+        let (_root, folder, [target, _]) = two_files();
+        let request = |folder: PathBuf| LinkRequest {
+            target: target.clone(),
+            folder,
+            label: None,
+            place: None,
+        };
+        let mut requests = vec![request(system.clone()), request(folder.clone())];
+        requests.extend(fails.then(|| request(folder.join("missing"))));
+        let linked = make(&requests, Language::English, None).ok().unwrap();
+        assert_eq!((linked.made.len(), linked.refused.len()), (1, 1));
+        let told = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let seen = told.clone();
+        with_app_until(move |app, cx| {
+            let entity = cx.entity();
+            app.handle = Some(entity.clone());
+            app.create_links(requests, false, cx);
+            let mut later = cx.to_async();
+            let executor = cx.background_executor().clone();
+            // Asserted outside: a panic within the loop would end the whole test run.
+            async move {
+                executor.timer(Duration::from_secs(1)).await;
+                let now = entity.update(&mut later, |app, _| {
+                    (app.administrator_prompts.len(), app.toasts.len())
+                });
+                *seen.borrow_mut() = Some(now);
+            }
+        });
+        assert_eq!(*told.borrow(), Some((1, usize::from(fails))));
+    }
+}
+
 #[::core::prelude::v1::test]
 fn links_refused_in_several_folders_name_none_in_the_question() {
     let request = |folder: &str| LinkRequest {

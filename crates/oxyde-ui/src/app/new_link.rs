@@ -32,6 +32,8 @@ pub(crate) struct Linked {
     pub failure: Option<String>,
     /// Those the user's rights refused, where an administrator can make them.
     pub refused: Vec<LinkRequest>,
+    /// Why the first of them was, to tell if nobody is asked for one.
+    pub refusal: Option<String>,
 }
 
 /// A Linux link and a Windows shortcut have words of their own.
@@ -242,7 +244,7 @@ pub(super) fn make(
                     place: Place::new(&request.folder).ok(),
                     ..request.clone()
                 });
-                linked.failure.get_or_insert(error.to_string());
+                linked.refusal.get_or_insert(error.to_string());
             }
             Err(AdministratorError::Failed(error)) => {
                 let detail = if error.kind() == std::io::ErrorKind::Unsupported
@@ -396,9 +398,8 @@ impl OxydeApp {
                         Ok(Ok(mut linked)) => {
                             let refused = std::mem::take(&mut linked.refused);
                             let ask = !refused.is_empty() && this.offers_administrator();
-                            if ask {
-                                linked.failure = None;
-                            }
+                            let refusal = linked.refusal.take().filter(|_| !ask);
+                            linked.failure = linked.failure.take().or(refusal);
                             if let Some(made) = linked.made.first().filter(|_| told) {
                                 let name = made.path.file_name().unwrap_or_default();
                                 let name = name.to_string_lossy().into_owned();
