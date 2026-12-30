@@ -1,6 +1,6 @@
-//! The package identities of workers, used again once their worker has ended. Windows keeps an
-//! entry for each new one until it restarts and refuses more after about 65,000: with one per
-//! worker, no archive nor preview opened any more.
+//! The package identities of workers, used again once their worker has ended. A computer up for
+//! two days was seen to refuse every new one (0x800705AA) until it restarted, for a cause not
+//! found, while it still took those in use: with one per worker, no archive nor preview opened.
 //!
 //! Nothing passes from a worker to the next: the profile (folder, registry, firewall entry) is
 //! deleted before the first instruction, and the named objects go with the process.
