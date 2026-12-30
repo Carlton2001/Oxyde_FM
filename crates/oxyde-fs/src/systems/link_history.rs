@@ -172,7 +172,9 @@ fn details(links: Vec<NewLink>) -> TransactionDetails {
 fn administrator_gone(error: &AdministratorError) -> bool {
     !matches!(
         error,
-        AdministratorError::Failed(_) | AdministratorError::Refused(_)
+        AdministratorError::Failed(_)
+            | AdministratorError::Refused(_)
+            | AdministratorError::Unnamed(_)
     )
 }
 

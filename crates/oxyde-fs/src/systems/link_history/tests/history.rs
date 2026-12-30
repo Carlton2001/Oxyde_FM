@@ -254,3 +254,25 @@ fn a_redo_that_loses_its_administrator_asks_nothing_more() {
     redo(&mut details(links), Some((&gone, &reach))).unwrap_err();
     assert_eq!(calls.load(Ordering::Relaxed), 3);
 }
+
+#[test]
+fn a_failed_redo_takes_back_its_links_while_the_administrator_answers() {
+    use crate::closed_folder::{everywhere_at_home, Closed, Side as StandIn};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    if everywhere_at_home() {
+        return;
+    }
+    let closed = Closed::new();
+    let links = protected_links(&closed);
+    let reach = |_: ProtectedChange<'_>| true;
+    let side = StandIn::new(&closed);
+    assert!(undo(&links, Some((&side, &reach))).is_ok());
+    let calls = AtomicUsize::new(0);
+    let unnamed = StandIn::new(&closed).with(move |path| {
+        let third = calls.fetch_add(1, Ordering::Relaxed) == 2;
+        third.then(|| AdministratorError::Unnamed(path.display().to_string()))
+    });
+    let error = redo(&mut details(links), Some((&unnamed, &reach))).unwrap_err();
+    assert!(matches!(error, AdministratorError::Unnamed(_)), "{error}");
+    assert!(closed.names().is_empty());
+}
