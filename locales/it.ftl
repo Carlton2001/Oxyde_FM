@@ -1731,12 +1731,13 @@ redo-rename-unverified = Impossibile ripetere questa rinomina in sicurezza: non 
 
 transfer-source-changed = L’origine è stata sostituita o non è più un file o una cartella normale. Controllala e riprova.
 transfer-source-special = { $path } è un elemento speciale che Oxyde non può copiare né spostare, come una pipe, un socket, un dispositivo, un link di Linux visto da Windows o un file di cui manca il driver. Resta al suo posto.
+transfer-member-damaged = L’archivio è danneggiato: i dati di questo elemento non possono essere letti per intero.
 transfer-links-not-held = Il disco di destinazione non può contenere link: è il caso di FAT32 ed exFAT, e di alcune condivisioni di rete.
 transfer-link-right-missing = Windows riserva la creazione dei link simbolici agli amministratori, a meno che la modalità sviluppatore non sia attiva nelle Impostazioni di Windows. Attivala e riprova, oppure ignora questo link.
 transfer-source-unverified = Non è possibile verificare l’identità dell’origine in questa posizione. Prova da una cartella locale compatibile.
 transfer-target-not-replaceable = L’elemento esistente non può essere sostituito perché non è un file normale (ad esempio un collegamento). È stato conservato; rinominalo o spostalo e riprova.
 transfer-copy-differs = La copia di { $path } non corrisponde all’originale, che nel frattempo nulla ha modificato. Oxyde ha rimosso la copia e conservato l’originale. La causa è spesso un disco, una chiavetta USB, un cavo o un modulo di memoria difettoso: controllali prima di riprovare.
-transfer-moved-copy-gone = La copia non è più nella destinazione: è stata rinominata, spostata o eliminata prima della fine dello spostamento. L’originale è rimasto al suo posto.
+transfer-moved-copy-gone = La copia non è più nella destinazione così come è stata creata: è stata rinominata, spostata, eliminata o modificata, anche solo nella data, prima della fine dello spostamento. L’originale è rimasto al suo posto.
 transfer-moved-source-changed = L’originale è stato modificato dopo la copia. Rimane al suo posto con le sue modifiche, che la copia non ha.
 transfer-portable-gone = Il dispositivo non risponde più. Ricollegalo, sbloccalo, consenti di nuovo il trasferimento di file e riprova.
 transfer-device-conversion = Il dispositivo non ha fornito { $path }.
@@ -1849,6 +1850,7 @@ failed-item-title = Operazione in attesa
 failed-item-copy = Impossibile copiare «{ $name }».
 failed-item-move = Impossibile spostare «{ $name }».
 failed-item-extraction = Impossibile estrarre «{ $name }».
+failed-item-compression = Impossibile aggiungere «{ $name }» all’archivio.
 failed-item-removal = «{ $name }» è stato copiato, ma non è stato possibile eliminare l’originale.
 space-lacking = Spazio libero insufficiente su «{ $drive }».
 space-on-volume = Spazio sul volume
@@ -1982,8 +1984,8 @@ archive-left-not-held = { $count ->
    *[other] Il disco di destinazione non può contenere { $number } link simbolici: è il caso di FAT32 ed exFAT, e di alcune condivisioni di rete.
     }
 archive-left-too-long = { $count ->
-    [one] Il disco di destinazione non accetta { $number } link: la sua destinazione o il suo nome è troppo lungo.
-   *[other] Il disco di destinazione non accetta { $number } link: la loro destinazione o il loro nome è troppo lungo.
+    [one] Il disco di destinazione non accetta { $number } elemento: il suo nome, o la destinazione del link, è troppo lungo.
+   *[other] Il disco di destinazione non accetta { $number } elementi: il loro nome, o la destinazione del link, è troppo lungo.
     }
 archive-left-special = { $count ->
     [one] { $number } elemento è una pipe, un socket o un dispositivo, che Oxyde non crea mai.
@@ -1996,6 +1998,10 @@ archive-left-no-return = { $count ->
 archive-left-protected = { $count ->
     [one] { $number } link non è stato creato: la cartella di destinazione richiede i diritti di amministratore, con i quali Oxyde non crea link su Windows.
    *[other] { $number } link non sono stati creati: la cartella di destinazione richiede i diritti di amministratore, con i quali Oxyde non crea link su Windows.
+    }
+archive-left-damaged = { $count ->
+    [one] { $number } elemento è danneggiato nell’archivio: i suoi dati non possono essere letti per intero.
+   *[other] { $number } elementi sono danneggiati nell’archivio: i loro dati non possono essere letti per intero.
     }
 
 grouping = Raggruppa per

@@ -13,6 +13,7 @@ use crate::systems::archive_links::ViewUse;
 use crate::systems::archive_members::HeldLinks;
 use crate::systems::archive_workspace::{virtual_destination, virtual_source, ArchiveWorkspaces};
 use crate::systems::file_ops::archives::{ArchiveViewLinks, Leaving};
+use crate::systems::file_ops::{FileOperation, FileOperationManager};
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::ArchiveFormat;
 use crate::utils::archive_limits::ArchiveLimits;
@@ -21,6 +22,7 @@ use crate::utils::path_security::validate_path;
 use std::collections::hash_map::{Entry, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 /// How long a check waits for a worker that a search or a listing uses: a view needs neither,
@@ -34,16 +36,23 @@ const LARGE: u64 = 32 * 1024 * 1024;
 
 /// The conflicts `check`, the engine's comparison, finds in views of the archives.
 pub fn from_views(
+    op: &Arc<Mutex<FileOperation>>,
     sources: Vec<String>,
     target: String,
     check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
-    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata, ViewUse::Compared);
     let enters = virtual_destination(Path::new(&target)).is_some();
+    let views = if enters {
+        ViewUse::Compared
+    } else {
+        ViewUse::Copied
+    };
+    let mut workspaces = ArchiveWorkspaces::new(Durability::Metadata, views);
     let mut resolved = || {
-        let target = workspaces.resolve(Path::new(&target), true)?;
+        let target = workspaces.resolve_for_operation(Path::new(&target), true, op)?;
         let sources = sources.iter();
-        let sources = sources.map(|path| workspaces.resolve(Path::new(path), false));
+        let sources =
+            sources.map(|path| workspaces.resolve_for_operation(Path::new(path), false, op));
         Ok::<_, String>((target, sources.collect::<Result<Vec<_>, _>>()?))
     };
     let (target, mut sources) = match resolved() {
@@ -131,13 +140,15 @@ struct Contents {
 
 impl Contents {
     /// None when the view would refuse the archive, or might.
-    fn read(archive: &Archive) -> Option<Self> {
+    fn read(archive: &Archive, op: &Arc<Mutex<FileOperation>>) -> Option<Self> {
         let Archive {
             path: archive,
             format,
         } = archive;
+        let checkpoint =
+            || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other);
         let entries =
-            crate::commands::archive::index_and_keep(archive, PATIENCE, &|| Ok(())).ok()?;
+            crate::commands::archive::index_and_keep(archive, PATIENCE, &checkpoint).ok()?;
         let limits = ArchiveLimits::WORKSPACE;
         let bytes = entries
             .iter()
@@ -356,7 +367,11 @@ fn merges(items: &[Item], target: &Target, archives: &Archives) -> Option<bool> 
 
 /// The conflicts of a transfer from or to an archive, or None when only a view tells. What
 /// calls for a view is looked for before any worker starts.
-pub fn from_indexes(sources: &[String], target: &str) -> Option<Vec<ConflictEntry>> {
+pub fn from_indexes(
+    op: &Arc<Mutex<FileOperation>>,
+    sources: &[String],
+    target: &str,
+) -> Option<Vec<ConflictEntry>> {
     UnrepresentablePathFailure::check(
         sources
             .iter()
@@ -387,7 +402,7 @@ pub fn from_indexes(sources: &[String], target: &str) -> Option<Vec<ConflictEntr
     let contents = archives
         .0
         .iter()
-        .map(|(key, archive)| Some((key.clone(), Contents::read(archive)?)))
+        .map(|(key, archive)| Some((key.clone(), Contents::read(archive, op)?)))
         .collect::<Option<HashMap<_, _>>>()?;
     let mut conflicts = Vec::new();
     for item in &items {

@@ -8,6 +8,8 @@ pub struct LinkTarget {
     data: Vec<u8>,
     /// The Windows attributes a new link takes, zero elsewhere.
     attributes: u32,
+    /// The date a new link takes, when it stands for one that has a date.
+    modified: Option<std::time::SystemTime>,
 }
 
 const HIDDEN: u32 = 0x2;
@@ -16,7 +18,18 @@ const DIRECTORY: u32 = 0x10;
 
 impl LinkTarget {
     pub fn new(data: Vec<u8>, attributes: u32) -> Self {
-        Self { data, attributes }
+        Self {
+            data,
+            attributes,
+            modified: None,
+        }
+    }
+    /// Gives the links created from it this date, where their volume takes one.
+    pub fn dated(self, modified: Option<std::time::SystemTime>) -> Self {
+        Self { modified, ..self }
+    }
+    pub fn modified(&self) -> Option<std::time::SystemTime> {
+        self.modified
     }
     pub fn data(&self) -> &[u8] {
         &self.data
@@ -37,7 +50,7 @@ impl LinkTarget {
     }
 }
 
-/// The same kind of link to the same place. The other attributes may change.
+/// The same kind of link to the same place. The other attributes and the date may change.
 impl PartialEq for LinkTarget {
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.is_directory() == other.is_directory()

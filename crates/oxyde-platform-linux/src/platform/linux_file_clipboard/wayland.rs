@@ -82,11 +82,12 @@ pub(super) fn uris<'a>(lines: impl Iterator<Item = &'a str>) -> Option<Vec<Strin
         .map(|line| line.trim_end_matches('\r'))
         .filter_map(|uri| uri.strip_prefix("file://"))
         .filter(|path| path.starts_with('/'))
-        .filter_map(|path| {
-            percent_decode_str(path)
-                .decode_utf8()
-                .ok()
-                .map(String::from)
+        .map(|path| percent_decode_str(path).collect::<Vec<u8>>())
+        // No path holds NUL, which only `encode` writes.
+        .filter(|path| !path.contains(&0))
+        .map(|path| {
+            use std::os::unix::ffi::OsStringExt;
+            crate::utils::path_text::encode(std::ffi::OsString::from_vec(path).as_ref())
         })
         .collect();
     (!paths.is_empty()).then_some(paths)

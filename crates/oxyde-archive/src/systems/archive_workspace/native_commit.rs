@@ -11,9 +11,10 @@ pub(super) struct Prepared<'a> {
     workspace: &'a ArchiveWorkspace,
     original: File,
     rebuilt: File,
+    written: Written,
     destination_parents: HeldParents,
     // Destination rename guards must close before owned output cleanup.
-    _output: OwnedTree,
+    output: OwnedTree,
     destination: PathBuf,
     archive: PathBuf,
     backup: PathBuf,
@@ -26,9 +27,10 @@ impl ArchiveWorkspace {
         &self,
         op: &Arc<Mutex<FileOperation>>,
         rebuild: &Rebuild<'_>,
-    ) -> Result<(), String> {
+    ) -> Result<Published, String> {
         let prepared = self.prepare_native(op, rebuild)?;
-        publish_all(&mut [prepared], op)
+        let mut published = publish_all(&mut [prepared], op)?;
+        published.pop().ok_or_else(|| "Missing archive".into())
     }
     pub(super) fn prepare_native(
         &self,
@@ -171,6 +173,7 @@ impl ArchiveWorkspace {
                 .map_err(|e| e.to_string())?;
         }
         rebuilt.sync_all().map_err(|e| e.to_string())?;
+        let written = Written::of(&rebuilt).map_err(|e| e.to_string())?;
         FileOperationManager::archive_checkpoint(op)?;
         let backup = self
             ._parents
@@ -181,7 +184,8 @@ impl ArchiveWorkspace {
             workspace: self,
             original,
             rebuilt,
-            _output: output,
+            written,
+            output,
             destination_parents,
             destination,
             archive,
@@ -220,6 +224,10 @@ impl Prepared<'_> {
                 false,
             )?;
             self.published = false;
+            // Its temporary folder would stay, which loses nothing.
+            if let Err(error) = self.output.named_again(&self.destination) {
+                log::warn!("Cannot identify {:?} again: {error}", self.destination);
+            }
         }
         self.workspace
             ._parents
@@ -272,7 +280,7 @@ impl Drop for RollbackOnUnwind<'_, '_> {
 pub(super) fn publish_all(
     entries: &mut [Prepared<'_>],
     op: &Arc<Mutex<FileOperation>>,
-) -> Result<(), String> {
+) -> Result<Vec<Published>, String> {
     let mut identities = std::collections::HashSet::new();
     if entries
         .iter()
@@ -307,8 +315,13 @@ pub(super) fn publish_all(
     }
     FileOperationManager::archive_publication_finished(op);
     group.handled = true;
+    let published = group
+        .entries
+        .iter()
+        .map(|entry| Published::of(entry.archive.clone(), &entry.rebuilt, entry.written))
+        .collect();
     for entry in group.entries.iter_mut() {
         entry.finish();
     }
-    Ok(())
+    Ok(published)
 }

@@ -36,7 +36,10 @@ impl TabState {
             return;
         }
         let names: HashSet<&OsStr> = created.names.iter().map(OsString::as_os_str).collect();
-        let name_of = |file: &FileEntry| Path::new(&file.path).file_name().map(OsStr::to_owned);
+        let name_of = |file: &FileEntry| {
+            let path = oxyde_core::utils::path_text::decode(&file.path);
+            path.file_name().map(OsStr::to_owned)
+        };
         let listed: HashSet<OsString> = self
             .files
             .iter()

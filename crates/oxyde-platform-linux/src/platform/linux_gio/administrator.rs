@@ -20,7 +20,7 @@ use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 mod parents;
 
@@ -373,6 +373,16 @@ impl Gvfs {
 
     /// Gives `file` the mode and the date of its source, where its volume keeps them.
     fn dress(&self, file: &Owned, path: &Path, mode: Option<u32>, source: &Metadata) {
+        let mut kept = mode.map_or(Ok(()), |mode| self.set_small(file, c"unix::mode", mode));
+        if let Ok(seconds) = u64::try_from(source.mtime()) {
+            kept = kept.and(self.date(file, seconds, source.mtime_nsec() as u32));
+        }
+        if let Err(error) = kept {
+            log::warn!("Attributes not kept for {}: {error}", path.display());
+        }
+    }
+
+    fn set_small(&self, file: &Owned, name: &CStr, value: u32) -> Result<(), AdministratorError> {
         let small = |name: &CStr, value: u32| {
             // SAFETY: a live file, a name that ends with a null.
             self.change(|cancellable, error| unsafe {
@@ -386,27 +396,23 @@ impl Gvfs {
                 )
             })
         };
-        let mut kept = mode.map_or(Ok(()), |mode| small(c"unix::mode", mode));
-        if let Ok(seconds) = u64::try_from(source.mtime()) {
-            // SAFETY: as above.
-            kept = kept.and(self.change(|cancellable, error| unsafe {
-                (self.gio.g_file_set_attribute_uint64)(
-                    file.1,
-                    c"time::modified".as_ptr(),
-                    seconds,
-                    NOFOLLOW,
-                    cancellable,
-                    error,
-                )
-            }));
-            kept = kept.and(small(
-                c"time::modified-usec",
-                source.mtime_nsec() as u32 / 1000,
-            ));
-        }
-        if let Err(error) = kept {
-            log::warn!("Attributes not kept for {}: {error}", path.display());
-        }
+        small(name, value)
+    }
+
+    /// Dates the item itself, a link not being followed.
+    fn date(&self, file: &Owned, seconds: u64, nanos: u32) -> Result<(), AdministratorError> {
+        // SAFETY: a live file, a name that ends with a null.
+        let seconds = self.change(|cancellable, error| unsafe {
+            (self.gio.g_file_set_attribute_uint64)(
+                file.1,
+                c"time::modified".as_ptr(),
+                seconds,
+                NOFOLLOW,
+                cancellable,
+                error,
+            )
+        });
+        seconds.and(self.set_small(file, c"time::modified-usec", nanos / 1000))
     }
 
     fn remove(&self, removal: &ProtectedRemoval) -> Result<(), AdministratorError> {
@@ -590,7 +596,15 @@ impl Administrator for Gvfs {
         // SAFETY: a live file, a string that lives for the call; a taken name is refused.
         self.change(|cancellable, error| unsafe {
             (self.gio.g_file_make_symbolic_link)(file.1, value.as_ptr(), cancellable, error)
-        })
+        })?;
+        let modified = target.modified();
+        let since = modified.and_then(|date| date.duration_since(SystemTime::UNIX_EPOCH).ok());
+        if let Some(since) = since {
+            if let Err(error) = self.date(&file, since.as_secs(), since.subsec_nanos()) {
+                log::debug!("Date of the link {} not kept: {error}", path.display());
+            }
+        }
+        Ok(())
     }
 
     fn restore_folder(

@@ -107,7 +107,7 @@ pub(super) fn target(link: &File, metadata: &Metadata) -> Option<io::Result<Link
             let tag = data.first_chunk().map(|tag| u32::from_le_bytes(*tag));
             LINKS
                 .contains(&tag?)
-                .then(|| Ok(LinkTarget::new(data, attributes)))
+                .then(|| Ok(LinkTarget::new(data, attributes).dated(metadata.modified().ok())))
         }
         // A server that does not tell what it is.
         Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => None,
@@ -212,6 +212,13 @@ fn write(parent: &File, name: &OsStr, target: &LinkTarget) -> io::Result<File> {
         )
     };
     let Err(error) = written.map_err(io_error) else {
+        if let Some(modified) = target.modified() {
+            // The link leads where it should all the same.
+            let times = std::fs::FileTimes::new().set_modified(modified);
+            if let Err(error) = link.set_times(times) {
+                log::debug!("Date of the link {} not kept: {error}", name.display());
+            }
+        }
         return Ok(link);
     };
     // The server of a Windows share lets only the administrators of its computer create one,

@@ -4,6 +4,7 @@ use crate::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
 use crate::models::{content::CopiedContent, CommandError, TransactionDetails};
 use crate::platform::platform;
 use crate::systems::file_ops::history_redo::{copy_files, RedoCopyFiles, RedoneCopies};
+use crate::utils::path_text::{decode, display, encode};
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
@@ -317,15 +318,15 @@ fn copies_beside(details: &TransactionDetails) -> io::Result<RedoCopyFiles> {
             .map(|hash| CopiedContent::Hash((*hash).clone()))
             .or_else(|| {
                 shared
-                    .get(Path::new(copy))
+                    .get(decode(copy).as_path())
                     .copied()
                     .map(CopiedContent::Shared)
             })
-            .ok_or_else(|| super::history_move::move_identity_failure(Path::new(source), false))?;
-        if fs::symlink_metadata(copy).is_ok() {
-            return Err(failure(Issue::Conflict, copy.as_str()));
+            .ok_or_else(|| super::history_move::move_identity_failure(&decode(source), false))?;
+        if fs::symlink_metadata(decode(copy)).is_ok() {
+            return Err(failure(Issue::Conflict, display(copy)));
         }
-        files.push((source.into(), copy.into(), content));
+        files.push((decode(source), decode(copy), content));
     }
     Ok(files)
 }
@@ -334,12 +335,12 @@ fn copies_beside(details: &TransactionDetails) -> io::Result<RedoCopyFiles> {
 fn remember(details: &mut TransactionDetails, redone: RedoneCopies) {
     let copies: HashSet<String> = redone.hashes.iter().map(|(path, _)| path.clone()).collect();
     let shared: HashSet<PathBuf> = redone.shared.iter().map(|copy| copy.path.clone()).collect();
-    let again = |path: &str| copies.contains(path) || shared.contains(Path::new(path));
+    let again = |path: &str| copies.contains(path) || shared.contains(&decode(path));
     let hashes = details.copied_file_hashes.get_or_insert_default();
     hashes.retain(|(path, _)| !again(path));
     hashes.extend(redone.hashes);
     let former = details.shared_copies.get_or_insert_default();
-    former.retain(|copy| !again(&copy.path.to_string_lossy()));
+    former.retain(|copy| !again(&encode(&copy.path)));
     former.extend(redone.shared);
     let moved = details.moved_file_identities.get_or_insert_default();
     moved.retain(|(path, _)| !again(path));
@@ -395,21 +396,21 @@ fn redo_with(
     }
     let hashes: HashMap<_, _> = hashes
         .iter()
-        .map(|(path, hash)| (PathBuf::from(path), hash.as_str()))
+        .map(|(path, hash)| (decode(path), hash.as_str()))
         .collect();
     let identities: HashMap<_, _> = details
         .moved_file_identities
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(|(path, identity)| (PathBuf::from(path), identity))
+        .map(|(path, identity)| (decode(path), identity))
         .collect();
     let mut created: Vec<_> = details
         .created_dirs
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(PathBuf::from)
+        .map(|path| decode(path))
         .collect();
     // By depth, then by path, so that every duplicate sits next to its twin for dedup.
     created.sort_by(|left, right| {
@@ -421,7 +422,7 @@ fn redo_with(
     created.dedup();
     let mut removed: Vec<_> = moved_dirs
         .iter()
-        .map(|(source, _)| PathBuf::from(source))
+        .map(|(source, _)| decode(source))
         .collect();
     removed.sort_by_key(|path| std::cmp::Reverse(path.components().count()));
     removed.dedup();
@@ -430,7 +431,7 @@ fn redo_with(
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+        .map(|(path, identity)| (decode(path), identity.clone()))
         .collect();
     for path in &created {
         if !directory_identities.contains_key(path) {
@@ -442,7 +443,7 @@ fn redo_with(
         .as_deref()
         .unwrap_or_default()
         .iter()
-        .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+        .map(|(path, identity)| (decode(path), identity.clone()))
         .collect();
     for path in &removed {
         let identity = restored
@@ -466,7 +467,7 @@ fn redo_with(
     }
     for (source, destination) in moved.iter().chain(moved_dirs) {
         for path in [source, destination] {
-            let path = Path::new(path);
+            let path = &decode(path);
             let parent = path
                 .parent()
                 .ok_or_else(|| io::Error::other("Move Redo path has no parent"))?;
@@ -497,8 +498,8 @@ fn redo_with(
         }
         // Validate all existing sources and destinations before the first effect.
         for (source, destination) in moved {
-            let source = Path::new(source);
-            let destination = Path::new(destination);
+            let source = &decode(source);
+            let destination = &decode(destination);
             let parents = journal.directories.file_parents(source)?;
             let mut file = parents.open_file(source)?;
             let identity = identities
@@ -550,10 +551,10 @@ fn redo_with(
             journal.create(path, checkpoint)?;
         }
         for (source, destination) in moved {
-            let destination = Path::new(destination);
+            let destination = &decode(destination);
             journal.ensure(destination.parent().unwrap(), checkpoint)?;
             journal.transfer(
-                Path::new(source),
+                &decode(source),
                 destination,
                 hashes.get(destination).copied(),
                 identities.get(destination).copied(),
@@ -568,7 +569,7 @@ fn redo_with(
             journal.effects.push(Effect::MovedLink(link.clone()));
         }
         for (_, destination) in moved_dirs {
-            journal.ensure(Path::new(destination), checkpoint)?;
+            journal.ensure(&decode(destination), checkpoint)?;
         }
         for source in &removed {
             journal.remove(source, checkpoint)?;

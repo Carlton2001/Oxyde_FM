@@ -857,14 +857,15 @@ pub trait Platform: Send + Sync {
             "Persistent cache proofs unavailable",
         ))
     }
-    /// Attempt to interrupt synchronous broker I/O on cancellation/deadline.
+    /// Attempt to interrupt synchronous broker I/O on cancellation/deadline, whose time does
+    /// not run during any of `pauses`.
     /// Drivers may refuse cancellation; this is not an unconditional deadline.
     #[doc(hidden)]
     fn watch_broker_io(
         &self,
         _remaining: std::time::Duration,
         _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        _pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        _pauses: Vec<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ) -> std::io::Result<IoCancellationGuard> {
         Ok(IoCancellationGuard::new(()))
     }

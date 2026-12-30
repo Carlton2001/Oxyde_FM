@@ -159,7 +159,7 @@ fn the_records_follow_what_the_view_becomes() {
         ("dirt", 0o644),
     ];
     let members = members.map(|(name, mode)| (PathBuf::from(name), kept(mode)));
-    let mut records = Records::new(members.into_iter());
+    let mut records = Records::new(members.into_iter(), Vec::new());
     records.same_file(path("dir/a"), path("dir/b"));
     let group = records.get(path("dir/a")).unwrap().group;
     assert!(group.is_some());

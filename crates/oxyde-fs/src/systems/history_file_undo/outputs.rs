@@ -3,6 +3,7 @@ use super::super::history_move::{hash, hash_file, Proof};
 use crate::models::content::{FileStamp, SharedCopy};
 use crate::models::transaction::TransactionDetails;
 use crate::platform::platform;
+use crate::utils::path_text::decode;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -22,7 +23,7 @@ pub(super) fn verified_outputs(
         .collect();
     let mut outputs = Vec::new();
     let mut seen = HashSet::new();
-    for path in created.iter().map(PathBuf::from) {
+    for path in created.iter().map(|path| decode(path)) {
         if excluded.contains(&path) || !seen.insert(path.clone()) {
             continue;
         }
@@ -48,11 +49,11 @@ pub(super) fn still_doubled(
     hashes: &HashMap<PathBuf, &String>,
     details: &TransactionDetails,
 ) -> io::Result<()> {
-    let sources: HashMap<&Path, &Path> = details
+    let sources: HashMap<PathBuf, PathBuf> = details
         .copied_files
         .iter()
         .flatten()
-        .map(|(source, copy)| (Path::new(copy), Path::new(source)))
+        .map(|(source, copy)| (decode(copy), decode(source)))
         .collect();
     let shared: HashMap<&Path, &SharedCopy> = details
         .shared_copies

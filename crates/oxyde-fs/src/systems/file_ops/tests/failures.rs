@@ -630,7 +630,7 @@ fn a_target_that_went_away_ends_the_transfer() {
     let folder = fs::File::open(album.root.path());
     // Windows opens no folder this way, and asks nothing of it here.
     let Ok(folder) = folder else { return };
-    let failures = Failures::new(&operation, album.target.path(), &folder, Asked::Items);
+    let failures = Failures::new(&operation, album.target.path(), Some(&folder), Asked::All);
     let bad_sector = || io::Error::from_raw_os_error(5);
     let source = album.path("4.jpg");
     assert!(!failures.concerns_all(&bad_sector(), &source, true));

@@ -16,7 +16,7 @@ pub(crate) enum ViewUse {
     /// Its archive is rebuilt: one that holds what a rebuild would lose is refused.
     #[default]
     Rebuilt,
-    /// Its items are compared with others, and nothing more.
+    /// Its items are compared with those that come in, and nothing more.
     Compared,
 }
 
@@ -42,17 +42,25 @@ impl LinkPolicy {
         matches!(self, Self::Hold(ViewUse::Moved | ViewUse::Rebuilt, _))
     }
 
-    /// Names the member of an archive to change that bears the name of another. While the
-    /// conflicts of a change are looked for too: they leave the refusal to the change.
+    /// Whether an archive that gives a name twice is refused: it is to be changed, or the
+    /// conflicts of its change are looked for, which leave the refusal to it. Elsewhere, the
+    /// last member of a name is the one given.
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn names_repeated(&self) -> bool {
+        matches!(
+            self,
+            Self::Hold(ViewUse::Moved | ViewUse::Rebuilt | ViewUse::Compared, _)
+        )
+    }
+
+    /// Names the member that bears the name of another, where it is refused.
     #[cfg_attr(test, allow(dead_code))]
     pub fn repeated(&self, name: &str) -> std::io::Result<()> {
-        match self {
-            Self::Hold(ViewUse::Moved | ViewUse::Rebuilt | ViewUse::Compared, _) => {
-                let path = name.into();
-                Err(std::io::Error::other(ArchiveHoldsLinks { path }))
-            }
-            _ => Ok(()),
+        if self.names_repeated() {
+            let path = name.into();
+            return Err(std::io::Error::other(ArchiveHoldsLinks { path }));
         }
+        Ok(())
     }
 }
 
@@ -230,20 +238,11 @@ mod creation {
             }
         }
 
-        /// Whether the archive is to be rebuilt.
-        pub fn refuses(&self) -> bool {
-            self.policy.refuses()
-        }
-
         fn refused(&self, name: &str) -> io::Result<()> {
-            if self.refuses() {
+            if self.policy.refuses() {
                 return Err(io::Error::other(ArchiveHoldsLinks { path: name.into() }));
             }
             Ok(())
-        }
-
-        pub fn repeated(&self, name: &str) -> io::Result<()> {
-            self.policy.repeated(name)
         }
 
         pub fn read(&mut self, data: &[u8]) {
@@ -272,6 +271,16 @@ mod creation {
                     Ok(None)
                 }
             }
+        }
+
+        /// Goes on without the member under way.
+        pub fn forget(&mut self) {
+            self.data.clear();
+        }
+
+        /// Goes on without the links of the folders left out.
+        pub fn retain(&mut self, kept: impl Fn(&Path) -> bool) {
+            self.members.retain(|member| kept(Path::new(&member.path)));
         }
 
         /// What the selected member is, if it is a special one.
@@ -477,7 +486,8 @@ mod creation {
                 // Windows records what a link leads to. Nothing tells for one that leads
                 // nowhere, except a separator at its end.
                 let directory = names.leads_to_folder(&path) || text.ends_with('/');
-                let link = platform().relative_link(&text, directory);
+                let modified = members[of].modified.and_then(|time| time.system().ok());
+                let link = platform().relative_link(&text, directory).dated(modified);
                 let created = tree.create_link(&on_disk(&path), &link);
                 let Err(error) = created else {
                     checkpoint_for_tests(Stage::LinkCreated, &on_disk(&path), &root)?;

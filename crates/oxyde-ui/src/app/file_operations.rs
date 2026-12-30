@@ -6,6 +6,9 @@ use oxyde_fs::commands::administered::Replay;
 /// How long an operation started in a file chooser runs before its progress shows.
 const CHOOSER_PROGRESS_DELAY: std::time::Duration = std::time::Duration::from_secs(1);
 
+/// How long the conflicts of a transfer are looked for before it shows.
+const CHECK_SHOWN_AFTER: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// Notices waiting behind the one shown.
 const MAX_QUEUED_NOTICES: usize = 8;
 
@@ -276,6 +279,7 @@ impl OxydeApp {
         staging: Option<std::rc::Rc<crate::platform::DropStaging>>,
         cx: &mut Context<Self>,
     ) {
+        use oxyde_fs::systems::file_ops::{FileOpType, FileOperation};
         // Menus and keys already refuse these; drops reach here directly.
         if paths.is_empty() || self.refuses_writes(&target_dir) {
             return;
@@ -298,6 +302,8 @@ impl OxydeApp {
             return;
         };
         let origin = self.reporting_window();
+        let operations = self.file_ops.clone();
+        let turbo = self.config.default_turbo_mode;
         cx.spawn(move |_, cx: &mut AsyncApp| {
             let mut cx = cx.clone();
             async move {
@@ -306,7 +312,6 @@ impl OxydeApp {
                 let mut check_paths = paths;
                 let check_destination = target_dir.clone();
                 let runtime = tokio::runtime::Handle::current();
-                let runtime_for_check = runtime.clone();
                 let checked = tokio::task::spawn_blocking(move || {
                     if is_move {
                         check_paths.retain(|source| {
@@ -316,18 +321,39 @@ impl OxydeApp {
                             )
                         });
                     }
-                    let response =
-                        runtime_for_check.block_on(oxyde_fs::commands::ops::check_conflicts(
-                            check_paths.clone(),
-                            check_destination,
-                        ))?;
+                    let mut transfer = FileOperation::new(
+                        if is_move {
+                            FileOpType::Move
+                        } else {
+                            FileOpType::Copy
+                        },
+                        check_paths.iter().map(std::path::PathBuf::from).collect(),
+                        Some(std::path::PathBuf::from(&check_destination)),
+                        None,
+                    );
+                    transfer.set_turbo(turbo);
+                    let response = operations.look_for_conflicts(
+                        transfer,
+                        check_paths.clone(),
+                        check_destination,
+                    )?;
                     Ok::<_, oxyde_core::models::CommandError>((check_paths, response))
-                })
-                .await;
+                });
+                // One that lasts shows with the operations.
+                let delay = cx.background_executor().timer(CHECK_SHOWN_AFTER);
+                let checked = match futures::future::select(checked, Box::pin(delay)).await {
+                    futures::future::Either::Left((checked, _)) => checked,
+                    futures::future::Either::Right((_, checking)) => {
+                        handle.update(&mut cx, |_, cx| cx.notify());
+                        checking.await
+                    }
+                };
                 handle.update(&mut cx, |this, cx| {
                     this.reporting_from(origin, |this| match checked {
+                        // Stopped by the user, or with nothing left to transfer.
+                        Ok(Ok((_, None))) => cx.notify(),
                         Ok(Ok((paths, _))) if paths.is_empty() => {}
-                        Ok(Ok((paths, response))) if !response.is_empty() => {
+                        Ok(Ok((paths, Some(response)))) if !response.is_empty() => {
                             this.pending_file_operations
                                 .push_back(PendingFileOperation {
                                     paths,

@@ -1,6 +1,7 @@
 //! From the computer to a folder of a device.
+use super::asking::Stuck;
 use super::names::{beside, Places};
-use super::{copying, failure, text, Devices, Run};
+use super::{above, copying, failure, place, text, Devices, Run};
 use crate::models::error::{
     NotEnoughSpace, SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, OVERLAPPING_SOURCES,
     PORTABLE_HOLDS_NO_LINK,
@@ -9,6 +10,8 @@ use crate::platform::{NewPortableFile, PortableSession, TrashTransferEntry};
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::file_ops::decisions::{Decisions, Taken};
+use crate::systems::file_ops::failures::{Asked, Failures};
+use crate::systems::file_ops::questions::FailedStep;
 use crate::systems::file_ops::space::{self, Filling};
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{
@@ -64,6 +67,7 @@ impl Plan<'_> {
         &mut self,
         run: &Run,
         devices: &mut Devices,
+        failures: &Failures,
         selected: SelectedEntry,
         destination: String,
         mut moved: Option<&mut SourceDirectories>,
@@ -72,8 +76,47 @@ impl Plan<'_> {
         // Where it goes, then each folder that takes another name.
         let mut places = HashMap::from([(root.clone(), destination)]);
         let mut skipped = false;
-        let mut walk = SourceWalk::new(selected);
-        while let Some(entry) = walk.next(&mut || run.checkpoint())? {
+        let mut walk = SourceWalk::new(selected).naming_unread();
+        loop {
+            let entry = match walk.next(&mut || run.checkpoint()) {
+                Ok(Some(entry)) => entry,
+                Ok(None) => break,
+                Err(error) => {
+                    let Some((path, listed)) = walk.unread() else {
+                        return Err(error);
+                    };
+                    let mut above = path.ancestors();
+                    let (from, to) = above
+                        .find_map(|folder| places.get_key_value(folder))
+                        .ok_or(io::ErrorKind::InvalidInput)?;
+                    let below = path.strip_prefix(from).map_err(io::Error::other)?;
+                    let message = format!("Cannot enumerate source {path:?}: {error}");
+                    let stuck = Stuck {
+                        step: step(moved.is_some()),
+                        source: path,
+                        destination: &Path::new(to).join(below),
+                        reading: true,
+                        size: 0,
+                    };
+                    let kind = error.kind();
+                    if run
+                        .again(failures, devices, stuck, error, message)
+                        .map_err(|message| io::Error::new(kind, message))?
+                    {
+                        walk.again();
+                        continue;
+                    }
+                    if listed {
+                        // Its folder was planned last.
+                        self.folders.pop();
+                        if let Some(moved) = &mut moved {
+                            moved.forget(path);
+                        }
+                    }
+                    run.op.lock().unwrap().total_files += 1;
+                    continue;
+                }
+            };
             let mut above = entry.path().ancestors();
             let (from, to) = above
                 .find_map(|folder| places.get_key_value(folder))
@@ -182,6 +225,8 @@ pub(super) fn run(
         room: Filling::default(),
         places: Places::new(run),
     };
+    let failures = Failures::new(&run.op, Path::new(target), None, Asked::Room);
+    let retried = run.op.lock().unwrap().folders.clone();
     let mut destinations = Vec::with_capacity(sources.len());
     for source in &sources {
         // An item of the trash takes back the name it had.
@@ -192,7 +237,7 @@ pub(super) fn run(
             .file_name()
             .ok_or("Invalid source name")?
             .to_string_lossy();
-        let destination = portable_path::child(target, &name);
+        let destination = place(target, retried.get(source), &name);
         plan.places.given.plan(Path::new(&destination));
         destinations.push(destination);
     }
@@ -203,10 +248,18 @@ pub(super) fn run(
         if !selection.insert(selected.resolved_path()) {
             return Err(format!("{OVERLAPPING_SOURCES}: {source:?}"));
         }
+        for (path, place) in above(source, &destination, retried.get(source), &plan.folders) {
+            if is_move {
+                SelectedEntry::select_in(&path, &mut parents)
+                    .and_then(|entry| entry.capture_directory(Path::new(&place), &mut directories))
+                    .map_err(|error| failure(error, selecting))?;
+            }
+            plan.folders.push((path, place));
+        }
         let (planned, is_dir) = (plan.folders.len() + plan.files.len(), selected.is_dir());
         let moved = is_move.then_some(&mut directories);
         let (destination, skipped) = plan
-            .add(run, devices, selected, destination, moved)
+            .add(run, devices, &failures, selected, destination, moved)
             .map_err(|error| failure(error, || format!("Cannot enumerate source {source:?}")))?;
         run.op.lock().unwrap().item_plan(
             source,
@@ -222,18 +275,45 @@ pub(super) fn run(
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 
-    for (source, folder) in &plan.folders {
-        make_folder(run, devices, source, folder)?;
+    let mut index = 0;
+    while let Some((source, folder)) = plan.folders.get(index).cloned() {
+        let below = || {
+            let files = plan.files.iter().map(|file| &file.source);
+            let below = files.filter(|file| file.path().starts_with(&source));
+            below.fold((0, 0), |(count, size), file| (count + 1, size + file.size))
+        };
+        if planned_folder(run, devices, &failures, (&source, &folder), &below, is_move)? {
+            index += 1;
+            continue;
+        }
+        // Even empty, the sources of what is left out stay. Another folder of this name is
+        // tried in its turn.
+        directories.forget(&source);
+        let kept = |path: &Path| !path.starts_with(&source);
+        plan.folders.retain(|(path, _)| kept(path));
+        plan.files.retain(|file| kept(file.source.path()));
     }
     for file in std::mem::take(&mut plan.files) {
         let source = file.source.path().to_path_buf();
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(&source);
-        let sent = devices
-            .holding(&file.destination)
-            .and_then(|device| send(run, device, &file, is_move));
-        sent.map_err(|error| failure(error, copying(&source, Path::new(&file.destination))))?;
-        run.file_done(&source);
+        let destination = Path::new(&file.destination);
+        let sent = run.delivered(
+            devices,
+            &failures,
+            (&source, destination, file.source.size),
+            is_move,
+            &mut |devices, tried| {
+                if tried && !file.replace && devices.entry(&file.destination)?.is_some() {
+                    return Err(io::ErrorKind::AlreadyExists.into());
+                }
+                send(run, devices.holding(&file.destination)?, &file, is_move)
+            },
+            &mut |_, hash| take_away(run, &file, hash),
+        )?;
+        if sent {
+            run.file_done(&source);
+        }
     }
     if is_move {
         let _removing = run.stages.enter(CopyStage::RemovingSource);
@@ -245,6 +325,132 @@ pub(super) fn run(
             .map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+pub(super) fn step(is_move: bool) -> FailedStep {
+    if is_move {
+        FailedStep::Move
+    } else {
+        FailedStep::Copy
+    }
+}
+
+/// Creates a planned folder, as `make_folder`. False when it is left out, with the files that
+/// come from it, which `below` counts with their size.
+pub(super) fn planned_folder(
+    run: &Run,
+    devices: &mut Devices,
+    failures: &Failures,
+    (source, folder): (&Path, &str),
+    below: &dyn Fn() -> (usize, u64),
+    is_move: bool,
+) -> Result<bool, String> {
+    while let Err(error) = make_folder(run, devices, source, folder)? {
+        let what = || format!("Cannot create directory {folder:?}");
+        let message = failure(io::Error::new(error.kind(), error.to_string()), what);
+        let (files, size) = below();
+        let stuck = Stuck {
+            step: step(is_move),
+            source,
+            destination: Path::new(folder),
+            reading: false,
+            size,
+        };
+        if !run.again(failures, devices, stuck, error, message.clone())? {
+            // It counts for one, with all it was to hold and what could not be read there.
+            let mut operation = run.op.lock().unwrap();
+            let gone = files + operation.left_out_with(source, &message);
+            operation.total_files = (operation.total_files + 1).saturating_sub(gone);
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+type Deliver<'a> = &'a mut dyn FnMut(&mut Devices, bool) -> io::Result<String>;
+type TakeAway<'a> = &'a mut dyn FnMut(&mut Devices, &str) -> io::Result<()>;
+
+impl Run {
+    /// Has a file delivered to `destination`, then its source taken away when it is moved, and
+    /// asks about each that fails. Only the second step is done again once the first succeeded,
+    /// with a copy that still reads the same. False when it is left out.
+    pub(super) fn delivered(
+        &self,
+        devices: &mut Devices,
+        failures: &Failures,
+        (source, destination, size): (&Path, &Path, u64),
+        is_move: bool,
+        deliver: Deliver<'_>,
+        take_away: TakeAway<'_>,
+    ) -> Result<bool, String> {
+        let before = self.op.lock().unwrap().processed_bytes;
+        let message = |error: &io::Error| {
+            let error = io::Error::new(error.kind(), error.to_string());
+            failure(error, copying(source, destination))
+        };
+        let verified = self.stages.verified();
+        let mut tried = false;
+        let hash = loop {
+            let error = match deliver(devices, tried) {
+                Ok(hash) => break hash,
+                Err(error) => error,
+            };
+            self.op.lock().unwrap().processed_bytes = before;
+            self.verified_again(verified);
+            let (stuck, message) = (
+                Stuck {
+                    step: step(is_move),
+                    source,
+                    destination,
+                    reading: false,
+                    size,
+                },
+                message(&error),
+            );
+            if !self.again(failures, devices, stuck, error, message)? {
+                return Ok(false);
+            }
+            tried = true;
+        };
+        if !is_move {
+            return Ok(true);
+        }
+        self.op.lock().unwrap().item_effect(source);
+        let verified = self.stages.verified();
+        let mut again = false;
+        while let Err(error) = take_away(devices, &hash) {
+            if std::mem::replace(&mut again, true) && error.kind() == io::ErrorKind::NotFound {
+                // Removed, although the device had not said so.
+                break;
+            }
+            let (stuck, message) = (
+                Stuck {
+                    step: FailedStep::Removal,
+                    source,
+                    destination,
+                    reading: true,
+                    size: 0,
+                },
+                message(&error),
+            );
+            if !self.again(failures, devices, stuck, error, message)? {
+                return Ok(false);
+            }
+            let kept = devices.holding(text(destination)).and_then(|device| {
+                self.read_back(device, text(destination), &hash, CopyStage::Verifying)
+            });
+            self.verified_again(verified);
+            self.checkpoint().map_err(|error| error.to_string())?;
+            if let Err(error) = kept {
+                // Changed while the user was asked: the source is the only copy left.
+                log::warn!("{destination:?} no longer reads as its source: {error}");
+                let mut operation = self.op.lock().unwrap();
+                operation.copy_gone(source, destination, failures.folder_of(destination));
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 /// Refuses a destination that is not there, before anything is read.
@@ -288,12 +494,12 @@ pub(super) fn fits(
 }
 
 /// Creates a planned folder, unless it is one the transfer merges into.
-pub(super) fn make_folder(
+fn make_folder(
     run: &Run,
     devices: &mut Devices,
     source: &Path,
     path: &str,
-) -> Result<(), String> {
+) -> Result<io::Result<()>, String> {
     run.checkpoint().map_err(|error| error.to_string())?;
     let destination = Path::new(path);
     run.op.lock().unwrap().item_directory(source, false);
@@ -305,14 +511,16 @@ pub(super) fn make_folder(
         devices.holding(path)?.create_folder(&parent, &name)?;
         Ok(true)
     };
-    let created =
-        make().map_err(|error| failure(error, || format!("Cannot create directory {path:?}")))?;
+    let created = match make() {
+        Ok(created) => created,
+        Err(error) => return Ok(Err(error)),
+    };
     let mut journal = run.op.lock().unwrap();
     if created {
         journal.item_directory_created(destination);
     }
     journal.item_directory(source, true);
-    Ok(())
+    Ok(Ok(()))
 }
 
 fn send(
@@ -320,16 +528,20 @@ fn send(
     device: &mut dyn PortableSession,
     file: &Outgoing,
     is_move: bool,
-) -> io::Result<()> {
+) -> io::Result<String> {
     if !is_move {
         let (_parents, source) = file.source.open_copy()?;
-        deliver(run, device, &source, &file.destination, file.replace)?;
-        return Ok(());
+        return deliver(run, device, &source, &file.destination, file.replace);
     }
+    // One that could not be removed is refused before it is sent.
+    let held = CopiedSource::open_selected(&file.source)?;
+    deliver(run, device, held.file(), &file.destination, file.replace)
+}
+
+/// Removes the source of `file`, sent, which must still read as `hash`.
+fn take_away(run: &Run, file: &Outgoing, hash: &str) -> io::Result<()> {
     let mut held = CopiedSource::open_selected(&file.source)?;
-    let hash = deliver(run, device, held.file(), &file.destination, file.replace)?;
-    run.op.lock().unwrap().item_effect(file.source.path());
-    held.verify(&hash, &mut || run.checkpoint())?;
+    held.verify(hash, &mut || run.checkpoint())?;
     held.remove_verified(&mut || run.checkpoint())
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => SourceSelectionFailure::changed(file.source.path()),

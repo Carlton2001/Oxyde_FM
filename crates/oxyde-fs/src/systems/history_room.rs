@@ -1,8 +1,9 @@
 //! Whether the files of a move fit where Undo or Redo is about to take them.
 use super::file_ops::room_to_move;
 use crate::models::{CommandError, TransactionDetails};
+use crate::utils::path_text::decode;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::PathBuf;
 
 /// Refuses it before the first effect. Undo has no operation to ask from: the user makes some
 /// room, then does it again.
@@ -13,12 +14,17 @@ pub(super) fn check(details: &TransactionDetails, undo: bool) -> Result<(), Comm
     let sources: BTreeSet<_> = details
         .paths
         .iter()
-        .filter_map(|path| Path::new(path).parent())
+        .filter_map(|path| Some(decode(path).parent()?.to_path_buf()))
         .collect();
-    let sources: Vec<_> = sources.into_iter().collect();
-    let target = [Path::new(target)];
+    let sources: Vec<_> = sources.iter().map(PathBuf::as_path).collect();
+    let target = decode(target);
+    let target = [target.as_path()];
+    let moved: Vec<_> = moved
+        .iter()
+        .map(|(source, destination)| (decode(source), decode(destination)))
+        .collect();
     let moved = moved.iter().map(|(source, destination)| {
-        let (source, destination) = (Path::new(source), Path::new(destination));
+        let (source, destination) = (source.as_path(), destination.as_path());
         if undo {
             (destination, source)
         } else {

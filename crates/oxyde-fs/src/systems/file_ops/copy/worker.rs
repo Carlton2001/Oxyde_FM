@@ -234,9 +234,12 @@ impl FileOperationManager {
         );
 
         let _priority_guard = RestoreNormalPriority;
-        let from_view = !operation.lock().unwrap().archive_path_mappings.is_empty();
-        // What an archive takes is all there or refused.
-        let into_archive = operation.lock().unwrap().item_tracking_atomic;
+        let views: Vec<PathBuf> = {
+            let operation = operation.lock().unwrap();
+            let views = operation.archive_path_mappings.iter();
+            views.map(|(root, _)| root.clone()).collect()
+        };
+        let from_view = !views.is_empty();
         let device = files
             .first()
             .and_then(|(file, _, _)| Device::holding(file.path()));
@@ -393,7 +396,7 @@ impl FileOperationManager {
                     operation.lock().unwrap().processed_bytes =
                         processed_bytes.load(Ordering::Relaxed);
                     let message = match after {
-                        After::Others if !into_archive && !from_view => {
+                        After::Others if !from_view => {
                             let mut operation = operation.lock().unwrap();
                             let folder = left_out::folder_in(destination_tree.path(), dest);
                             operation.leave_out(src, folder, selected.size, message);
@@ -439,7 +442,8 @@ impl FileOperationManager {
                     } else {
                         CopiedSource::open_selected(selected).and_then(|source| {
                             // Refused before its copy, which would be left beside it.
-                            let stays = deferred_moves.is_none().then(|| source.stays());
+                            let stays = !views.iter().any(|root| src.starts_with(root));
+                            let stays = stays.then(|| source.stays());
                             stays.flatten().map_or(Ok(source), Err)
                         })
                     };

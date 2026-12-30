@@ -1,6 +1,6 @@
 //! The links that enter or leave an archive: a small file stands for each in its view.
 use super::super::archives::{ArchiveViewLinks, Leaving};
-use super::super::failures::{Failure, Failures, Refusal};
+use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
 use super::administered;
 use super::planned::step;
@@ -202,10 +202,31 @@ impl FileOperationManager {
                     format!("Cannot copy {from:?} to {to:?}: {error}")
                 }
             };
+            let ask = |error: io::Error, link: &ArchivedLink| {
+                let message = failed(io::Error::new(error.kind(), error.to_string()), link);
+                let failure = Failure {
+                    step: step(op),
+                    source: link.path(),
+                    destination: &link.destination,
+                    reading: false,
+                    size: 0,
+                    others: failures.several(),
+                    refusal: Refusal::new(error, message),
+                    change: None,
+                };
+                failures.decide(failure, &|| false)
+            };
             let leaves = matches!(link.source, Source::Held(_));
             loop {
-                let held = moves.map(|_| hold(&link.source)).transpose();
-                let held = held.map_err(|error| failed(error, &link))?.flatten();
+                let held = match moves.map(|_| hold(&link.source)).transpose() {
+                    Ok(held) => held.flatten(),
+                    Err(error) => {
+                        if ask(error, &link)? == Next::LeftOut {
+                            break;
+                        }
+                        continue;
+                    }
+                };
                 let cause = match refused.filter(|_| leaves) {
                     Some(cause) => cause,
                     None => match Self::make_archived(op, tree, &link, failures) {
@@ -242,11 +263,12 @@ impl FileOperationManager {
                                 failures.decide(failure, &|| false)?;
                                 continue;
                             }
-                            // One that enters an archive is there or refused.
                             let cause = Self::link_left(&error, folder, failures);
-                            cause
-                                .filter(|_| leaves)
-                                .ok_or_else(|| failed(error, &link))?
+                            match cause.filter(|_| leaves) {
+                                Some(cause) => cause,
+                                None if ask(error, &link)? == Next::LeftOut => break,
+                                None => continue,
+                            }
                         }
                     },
                 };

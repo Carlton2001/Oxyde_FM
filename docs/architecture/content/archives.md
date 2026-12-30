@@ -80,11 +80,34 @@ Listing one folder parses the whole archive, so [`archive_index.rs`](../../../cr
 - An index is served only while its password is remembered, and dropped on refusal or when Oxyde rewrites the archive.
 - 32 MiB and 200,000 entries in all, LRU, released after 5 idle minutes. No `Debug`, nothing logged. No lock is held during disk access or worker runs. Name search reads indexes but keeps none.
 
+## Items that fail
+
+An extraction or a copy out asks about the member that fails: [Retry, Skip, Skip all, Cancel](../files/operations.md#items-that-fail) (`archive_questions.rs`). A new archive asks about a source that cannot be read, before anything is published.
+
+- The worker waits meanwhile: the handler answers `held`, the frame is kept, and `Message::Resume` brings it back with the answer. The wait counts against no time limit.
+- What was true before a question is checked again after it: the archive read is still the same, and a file whose flush failed is read back and written again (the extraction starts again if its content is lost).
+- A source moved in goes only while the published archive stands (`Published`). The source itself is checked last, right before its removal.
+- Unchanged means the same length, date and change time (`archive_unchanged.rs`): a new date alone is a refusal, which keeps the sources. On a local Windows volume the archive is held against writing, so its date is ignored.
+- On Linux, one other extraction, compression or bulk view may start while a question waits (`ASIDE`), so at most one more memory envelope. **On Windows the others wait for the answer**: workers share one budget, and an operation that found it spent would fail instead of waiting its turn. Opening one file is never held up.
+- A member skipped is removed, with the folder it was if it is one, and told at the end (`FilesNotGiven`). In a move it stays in the archive.
+- **An archive never holds a part of a file.** A source that fails before its first byte is left out (`Message::Absent`). One that fails later is read again; skipped then, the archive starts again without it (`BEGIN_AGAIN`), as its beginning is already compressed. A source changed between two readings is refused. A move keeps the source of what was skipped.
+- Damaged data can be skipped in a ZIP only (`Message::Damaged`), each member being on its own there. In a 7z, a RAR, a compressed TAR or a single file, what follows it cannot be trusted: the extraction stops.
+- A copy out goes through a [view](#mutations), which nobody is asked about: a member it cannot hold, damaged or with a name too long for the disk, is told at the end, and only if it was wanted.
+- Changing an archive that holds a damaged member is refused: it could not be written again. So is a move out of it; a copy works.
+
+## Repeated names
+
+A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and copies out give the last member of each name (`repeated_names.rs`), for a TAR, a 7z and a ZIP alike.
+
+- In a compressed TAR it is only known on the way: the extraction starts again and reads the names first (`Operation::Decode::last_names`).
+- Names that only differ by case are two files for one place on Windows: refused, and named.
+- Such an archive is never changed, as a rebuild would lose a member: it is named. For a rebuild, `Operation::Decode::repeats` makes the worker announce the name twice.
+
 ## Mutations
 
 - The [free space](../files/operations.md#free-space) is checked for an extraction, not for a rebuild: what it will take is unknown.
-- A rebuild keeps the names, contents, permissions, dates and [links](../files/links.md#views-of-archives) of every member (`Records`), including the dates of folders. It loses owners, extended attributes, other PAX records, ZIP extras and comments, Windows attributes, and what a TAR date has below the second.
-- An archive that gives a name twice is never changed: the member is named. The reader of a ZIP keeps the last member of a name only, which listing and extraction give; for a rebuild, `Operation::Decode::repeats` makes the worker announce the name twice. TAR and 7z announce every member, and extraction refuses them too.
+- A rebuild keeps the names, contents, permissions, dates and [links](../files/links.md#views-of-archives) of every member (`Records`), including the dates of folders.
+- It also gives back [what Oxyde does not use](#what-a-rebuild-gives-back) of the members that were not touched.
 - An archive marked read-only is refused before anything is rebuilt (`ARCHIVE_READ_ONLY`), and again before publication.
 - A mutation rebuilds in the original's folder. Identity, size, date, BLAKE3 and provenance are checked before replacing; an external change aborts.
 - Creating a folder in an archive is a panel operation (`file_ops/new_folder.rs`), taking one of the two scheduler slots.
@@ -92,12 +115,27 @@ Listing one folder parses the whole archive, so [`archive_index.rs`](../../../cr
 - A move removes only sources actually copied. A copy out of an archive is undone without Redo; mutations and moves out stop Undo ([undo](../files/undo.md#reach-of-an-entry)).
 - Opening externally uses a temporary copy: edits are not reintegrated.
 
+### What a rebuild gives back
+
+The worker sends it only for a view (`Operation::Decode::extras`), and the parent checks its bounds (`archive_extras.rs`). A renamed member keeps it, a replaced one is another file.
+
+| Format | Kept | Lost |
+| --- | --- | --- |
+| ZIP | Comment of the archive, byte for byte, and of each member, attributes of Windows | Other extra fields |
+| 7z | Attributes of Windows | Nothing else is read by the crate |
+| TAR | Owners (numbers and names), PAX records: extended attributes, dates below the second | Global records, attributes whose value holds a line break, which the `tar` crate cannot read |
+
+- A comment over 16 KiB, records over 16 KiB for a member, or more than 64 MiB in all are not kept.
+- Records that tell what a member is (`path`, `linkpath`, `size`, `GNU.sparse.*`) are never taken over: they are written again from the member itself. A member with records has its long name in them too, not in one of GNU.
+- An uncompressed TAR is compared with what was asked, owners and records included (`tar_fidelity::written_extras`).
+
 ### Conflict check
 
 Before queuing and again before running, conflicts are looked up in the indexes, then the password checked ([`conflicts.rs`](../../../crates/oxyde-archive/src/systems/archive_operations/conflicts.rs)).
 
 - A temporary view is extracted when the index cannot answer: folder merge, taken name in a dateless format, split RAR, case-only equality, unusual date, oversized or refused archive.
 - The check waits at most 300 ms for a worker slot, then uses a view.
+- It can be cancelled at any moment, however large the selection (`file_ops/checking.rs`): nothing is queued then.
 - The transfer always extracts its own view: a damaged archive may only be reported then, leaving nothing at the destination and keeping sources.
 
 ## Encrypted archives

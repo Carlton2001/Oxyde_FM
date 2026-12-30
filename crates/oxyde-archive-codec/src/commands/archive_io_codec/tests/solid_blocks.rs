@@ -37,6 +37,7 @@ fn solid_blocks_compressed_side_by_side_keep_order_content_and_hidden_names() {
             output_limit: 2 * 1024 * 1024,
             memory: MAX_ENCODE_MEMORY,
             password: password.clone(),
+            comment: Vec::new(),
             limits: limits(2 * SIZE as u64),
         },
     )

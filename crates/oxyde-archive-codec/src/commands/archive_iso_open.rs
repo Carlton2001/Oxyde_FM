@@ -605,6 +605,7 @@ fn iso_meta(
         created: None,
         accessed: None,
         special: entry.special.as_ref().map(|(kind, _)| *kind),
+        extras: None,
         // Images are often made without any right to write: their owner keeps it.
         mode: match entry.mode {
             Some(mode) => mode & 0o7777 | if entry.directory { 0o700 } else { 0o600 },

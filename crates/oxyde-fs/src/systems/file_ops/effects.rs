@@ -1,15 +1,12 @@
 //! What an operation did, as the history keeps it.
 use super::{FileOpType, FileOperation};
 use crate::models::TransactionDetails;
+use crate::utils::path_text::encode;
 
 impl FileOperation {
     /// Its effects on the file system, complete or not.
     pub(super) fn effects(&self) -> TransactionDetails {
-        let sources_str: Vec<String> = self
-            .sources
-            .iter()
-            .map(|p| p.to_string_lossy().to_string())
-            .collect();
+        let sources_str: Vec<String> = self.sources.iter().map(|p| encode(p)).collect();
         let sources_str = if matches!(self.op_type, FileOpType::Trash) {
             self.deleted_items
                 .iter()
@@ -18,10 +15,7 @@ impl FileOperation {
         } else {
             sources_str
         };
-        let target_str = self
-            .destination
-            .as_ref()
-            .map(|p| p.to_string_lossy().to_string());
+        let target_str = self.destination.as_ref().map(|p| encode(p));
 
         TransactionDetails {
             deleted_items: Some(self.deleted_items.clone()),
@@ -33,7 +27,7 @@ impl FileOperation {
             moved_directory_identities: Some(
                 self.moved_directory_identities
                     .iter()
-                    .map(|(path, identity)| (path.to_string_lossy().into_owned(), identity.clone()))
+                    .map(|(path, identity)| (encode(path), identity.clone()))
                     .collect(),
             ),
             new_folder_identity: None,
@@ -43,87 +37,57 @@ impl FileOperation {
             moved_file_identities: Some(
                 self.moved_file_identities
                     .iter()
-                    .map(|(path, identity)| (path.to_string_lossy().into_owned(), identity.clone()))
+                    .map(|(path, identity)| (encode(path), identity.clone()))
                     .collect(),
             ),
             copied_directory_identities: Some(
                 self.copied_directory_identities
                     .iter()
-                    .map(|(path, identity)| (path.to_string_lossy().into_owned(), identity.clone()))
+                    .map(|(path, identity)| (encode(path), identity.clone()))
                     .collect(),
             ),
             paths: sources_str,
             target_dir: target_str,
             old_path: None,
             new_path: None,
-            created_files: Some(
-                self.created_files
-                    .iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect(),
-            ),
-            created_dirs: Some(
-                self.created_dirs
-                    .iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect(),
-            ),
-            overwritten_files: Some(
-                self.overwritten_files
-                    .iter()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .collect(),
-            ),
+            created_files: Some(self.created_files.iter().map(|p| encode(p)).collect()),
+            created_dirs: Some(self.created_dirs.iter().map(|p| encode(p)).collect()),
+            overwritten_files: Some(self.overwritten_files.iter().map(|p| encode(p)).collect()),
             moved_files: Some(
                 self.moved_files
                     .iter()
-                    .map(|(s, d)| {
-                        (
-                            s.to_string_lossy().into_owned(),
-                            d.to_string_lossy().into_owned(),
-                        )
-                    })
+                    .map(|(s, d)| (encode(s), encode(d)))
                     .collect(),
             ),
             trash_metadata_backups: Some(
                 self.trash_metadata_backups
                     .iter()
-                    .map(|path| path.to_string_lossy().into_owned())
+                    .map(|path| encode(path))
                     .collect(),
             ),
             moved_dirs: Some(
                 self.moved_dirs
                     .iter()
-                    .map(|(s, d)| {
-                        (
-                            s.to_string_lossy().into_owned(),
-                            d.to_string_lossy().into_owned(),
-                        )
-                    })
+                    .map(|(s, d)| (encode(s), encode(d)))
                     .collect(),
             ),
             copied_files: Some(
                 self.copied_files
                     .iter()
-                    .map(|(s, d)| {
-                        (
-                            s.to_string_lossy().into_owned(),
-                            d.to_string_lossy().into_owned(),
-                        )
-                    })
+                    .map(|(s, d)| (encode(s), encode(d)))
                     .collect(),
             ),
             copied_file_hashes: Some(
                 self.copied_file_hashes
                     .iter()
-                    .map(|(path, hash)| (path.to_string_lossy().into_owned(), hash.clone()))
+                    .map(|(path, hash)| (encode(path), hash.clone()))
                     .collect(),
             ),
             shared_copies: Some(self.shared_copies.clone()),
             copied_file_identities: Some(
                 self.copied_file_identities
                     .iter()
-                    .map(|(path, identity)| (path.to_string_lossy().into_owned(), *identity))
+                    .map(|(path, identity)| (encode(path), *identity))
                     .collect(),
             ),
         }

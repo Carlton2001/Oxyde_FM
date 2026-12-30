@@ -96,13 +96,14 @@ impl ArchiveOperations for Archives {
 
     fn check_conflicts(
         &self,
+        op: &Arc<Mutex<FileOperation>>,
         sources: Vec<String>,
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError> {
-        match conflicts::from_indexes(&sources, &target) {
+        match conflicts::from_indexes(op, &sources, &target) {
             Some(conflicts) => Ok(conflicts),
-            None => conflicts::from_views(sources, target, check),
+            None => conflicts::from_views(op, sources, target, check),
         }
     }
 

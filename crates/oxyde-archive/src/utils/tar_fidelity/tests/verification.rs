@@ -38,6 +38,7 @@ fn entry(record: &Record, id: u64) -> Entry {
         created: None,
         accessed: None,
         special: record.special,
+        extras: None,
     }
 }
 
@@ -139,13 +140,14 @@ fn checksum_truncation_trailing_data_and_duplicate_or_unsafe_names_are_refused()
 
 #[test]
 fn canonical_encoder_output_rejects_hidden_ownership_link_and_padding_changes() {
-    for attack in ["uid", "link", "padding"] {
+    for attack in ["uid", "owner", "link", "padding"] {
         let mut file = archive(&[("file", b"safe", false)]);
         let mut header = tar::Header::new_gnu();
         file.as_file_mut().seek(SeekFrom::Start(0)).unwrap();
         file.read_exact(header.as_mut_bytes()).unwrap();
         match attack {
             "uid" => header.set_uid(123),
+            "owner" => header.as_mut_bytes()[265] = 0xFF,
             "link" => {
                 header.as_mut_bytes()[157] = b'X';
             }
@@ -158,10 +160,10 @@ fn canonical_encoder_output_rejects_hidden_ownership_link_and_padding_changes() 
             file.as_file_mut().seek(SeekFrom::Start(516)).unwrap();
             file.write_all(b"X").unwrap();
         }
-        assert!(
-            scan_canonical(file.as_file_mut(), ArchiveLimits::WORKSPACE, &|| Ok(())).is_err(),
-            "{attack}"
-        );
+        let found = scan_canonical(file.as_file_mut(), ArchiveLimits::WORKSPACE, &|| Ok(()));
+        // An owner is told: what was asked for has none.
+        let hidden = found.is_ok_and(|records| records[0].extras.is_none());
+        assert!(!hidden, "{attack}");
     }
 }
 

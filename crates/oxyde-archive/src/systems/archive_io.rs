@@ -2,15 +2,18 @@
 use super::archive_links::{Content, Created, Left, LinkPolicy, Links, ViewUse};
 use super::archive_members::{Kept, Records};
 use super::archive_owned_tree::OwnedTree;
-use super::file_ops::{Announced, FileOperation, FileOperationManager};
+use super::archive_questions::{Failed, Questions};
+use super::archive_unchanged::Unchanged;
+use super::file_ops::{Announced, FailedStep, FileOperation, FileOperationManager};
 use super::output_completion::Completion;
 use super::output_durability::Durability;
 use crate::{
+    models::error::MemberLeft,
     platform::platform,
     utils::{
         archive::ArchiveFormat,
         archive_io_protocol::{
-            invalid, Control, Entry, Format, Frame, Limits, Message, Operation, MAX_BLOCK,
+            invalid, is_held, Control, Entry, Format, Frame, Limits, Message, Operation, MAX_BLOCK,
         },
         archive_io_state::{name_key, ExtractionState},
         archive_limits::{ArchiveBudget, ArchiveLimits},
@@ -18,9 +21,9 @@ use crate::{
     },
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
-    io::{self, Write},
+    io::{self, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc, Mutex},
 };
@@ -93,7 +96,7 @@ pub(crate) fn watch_io(
             (locked.cancel_flag.clone(), locked.pause_flag.clone())
         })
         .unwrap_or_default();
-    platform().watch_broker_io(remaining, cancel, pause)
+    platform().watch_broker_io(remaining, cancel, vec![pause])
 }
 
 /// What an archive held besides files and folders.
@@ -188,12 +191,37 @@ pub(crate) fn decode(
             (locked.cancel_flag.clone(), locked.pause_flag.clone())
         })
         .unwrap_or_default();
-    let _io_cancellation = platform().watch_broker_io(budget.remaining()?, cancel, pause)?;
     let format = format(path)?;
+    // The only file of a single stream is the whole extraction.
+    let asks = matches!(policy, LinkPolicy::Create | LinkPolicy::Aside(_))
+        && !matches!(format, Format::Stream(_));
+    // The archive as it was chosen, then where its items are, or will be.
+    let mut shown = path.to_path_buf();
+    let mut place_of_all = target.path().to_path_buf();
+    let mut questions = match op.filter(|_| asks) {
+        Some(op) => {
+            {
+                let mut locked = op.lock().unwrap();
+                locked.forget_left_out();
+                if let Some(archive) = locked.sources.first() {
+                    shown = archive.clone();
+                }
+                if let Some(place) = &locked.destination {
+                    place_of_all = place.clone();
+                }
+            }
+            let held = target.held_parents(&target.path().join("_"))?;
+            Questions::new(op, target.path(), Some(held.directory()), &place_of_all)
+        }
+        None => Questions::default(),
+    };
+    let waiting = questions.waiting();
+    let _io_cancellation =
+        platform().watch_broker_io(budget.remaining()?, cancel, vec![pause, waiting.clone()])?;
     let selected = alone.map(|alone| alone.member);
     let flags = controls(op);
     let control = || {
-        let mut control = flags()?;
+        let mut control = Questions::held(&waiting, flags()?);
         control.cancelled |= alone.is_some_and(|alone| (alone.checkpoint)().is_err());
         Ok::<_, io::Error>(control)
     };
@@ -214,20 +242,25 @@ pub(crate) fn decode(
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
+    let mut last_names = false;
     let mut fidelity = if format == Format::Tar {
-        Some(crate::utils::tar_fidelity::Verifier::new(
+        let mut records =
             crate::utils::tar_fidelity::scan(&mut source, budget.limits(), selected, true, &|| {
                 budget.checkpoint(&checkpoint)
             })
-            .map_err(|error| {
-                crate::utils::tar_fidelity::source_error(error, |name| policy.repeated(name))
-            })?,
-        ))
+            .map_err(crate::utils::tar_fidelity::source_error)?;
+        if let Some(name) = crate::utils::tar_fidelity::keep_last(&mut records) {
+            policy.repeated(&name)?;
+            last_names = selected.is_none();
+        }
+        Some(crate::utils::tar_fidelity::Verifier::new(records))
     } else {
+        // Only known once it is met: then the archive is decoded again.
+        last_names = op.is_some_and(|op| op.lock().unwrap().repeats_names(path));
         None
     };
     // What it holds is compared with the room before anything is written, as soon as it is
-    // listed: a compressed TAR and a RAR only list it as they go.
+    // listed: a compressed TAR and a RAR only list it as they go, unless it is known already.
     let mut announced = Announced::default();
     let room = |announced: &Announced, folder: &Path| match op {
         Some(op) => announced.check(op, folder).map_err(io::Error::other),
@@ -236,6 +269,16 @@ pub(crate) fn decode(
     if let Some(verifier) = &fidelity {
         verifier.sizes().for_each(|size| announced.add(size));
         room(&announced, target.path())?;
+    } else if op.is_some() && (format == Format::Rar || format.is_tar()) {
+        // When the user has just browsed it, its list is still in memory.
+        let secret = crate::utils::archive_password::for_archive(path);
+        let member = selected.map(relative_archive_path).transpose()?;
+        let sizes = super::archive_index::sizes(path, secret.as_ref(), member.as_deref());
+        if let Some(sizes) = sizes {
+            let mut listed = Announced::default();
+            sizes.into_iter().for_each(|size| listed.add(size));
+            room(&listed, target.path())?;
+        }
     }
     let mut limits = limits(budget.limits());
     limits.seconds = budget.remaining()?.as_secs().saturating_add(1);
@@ -259,7 +302,21 @@ pub(crate) fn decode(
     )?;
     let modes = Modes::new(&policy, format);
     let mut links = Links::new(policy.clone());
-    let mut output: Option<File> = None;
+    let mut output: Option<Arc<File>> = None;
+    // What the extraction goes without: the frame the user decides about, the member under way
+    // that was left, all of them, the folders among them, and those a view could not hold.
+    // The frame a question is about, with `done` and the archive as they were then.
+    let mut pending: Option<(Frame, bool, Unchanged)> = None;
+    let mut skipping: Option<u64> = None;
+    let mut gone: HashSet<PathBuf> = HashSet::new();
+    let mut gone_folders: Vec<PathBuf> = Vec::new();
+    let mut damaged: Vec<Left> = Vec::new();
+    // Of the member under way: its data sent so far, and what a link that is none holds.
+    let mut sent = 0u64;
+    let mut stored: Option<Vec<u8>> = None;
+    // Only Windows waits for the device, and only the user has a failed file written again.
+    let hashes = cfg!(windows) && questions.attended();
+    let mut hasher = blake3::Hasher::new();
     let mut completion = Completion::new(durability, provenance);
     let mut file_finished = || {
         if let Some(op) = op {
@@ -273,7 +330,9 @@ pub(crate) fn decode(
         .and_then(|n| {
             n.checked_mul(
                 // Compressed selections and single streams decode twice: size, then content.
+                // So does a TAR that gives a name twice.
                 if (selected.is_some() && format.tar_codec().is_some())
+                    || last_names
                     || matches!(format, Format::Stream(_))
                 {
                     2
@@ -283,6 +342,9 @@ pub(crate) fn decode(
             )
         })
         .ok_or_else(invalid)?;
+    let extras = matches!(policy, LinkPolicy::Hold(..))
+        && selected.is_none()
+        && (matches!(format, Format::Zip | Format::SevenZip) || format.is_tar());
     let operation = Operation::Decode {
         format,
         source_size: size,
@@ -293,144 +355,340 @@ pub(crate) fn decode(
             .flatten(),
         volumes: volumes.later_sizes(),
         manifest_only: false,
-        repeats: format == Format::Zip && links.refuses(),
+        repeats: matches!(format, Format::Zip | Format::SevenZip) && policy.names_repeated(),
+        last_names,
+        skips: format == Format::Zip
+            && selected.is_none()
+            && (questions.attended() || matches!(policy, LinkPolicy::Hold(ViewUse::Copied, _))),
+        extras,
         limits,
     };
+    let mut comment = None;
+    let skips = matches!(operation, Operation::Decode { skips: true, .. });
     let started = std::time::Instant::now();
     let result = platform().run_archive_io_worker(operation, &control, &mut |frame| {
-        frame.validate()?;
-        match frame.message {
-            Message::Read {
-                source: id,
-                offset,
-                length,
-            } => {
-                crate::utils::archive_mutation_test::checkpoint(
-                    crate::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead,
-                    path,
-                    target.path(),
-                )?;
-                return volumes.serve(id, offset, length);
+        let mut answer = None;
+        // What the frame asks for is done: only the files taken earlier may still fail.
+        let mut done = false;
+        let frame = if matches!(frame.message, Message::Resume { .. }) {
+            answer = Some(questions.answer()?);
+            let (frame, was_done, archive) = pending.take().ok_or_else(invalid)?;
+            // The rest would come from another archive, for a TAR without a word.
+            if !archive.holds()? {
+                return Err(io::Error::other(
+                    crate::models::error::ArchiveSourceConflict,
+                ));
             }
-            Message::Decoded { bytes } => {
-                if bytes == 0 || bytes > MAX_BLOCK as u64 {
-                    return Err(invalid());
+            done = was_done;
+            frame
+        } else {
+            frame.validate()?;
+            match frame.message {
+                Message::Read {
+                    source: id,
+                    offset,
+                    length,
+                } => {
+                    crate::utils::archive_mutation_test::checkpoint(
+                        crate::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead,
+                        path,
+                        target.path(),
+                    )?;
+                    return volumes.serve(id, offset, length);
                 }
-                decoded = decoded
-                    .checked_add(bytes)
-                    .filter(|n| *n <= decoded_limit)
-                    .ok_or_else(|| {
-                        io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            crate::models::error::ArchiveLimitFailure {
-                                kind: crate::models::error::ArchiveLimitKind::Decoded,
-                                limit: decoded_limit,
-                            },
-                        )
-                    })?;
-                return Ok(ack());
-            }
-            _ => {}
-        }
-        if let Message::Entry { entry } = &frame.message {
-            if state.holds(&entry.name) {
-                links.repeated(&entry.name)?;
-            }
-        }
-        state.accept(&frame)?;
-        completion.advance(target, &mut file_finished)?;
-        if let Some(verifier) = &mut fidelity {
-            match &frame.message {
-                Message::Entry { entry } => verifier.entry(entry)?,
-                Message::Begin { id } => verifier.begin(*id)?,
-                Message::Chunk { id, .. } => verifier.chunk(*id, &frame.data)?,
-                Message::End { id } => verifier.end(*id)?,
-                Message::Finished => verifier.finish()?,
+                Message::Decoded { bytes } => {
+                    if bytes == 0 || bytes > MAX_BLOCK as u64 {
+                        return Err(invalid());
+                    }
+                    decoded = decoded
+                        .checked_add(bytes)
+                        .filter(|n| *n <= decoded_limit)
+                        .ok_or_else(|| {
+                            io::Error::new(
+                                io::ErrorKind::InvalidData,
+                                crate::models::error::ArchiveLimitFailure {
+                                    kind: crate::models::error::ArchiveLimitKind::Decoded,
+                                    limit: decoded_limit,
+                                },
+                            )
+                        })?;
+                    return Ok(ack());
+                }
+                Message::Damaged { .. } if !skips => return Err(invalid()),
+                Message::Comment if extras && format == Format::Zip && comment.is_none() => {
+                    comment = Some(frame.data);
+                    return Ok(ack());
+                }
                 _ => {}
             }
-        }
-        match &frame.message {
-            Message::Entry { entry } => {
-                links.announced(entry)?;
+            if let Message::Entry { entry } = &frame.message {
+                if state.holds(&entry.name) {
+                    policy.repeated(&entry.name)?;
+                    if let Some(op) = op.filter(|_| format.is_tar() && !last_names) {
+                        return Err(op.lock().unwrap().repeated_names(path));
+                    }
+                }
+            }
+            state.accept(&frame)?;
+            if let Some(verifier) = &mut fidelity {
+                match &frame.message {
+                    Message::Entry { entry } => verifier.entry(entry)?,
+                    Message::Begin { id } => verifier.begin(*id)?,
+                    Message::Chunk { id, .. } => verifier.chunk(*id, &frame.data)?,
+                    Message::End { id } => verifier.end(*id)?,
+                    Message::Finished => verifier.finish()?,
+                    _ => {}
+                }
+            }
+            frame
+        };
+        let member = match &frame.message {
+            Message::Begin { id }
+            | Message::Chunk { id, .. }
+            | Message::End { id }
+            | Message::Damaged { id } => {
+                let entry = state.entry(*id)?;
+                Some((*id, entry, place(entry)?))
+            }
+            _ => None,
+        };
+        if let (None, Message::Begin { .. } | Message::Damaged { .. }, Some((id, entry, name))) =
+            (answer, &frame.message, &member)
+        {
+            // Of a member that never began, where the damage is told at once.
+            if matches!(frame.message, Message::Begin { .. }) {
+                skipping = None;
+                sent = 0;
+            } else if skipping != Some(*id) && output.is_none() {
+                sent = 0;
+            }
+            // A folder left out takes what it holds with it.
+            if gone_folders.iter().any(|folder| name.starts_with(folder)) {
+                skipping = Some(*id);
+                gone.insert(name.clone());
                 if let Some(op) = op {
-                    let mut op = op.lock().unwrap();
-                    op.total_files += 1;
-                    if selected.is_none()
-                        || relative_archive_path(&entry.name)?
-                            == relative_archive_path(selected.unwrap())?
-                    {
-                        op.total_bytes += entry.size;
-                        if fidelity.is_none() {
-                            announced.add(entry.size);
+                    op.lock().unwrap().discount(entry.size);
+                }
+            }
+        }
+        loop {
+            // The file already written that the failure concerned, or the member under way.
+            let settling = completion.failed().is_some();
+            match answer.take() {
+                Some(true) if settling => {}
+                Some(false) if settling => {
+                    if let Some(left) = completion.leave() {
+                        target.remove_selected(&left, &mut || Ok(()))?;
+                        let name = left.strip_prefix(target.path()).map_err(io::Error::other)?;
+                        gone.insert(name.to_path_buf());
+                    }
+                }
+                Some(false) => {
+                    let (id, entry, name) = member.as_ref().ok_or_else(invalid)?;
+                    drop(output.take());
+                    stored = None;
+                    links.forget();
+                    target.remove_selected(&target.path().join(name), &mut || Ok(()))?;
+                    skipping = Some(*id);
+                    if entry.directory {
+                        gone_folders.push(name.clone());
+                    }
+                    gone.insert(name.clone());
+                }
+                _ => {}
+            }
+            let result = (|| {
+                completion.again(target, &checkpoint, &mut file_finished)?;
+                completion.advance(target, &mut file_finished)?;
+                done |= member
+                    .as_ref()
+                    .is_some_and(|(id, ..)| skipping == Some(*id));
+                match &frame.message {
+                    _ if done => {}
+                    Message::Entry { entry } => {
+                        links.announced(entry)?;
+                        if let Some(op) = op {
+                            let mut op = op.lock().unwrap();
+                            op.total_files += 1;
+                            if selected.is_none()
+                                || relative_archive_path(&entry.name)?
+                                    == relative_archive_path(selected.unwrap())?
+                            {
+                                op.total_bytes += entry.size;
+                                if fidelity.is_none() {
+                                    announced.add(entry.size);
+                                }
+                            }
                         }
                     }
-                }
-            }
-            Message::Begin { id } => {
-                announced.begin();
-                let entry = state.entry(*id)?;
-                let path = target.path().join(place(entry)?);
-                if let Some(op) = op {
-                    op.lock().unwrap().current_file = Some(path.to_string_lossy().into_owned());
-                }
-                if entry.directory {
-                    target.ensure_directory(&path)?;
-                    if let Some(modes) = modes.filter(|_| path != target.path()) {
-                        unless_refused(&path, target.set_mode(&path, modes.first(entry)));
-                    }
-                } else if entry.special.is_none() {
-                    let file = target.create_file(&path)?;
-                    if let Some(modes) = modes {
-                        let set = platform().set_created_mode(&file, modes.first(entry));
-                        unless_refused(&path, set);
-                    }
-                    output = Some(file);
-                }
-            }
-            Message::Chunk { id, .. } => {
-                let entry = state.entry(*id)?;
-                let path = target.path().join(place(entry)?);
-                if entry.special.is_some() {
-                    links.read(&frame.data);
-                } else {
-                    let file = output.as_mut().ok_or_else(invalid)?;
-                    write_block(target, &path, file, &frame.data)?;
-                }
-                if let Some(op) = op {
-                    FileOperationManager::archive_progress(op, frame.data.len() as u64);
-                }
-            }
-            Message::End { id } => {
-                let entry = state.entry(*id)?;
-                let path = target.path().join(place(entry)?);
-                if entry.special.is_some() {
-                    if let Some(data) = links.end(entry)? {
-                        let mut file = target.create_file(&path)?;
-                        for block in data.chunks(MAX_BLOCK) {
-                            write_block(target, &path, &mut file, block)?;
+                    Message::Begin { id } => {
+                        announced.begin();
+                        hasher.reset();
+                        let entry = state.entry(*id)?;
+                        let path = target.path().join(place(entry)?);
+                        if let Some(op) = op {
+                            op.lock().unwrap().current_file =
+                                Some(path.to_string_lossy().into_owned());
                         }
-                        output = Some(file);
+                        if entry.directory {
+                            target.ensure_directory(&path)?;
+                            if let Some(modes) = modes.filter(|_| path != target.path()) {
+                                unless_refused(&path, target.set_mode(&path, modes.first(entry)));
+                            }
+                        } else if entry.special.is_none() {
+                            let file = target.create_file(&path)?;
+                            if let Some(modes) = modes {
+                                let set = platform().set_created_mode(&file, modes.first(entry));
+                                unless_refused(&path, set);
+                            }
+                            output = Some(file.into());
+                        }
                     }
+                    Message::Chunk { id, offset } => {
+                        let entry = state.entry(*id)?;
+                        let path = target.path().join(place(entry)?);
+                        if entry.special.is_some() {
+                            links.read(&frame.data);
+                        } else {
+                            let mut file = output.as_deref().ok_or_else(invalid)?;
+                            // A block that failed may be there in part.
+                            if file.stream_position()? != *offset {
+                                file.seek(SeekFrom::Start(*offset))?;
+                            }
+                            write_block(target, &path, file, &frame.data)?;
+                            if hashes {
+                                hasher.update(&frame.data);
+                            }
+                        }
+                        sent += frame.data.len() as u64;
+                        if let Some(op) = op {
+                            FileOperationManager::archive_progress(op, frame.data.len() as u64);
+                        }
+                    }
+                    Message::End { id } => {
+                        let entry = state.entry(*id)?;
+                        let path = target.path().join(place(entry)?);
+                        if entry.special.is_some() && output.is_none() {
+                            if stored.is_none() {
+                                stored = links.end(entry)?;
+                            }
+                            if let Some(data) = &stored {
+                                let file = target.create_file(&path)?;
+                                for block in data.chunks(MAX_BLOCK) {
+                                    write_block(target, &path, &file, block)?;
+                                }
+                                hasher.reset();
+                                hasher.update(data);
+                                output = Some(file.into());
+                                stored = None;
+                            }
+                        }
+                        if let Some(file) = &output {
+                            set_dates(file, entry)?;
+                            let turbo = control()?.turbo;
+                            let file = file.clone();
+                            let content = hashes.then(|| hasher.finalize());
+                            let taken = completion.add(
+                                target,
+                                path.clone(),
+                                file,
+                                (entry.size, content),
+                                turbo,
+                                &mut file_finished,
+                            );
+                            let failed = completion.failed().map(|(failed, _)| failed);
+                            if taken.is_ok() || failed == Some(&*path) {
+                                output = None;
+                                done = true;
+                            }
+                            taken?;
+                        } else {
+                            // A folder waits for nothing, a link for the end.
+                            file_finished();
+                        }
+                    }
+                    Message::Damaged { .. } => {
+                        return Err(io::Error::other(crate::models::error::MEMBER_DAMAGED))
+                    }
+                    Message::Finished => {
+                        // The worker's result is only accepted once every file is finished.
+                        completion.finish(target, &mut file_finished)?;
+                        target.check_at(target.path())?;
+                    }
+                    Message::ManifestEnd if fidelity.is_none() => room(&announced, target.path())?,
+                    Message::ManifestEnd => {}
+                    _ => return Err(invalid()),
                 }
-                if let Some(file) = output.take() {
-                    set_dates(&file, entry)?;
-                    let turbo = control()?.turbo;
-                    completion.add(target, path, file, entry.size, turbo, &mut file_finished)?;
-                } else {
-                    // A folder waits for nothing, a link for the end.
-                    file_finished();
+                done = true;
+                // Nothing can be asked any more once the worker has finished.
+                if state.all_sent() {
+                    completion.finish(target, &mut file_finished)?;
+                }
+                Ok(())
+            })();
+            let Err(error) = result else {
+                return Ok(ack());
+            };
+            if FileOperation::begins_again(&error) {
+                return Err(error);
+            }
+            let earlier = completion.failed().is_some();
+            let failed = match (completion.failed(), &member) {
+                (Some((file, size)), _) => {
+                    let name = file.strip_prefix(target.path()).map_err(io::Error::other)?;
+                    Some((name.to_path_buf(), size, size))
+                }
+                (None, Some((_, entry, name))) => Some((name.clone(), entry.size, sent)),
+                _ => None,
+            };
+            let Some((name, size, written)) = failed else {
+                return Err(error);
+            };
+            // Nobody is asked about what a view has to hold: it is told in the end, if wanted.
+            let cause = match &frame.message {
+                // A file taken earlier: neither is about the member under way.
+                _ if earlier => None,
+                Message::Damaged { .. } => Some(MemberLeft::Damaged),
+                // A name longer than the disk takes: only a view that is copied can miss it.
+                _ if error.kind() == io::ErrorKind::InvalidFilename
+                    && matches!(policy, LinkPolicy::Hold(ViewUse::Copied, _)) =>
+                {
+                    Some(MemberLeft::TooLong)
+                }
+                _ => None,
+            };
+            if let Some(cause) = cause.filter(|_| !questions.attended()) {
+                damaged.push((name.to_string_lossy().replace('\\', "/"), cause));
+                answer = Some(false);
+                continue;
+            }
+            // Refilled, the volume of the private folder would not be the one shown.
+            let full = matches!(
+                error.kind(),
+                io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+            );
+            if full && matches!(policy, LinkPolicy::Aside(_)) {
+                return Err(error);
+            }
+            let failed = Failed {
+                step: FailedStep::Extraction,
+                source: shown.join(&name),
+                destination: place_of_all.join(&name),
+                reading: false,
+                size,
+                done: written,
+                others: state.entries().nth(1).is_some() || format.tar_codec().is_some(),
+            };
+            match questions.ask(failed, error) {
+                Ok(again) => answer = Some(again),
+                Err(error) => {
+                    if is_held(&error) {
+                        pending = Some((frame, done, volumes.unchanged(path)?));
+                    }
+                    return Err(error);
                 }
             }
-            Message::Finished => {
-                // The worker's result is only accepted once every file is finished.
-                completion.finish(target, &mut file_finished)?;
-                target.check_at(target.path())?;
-            }
-            Message::ManifestEnd if fidelity.is_none() => room(&announced, target.path())?,
-            Message::ManifestEnd => {}
-            _ => return Err(invalid()),
         }
-        Ok(ack())
     });
     drop(output);
     let result = result.map_err(|error| {
@@ -480,9 +738,11 @@ pub(crate) fn decode(
     // Where a file has a single name, each hard link of the archive is a copy.
     let mut copied = Vec::new();
     let sources = std::cell::OnceCell::new();
-    let Created { left, shared } = links.create(
+    let kept = |name: &str| relative_archive_path(name).is_ok_and(|path| !gone.contains(&path));
+    links.retain(|path| !gone_folders.iter().any(|folder| path.starts_with(folder)));
+    let Created { mut left, shared } = links.create(
         target,
-        state.entries(),
+        state.entries().filter(|entry| kept(&entry.name)),
         &checkpoint,
         &mut |target, from, to| {
             let sources = sources.get_or_init(|| {
@@ -504,10 +764,18 @@ pub(crate) fn decode(
             copies.copy(&mut input, &mut file, &checkpoint)?;
             set_dates(&file, entry)?;
             copied.push((to.clone(), entry));
-            completion.add(target, to, file, entry.size, false, &mut || {})
+            completion.add(
+                target,
+                to,
+                file.into(),
+                (entry.size, None),
+                false,
+                &mut || {},
+            )
         },
     )?;
     drop(completion);
+    left.extend(damaged);
     target.check_controlled(&mut || checkpoint())?;
     // Last, with nothing left that could fail: a folder closed to its owner could not be
     // emptied. The deepest first, as closing a folder closes the way to those it holds.
@@ -516,7 +784,7 @@ pub(crate) fn decode(
         let mut last = Vec::new();
         for entry in state.entries() {
             let path = target.path().join(relative_archive_path(&entry.name)?);
-            if entry.special.is_none() && path != target.path() {
+            if entry.special.is_none() && path != target.path() && kept(&entry.name) {
                 last.push((path, entry));
             }
         }
@@ -542,10 +810,12 @@ pub(crate) fn decode(
                 created: entry.created,
                 accessed: entry.accessed,
                 group: None,
+                extras: entry.extras.as_deref().cloned().map(Arc::new),
             };
             relative_archive_path(&entry.name).map(|path| (path, kept))
         });
-        records = Records::new(members.collect::<io::Result<Vec<_>>>()?.into_iter());
+        let members = members.collect::<io::Result<Vec<_>>>()?;
+        records = Records::new(members.into_iter(), comment.unwrap_or_default());
         for (source, path) in &shared {
             records.same_file(Path::new(source), Path::new(path));
         }
@@ -558,7 +828,7 @@ pub(crate) fn decode(
     })
 }
 
-fn write_block(target: &OwnedTree, path: &Path, file: &mut File, data: &[u8]) -> io::Result<()> {
+fn write_block(target: &OwnedTree, path: &Path, mut file: &File, data: &[u8]) -> io::Result<()> {
     target.before_cache_write(path, file, data)?;
     file.write_all(data)?;
     target.cache_write_observed(path)

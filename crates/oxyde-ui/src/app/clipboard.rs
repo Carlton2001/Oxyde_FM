@@ -402,6 +402,7 @@ const CUT: &str = "cut";
 
 /// The paths as text, and as files for the platforms whose GPUI clipboard offers them.
 fn files_item(paths: &[String], text: String, cut: bool) -> ClipboardItem {
+    use oxyde_core::utils::path_text::decode;
     let metadata = if cut { CUT } else { COPIED };
     ClipboardItem {
         entries: vec![
@@ -409,7 +410,9 @@ fn files_item(paths: &[String], text: String, cut: bool) -> ClipboardItem {
                 text,
                 metadata: Some(metadata.into()),
             }),
-            ClipboardEntry::ExternalPaths(ExternalPaths(paths.iter().map(Into::into).collect())),
+            ClipboardEntry::ExternalPaths(ExternalPaths(
+                paths.iter().map(|path| decode(path)).collect(),
+            )),
         ],
     }
 }
@@ -453,7 +456,7 @@ fn external_paths(item: &ClipboardItem) -> Option<Vec<String>> {
             paths
                 .paths()
                 .iter()
-                .map(|path| path.to_string_lossy().into_owned())
+                .map(|path| oxyde_core::utils::path_text::encode(path))
                 .collect(),
         ),
         _ => None,

@@ -2,16 +2,17 @@
 use super::{
     archive_io::{controls, format, limits},
     archive_members::Kept,
+    archive_questions::{Failed, Questions},
     compression_sources::Entry as Planned,
-    file_ops::{FileOperation, FileOperationManager},
+    file_ops::{FailedStep, FileOpType, FileOperation, FileOperationManager},
     path_parents::HeldParents,
 };
 use crate::{
     platform::platform,
     utils::{
         archive_io_protocol::{
-            encode_memory, invalid, Entry, Format, Frame, Limits, Message, Operation, Quality,
-            Special, Timestamp, MAX_BLOCK,
+            encode_memory, invalid, is_held, Entry, Format, Frame, Limits, Message, Operation,
+            Quality, Special, Timestamp, MAX_BLOCK,
         },
         archive_io_state::ExtractionState,
         archive_limits::ArchiveBudget,
@@ -50,13 +51,41 @@ pub(super) fn source_failure(error: io::Error) -> io::Error {
     error
 }
 
+/// What becomes of a request about a source.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    First,
+    /// It failed, and the user has it tried again.
+    Again,
+    /// It failed, and the archive goes without it.
+    Left,
+}
+
+/// Opens `planned`, which has to be what was planned.
+fn opened(
+    planned: &Planned,
+    retained: Option<&HashMap<PathBuf, &File>>,
+) -> io::Result<(HeldParents, File)> {
+    let (parents, file) = planned.open(retained)?;
+    let metadata = file.metadata()?;
+    let changed = metadata.is_dir() != planned.source.is_dir()
+        || (!metadata.is_dir() && metadata.len() != planned.source.size());
+    if changed && !planned.source.is_link() {
+        return Err(crate::models::error::SourceSelectionFailure::changed(
+            planned.source.path(),
+        ));
+    }
+    Ok((parents, file))
+}
+
 /// What the archive tells of `planned`: what another one told of it, or its file.
-fn described(id: u64, planned: &Planned, file: &File, tar: bool) -> io::Result<Entry> {
+fn described(id: u64, planned: &Planned, file: &File, format: Format) -> io::Result<Entry> {
+    let tar = format.is_tar();
     let metadata = file.metadata()?;
     let special = planned.link.as_ref().map(|(kind, _)| *kind);
     let stamp =
         |time: io::Result<std::time::SystemTime>| time.ok().map(Timestamp::from_system).transpose();
-    let mode = match (planned.kept, special) {
+    let mode = match (&planned.kept, special) {
         (Some(Kept { mode, .. }), _) if mode.is_some() || !tar => mode.unwrap_or(0),
         (_, Some(_)) => 0o777,
         // Windows has none: only a TAR must give some.
@@ -67,7 +96,17 @@ fn described(id: u64, planned: &Planned, file: &File, tar: bool) -> io::Result<E
             header.mode()? & 0o7777
         }
     };
-    let (modified, created, accessed) = match planned.kept {
+    let extras = planned.kept.as_ref().and_then(|kept| kept.extras.as_ref());
+    let mut extras = extras.and_then(|extras| extras.stored_in(format));
+    // The codec, as many programs, reads the PAX records by lines: those of this member would
+    // hold its name or its target.
+    let target = planned.link.as_ref().map_or(&[][..], |(_, target)| target);
+    if planned.name.contains('\n') || target.contains(&b'\n') {
+        if let Some(extras) = &mut extras {
+            extras.records.clear();
+        }
+    }
+    let (modified, created, accessed) = match &planned.kept {
         Some(kept) => (kept.modified, kept.created, kept.accessed),
         None => (
             stamp(metadata.modified())?,
@@ -85,14 +124,17 @@ fn described(id: u64, planned: &Planned, file: &File, tar: bool) -> io::Result<E
         modified,
         created,
         accessed,
+        extras: extras.and_then(|extras| extras.stored_in(format)),
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn run(
     path: &Path,
     entries: &[Planned],
     retained: Option<&HashMap<PathBuf, &File>>,
     expected: Option<&HashMap<PathBuf, crate::platform::FileIdentity>>,
+    comment: Vec<u8>,
     output: &mut File,
     budget: &ArchiveBudget,
     op: &Arc<Mutex<FileOperation>>,
@@ -101,7 +143,23 @@ pub(super) fn run(
         let locked = op.lock().unwrap();
         (locked.cancel_flag.clone(), locked.pause_flag.clone())
     };
-    let _io_cancellation = platform().watch_broker_io(budget.remaining()?, cancel, pause)?;
+    // A new archive goes without what cannot be read, if the user agrees. A rebuilt one reads its
+    // own files again.
+    let asks = retained.is_none() && op.lock().unwrap().op_type == FileOpType::Compress;
+    let mut questions = if asks {
+        Questions::new(op, path.parent().unwrap_or(path), None, path)
+    } else {
+        Questions::default()
+    };
+    let mut pending: Option<Frame> = None;
+    let waiting = questions.waiting();
+    let flags = controls(Some(op));
+    let control = || flags().map(|control| Questions::held(&waiting, control));
+    let _io_cancellation = platform().watch_broker_io(
+        budget.remaining()?,
+        cancel,
+        vec![pause, questions.waiting()],
+    )?;
     let verify_tar = format(path)? == crate::utils::archive_io_protocol::Format::Tar;
     // The others are read again whole when they hold links.
     let verify_links = !verify_tar && entries.iter().any(|entry| entry.link.is_some());
@@ -155,6 +213,11 @@ pub(super) fn run(
         output_limit,
         memory: encode_memory(format),
         password: password.clone(),
+        comment: if format == Format::Zip {
+            comment
+        } else {
+            Vec::new()
+        },
         limits,
     };
     let mut source: Option<Source> = None;
@@ -162,173 +225,228 @@ pub(super) fn run(
     let mut flushed = false;
     let mut finished = false;
     let started = Instant::now();
-    let active =
-        platform().run_archive_io_worker(operation, &controls(Some(op)), &mut |frame| {
-            frame.validate()?;
-            if finished {
-                return Err(invalid());
-            }
-            match frame.message {
-                Message::Source { id } => {
-                    if id != next || source.is_some() {
-                        return Err(invalid());
-                    }
-                    let planned = entries.get(id as usize).ok_or_else(invalid)?;
-                    let (parents, file) = planned.open(retained)?;
-                    if let Some(expected) = expected {
-                        if expected.get(&planned.source.resolved_path())
-                            != Some(&platform().file_identity(&file)?)
-                        {
-                            return Err(crate::models::error::SourceSelectionFailure::changed(
-                                planned.source.path(),
-                            ));
-                        }
-                    }
-                    let metadata = file.metadata()?;
-                    let link = planned.source.is_link();
-                    if !link
-                        && (metadata.is_dir() != planned.source.is_dir()
-                            || (!metadata.is_dir() && metadata.len() != planned.source.size()))
+    let mut serve = |frame: &Frame, turn: Turn| -> io::Result<Frame> {
+        if finished {
+            return Err(invalid());
+        }
+        match frame.message {
+            Message::Source { id } => {
+                if id != next || source.is_some() {
+                    return Err(invalid());
+                }
+                if turn == Turn::Left {
+                    next = next.checked_add(1).ok_or_else(invalid)?;
+                    return Ok(Frame::new(Message::Absent { id }));
+                }
+                let planned = entries.get(id as usize).ok_or_else(invalid)?;
+                let (parents, file) = opened(planned, retained)?;
+                if let Some(expected) = expected {
+                    if expected.get(&planned.source.resolved_path())
+                        != Some(&platform().file_identity(&file)?)
                     {
                         return Err(crate::models::error::SourceSelectionFailure::changed(
                             planned.source.path(),
                         ));
                     }
-                    let entry = described(id, planned, &file, format.is_tar())?;
-                    entry.validate()?;
-                    let target = planned.link.as_ref().map(|(_, target)| target.clone());
-                    if verify_links {
-                        written.push((entry.clone(), target.clone()));
-                    }
-                    op.lock().unwrap().current_file =
-                        Some(planned.source.path().to_string_lossy().into_owned());
-                    source = Some(Source {
-                        _parents: parents,
-                        file,
-                        target,
-                        entry: entry.clone(),
-                        read: 0,
-                        active: false,
-                        hash: verify_tar.then(blake3::Hasher::new),
-                    });
-                    return Ok(Frame::new(Message::Entry { entry }));
                 }
-                Message::Begin { id } => {
-                    let source = source.as_mut().ok_or_else(invalid)?;
-                    if source.entry.id != id || source.active {
-                        return Err(invalid());
-                    }
-                    source.active = true;
+                let entry = described(id, planned, &file, format)?;
+                entry.validate()?;
+                let target = planned.link.as_ref().map(|(_, target)| target.clone());
+                if verify_links {
+                    written.push((entry.clone(), target.clone()));
                 }
-                Message::Read {
-                    source: id,
-                    offset,
-                    length,
-                } => {
-                    let source = source.as_mut().ok_or_else(invalid)?;
-                    if !source.active
-                        || source.entry.directory
-                        || id != source.entry.id
-                        || offset != source.read
-                        || length == 0
-                        || length as usize > MAX_BLOCK
-                        || offset
-                            .checked_add(length as u64)
-                            .is_none_or(|end| end > source.entry.size)
-                    {
-                        return Err(invalid());
-                    }
-                    crate::utils::archive_mutation_test::checkpoint(
-                        crate::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead,
-                        source._parents.resolved_directory(),
-                        path,
-                    )?;
-                    let mut data = vec![0; length as usize];
-                    match &source.target {
-                        // Checked against the size above, which is that of the target.
-                        Some(target) => {
-                            data.copy_from_slice(&target[offset as usize..][..length as usize])
-                        }
-                        None => {
-                            source.file.seek(SeekFrom::Start(offset))?;
-                            source.file.read_exact(&mut data)?;
-                        }
-                    }
-                    if let Some(hash) = &mut source.hash {
-                        hash.update(&data);
-                    }
-                    source.read += length as u64;
-                    FileOperationManager::archive_progress(op, length as u64);
-                    return Ok(Frame::data(Message::Bytes { source: id, offset }, data));
-                }
-                Message::End { id } => {
-                    let source_ref = source.as_ref().ok_or_else(invalid)?;
-                    if !source_ref.active
-                        || source_ref.entry.id != id
-                        || source_ref.read != source_ref.entry.size
-                    {
-                        return Err(invalid());
-                    }
-                    if verify_tar {
-                        let entry = &source_ref.entry;
-                        expected_records.push(crate::utils::tar_fidelity::Record {
-                            name: crate::utils::archive_security::relative_archive_path(
-                                &entry.name,
-                            )?,
-                            directory: entry.directory,
-                            size: entry.size,
-                            special: entry.special,
-                            mode: entry.mode,
-                            modified: Some(
-                                entry
-                                    .modified
-                                    .filter(|time| time.seconds >= 0)
-                                    .map_or(0, |time| time.seconds),
-                            ),
-                            hash: source_ref.hash.as_ref().map(|hash| hash.finalize()),
-                        });
-                    }
-                    source.take();
-                    next = next.checked_add(1).ok_or_else(invalid)?;
-                    op.lock().unwrap().processed_files += 1;
-                }
-                Message::Write { offset } => {
-                    if frame.data.is_empty() {
-                        return Err(invalid());
-                    }
-                    if offset
-                        .checked_add(frame.data.len() as u64)
-                        .is_none_or(|end| end > output_limit)
-                    {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            crate::models::error::ArchiveLimitFailure {
-                                kind: crate::models::error::ArchiveLimitKind::EncodedBytes,
-                                limit: output_limit,
-                            },
-                        ));
-                    }
-                    output.seek(SeekFrom::Start(offset))?;
-                    output.write_all(&frame.data)?;
-                    flushed = false;
-                }
-                Message::Flush => {
-                    output.flush()?;
-                    flushed = true;
-                }
-                Message::Finished => {
-                    if source.is_some() || next != entries.len() as u64 || !flushed {
-                        return Err(invalid());
-                    }
-                    finished = true;
-                }
-                _ => return Err(invalid()),
+                op.lock().unwrap().current_file =
+                    Some(planned.source.path().to_string_lossy().into_owned());
+                source = Some(Source {
+                    _parents: parents,
+                    file,
+                    target,
+                    entry: entry.clone(),
+                    read: 0,
+                    active: false,
+                    hash: verify_tar.then(blake3::Hasher::new),
+                });
+                return Ok(Frame::new(Message::Entry { entry }));
             }
-            Ok(Frame::new(Message::Ack {
-                pause: false,
-                turbo: false,
-            }))
-        })?;
+            Message::Begin { id } => {
+                let source = source.as_mut().ok_or_else(invalid)?;
+                if source.entry.id != id || source.active {
+                    return Err(invalid());
+                }
+                source.active = true;
+            }
+            Message::Read {
+                source: id,
+                offset,
+                length,
+            } => {
+                let source = source.as_mut().ok_or_else(invalid)?;
+                if !source.active
+                    || source.entry.directory
+                    || id != source.entry.id
+                    || offset != source.read
+                    || length == 0
+                    || length as usize > MAX_BLOCK
+                    || offset
+                        .checked_add(length as u64)
+                        .is_none_or(|end| end > source.entry.size)
+                {
+                    return Err(invalid());
+                }
+                match turn {
+                    Turn::First => {}
+                    Turn::Again => {
+                        let planned = entries.get(id as usize).ok_or_else(invalid)?;
+                        let (parents, file) = opened(planned, retained)?;
+                        let entry = Entry {
+                            accessed: source.entry.accessed,
+                            ..described(id, planned, &file, format)?
+                        };
+                        if entry != source.entry {
+                            return Err(crate::models::error::SourceSelectionFailure::changed(
+                                planned.source.path(),
+                            ));
+                        }
+                        (source._parents, source.file) = (parents, file);
+                    }
+                    // The archive holds its beginning.
+                    Turn::Left => return Err(FileOperation::begin_again()),
+                }
+                crate::utils::archive_mutation_test::checkpoint(
+                    crate::utils::archive_mutation_test::Stage::BrokerBeforeSourceRead,
+                    source._parents.resolved_directory(),
+                    path,
+                )?;
+                let mut data = vec![0; length as usize];
+                match &source.target {
+                    // Checked against the size above, which is that of the target.
+                    Some(target) => {
+                        data.copy_from_slice(&target[offset as usize..][..length as usize])
+                    }
+                    None => {
+                        source.file.seek(SeekFrom::Start(offset))?;
+                        source.file.read_exact(&mut data)?;
+                    }
+                }
+                if let Some(hash) = &mut source.hash {
+                    hash.update(&data);
+                }
+                source.read += length as u64;
+                FileOperationManager::archive_progress(op, length as u64);
+                return Ok(Frame::data(Message::Bytes { source: id, offset }, data));
+            }
+            Message::End { id } => {
+                let source_ref = source.as_ref().ok_or_else(invalid)?;
+                if !source_ref.active
+                    || source_ref.entry.id != id
+                    || source_ref.read != source_ref.entry.size
+                {
+                    return Err(invalid());
+                }
+                if verify_tar {
+                    let entry = &source_ref.entry;
+                    expected_records.push(crate::utils::tar_fidelity::Record {
+                        replaced: false,
+                        name: crate::utils::archive_security::relative_archive_path(&entry.name)?,
+                        directory: entry.directory,
+                        size: entry.size,
+                        special: entry.special,
+                        mode: entry.mode,
+                        modified: Some(
+                            entry
+                                .modified
+                                .filter(|time| time.seconds >= 0)
+                                .map_or(0, |time| time.seconds),
+                        ),
+                        hash: source_ref.hash.as_ref().map(|hash| hash.finalize()),
+                        extras: entry.extras.clone(),
+                    });
+                }
+                source.take();
+                next = next.checked_add(1).ok_or_else(invalid)?;
+                op.lock().unwrap().processed_files += 1;
+            }
+            Message::Write { offset } => {
+                if frame.data.is_empty() {
+                    return Err(invalid());
+                }
+                if offset
+                    .checked_add(frame.data.len() as u64)
+                    .is_none_or(|end| end > output_limit)
+                {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        crate::models::error::ArchiveLimitFailure {
+                            kind: crate::models::error::ArchiveLimitKind::EncodedBytes,
+                            limit: output_limit,
+                        },
+                    ));
+                }
+                output.seek(SeekFrom::Start(offset))?;
+                output.write_all(&frame.data)?;
+                flushed = false;
+            }
+            Message::Flush => {
+                output.flush()?;
+                flushed = true;
+            }
+            Message::Finished => {
+                if source.is_some() || next != entries.len() as u64 || !flushed {
+                    return Err(invalid());
+                }
+                finished = true;
+            }
+            _ => return Err(invalid()),
+        }
+        Ok(Frame::new(Message::Ack {
+            pause: false,
+            turbo: false,
+        }))
+    };
+    let active = platform().run_archive_io_worker(operation, &control, &mut |frame| {
+        let (frame, mut turn) = if matches!(frame.message, Message::Resume { .. }) {
+            let turn = if questions.answer()? {
+                Turn::Again
+            } else {
+                Turn::Left
+            };
+            (pending.take().ok_or_else(invalid)?, turn)
+        } else {
+            frame.validate()?;
+            (frame, Turn::First)
+        };
+        loop {
+            let error = match serve(&frame, turn) {
+                Err(error) if error.to_string() != invalid().to_string() => error,
+                reply => return reply,
+            };
+            let (id, done) = match frame.message {
+                Message::Source { id } if turn != Turn::Left => (id, 0),
+                Message::Read { source, offset, .. } if turn != Turn::Left => (source, offset),
+                _ => return Err(error),
+            };
+            let planned = entries.get(id as usize).ok_or_else(invalid)?;
+            let failed = Failed {
+                step: FailedStep::Compression,
+                source: planned.source.path().to_path_buf(),
+                destination: path.join(&planned.name),
+                reading: true,
+                size: planned.size(),
+                done,
+                others: entries.len() > 1,
+            };
+            turn = match questions.ask(failed, error) {
+                Ok(true) => Turn::Again,
+                Ok(false) => Turn::Left,
+                Err(error) => {
+                    if is_held(&error) {
+                        pending = Some(frame);
+                    }
+                    return Err(error);
+                }
+            };
+        }
+    })?;
     budget.exclude_wait(started.elapsed().saturating_sub(active));
     budget.check_time()?;
     if !finished || output.metadata()?.len() > output_limit {
@@ -382,6 +500,9 @@ fn verify(
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
+        extras: false,
         limits,
     };
     let mut state = ExtractionState::new(limits, None, !format.is_tar())?;

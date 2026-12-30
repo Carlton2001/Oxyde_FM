@@ -14,6 +14,8 @@ pub enum FailedStep {
     Move,
     /// The extraction of an archive.
     Extraction,
+    /// Its way into a new archive.
+    Compression,
     /// It was copied, and its source stays.
     Removal,
     /// Its deletion for good, once the others are gone.

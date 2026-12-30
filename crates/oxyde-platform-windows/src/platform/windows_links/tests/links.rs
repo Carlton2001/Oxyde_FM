@@ -106,7 +106,7 @@ fn what_belongs_to_a_driver_is_no_link() {
 }
 
 #[test]
-fn a_new_link_keeps_the_attributes_that_hide_it() {
+fn a_new_link_keeps_its_date_and_the_attributes_that_hide_it() {
     let root = tempfile::tempdir().unwrap();
     let outside = root.path().join("outside");
     fs::create_dir(&outside).unwrap();
@@ -114,11 +114,16 @@ fn a_new_link_keeps_the_attributes_that_hide_it() {
     let parent = hold(root.path());
     let plain = read(&parent, &root.path().join("junction"));
     assert!(!plain.is_compatibility());
+    let date = std::time::UNIX_EPOCH + std::time::Duration::new(1_000_000_000, 700);
     let hidden = LinkTarget::new(plain.data().to_vec(), DIRECTORY | 0x2 | 0x4);
+    let hidden = hidden.dated(Some(date));
     create(&parent, &root.path().join("hidden"), &hidden, false).unwrap();
     let copied = read(&parent, &root.path().join("hidden"));
     assert!(copied.is_compatibility());
     assert_eq!(copied.attributes() & 0x416, 0x416);
+    assert_eq!(copied.modified(), Some(date));
+    let created = root.path().join("hidden").symlink_metadata().unwrap();
+    assert_eq!(created.modified().unwrap(), date);
     assert_eq!(copied, plain);
 }
 

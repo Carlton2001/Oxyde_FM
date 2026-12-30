@@ -265,6 +265,16 @@ impl OwnedTree {
         let handle = self.room.keep()?;
         self.adopt_file(&path, file, handle)
     }
+    /// The file `path` was renamed and has its name again: exFAT and FAT may identify it
+    /// otherwise since.
+    #[cfg(all(target_os = "windows", not(test)))]
+    pub fn named_again(&mut self, path: &Path) -> io::Result<()> {
+        let path = self.resolved(path)?;
+        if let Some(entry) = self.files.get_mut(&path) {
+            entry.identity = platform().file_identity(&entry.tracking)?;
+        }
+        Ok(())
+    }
     fn adopt_file(&mut self, path: &Path, file: &File, handle: KeptHandle) -> io::Result<()> {
         let path = path.to_path_buf();
         let parent = Arc::clone(self.parent(&path)?);
@@ -514,7 +524,7 @@ impl OwnedTree {
         self.check_journal_path(&destination)?;
         Ok(())
     }
-    #[cfg(target_os = "windows")]
+    #[cfg_attr(test, allow(dead_code))]
     pub fn remove_selected(
         &mut self,
         path: &Path,

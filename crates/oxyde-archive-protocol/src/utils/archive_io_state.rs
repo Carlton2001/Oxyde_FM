@@ -1,4 +1,5 @@
 //! Parent-side extraction admission. Check before interpreting any filesystem effect.
+use super::archive_extras::MAX_EXTRAS;
 use super::archive_io_protocol::{invalid, Entry, Frame, Limits, Message};
 use super::archive_links::MAX_TARGETS;
 use super::archive_security::relative_archive_path;
@@ -41,6 +42,8 @@ pub struct ExtractionState {
     written: u64,
     /// The bytes of the links' targets, which the parent keeps in memory.
     targets: u64,
+    /// Those of what it is told besides.
+    extras: usize,
 }
 
 impl ExtractionState {
@@ -66,6 +69,7 @@ impl ExtractionState {
             declared: 0,
             written: 0,
             targets: 0,
+            extras: 0,
         })
     }
 
@@ -131,6 +135,10 @@ impl ExtractionState {
                     .checked_add(entry.special.map_or(0, |_| entry.size))
                     .filter(|n| *n <= MAX_TARGETS as u64)
                     .ok_or_else(|| exceeded(ArchiveLimitKind::LinkTargets, MAX_TARGETS as u64))?;
+                let extras = entry.extras.as_ref().map_or(0, |extras| extras.size());
+                self.extras = Some(self.extras + extras)
+                    .filter(|size| *size <= MAX_EXTRAS)
+                    .ok_or_else(invalid)?;
                 self.targets = targets;
                 self.names.insert(key);
                 self.entries.insert(entry.id, entry.clone());
@@ -195,6 +203,18 @@ impl ExtractionState {
                 self.completed.insert(*id);
                 self.active = None;
             }
+            Message::Damaged { id } => {
+                if (self.preflight && !self.sealed)
+                    || self.selected.is_some()
+                    || self.active.is_some_and(|(active, _)| active != *id)
+                    || self.completed.contains(id)
+                {
+                    return Err(invalid());
+                }
+                self.entry(*id)?;
+                self.completed.insert(*id);
+                self.active = None;
+            }
             Message::Finished => {
                 if self.active.is_some()
                     || (self.preflight && !self.sealed)
@@ -212,6 +232,11 @@ impl ExtractionState {
             _ => return Err(invalid()),
         }
         Ok(())
+    }
+
+    /// Whether every member was announced and sent: only the end is to come.
+    pub fn all_sent(&self) -> bool {
+        self.sealed && self.active.is_none() && self.completed.len() == self.entries.len()
     }
 
     pub fn finished(&self) -> bool {
@@ -255,6 +280,7 @@ mod tests {
                 accessed: None,
                 special: None,
                 mode: 0o644,
+                extras: None,
             },
         })
     }

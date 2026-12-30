@@ -1,7 +1,10 @@
 use super::*;
-use crate::utils::archive_io_protocol::{encode_memory, Entry, Format, Limits, Quality};
+use crate::utils::archive_io_protocol::{
+    encode_memory, with_worker_executable_for_tests, Entry, Format, Limits, Quality,
+};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::sync::mpsc;
 
 fn worker() -> PathBuf {
     super::super::archive_workers::ArchiveWorkers::from_env().io
@@ -28,6 +31,7 @@ fn entry(size: u64) -> Entry {
         created: None,
         accessed: None,
         special: None,
+        extras: None,
     }
 }
 
@@ -44,6 +48,7 @@ fn encoded(
         output_limit: 64 * 1024 * 1024,
         memory: encode_memory(format),
         password: None,
+        comment: Vec::new(),
         limits: limits(),
     };
     let output = RefCell::new(Vec::new());
@@ -116,6 +121,9 @@ fn the_worker_encodes_and_decodes_through_the_parent_alone() {
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
+            extras: false,
             password: None,
             limits: limits(),
         };
@@ -189,6 +197,9 @@ fn a_pause_longer_than_the_worker_limit_resumes_wherever_it_lands() {
                 volumes: Vec::new(),
                 manifest_only: false,
                 repeats: false,
+                last_names: false,
+                skips: false,
+                extras: false,
                 password: None,
                 limits: Limits {
                     seconds: 3,
@@ -254,6 +265,158 @@ fn cancellation_ends_the_session_as_interrupted() {
     );
 }
 
+fn extracted(
+    archive: &[u8],
+    question: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
+    limit: Duration,
+) -> io::Result<Vec<u8>> {
+    extracted_by(archive, question, limit, &|| ())
+}
+
+/// Extracts `archive`. With `question`, asks one at the first block of content, told to the
+/// first of them, and goes on once the second gives the answer.
+/// `received` is told of each block.
+fn extracted_by(
+    archive: &[u8],
+    question: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
+    limit: Duration,
+    received: &dyn Fn(),
+) -> io::Result<Vec<u8>> {
+    let operation = Operation::Decode {
+        format: Format::Tar,
+        source_size: archive.len() as u64,
+        selected: None,
+        stream_name: None,
+        volumes: Vec::new(),
+        manifest_only: false,
+        repeats: false,
+        last_names: false,
+        skips: false,
+        extras: false,
+        password: None,
+        limits: limits(),
+    };
+    let (asked, answered) = (Cell::new(false), Cell::new(question.is_none()));
+    let started = Instant::now();
+    let controls = || {
+        if let Some((_, answer)) = question.as_ref().filter(|_| asked.get()) {
+            answered.set(answered.get() || answer.try_recv().is_ok());
+        }
+        Ok(Control {
+            paused: asked.get() && !answered.get(),
+            cancelled: started.elapsed() >= limit,
+            ..Control::default()
+        })
+    };
+    let mut content = Vec::new();
+    let mut handler = |frame: Frame| match frame.message {
+        Message::Read {
+            source,
+            offset,
+            length,
+        } => Ok(Frame::data(
+            Message::Bytes { source, offset },
+            archive[offset as usize..][..length as usize].to_vec(),
+        )),
+        Message::Chunk { .. } => {
+            content.extend_from_slice(&frame.data);
+            received();
+            if let Some((asking, _)) = question.as_ref().filter(|_| !asked.replace(true)) {
+                asking.send(()).unwrap();
+                return Err(crate::utils::archive_io_protocol::held());
+            }
+            Ok(Frame::new(Message::Ack {
+                pause: false,
+                turbo: false,
+            }))
+        }
+        _ => Ok(Frame::new(Message::Ack {
+            pause: false,
+            turbo: false,
+        })),
+    };
+    with_worker_executable_for_tests(&worker(), || run(operation, &controls, &mut handler))?;
+    Ok(content)
+}
+
+const LONG: Duration = Duration::from_secs(60);
+/// The tests that ask share the two places there are.
+static ASKING: Mutex<()> = Mutex::new(());
+
+#[test]
+fn one_other_operation_starts_while_one_waits_for_its_answer() {
+    let _alone = ASKING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let content = vec![7; 300_000];
+    let archive = encoded(Format::Tar, &content, &free).unwrap();
+    std::thread::scope(|scope| {
+        let ask = || {
+            let ((asking, asked), (answer, answered)) = (mpsc::channel(), mpsc::channel());
+            let question = Some((asking, answered));
+            let extraction = scope.spawn(|| extracted(&archive, question, LONG));
+            asked.recv_timeout(LONG).unwrap();
+            (extraction, answer)
+        };
+        let first = ask();
+        let meanwhile = extracted(&archive, None, Duration::from_secs(20));
+        assert!(meanwhile.unwrap() == content);
+        // A second one keeps its place: no third adds its memory to theirs.
+        let second = ask();
+        let third = extracted(&archive, None, Duration::from_millis(300));
+        assert_eq!(third.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        for (extraction, answer) in [first, second] {
+            answer.send(()).unwrap();
+            assert!(extraction.join().unwrap().unwrap() == content);
+        }
+        let last = extracted(&archive, None, LONG);
+        assert!(last.unwrap() == content);
+    });
+}
+
+/// The parent asked a question, it did not fail.
+#[test]
+fn a_worker_that_fails_after_a_question_is_told_as_such() {
+    let _alone = ASKING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let archive = encoded(Format::Tar, &vec![7; 8_000_000], &free).unwrap();
+    let ((asking, asked), (answer, answered)) = (mpsc::channel(), mpsc::channel());
+    answer.send(()).unwrap();
+    let blocks = Cell::new(0);
+    let result = extracted_by(&archive, Some((asking, answered)), LONG, &|| {
+        blocks.set(blocks.get() + 1);
+        if blocks.get() == 2 {
+            // What this thread started: its sandbox, and the worker inside.
+            let children = |of: &str| {
+                let path = format!("/proc/{of}/children");
+                let children = std::fs::read_to_string(path).unwrap_or_default();
+                let children = children.split_whitespace().map(str::to_owned);
+                children.collect::<Vec<_>>()
+            };
+            let mut workers = children("thread-self");
+            let mut index = 0;
+            while let Some(worker) = workers.get(index) {
+                workers.extend(children(&format!("{worker}/task/{worker}")));
+                index += 1;
+            }
+            let killed = std::process::Command::new("kill")
+                .arg("-9")
+                .args(workers)
+                .status();
+            assert!(killed.unwrap().success());
+            // Until its pipes are closed: the answer to this block then fails.
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    });
+    assert!(blocks.get() >= 2);
+    asked.try_recv().unwrap();
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        crate::models::error::ArchiveProcessingFailure.to_string()
+    );
+}
+
 /// A worker that does what the parent would never allow it to.
 fn hostile(script: &str) -> PathBuf {
     let directory = std::env::temp_dir().join(format!("oxyde-hostile-{}", uuid::Uuid::new_v4()));
@@ -274,6 +437,9 @@ fn decode_with(executable: &Path, deadline: Duration) -> io::Result<Duration> {
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
+        extras: false,
         password: None,
         limits: limits(),
     };

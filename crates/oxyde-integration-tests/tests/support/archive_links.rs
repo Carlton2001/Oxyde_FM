@@ -21,6 +21,8 @@ pub mod administered;
 pub mod awkward;
 #[path = "archive_links/changes.rs"]
 pub mod changes;
+#[path = "archive_links/extras.rs"]
+pub mod extras;
 
 /// The members of a fixture, in the archive's order.
 #[derive(Clone)]
@@ -77,6 +79,15 @@ fn write_tar_gz(path: &Path, items: &[Item]) {
     let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     gz.write_all(&tar_bytes(items)).unwrap();
     fs::write(path, gz.finish().unwrap()).unwrap();
+}
+
+/// A link has its own date, which a TAR gives.
+fn assert_dated(archive: &Path, link: &Path) {
+    if archive.to_string_lossy().contains(".tar") {
+        let modified = link.symlink_metadata().unwrap().modified().unwrap();
+        let since = modified.duration_since(std::time::UNIX_EPOCH).unwrap();
+        assert_eq!(since.as_secs(), 1_600_000_000, "{link:?}");
+    }
 }
 
 /// As `zip -y` writes them: the target is the content. Hard links do not exist there.
@@ -432,6 +443,10 @@ pub fn a_link_never_leads_out_of_the_extracted_folder() {
     });
 }
 
+fn extension(path: &Path) -> &str {
+    path.extension().unwrap().to_str().unwrap()
+}
+
 pub fn nothing_is_written_through_a_link_nor_over_another_item() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -481,8 +496,14 @@ pub fn nothing_is_written_through_a_link_nor_over_another_item() {
                 }
             }
             assert!(output.join("hop").symlink_metadata().unwrap().is_dir());
-            assert!(output.join("real").symlink_metadata().unwrap().is_dir());
-            assert_eq!(fs::read_dir(output.join("real")).unwrap().count(), 0);
+            // The last of two members of one name: the link that comes after the folder.
+            let real = output.join("real").symlink_metadata().unwrap();
+            let last = extension(&archive) != "zip" && extension(&archive) != "rar";
+            assert_eq!(real.is_symlink(), last, "{archive:?}");
+            let held = fs::read_dir(output.join("real")).unwrap();
+            let held: Vec<_> = held.map(|entry| entry.unwrap().file_name()).collect();
+            let expected: &[&str] = if last { &["a.txt"] } else { &[] };
+            assert_eq!(held, expected, "{archive:?}");
             assert_confined(&output);
             fs::remove_dir_all(&output).unwrap();
         }
@@ -525,6 +546,8 @@ pub fn links_that_stay_inside_are_created_as_the_archive_gives_them() {
                 .map(|(name, content)| (name.to_owned(), content.to_owned()))
                 .into();
             assert_eq!(contents(&output), expected, "{archive:?}");
+            assert_dated(&archive, &output.join("to-file"));
+            assert_dated(&archive, &output.join("missing"));
             // They work, the one to a folder as a folder.
             for through in ["to-file", "to-folder/a.txt", "only/here/up", "docs/beside"] {
                 assert_eq!(fs::read(output.join(through)).unwrap(), b"content");
@@ -712,6 +735,14 @@ fn write_repeated(path: &Path, items: &[Item]) {
     let again = |name: &'static str| [items, &[File(name, "last")]].concat();
     match path.extension().unwrap().to_str().unwrap() {
         "tar" => write_tar(path, &again("a.txt")),
+        "gz" => {
+            let tar = path.with_extension("");
+            write_tar(&tar, &again("a.txt"));
+            let output = fs::File::create(path).unwrap();
+            let mut output = flate2::write::GzEncoder::new(output, Default::default());
+            std::io::copy(&mut fs::File::open(&tar).unwrap(), &mut output).unwrap();
+            output.finish().unwrap();
+        }
         "7z" => write_seven(path, &again("a.txt"), false, false),
         // Its writer refuses the name, given afterwards.
         _ => {
@@ -728,7 +759,8 @@ fn write_repeated(path: &Path, items: &[Item]) {
 }
 
 /// Two members of one name: a reader may only give the last, and a rebuild would lose the
-/// others. Refused by name, whether the archive holds links or not.
+/// others. Refused by name, whether the archive holds links or not. What goes out is the last,
+/// as GNU tar and 7-Zip leave it.
 pub fn an_archive_that_repeats_a_name_is_never_changed() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -743,7 +775,7 @@ pub fn an_archive_that_repeats_a_name_is_never_changed() {
         ];
         let linked = [&plain[..], &[link("l", "a.txt")]].concat();
         for (kind, items) in [("plain", &plain[..]), ("linked", &linked)] {
-            for extension in ["zip", "tar", "7z"] {
+            for extension in ["zip", "tar", "7z", "tar.gz"] {
                 let archive = temp.path().join(format!("{kind}.{extension}"));
                 write_repeated(&archive, items);
                 let original = fs::read(&archive).unwrap();
@@ -776,12 +808,29 @@ pub fn an_archive_that_repeats_a_name_is_never_changed() {
                 refused("delete it", delete(&archive.join("a.txt")));
                 refused("rename", rename(&archive, "b.txt", "c.txt"));
                 refused("new folder", awkward::add_folder(&archive));
-                // A ZIP gives the last of them, as other programs do.
-                if extension == "zip" {
-                    let output = temp.path().join(format!("{kind}-out"));
-                    left(extract(&archive, &output));
-                    assert_eq!(contents(&output)["a.txt"], "last");
+                let output = temp.path().join(format!("{kind}-{extension}-out"));
+                left(extract(&archive, &output));
+                let copied = temp.path().join(format!("{kind}-{extension}-copied"));
+                fs::create_dir(&copied).unwrap();
+                let members = ["0.txt", "a.txt", "b.txt"].map(|name| archive.join(name));
+                left(transfer(&members, &copied, false));
+                for made in [&output, &copied] {
+                    let made = contents(made);
+                    assert_eq!(made["a.txt"], "last", "{archive:?}");
+                    assert_eq!((&*made["0.txt"], &*made["b.txt"]), ("0", "b"));
                 }
+                // Its conflicts are looked for as well.
+                let check = vec![text(&archive.join("a.txt"))];
+                let found = oxyde_fs::commands::ops::check_conflicts(check, text(&copied));
+                assert_eq!(runtime().block_on(found).unwrap().len(), 1, "{archive:?}");
+                // One opened alone is the same.
+                let opened = oxyde_archive::commands::archive::extract_archive_file_to(
+                    &archive.join("a.txt"),
+                    &folder,
+                )
+                .unwrap();
+                assert_eq!(fs::read_to_string(&opened).unwrap(), "last", "{archive:?}");
+                fs::remove_file(opened).unwrap();
             }
         }
     });
@@ -926,6 +975,8 @@ pub fn links_copied_out_of_an_archive_stay_links() {
             }
             if creates {
                 assert_eq!(fs::read(folder.join("top/folder/b.txt")).unwrap(), b"b");
+                assert_dated(&archive, &folder.join("top"));
+                assert_dated(&archive, &folder.join("docs/link"));
             }
             fs::remove_dir_all(&folder).unwrap();
             fs::create_dir(&folder).unwrap();

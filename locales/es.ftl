@@ -1731,12 +1731,13 @@ redo-rename-unverified = No se puede rehacer este cambio de nombre de forma segu
 
 transfer-source-changed = El origen se ha sustituido o ya no es un archivo o carpeta normal. Compruébelo e inténtelo de nuevo.
 transfer-source-special = { $path } es un elemento especial que Oxyde no puede copiar ni mover, como una tubería, un socket, un dispositivo, un enlace de Linux visto desde Windows o un archivo cuyo controlador falta. Se queda en su sitio.
+transfer-member-damaged = El archivo comprimido está dañado: los datos de este elemento no se pueden leer completos.
 transfer-links-not-held = El disco de destino no puede contener enlaces: es el caso de FAT32 y exFAT, y de algunos recursos compartidos de red.
 transfer-link-right-missing = Windows reserva la creación de enlaces simbólicos a los administradores, salvo si el modo de desarrollador está activado en la Configuración de Windows. Actívelo e inténtelo de nuevo, u omita este enlace.
 transfer-source-unverified = No se puede verificar la identidad del origen en esta ubicación. Pruebe desde una carpeta local compatible.
 transfer-target-not-replaceable = El elemento existente no se puede reemplazar porque no es un archivo normal (por ejemplo, un enlace). Se ha conservado; cámbiele el nombre o muévalo e inténtelo de nuevo.
 transfer-copy-differs = La copia de { $path } no coincide con el original, que nada ha modificado mientras tanto. Oxyde ha eliminado la copia y ha conservado el original. La causa suele ser un disco, una memoria USB, un cable o un módulo de memoria defectuoso: compruébelos antes de volver a intentarlo.
-transfer-moved-copy-gone = La copia ya no está en su destino: se ha renombrado, movido o eliminado antes de que terminara el movimiento. El original se ha quedado en su sitio.
+transfer-moved-copy-gone = La copia ya no está en su destino tal como se hizo: se ha renombrado, movido, eliminado o modificado, aunque solo sea su fecha, antes de que terminara el movimiento. El original se ha quedado en su sitio.
 transfer-moved-source-changed = El original se ha modificado después de copiarse. Se queda en su sitio con sus cambios, que la copia no tiene.
 transfer-portable-gone = El dispositivo ya no responde. Vuelva a conectarlo, desbloquéelo, permita de nuevo la transferencia de archivos e inténtelo otra vez.
 transfer-device-conversion = El dispositivo no ha proporcionado { $path }.
@@ -1849,6 +1850,7 @@ failed-item-title = Operación en espera
 failed-item-copy = No se ha podido copiar «{ $name }».
 failed-item-move = No se ha podido mover «{ $name }».
 failed-item-extraction = No se ha podido extraer «{ $name }».
+failed-item-compression = No se ha podido añadir «{ $name }» al archivo comprimido.
 failed-item-removal = «{ $name }» se ha copiado, pero no se ha podido eliminar el original.
 space-lacking = No hay suficiente espacio libre en «{ $drive }».
 space-on-volume = Espacio en el volumen
@@ -1982,8 +1984,8 @@ archive-left-not-held = { $count ->
    *[other] El disco de destino no puede contener { $number } enlaces simbólicos: es el caso de FAT32 y exFAT, y de algunos recursos compartidos de red.
     }
 archive-left-too-long = { $count ->
-    [one] El disco de destino no admite { $number } enlace: su destino o su nombre es demasiado largo.
-   *[other] El disco de destino no admite { $number } enlaces: su destino o su nombre es demasiado largo.
+    [one] El disco de destino no admite { $number } elemento: su nombre, o el destino del enlace, es demasiado largo.
+   *[other] El disco de destino no admite { $number } elementos: su nombre, o el destino del enlace, es demasiado largo.
     }
 archive-left-special = { $count ->
     [one] { $number } elemento es una tubería, un socket o un dispositivo, que Oxyde nunca crea.
@@ -1996,6 +1998,10 @@ archive-left-no-return = { $count ->
 archive-left-protected = { $count ->
     [one] No se ha creado { $number } enlace: la carpeta de destino requiere permisos de administrador, con los que Oxyde no crea enlaces en Windows.
    *[other] No se han creado { $number } enlaces: la carpeta de destino requiere permisos de administrador, con los que Oxyde no crea enlaces en Windows.
+    }
+archive-left-damaged = { $count ->
+    [one] { $number } elemento está dañado en el archivo comprimido: sus datos no se pueden leer completos.
+   *[other] { $number } elementos están dañados en el archivo comprimido: sus datos no se pueden leer completos.
     }
 
 grouping = Agrupar por

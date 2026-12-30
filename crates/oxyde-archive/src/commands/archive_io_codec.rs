@@ -21,6 +21,7 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         accessed: None,
         special: None,
         mode: if directory { 0o755 } else { 0o644 },
+        extras: None,
     }
 }
 #[path = "../../../oxyde-integration-tests/tests/support/archive_broker.rs"]

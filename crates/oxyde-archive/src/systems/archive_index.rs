@@ -265,6 +265,24 @@ pub(crate) fn whole(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Ve
     Some(find(archive, secret)?.index.entries(archive, "").collect())
 }
 
+/// The sizes of the files of `archive`, or that of `selected` alone.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn sizes(
+    archive: &Path,
+    secret: Option<&ArchiveSecret>,
+    selected: Option<&Path>,
+) -> Option<Vec<u64>> {
+    let kept = find(archive, secret)?;
+    let mut start = 0;
+    let sizes = kept.index.members.iter().filter_map(|member| {
+        let path = Path::new(&kept.index.paths[start..member.end as usize]);
+        start = member.end as usize;
+        let written = !member.is_dir && !member.is_symlink;
+        (written && selected.is_none_or(|selected| selected == path)).then_some(member.size)
+    });
+    Some(sizes.collect())
+}
+
 /// Whether the names of `archive` are in memory, up to date or not.
 pub(crate) fn holds(archive: &Path) -> bool {
     store()

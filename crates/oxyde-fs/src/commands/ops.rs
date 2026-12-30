@@ -177,18 +177,41 @@ pub(crate) fn unavailable_selection(count: usize) -> Result<(), CommandError> {
 }
 
 mod conflicts;
-use crate::systems::file_ops::portable;
+use crate::systems::file_ops::{
+    leaves_folders, portable, FileOpType, FileOperation, FileOperationManager,
+};
+use crate::utils::path_text::decoded;
 use conflicts::check_conflicts_real;
+use std::sync::{Arc, Mutex};
 
 pub async fn check_conflicts(
     paths: Vec<String>,
     target_dir: String,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
+    let op = FileOperation::new(FileOpType::Copy, Vec::new(), None, None);
+    conflicts_for(&Arc::new(Mutex::new(op)), paths, target_dir)
+}
+
+/// The conflicts of a transfer, looked for as `op`, which may be paused or stopped.
+pub(crate) fn conflicts_for(
+    op: &Arc<Mutex<FileOperation>>,
+    paths: Vec<String>,
+    target_dir: String,
+) -> Result<Vec<ConflictEntry>, CommandError> {
+    let checkpoint =
+        || FileOperationManager::archive_checkpoint(op).map_err(CommandError::ArchiveError);
     let archives = crate::systems::file_ops::archives::archive_operations();
+    let decode = crate::utils::path_text::decode;
     let (sources, target) = (
-        paths.iter().map(PathBuf::from).collect::<Vec<_>>(),
-        PathBuf::from(&target_dir),
+        paths.iter().map(|path| decode(path)).collect::<Vec<_>>(),
+        decode(&target_dir),
     );
+    if leaves_folders(&sources, Some(&target)) {
+        crate::models::error::UnrepresentablePathFailure::check(
+            paths.iter().chain([&target_dir]).map(String::as_str),
+        )
+        .map_err(|failure| CommandError::PathError(failure.to_string()))?;
+    }
     if portable::reaches(&sources, &target) {
         return portable::check_conflicts(&sources, &target);
     }
@@ -197,13 +220,16 @@ pub async fn check_conflicts(
         .any(|p| archives.virtual_source(std::path::Path::new(p)))
         || archives.virtual_destination(std::path::Path::new(&target_dir))
     {
-        return archives.check_conflicts(paths, target_dir, &mut check_conflicts_real);
+        return archives.check_conflicts(op, paths, target_dir, &mut |paths, target| {
+            check_conflicts_real(paths, target, &checkpoint)
+        });
     }
-    check_conflicts_real(paths, target_dir)
+    check_conflicts_real(paths, target_dir, &checkpoint)
 }
 
 /// UI preparation only: the executor repeats this classification on held sources.
 pub fn is_self_transfer(source: &std::path::Path, target_dir: &std::path::Path) -> bool {
+    let (source, target_dir) = (&*decoded(source), &*decoded(target_dir));
     if portable::is_portable(source) {
         return source.parent().is_some_and(|folder| {
             crate::utils::portable_path::same_path(
@@ -515,6 +541,7 @@ async fn redo(
                         .rev()
                         .map(|(path, hash)| (path, hash))
                         .collect();
+                    use crate::utils::path_text::{decode, display, encode};
                     let shared: std::collections::HashMap<&std::path::Path, _> = tx
                         .details
                         .shared_copies
@@ -530,7 +557,7 @@ async fn redo(
                                 .map(|hash| CopiedContent::Hash((*hash).clone()))
                                 .or_else(|| {
                                     shared
-                                        .get(std::path::Path::new(destination))
+                                        .get(decode(destination).as_path())
                                         .map(|content| CopiedContent::Shared(*content))
                                 })
                                 .ok_or_else(|| {
@@ -538,11 +565,11 @@ async fn redo(
                                         crate::models::error::HistoryCopyFailure {
                                             issue:
                                                 crate::models::error::HistoryCopyIssue::Unverified,
-                                            path: source.clone(),
+                                            path: display(source),
                                         },
                                     )
                                 })?;
-                            Ok((PathBuf::from(source), PathBuf::from(destination), content))
+                            Ok((decode(source), decode(destination), content))
                         })
                         .collect::<Result<_, CommandError>>()?;
                     for (source, destination, _) in &files {
@@ -569,7 +596,7 @@ async fn redo(
                         .as_deref()
                         .unwrap_or_default()
                         .iter()
-                        .map(PathBuf::from)
+                        .map(|directory| decode(directory))
                         .collect();
                     if let Some(existing) = created_dirs.iter().find(|directory| directory.exists())
                     {
@@ -591,7 +618,7 @@ async fn redo(
                             Ok(file) => {
                                 made_dirs.push(directory.clone());
                                 match crate::models::transaction::HistoryDirectoryIdentity::from_file(file) {
-                                    Ok(identity) => identities.push((directory.to_string_lossy().into_owned(), identity)),
+                                    Ok(identity) => identities.push((encode(directory), identity)),
                                     Err(error) => log::warn!("Redo directory identity unavailable for {}: {error}", directory.display()),
                                 }
                             }
@@ -616,8 +643,8 @@ async fn redo(
                     if !files.is_empty() {
                         let copied = match panel {
                             Some(panel) => panel.copy(
-                                tx.details.paths.iter().map(PathBuf::from).collect(),
-                                tx.details.target_dir.as_ref().map(PathBuf::from),
+                                tx.details.paths.iter().map(|path| decode(path)).collect(),
+                                tx.details.target_dir.as_ref().map(|path| decode(path)),
                                 files,
                             ),
                             None => {

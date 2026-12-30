@@ -93,6 +93,7 @@ pub fn enable() {
 enum Record {
     /// A file written under its own name, or as the temporary of a replacement.
     File {
+        #[serde(with = "path_as_text")]
         file: PathBuf,
         identity: FileIdentity,
         /// Absent where the file system keeps no creation date: the identity alone
@@ -105,17 +106,34 @@ enum Record {
     },
     /// A staging folder of an earlier version.
     Folder {
+        #[serde(with = "path_as_text")]
         path: PathBuf,
         directory: FileIdentity,
         pin: FileIdentity,
     },
     /// A private folder and all it holds.
     Private {
+        #[serde(with = "path_as_text")]
         private: PathBuf,
         identity: FileIdentity,
         /// Absent where the file system keeps none: its name is Oxyde's alone.
         created: Option<SystemTime>,
     },
+}
+
+/// Those that are not valid Unicode included.
+mod path_as_text {
+    use crate::utils::path_text::{decode, encode};
+    use serde::{Deserialize, Deserializer, Serializer};
+    use std::path::{Path, PathBuf};
+
+    pub fn serialize<S: Serializer>(path: &Path, output: S) -> Result<S::Ok, S::Error> {
+        output.serialize_str(&encode(path))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<PathBuf, D::Error> {
+        String::deserialize(input).map(|text| decode(&text))
+    }
 }
 
 impl Record {

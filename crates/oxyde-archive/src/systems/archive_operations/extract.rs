@@ -25,7 +25,8 @@ pub(in crate::systems) fn extract(
         })?;
         #[cfg(not(test))]
         if let Some(aside) = extracted.aside {
-            aside.bring(op, extracted.left.len())?;
+            let left = extracted.left.len() + op.lock().unwrap().sources_left_out().count();
+            aside.bring(op, left)?;
         }
         let left = extracted.left;
         FileOperationManager::archive_publication_finished(op);

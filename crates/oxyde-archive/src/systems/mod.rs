@@ -13,6 +13,9 @@ pub(crate) mod archive_open_cache;
 pub mod archive_operations;
 #[cfg(any(target_os = "windows", not(test)))]
 pub(crate) mod archive_owned_tree;
+#[cfg(not(test))]
+pub(crate) mod archive_questions;
+mod archive_unchanged;
 #[cfg(any(not(test), unix))]
 pub(crate) mod archive_volumes;
 pub(crate) mod archive_workspace;

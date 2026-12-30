@@ -12,6 +12,7 @@ fn member(id: u64, name: &str) -> Frame {
             accessed: None,
             special: None,
             mode: 0o644,
+            extras: None,
         },
     })
 }
@@ -66,6 +67,7 @@ fn the_targets_of_an_archive_are_bounded_together() {
             created: None,
             accessed: None,
             special: Some(Special::SymbolicLink),
+            extras: None,
         };
         let accepted = state.accept(&Frame::new(Message::Entry { entry }));
         assert_eq!(accepted.is_ok(), id < allowed, "{id}");

@@ -55,6 +55,11 @@ impl ItemProgress {
         }
     }
 
+    /// None of its files is left out any more.
+    pub(super) fn whole(&mut self) {
+        self.failed = false;
+    }
+
     /// One of its files was not transferred, and the others go on.
     pub(super) fn incomplete(&mut self) {
         self.started = true;
@@ -258,7 +263,13 @@ impl FileOperation {
                             && (self.archive_publication_finished
                                 || self.status == OpStatus::Completed)
                         {
-                            ItemOutcome::Completed
+                            if self.left_out.files.iter().any(|(source, _)| source == path) {
+                                ItemOutcome::Failed
+                            } else if progress.failed {
+                                ItemOutcome::Partial
+                            } else {
+                                ItemOutcome::Completed
+                            }
                         } else if terminal && !self.execution_started {
                             ItemOutcome::NotProcessed
                         } else if terminal && !progress.started {

@@ -1,3 +1,4 @@
+use super::checking::leaves_folders;
 use super::decisions::Decisions;
 use super::{
     FileOpType, FileOperation, FileOperationManager, OpStatus, OperationScheduler,
@@ -363,22 +364,31 @@ impl FileOperationManager {
         PathSet::new(right).overlaps(left)
     }
 
-    /// Names that are not valid Unicode are refused before any effect: the operations
-    /// below rebuild paths from text and journal them as text.
+    /// Names that are not valid Unicode are refused before any effect, except by the copies and
+    /// moves between folders: the other operations rebuild paths from text and journal them as
+    /// text, and an archive or a device names its files with text.
     fn check_representable(op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
-        let locked = op.lock().unwrap();
-        let paths: Vec<_> = locked
-            .sources
+        let (between, sources, destination) = {
+            let locked = op.lock().unwrap();
+            let between = matches!(locked.op_type, FileOpType::Copy | FileOpType::Move);
+            (between, locked.sources.clone(), locked.destination.clone())
+        };
+        let paths: Vec<_> = sources
             .iter()
-            .chain(locked.destination.iter())
-            // Text or already decoded, such a name is refused alike.
+            .chain(&destination)
             .map(|path| crate::utils::path_text::encode(path))
             .collect();
-        crate::models::error::UnrepresentablePathFailure::check(paths.iter().map(String::as_str))
-            .map_err(|failure| failure.to_string())
+        let checked = crate::models::error::UnrepresentablePathFailure::check(
+            paths.iter().map(String::as_str),
+        );
+        match checked {
+            Err(_) if between && !leaves_folders(&sources, destination.as_deref()) => Ok(()),
+            checked => checked.map_err(|failure| failure.to_string()),
+        }
     }
 
     async fn check_queued_conflicts(op: Arc<Mutex<FileOperation>>) -> Result<(), String> {
+        let check = Arc::new(Mutex::new(op.lock().unwrap().check()));
         let (sources, destination, resolutions) = {
             let locked = op.lock().unwrap();
             // A retry leaves alone the files that came since the transfer it completes.
@@ -404,11 +414,8 @@ impl FileOperationManager {
             return Ok(());
         };
         tokio::task::spawn_blocking(move || {
-            let checked = futures::executor::block_on(crate::commands::ops::check_conflicts(
-                sources,
-                destination,
-            ))
-            .map_err(|error| error.to_string())?;
+            let checked = crate::commands::ops::conflicts_for(&check, sources, destination)
+                .map_err(|error| error.to_string())?;
             let decisions = Decisions::new(Some(&resolutions), false);
             let settled = |path: &str| decisions.settle(&crate::utils::path_text::decode(path));
             if !checked

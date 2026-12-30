@@ -1,3 +1,4 @@
+pub mod archive_extras;
 pub mod archive_io_failure;
 pub mod archive_io_protocol;
 pub mod archive_io_state;

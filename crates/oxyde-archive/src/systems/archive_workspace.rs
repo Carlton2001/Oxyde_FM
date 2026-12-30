@@ -2,6 +2,8 @@
 #[cfg(all(target_os = "windows", not(test)))]
 #[path = "archive_workspace/native_commit.rs"]
 mod native_commit;
+#[path = "archive_workspace/published.rs"]
+mod published;
 #[cfg(test)]
 use crate::commands::archive::extract_open_archive_with_budget;
 #[cfg(test)]
@@ -18,6 +20,7 @@ use crate::systems::kept_handles::HandleRoom;
 use crate::systems::output_durability::Durability;
 use crate::utils::archive::{resolve_virtual_path, ArchiveFormat};
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use published::{Published, Written};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Weak};
@@ -31,8 +34,14 @@ pub(crate) struct Rebuild<'a> {
     pub outputs: HashMap<PathBuf, &'a std::fs::File>,
     /// Handles set aside for the rebuild before anything was published.
     pub room: Arc<HandleRoom>,
+    /// What left the archives, which has to be there still when they lose it.
+    pub moves: Option<&'a super::archive_move_sources::ArchiveMoveSources>,
 }
 impl Rebuild<'_> {
+    /// A rebuild may have waited for hours: checked right before an archive is replaced.
+    fn verify(&self) -> std::io::Result<()> {
+        self.moves.map_or(Ok(()), |moves| moves.moved_out())
+    }
     pub fn counted() -> Self {
         Self {
             room: Arc::new(HandleRoom::counted()),
@@ -40,12 +49,13 @@ impl Rebuild<'_> {
         }
     }
 }
+/// Returns each archive as published, in the order of `archives`.
 pub(crate) fn commit_group(
     workspaces: &ArchiveWorkspaces,
     archives: &[PathBuf],
     op: &Arc<Mutex<FileOperation>>,
     rebuild: &Rebuild<'_>,
-) -> Result<(), String> {
+) -> Result<Vec<Published>, String> {
     let published = publish_group(workspaces, archives, op, rebuild);
     // Rolled back or not, each archive is read again.
     for archive in archives {
@@ -59,21 +69,27 @@ fn publish_group(
     archives: &[PathBuf],
     op: &Arc<Mutex<FileOperation>>,
     rebuild: &Rebuild<'_>,
-) -> Result<(), String> {
+) -> Result<Vec<Published>, String> {
     #[cfg(all(target_os = "windows", not(test)))]
     {
         let mut prepared = archives
             .iter()
             .map(|archive| workspaces.0[archive].prepare_native(op, rebuild))
             .collect::<Result<Vec<_>, _>>()?;
+        rebuild.verify().map_err(|error| error.to_string())?;
         native_commit::publish_all(&mut prepared, op)
     }
     #[cfg(any(not(target_os = "windows"), test))]
     {
+        let mut published: Vec<Published> = Vec::new();
         for archive in archives {
-            workspaces.0[archive].commit_with(op, rebuild)?;
+            let mut next = workspaces.0[archive].commit_with(op, rebuild, &mut published)?;
+            if archives.len() > 1 {
+                next.hold();
+            }
+            published.push(next);
         }
-        Ok(())
+        Ok(published)
     }
 }
 #[cfg(any(not(target_os = "windows"), test))]
@@ -607,17 +623,20 @@ impl ArchiveWorkspace {
     }
 
     pub fn commit(&self, op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
-        let published = self.commit_with(op, &Rebuild::counted());
+        let published = self.commit_with(op, &Rebuild::counted(), &mut []);
         super::archive_index::forget(&self.archive);
-        published
+        published.map(drop)
     }
-    pub fn commit_with(
+    /// `before` are those the same operation published, which may hold what this one loses.
+    fn commit_with(
         &self,
         op: &Arc<Mutex<FileOperation>>,
         rebuild: &Rebuild<'_>,
-    ) -> Result<(), String> {
+        before: &mut [Published],
+    ) -> Result<Published, String> {
         #[cfg(all(target_os = "windows", not(test)))]
         {
+            debug_assert!(before.is_empty(), "published together");
             self.commit_native(op, rebuild)
         }
         #[cfg(any(not(target_os = "windows"), test))]
@@ -711,6 +730,11 @@ impl ArchiveWorkspace {
             let rebuilt = crate::platform::platform()
                 .open_file_for_move(&destination)
                 .map_err(|e| e.to_string())?;
+            for archive in before {
+                archive.check().map_err(|error| error.to_string())?;
+            }
+            rebuild.verify().map_err(|error| error.to_string())?;
+            let written = Written::of(&rebuilt).map_err(|e| e.to_string())?;
             crate::platform::platform()
                 .rename_open_file_exclusive(&original, &self.archive, &backup)
                 .map_err(|e| e.to_string())?;
@@ -731,13 +755,15 @@ impl ArchiveWorkspace {
                     )),
                 };
             }
+            // Before anything else: what another program writes to it from here on is seen.
+            let published = Published::of(self.archive.clone(), &rebuilt, written);
             // Outside Windows nothing kept other programs from writing to the original since
             // its fingerprint: if one did, its version comes back in place of the rebuild.
-            let written = original
+            let changed = original
                 .metadata()
                 .map_err(|e| e.to_string())
                 .map(|now| now.len() != self.length || now.modified().ok() != self.modified)?;
-            if written {
+            if changed {
                 let platform = crate::platform::platform();
                 let restored = platform
                     .rename_open_file_exclusive(&rebuilt, &self.archive, &destination)
@@ -753,13 +779,20 @@ impl ArchiveWorkspace {
                     ),
                 });
             }
+            #[cfg(not(test))]
+            crate::utils::archive_mutation_test::checkpoint(
+                crate::utils::archive_mutation_test::Stage::BeforeBackupRemoval,
+                &self.archive,
+                &backup,
+            )
+            .map_err(|e| e.to_string())?;
             if let Err(error) = crate::platform::platform().remove_open_file(&original, &backup) {
                 log::warn!(
                     "Archive updated, original backup retained at {}: {error}",
                     backup.display()
                 );
             }
-            Ok(())
+            Ok(published)
         }
     }
 }
@@ -819,7 +852,8 @@ impl ArchiveWorkspaces {
                 continue;
             };
             let kept = self.0.iter().find_map(|(archive, view)| {
-                let kept = *view.records.lock().unwrap().get(&view.inner(source)?)?;
+                let kept = view.records.lock().unwrap();
+                let kept = kept.get(&view.inner(source)?)?.clone();
                 Some((archive, kept))
             });
             let kept = kept.map(|(archive, mut kept): (_, Kept)| {

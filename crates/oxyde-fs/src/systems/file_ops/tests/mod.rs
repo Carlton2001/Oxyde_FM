@@ -44,6 +44,8 @@ mod move_history;
 mod native_copy;
 #[cfg(target_os = "linux")]
 mod open_file_limit;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod other_names;
 mod progress;
 mod promises;
 mod restored_over;

@@ -48,6 +48,7 @@ fn entry(size: u64) -> Entry {
         created: None,
         accessed: None,
         special: None,
+        extras: None,
     }
 }
 fn encode_operation(format: Format, quality: Quality) -> Operation {
@@ -58,6 +59,7 @@ fn encode_operation(format: Format, quality: Quality) -> Operation {
         output_limit: 2 * 1024 * 1024,
         memory: utils::archive_io_protocol::encode_memory(format),
         password: None,
+        comment: Vec::new(),
         limits: limits(),
     }
 }
@@ -131,7 +133,10 @@ fn encoded(format: Format, quality: Quality) -> Vec<u8> {
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
         password: None,
+        extras: false,
         limits: limits(),
     };
     windows_archive_io_worker::run_in(
@@ -207,7 +212,10 @@ fn decode_fixture(format: Format, bytes: Vec<u8>, selected: &str, expected: &[u8
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: limits(),
         },
         &|| Ok(Control::default()),
@@ -311,7 +319,10 @@ fn confirmed_pause_excludes_elapsed_time_and_produces_no_effects() {
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
         password: None,
+        extras: false,
         limits: limits(),
     };
     let mut state = ExtractionState::new(limits(), Some("école_日本語.txt"), true).unwrap();
@@ -382,7 +393,10 @@ fn listing_search_and_preview_advance_while_archive_io_is_confirmed_paused() {
                 volumes: Vec::new(),
                 manifest_only: false,
                 repeats: false,
+                last_names: false,
+                skips: false,
                 password: None,
+                extras: false,
                 limits: limits(),
             },
             &|| {
@@ -501,7 +515,10 @@ fn deadline_and_cancellation_remain_live_when_child_does_not_read_its_input() {
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
         password: None,
+        extras: false,
         limits: limits(),
     };
     for cancel in [false, true] {
@@ -791,7 +808,10 @@ fn cancellation_remains_live_during_a_confirmed_pause() {
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: limits(),
         },
         &|| {

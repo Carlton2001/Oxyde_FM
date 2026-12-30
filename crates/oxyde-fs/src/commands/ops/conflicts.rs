@@ -1,5 +1,6 @@
 use super::*;
 use crate::systems::transfer_naming::target_in;
+use crate::utils::path_text::{decode, decoded};
 use summaries::TreeSummaries;
 mod summaries;
 
@@ -7,24 +8,23 @@ mod summaries;
 #[path = "conflicts/tests/entries.rs"]
 mod tests;
 
+/// `checkpoint` refuses to go on once the user stops it.
 pub(super) fn check_conflicts_real(
     paths: Vec<String>,
     target_dir: String,
+    checkpoint: &dyn Fn() -> Result<(), CommandError>,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let mut conflicts = Vec::new();
     let mut summaries = TreeSummaries::default();
-    crate::models::error::UnrepresentablePathFailure::check(
-        paths.iter().chain([&target_dir]).map(String::as_str),
-    )
-    .map_err(|failure| CommandError::PathError(failure.to_string()))?;
-    let target_base = validate_path(&target_dir)?;
+    let target_base = decoded(&validate_path(&target_dir)?).into_owned();
 
-    let sources: Vec<_> = paths.iter().map(PathBuf::from).collect();
+    let sources: Vec<_> = paths.iter().map(|path| decode(path)).collect();
     let trash_entries = crate::platform::platform()
         .trash_transfer_entries(&sources)
         .map_err(CommandError::TrashError)?;
     for path_str in paths {
-        let source_path = validate_path(&path_str)?;
+        checkpoint()?;
+        let source_path = decoded(&validate_path(&path_str)?).into_owned();
 
         // Conflict check
         let display_path = trash_entries
@@ -45,6 +45,7 @@ pub(super) fn check_conflicts_real(
                     &mut conflicts,
                     &mut summaries,
                     0,
+                    checkpoint,
                 )?;
             }
         }
@@ -76,7 +77,9 @@ fn add_conflict_recursive(
     conflicts: &mut Vec<ConflictEntry>,
     summaries: &mut TreeSummaries,
     depth: usize,
+    checkpoint: &dyn Fn() -> Result<(), CommandError>,
 ) -> Result<(), CommandError> {
+    checkpoint()?;
     let mut source_entry = get_file_entry_from_path(source_path)?;
     let mut target_entry = get_file_entry_from_path(target_path)?;
     source_entry.name = target_entry.name.clone();
@@ -128,6 +131,7 @@ fn add_conflict_recursive(
                     conflicts,
                     summaries,
                     depth + 1,
+                    checkpoint,
                 )?;
             }
         }

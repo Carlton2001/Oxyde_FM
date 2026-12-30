@@ -320,16 +320,16 @@ impl FileOperationManager {
         let target_dir = destination_tree.path().to_path_buf();
         let failures = {
             let locked = op.lock().unwrap();
-            let whole = locked.item_tracking_atomic
-                || locked.extracted.is_some()
-                || !locked.archive_path_mappings.is_empty();
-            drop(locked);
-            let asked = match deferred_moves {
-                Some(_) => Asked::Nothing,
-                None if whole => Asked::Rights,
-                None => Asked::Items,
+            let mut views = locked.archive_path_mappings.iter();
+            let asked = if views.any(|(root, _)| target_dir.starts_with(root)) {
+                Asked::Items
+            } else if deferred_moves.is_some() {
+                Asked::Room
+            } else {
+                Asked::All
             };
-            Failures::new(op, &target_dir, destination_tree.directory(), asked)
+            drop(locked);
+            Failures::new(op, &target_dir, Some(destination_tree.directory()), asked)
         };
         let left_before = op.lock().unwrap().left_out.files.len();
         #[cfg(all(target_os = "windows", not(test)))]
@@ -501,7 +501,7 @@ impl FileOperationManager {
                     )
                     .map_err(|error| error.to_string())?;
             }
-            if let Some(folder) = folder.filter(|_| is_move) {
+            if let Some(folder) = folder.filter(|_| is_move || deferred_moves.is_some()) {
                 for (path, moved) in super::retry::moved_folders(src, &dest_root, folder) {
                     crate::systems::source_selection::SelectedEntry::select_in(
                         &path,

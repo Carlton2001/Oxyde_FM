@@ -552,6 +552,7 @@ mod tests {
             }
             use oxyde_core::models::error::{
                 ARCHIVE_READ_ONLY, COPY_TARGET_NOT_REPLACEABLE, LINKS_NOT_HELD, LINK_RIGHT_MISSING,
+                MEMBER_DAMAGED,
             };
             for (cause, key) in [
                 (ARCHIVE_READ_ONLY, Message::ArchiveReadOnly),
@@ -560,6 +561,7 @@ mod tests {
                     Message::TransferTargetNotReplaceable,
                 ),
                 (LINKS_NOT_HELD, Message::TransferLinksNotHeld),
+                (MEMBER_DAMAGED, Message::TransferMemberDamaged),
                 (LINK_RIGHT_MISSING, Message::TransferLinkRightMissing),
             ] {
                 let detail = format!("Cannot create link: {cause}");
@@ -897,6 +899,7 @@ fn members_left(
                 MemberLeft::Special => Message::ArchiveLeftSpecial,
                 MemberLeft::NoReturn => Message::ArchiveLeftNoReturn,
                 MemberLeft::Protected => Message::ArchiveLeftProtected,
+                MemberLeft::Damaged => Message::ArchiveLeftDamaged,
             };
             counted(message, *count).to_string()
         })
@@ -1238,6 +1241,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
         return i18n
             .text_with_args(Message::DeleteItemUnreachable, &args)
             .to_string();
+    }
+    if detail.contains(oxyde_core::models::error::MEMBER_DAMAGED) {
+        return i18n.text(Message::TransferMemberDamaged).to_string();
     }
     if detail.contains(oxyde_core::models::error::LINKS_NOT_HELD) {
         return i18n.text(Message::TransferLinksNotHeld).to_string();

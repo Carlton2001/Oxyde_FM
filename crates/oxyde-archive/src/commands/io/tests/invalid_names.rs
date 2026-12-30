@@ -72,14 +72,19 @@ fn renaming_fixes_a_name_that_is_not_utf8_without_touching_its_lookalike() {
 }
 
 #[test]
-fn preparing_a_transfer_of_a_name_that_is_not_utf8_is_refused() {
+fn preparing_a_transfer_of_a_name_that_is_not_utf8_to_an_archive_is_refused() {
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join(OsStr::from_bytes(b"a\xffb")), b"kept").unwrap();
     let invalid = listed(&root.path().to_string_lossy()).remove(0);
+    let archive = root.path().join("a.zip");
+    let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+    let options = zip::write::SimpleFileOptions::default();
+    writer.start_file("inside.txt", options).unwrap();
+    writer.finish().unwrap();
     let error = runtime()
         .block_on(crate::commands::ops::check_conflicts(
             vec![invalid.path],
-            root.path().to_string_lossy().into_owned(),
+            archive.to_string_lossy().into_owned(),
         ))
         .unwrap_err();
     assert!(

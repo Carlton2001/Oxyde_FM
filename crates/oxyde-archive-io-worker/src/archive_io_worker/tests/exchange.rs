@@ -57,6 +57,21 @@ fn a_paused_request_is_confirmed_once_and_answered_after_resume() {
 }
 
 #[test]
+fn a_request_may_wait_several_times() {
+    let resume = || Frame::new(Message::Resume { turbo: false });
+    let input = replies(&[
+        ack(true, false),
+        resume(),
+        ack(true, false),
+        resume(),
+        ack(false, false),
+    ]);
+    let (reply, _, sent) = exchanged(chunk(), &input);
+    assert_eq!(reply.unwrap(), ack(false, false));
+    assert_eq!(sent, [chunk().message, Message::Paused, Message::Paused]);
+}
+
+#[test]
 fn a_paused_checkpoint_is_answered_by_resume_alone() {
     let input = replies(&[
         ack(true, false),
@@ -95,10 +110,10 @@ fn a_pause_answered_out_of_order_or_with_data_is_refused() {
     assert!(Wire::new(SESSION)
         .write(&mut Vec::new(), &resume(vec![1]))
         .is_err());
-    // A second pause is no answer to the request: the codecs accept only theirs.
+    // A second pause is never the answer to the request: only its own Resume brings one.
     let input = replies(&[ack(true, false), resume(Vec::new()), ack(true, false)]);
     let (reply, ..) = exchanged(chunk(), &input);
-    assert_eq!(reply.unwrap(), ack(true, false));
+    assert!(reply.is_err());
 }
 
 #[test]

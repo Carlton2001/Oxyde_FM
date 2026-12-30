@@ -501,7 +501,7 @@ impl SourceWalk {
         })
     }
     /// Reads again the item `unread` names.
-    pub(super) fn again(&mut self) {
+    pub fn again(&mut self) {
         match self.unread.take() {
             Some(Unread::Listing(folder)) => self.pending = Some(folder),
             Some(Unread::Child(path, parent)) => {
@@ -517,7 +517,7 @@ impl SourceWalk {
             None => {}
         }
     }
-    pub(super) fn skip_current_dir(&mut self) {
+    pub fn skip_current_dir(&mut self) {
         self.pending = None;
     }
     pub fn bound_pending(&mut self, remaining: usize, limit: usize) {

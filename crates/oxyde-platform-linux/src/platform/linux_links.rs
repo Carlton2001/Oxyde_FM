@@ -8,6 +8,7 @@ use std::{
     io,
     os::{fd::AsFd, unix::ffi::OsStrExt},
     path::Path,
+    time::SystemTime,
 };
 
 fn leaf(path: &Path) -> io::Result<&OsStr> {
@@ -26,7 +27,7 @@ pub(super) fn target(link: &File) -> io::Result<LinkTarget> {
     Ok(LinkTarget::new(target.into_bytes(), 0))
 }
 
-fn make(parent: &File, name: impl rustix::path::Arg, target: &LinkTarget) -> io::Result<()> {
+fn make(parent: &File, name: &OsStr, target: &LinkTarget) -> io::Result<()> {
     rustix::fs::symlinkat(OsStr::from_bytes(target.data()), parent, name).map_err(|error| {
         match error {
             // FAT and exFAT, then the servers that know no link.
@@ -34,9 +35,47 @@ fn make(parent: &File, name: impl rustix::path::Arg, target: &LinkTarget) -> io:
                 io::ErrorKind::Unsupported,
                 crate::models::error::LINKS_NOT_HELD,
             ),
-            _ => error.into(),
+            _ => io::Error::from(error),
         }
-    })
+    })?;
+    if let Some(modified) = target.modified() {
+        // The link leads where it should all the same.
+        if let Err(error) = date(parent, name, modified) {
+            log::debug!("Date of the link {} not kept: {error}", name.display());
+        }
+    }
+    Ok(())
+}
+
+/// Dates the link itself.
+fn date(parent: &File, name: &OsStr, modified: SystemTime) -> io::Result<()> {
+    use rustix::fs::{Timespec, Timestamps, UTIME_OMIT};
+    let time = |time: SystemTime| -> Option<Timespec> {
+        let (since, before) = match time.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(since) => (since, false),
+            Err(error) => (error.duration(), true),
+        };
+        let seconds = i64::try_from(since.as_secs()).ok()?;
+        let nanos = i64::from(since.subsec_nanos());
+        let (tv_sec, nanos) = match (before, nanos) {
+            (false, nanos) => (seconds, nanos),
+            (true, 0) => (-seconds, 0),
+            (true, nanos) => (-seconds - 1, 1_000_000_000 - nanos),
+        };
+        Some(Timespec {
+            tv_sec,
+            tv_nsec: nanos as _,
+        })
+    };
+    let times = Timestamps {
+        last_access: Timespec {
+            tv_sec: 0,
+            tv_nsec: UTIME_OMIT,
+        },
+        last_modification: time(modified).ok_or(io::ErrorKind::InvalidInput)?,
+    };
+    rustix::fs::utimensat(parent, name, &times, AtFlags::SYMLINK_NOFOLLOW)?;
+    Ok(())
 }
 
 /// Opens the link itself in its held parent, never its target.
@@ -86,7 +125,7 @@ pub(super) fn create(
     let name = leaf(path)?;
     if replace {
         let staged = staging_name();
-        make(parent, &staged, target)?;
+        make(parent, OsStr::new(&staged), target)?;
         if let Err(error) = rustix::fs::renameat(parent, &staged, parent, name) {
             let _ = rustix::fs::unlinkat(parent, &staged, AtFlags::empty());
             return Err(error.into());

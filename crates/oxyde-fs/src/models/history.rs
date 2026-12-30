@@ -28,7 +28,7 @@ fn cleanup_metadata_backups(transaction: &Transaction) {
         let result = match (identity, hash) {
             (Some(identity), Some(hash)) => {
                 crate::systems::file_copy::remove_verified_output_identity(
-                    std::path::Path::new(backup),
+                    &crate::utils::path_text::decode(backup),
                     hash,
                     Some(identity),
                 )

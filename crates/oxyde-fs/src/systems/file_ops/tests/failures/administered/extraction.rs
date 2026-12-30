@@ -139,13 +139,40 @@ fn an_extraction_stopped_midway_leaves_nothing() {
             let folder = files.closed.folder();
             FileOperationManager::bring_extracted(&operation, &item, &folder, Default::default())
         };
-        let (brought, asked) = answering(&operation, work, |_| Some(AGREES));
+        let (brought, asked) = answering(&operation, work, |item| {
+            item.administrator.then_some(AGREES)
+        });
         brought.unwrap_err();
-        // An archive is extracted whole: no file is asked about.
-        assert_eq!(asked.len(), 1);
+        // The file that failed was asked about in its turn, and the user stopped there.
+        assert_eq!(asked.len(), if cancels { 1 } else { 2 });
         assert_eq!(files.closed.names(), ["kept"], "cancelled: {cancels}");
         assert!(operation.lock().unwrap().created_files.is_empty());
     }
+}
+
+/// A file that cannot be brought is left out, named as its archive does.
+#[test]
+fn a_file_that_cannot_be_brought_is_left_out() {
+    let files = album();
+    let side = Side::new(&files.closed).with(|path| path.ends_with("second").then(refused));
+    let system = System::new(&files.closed, [Ok(Arc::new(side))]);
+    let (brought, asked, operation) = extract(&files, "album", &system, |item| {
+        if item.administrator {
+            return Some(AGREES);
+        }
+        assert!(item.retry && item.others);
+        Some(FailureAnswer::Skip)
+    });
+    assert_eq!(brought.unwrap(), files.there("album"));
+    assert_eq!(asked.len(), 2);
+    let error = operation.without_left_out().unwrap_err();
+    let left = FilesNotGiven::from_message(&error).unwrap();
+    assert!(left.skipped && left.names.len() == 1, "{left:?}");
+    assert_eq!(Path::new(&left.names[0]), Path::new("album/below/second"));
+    let source = &operation.left_out.files[0].0;
+    assert!(source.ends_with(Path::new(ARCHIVE).join("below/second")));
+    assert!(files.there("album/first").is_file());
+    assert!(!files.there("album/below/second").exists());
 }
 
 /// What is decoded stays: the user makes some room, and the copy goes on.
@@ -301,7 +328,8 @@ fn take(files: &Files, names: &[&str], system: &Arc<System>) -> Run {
     run(operation, |item| {
         // Known by its place in the archive.
         assert!(item.source.to_string_lossy().contains(ARCHIVE));
-        assert!(item.administrator && !item.others);
+        assert!(item.administrator);
+        assert_eq!(item.others, names.len() > 1);
         Some(AGREES)
     })
 }

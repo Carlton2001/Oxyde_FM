@@ -80,8 +80,10 @@ fn convert(source: &[std::path::PathBuf]) -> Vec<String> {
     source
         .iter()
         .map(|path| {
-            let path_string = path.to_str()?;
-            (path.is_absolute() && !path_string.contains('\0')).then(|| path_string.to_owned())
+            use oxyde_core::utils::path_text::{encode, is_encoded};
+            // Only `encode` may write the NUL of a name that is not valid Unicode.
+            let whole = path.is_absolute() && !is_encoded(&path.to_string_lossy());
+            whole.then(|| encode(path))
         })
         .collect::<Option<Vec<_>>>()
         .unwrap_or_default()

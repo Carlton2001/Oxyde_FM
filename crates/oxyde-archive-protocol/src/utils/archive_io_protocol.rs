@@ -1,4 +1,5 @@
 //! Versioned archive broker frames. Only session-local resource IDs cross the wire.
+pub use super::archive_extras::Extras;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -22,6 +23,26 @@ pub struct Control {
     pub cancelled: bool,
     pub paused: bool,
     pub turbo: bool,
+}
+
+/// The user decides about a frame whose handler answers `held`.
+#[derive(Debug)]
+struct Held;
+impl std::fmt::Display for Held {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Waiting for an answer")
+    }
+}
+impl std::error::Error for Held {}
+
+/// What a handler answers while the user decides about its frame, which it keeps: the worker
+/// waits as during a pause, for as long as `Control` asks for one, and the handler is then given
+/// `Message::Resume`, for the answer to its frame.
+pub fn held() -> io::Error {
+    io::Error::new(io::ErrorKind::WouldBlock, Held)
+}
+pub fn is_held(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|error| error.is::<Held>())
 }
 
 pub fn invalid() -> io::Error {
@@ -114,10 +135,20 @@ pub enum Operation {
         /// Sends the manifest only: a RAR set is listed by the broker, which reads every volume.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         manifest_only: bool,
-        /// The archive is to be rebuilt: a name that a ZIP gives twice, of which its reader
-        /// keeps the last member only, is announced twice, for the parent to refuse.
+        /// The archive is to be rebuilt: a name that a ZIP or a 7z gives twice, of which the
+        /// last member only is sent otherwise, is announced twice, for the parent to refuse.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         repeats: bool,
+        /// A TAR gives some name twice: it is read once more beforehand, and the last member of
+        /// each name is sent alone.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        last_names: bool,
+        /// A member of a ZIP whose data is damaged is told, and the next ones are sent.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skips: bool,
+        /// With what the archive says that Oxyde does not use, for it to be rebuilt with.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        extras: bool,
         limits: Limits,
     },
     Encode {
@@ -131,6 +162,13 @@ pub enum Operation {
         /// Encrypts a ZIP (AES-256) or a 7z (AES-256, header included); never logged.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         password: Option<super::archive_password::ArchiveSecret>,
+        /// Of the archive, a ZIP.
+        #[serde(
+            default,
+            skip_serializing_if = "Vec::is_empty",
+            with = "super::archive_extras::hexadecimal"
+        )]
+        comment: Vec<u8>,
         limits: Limits,
     },
 }
@@ -220,6 +258,8 @@ pub struct Entry {
     pub accessed: Option<Timestamp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub special: Option<Special>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extras: Option<Box<Extras>>,
 }
 
 impl Entry {
@@ -245,6 +285,9 @@ impl Entry {
                 .any(|t| t.nanos >= 1_000_000_000)
         {
             return Err(invalid());
+        }
+        if let Some(extras) = &self.extras {
+            extras.validate()?;
         }
         Ok(())
     }
@@ -304,6 +347,16 @@ pub enum Message {
     Entry {
         entry: Entry,
     },
+    /// The answer to `Source` for a member the new archive goes without.
+    Absent {
+        id: u64,
+    },
+    /// The data of this member is damaged: `End` does not come for it.
+    Damaged {
+        id: u64,
+    },
+    /// That of the ZIP, its bytes as data. Only for a parent that asked for `extras`.
+    Comment,
     ManifestEnd,
     Begin {
         id: u64,
@@ -339,9 +392,12 @@ impl Message {
     fn validate(&self, bytes: usize) -> io::Result<()> {
         let has_data = matches!(
             self,
-            Self::Bytes { .. } | Self::Write { .. } | Self::Chunk { .. }
+            Self::Bytes { .. } | Self::Write { .. } | Self::Chunk { .. } | Self::Comment
         );
         if bytes > MAX_BLOCK || (!has_data && bytes != 0) {
+            return Err(invalid());
+        }
+        if *self == Self::Comment && bytes > super::archive_extras::MAX_ARCHIVE_COMMENT {
             return Err(invalid());
         }
         match self {
@@ -355,6 +411,9 @@ impl Message {
                         volumes,
                         manifest_only,
                         repeats,
+                        last_names,
+                        skips,
+                        extras,
                         limits,
                         ..
                     } => {
@@ -362,7 +421,15 @@ impl Message {
                             || volumes.len() >= MAX_VOLUMES
                             || volumes.contains(&0)
                             || (*manifest_only && selected.is_some())
-                            || (*repeats && (*format != Format::Zip || selected.is_some()))
+                            || (*repeats
+                                && (!matches!(format, Format::Zip | Format::SevenZip)
+                                    || selected.is_some()))
+                            || (*last_names && !format.is_tar())
+                            || (*skips && (*format != Format::Zip || selected.is_some()))
+                            || (*extras
+                                && (!(matches!(format, Format::Zip | Format::SevenZip)
+                                    || format.is_tar())
+                                    || selected.is_some()))
                         {
                             return Err(invalid());
                         }
@@ -391,9 +458,15 @@ impl Message {
                         output_limit,
                         memory,
                         password,
+                        comment,
                         limits,
                         ..
                     } => {
+                        if comment.len() > super::archive_extras::MAX_ARCHIVE_COMMENT
+                            || (!comment.is_empty() && *format != Format::Zip)
+                        {
+                            return Err(invalid());
+                        }
                         if !(MIN_ENCODE_MEMORY..=MAX_ENCODE_MEMORY).contains(memory) {
                             return Err(invalid());
                         }
@@ -658,6 +731,7 @@ mod tests {
             accessed: None,
             special: None,
             mode: 0o644,
+            extras: None,
         };
         for name in ["../escape", "C:escape", "a:b", "CON", "", "a/../b"] {
             // Windows naming rules only apply on Windows.

@@ -6,7 +6,7 @@
 //! holds, both ways open it, read it and refuse it with the same code, and a refusal is
 //! reported when its turn comes: the parent cannot tell them apart.
 use super::*;
-use crate::utils::member_attributes;
+use crate::models::error::ArchiveLimitFailure;
 use std::{
     collections::VecDeque,
     io::SeekFrom,
@@ -48,11 +48,22 @@ pub(super) fn read_archive(source: Box<dyn Source>) -> io::Result<Archive> {
     ZipArchive::new(source).map_err(io::Error::other)
 }
 /// What the manifest says of a member.
-pub(super) fn described(archive: &mut Archive, index: usize) -> io::Result<Entry> {
-    meta(
-        index,
-        &archive.by_index_raw(index).map_err(io::Error::other)?,
-    )
+/// `extras`: how much of them may still be told.
+pub(super) fn described(
+    archive: &mut Archive,
+    index: usize,
+    extras: &mut usize,
+) -> io::Result<Entry> {
+    let entry = archive.by_index_raw(index).map_err(io::Error::other)?;
+    let mut meta = meta(index, &entry)?;
+    if *extras != 0 {
+        let usual = member_attributes::usual(entry.is_dir());
+        // Many programs write UTF-8 without the flag that tells it, needless for the name.
+        let comment = std::str::from_utf8(entry.comment_raw()).unwrap_or(entry.comment());
+        let told = Extras::of_windows(entry.external_attributes(), usual, comment);
+        meta.extras = told.told(extras);
+    }
+    Ok(meta)
 }
 
 /// The first member of `members`, those of `archive`, whose name its directory gives again:
@@ -121,6 +132,7 @@ pub(super) fn send<T: Exchange>(
     connection: &Connection<T>,
     archive: &mut Archive,
     selection: Option<usize>,
+    skips: bool,
     password: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -130,13 +142,14 @@ pub(super) fn send<T: Exchange>(
         budget,
         checkpoint,
     };
-    send_members(&parent, archive, selection, password, budget)
+    send_members(&parent, archive, selection, skips, password, budget)
 }
 
 fn send_members(
     parent: &dyn Parent,
     archive: &mut Archive,
     selection: Option<usize>,
+    skips: bool,
     password: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
 ) -> Result<(), CommandError> {
@@ -144,6 +157,7 @@ fn send_members(
         parent,
         budget,
         password_proven: false,
+        skips,
         checked: Instant::now(),
     };
     if let Some(index) = selection {
@@ -182,6 +196,21 @@ enum Refusal {
     Content(io::Error),
 }
 
+impl Refusal {
+    /// Whether the stored data is at fault, and not a limit or a method unknown here.
+    fn is_damage(&self) -> bool {
+        match self {
+            Self::Open(error) => matches!(error, ZipError::InvalidArchive(_)),
+            Self::Content(error) => {
+                !matches!(
+                    error.kind(),
+                    io::ErrorKind::Interrupted | io::ErrorKind::TimedOut
+                ) && ArchiveLimitFailure::from_message(&error.to_string()).is_none()
+            }
+        }
+    }
+}
+
 fn open<'a>(
     archive: &'a mut Archive,
     index: usize,
@@ -200,6 +229,8 @@ struct Output<'a> {
     budget: &'a ArchiveBudget,
     /// Set once a member decoded with the password: a later checksum error is damage.
     password_proven: bool,
+    /// A member whose data is damaged is told, and the next ones are sent.
+    skips: bool,
     checked: Instant,
 }
 impl Output<'_> {
@@ -219,7 +250,7 @@ impl Output<'_> {
                 .copy(&meta, &mut entry)
                 .map_err(Refusal::Content)
         });
-        self.settle(encrypted, sent)
+        self.settle(index as u64, encrypted, sent)
     }
     fn send(
         &mut self,
@@ -230,7 +261,7 @@ impl Output<'_> {
             self.send_content(&member.meta, &content)
                 .map_err(Refusal::Content)
         });
-        self.settle(member.encrypted, sent)
+        self.settle(member.meta.id, member.encrypted, sent)
     }
     /// Each frame is a rendezvous where the parent cancels, pauses and checks its deadline.
     fn send_content(&mut self, meta: &Entry, content: &[u8]) -> io::Result<()> {
@@ -254,8 +285,20 @@ impl Output<'_> {
         self.checked = Instant::now();
         Ok(())
     }
-    fn settle(&mut self, encrypted: bool, sent: Result<(), Refusal>) -> Result<(), CommandError> {
+    fn settle(
+        &mut self,
+        id: u64,
+        encrypted: bool,
+        sent: Result<(), Refusal>,
+    ) -> Result<(), CommandError> {
+        // Until a member decoded with the password, it may be the one at fault.
+        let skips = self.skips && (!encrypted || self.password_proven);
         match sent {
+            Err(refusal) if skips && refusal.is_damage() => {
+                // The data is at fault, unless the conversation is, which this then tells.
+                self.budget.check_time()?;
+                Ok(self.parent.notify(Frame::new(Message::Damaged { id }))?)
+            }
             Ok(()) => {
                 self.password_proven |= encrypted;
                 Ok(())

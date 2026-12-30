@@ -1,5 +1,12 @@
 use super::*;
 
+fn check_conflicts_real(
+    paths: Vec<String>,
+    target: String,
+) -> Result<Vec<ConflictEntry>, CommandError> {
+    super::check_conflicts_real(paths, target, &|| Ok(()))
+}
+
 #[test]
 fn conflict_preparation_rechecks_changed_targets_and_keeps_file_directory_totals() {
     let root = tempfile::tempdir().unwrap();

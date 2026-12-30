@@ -9,6 +9,7 @@ fn timing() -> Timing {
         output_limit: 1024,
         memory: crate::utils::archive_io_protocol::encode_memory(Format::Zip),
         password: None,
+        comment: Vec::new(),
         limits: Limits {
             entries: 1,
             bytes: 1024,

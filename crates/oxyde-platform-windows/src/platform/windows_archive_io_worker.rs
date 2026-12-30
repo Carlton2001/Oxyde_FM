@@ -5,7 +5,9 @@ use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceC
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
 #[cfg(test)]
 use crate::utils::archive_io_protocol::FailureKind;
-use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
+use crate::utils::archive_io_protocol::{
+    invalid, is_held, Control, Frame, Message, Operation, Wire,
+};
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::path::Path;
@@ -87,6 +89,13 @@ fn admission(
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+/// Asks the worker to wait, then to go on.
+fn hold(turbo: bool) -> Frame {
+    Frame::new(Message::Ack { pause: true, turbo })
+}
+fn resume(turbo: bool) -> Frame {
+    Frame::new(Message::Resume { turbo })
+}
 fn deadline(operation: &Operation) -> Duration {
     Duration::from_secs(match operation {
         Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => limits.seconds,
@@ -107,7 +116,7 @@ pub(super) fn run(
         controls,
         &mut |frame| {
             let result = handler(frame);
-            parent_failed |= result.is_err();
+            parent_failed |= result.as_ref().is_err_and(|error| !is_held(error));
             result
         },
         deadline(&operation),
@@ -242,17 +251,20 @@ pub(super) fn supervise(
                 paused_time += at.elapsed();
             }
             let mut packet = Vec::new();
-            wire.write(
-                &mut packet,
-                &Frame::new(Message::Resume {
-                    turbo: control.turbo,
-                }),
-            )?;
+            wire.write(&mut packet, &resume(control.turbo))?;
             if frame.message != Message::Checkpoint {
                 let finished = frame.message == Message::Finished;
-                wire.write(&mut packet, &timing.handle(frame, handler)?)?;
-                // The parent's own last step is not the worker's delay.
-                terminal_at = finished.then(Instant::now);
+                match timing.handle(frame, handler) {
+                    Err(error) if is_held(&error) => {
+                        wire.write(&mut packet, &hold(control.turbo))?;
+                        deferred = Some((resume(control.turbo), false));
+                    }
+                    reply => {
+                        wire.write(&mut packet, &reply?)?;
+                        // The parent's own last step is not the worker's delay.
+                        terminal_at = finished.then(Instant::now);
+                    }
+                }
             }
             pending_output = Some(packet);
             continue;
@@ -286,13 +298,7 @@ pub(super) fn supervise(
                     return Err(checked_failure(&frame, &operation));
                 }
                 if control.paused {
-                    wire.write(
-                        &mut packet,
-                        &Frame::new(Message::Ack {
-                            pause: true,
-                            turbo: control.turbo,
-                        }),
-                    )?;
+                    wire.write(&mut packet, &hold(control.turbo))?;
                     deferred = Some((frame, false));
                 } else if frame.message == Message::Checkpoint {
                     wire.write(
@@ -304,8 +310,17 @@ pub(super) fn supervise(
                     )?;
                 } else {
                     let finished = frame.message == Message::Finished;
-                    wire.write(&mut packet, &timing.handle(frame, handler)?)?;
-                    terminal_at = finished.then(Instant::now);
+                    match timing.handle(frame, handler) {
+                        Err(error) if is_held(&error) => {
+                            wire.write(&mut packet, &hold(control.turbo))?;
+                            // The handler keeps the frame until then.
+                            deferred = Some((resume(control.turbo), false));
+                        }
+                        reply => {
+                            wire.write(&mut packet, &reply?)?;
+                            terminal_at = finished.then(Instant::now);
+                        }
+                    }
                 }
             }
             if !packet.is_empty() {
@@ -395,6 +410,7 @@ mod tests {
             output_limit: 100,
             memory: crate::utils::archive_io_protocol::MIN_ENCODE_MEMORY,
             password: None,
+            comment: Vec::new(),
             limits,
         }
     }
@@ -481,7 +497,10 @@ mod tests {
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: crate::utils::archive_io_protocol::Limits {
                 entries: 1,
                 bytes: 1,

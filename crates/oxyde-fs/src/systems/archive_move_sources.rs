@@ -57,12 +57,16 @@ impl MovedLink {
     fn remove(
         &mut self,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        published: &mut Published<'_>,
     ) -> io::Result<FileIdentity> {
         checkpoint()?;
         self.verify()?;
+        if !published()? {
+            return Err(io::Error::other(MOVED_COPY_GONE));
+        }
         match &mut self.source {
             LinkSource::Held(file) => {
-                let identity = platform().file_identity(file.file())?;
+                let identity = platform().file_identity(file.held()?)?;
                 file.remove_verified(checkpoint)?;
                 Ok(identity)
             }
@@ -75,10 +79,31 @@ impl MovedLink {
     }
 }
 
+/// Told of a source that cannot be removed and of its destination: whether to try again.
+type Refused<'a> = dyn FnMut(&Path, &Path, io::Error) -> io::Result<bool> + 'a;
+
+/// Whether the archive that took the copies is still the one published.
+type Published<'a> = dyn FnMut() -> io::Result<bool> + 'a;
+
+/// What a move left at its destination once its source is gone.
+struct Moved {
+    destination: PathBuf,
+    file: File,
+    _parents: Option<super::path_parents::HeldParents>,
+    _handles: [KeptHandle; 2],
+}
+
+fn unremoved(source: &Path, error: io::Error) -> io::Error {
+    let message = format!("Copied destination, but cannot remove source {source:?}: {error}");
+    io::Error::new(error.kind(), message)
+}
+
 #[derive(Default)]
 pub struct ArchiveMoveSources {
     entries: Vec<Entry>,
     links: Vec<MovedLink>,
+    /// Out of the views, whose archives are still to be written without them.
+    moved: Vec<Moved>,
     verified: bool,
     directories: SourceDirectories,
     destination: Option<Arc<DestinationTree>>,
@@ -157,14 +182,20 @@ impl ArchiveMoveSources {
     pub fn retained_outputs(
         &self,
     ) -> io::Result<std::collections::HashMap<PathBuf, &std::fs::File>> {
-        self.entries
-            .iter()
-            .map(|entry| {
-                Ok((
-                    entry.output._parents.resolved_path(&entry.destination)?,
-                    &entry.output.file,
-                ))
-            })
+        let kept = self.entries.iter().map(|entry| {
+            (
+                &entry.output._parents,
+                &entry.destination,
+                &entry.output.file,
+            )
+        });
+        // Those whose source is gone too: nobody else opens them.
+        let moved = self.moved.iter().filter_map(|moved| {
+            let parents = moved._parents.as_ref()?;
+            Some((parents, &moved.destination, &moved.file))
+        });
+        kept.chain(moved)
+            .map(|(parents, path, file)| Ok((parents.resolved_path(path)?, file)))
             .collect()
     }
     pub fn verify_all(&mut self, checkpoint: &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> {
@@ -185,17 +216,49 @@ impl ArchiveMoveSources {
         Ok(())
     }
 
+    /// Checks what was moved out of the views, right before their archives lose it for good.
+    pub fn moved_out(&self) -> io::Result<()> {
+        for moved in &self.moved {
+            if !platform().leads_to(&moved.destination, &moved.file)? {
+                let gone = format!("{MOVED_COPY_GONE}: {:?}", moved.destination);
+                return Err(io::Error::other(gone));
+            }
+        }
+        Ok(())
+    }
+
+    /// Each source and its copy are checked again before its removal, and so is `published`:
+    /// a question may have lasted. `refused` tells whether a source that cannot be removed,
+    /// with its destination, is tried again: it stays otherwise.
     pub fn remove_matching(
         &mut self,
         matches: &dyn Fn(&Path) -> bool,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        published: &mut Published<'_>,
+        refused: &mut Refused<'_>,
     ) -> io::Result<()> {
-        self.remove_matching_observed(matches, checkpoint, &mut |_, _| Ok(()))
+        let removed = &mut |_: &Path, _| Ok(());
+        self.remove_entries(matches, checkpoint, published, refused, removed)?;
+        self.moved.clear();
+        Ok(())
     }
     pub fn remove_matching_observed(
         &mut self,
         matches: &dyn Fn(&Path) -> bool,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        removed: &mut dyn FnMut(&Path, crate::platform::FileIdentity) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let (published, stops) = (&mut || Ok(true), &mut |_: &Path, _: &Path, error| {
+            Err(error)
+        });
+        self.remove_entries(matches, checkpoint, published, stops, removed)
+    }
+    fn remove_entries(
+        &mut self,
+        matches: &dyn Fn(&Path) -> bool,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        published: &mut Published<'_>,
+        refused: &mut Refused<'_>,
         removed: &mut dyn FnMut(&Path, crate::platform::FileIdentity) -> io::Result<()>,
     ) -> io::Result<()> {
         if !self.verified {
@@ -210,33 +273,73 @@ impl ArchiveMoveSources {
                 continue;
             }
             let identity = crate::platform::platform().file_identity(entry.source.file())?;
-            entry.source.remove_verified(checkpoint).map_err(|error| {
-                io::Error::new(
-                    error.kind(),
-                    format!(
-                        "Copied destination, but cannot remove source {:?}: {error}",
-                        entry.path
-                    ),
-                )
-            })?;
+            let gone = loop {
+                let output = &entry.output;
+                match entry.source.remove_published(output, checkpoint, published) {
+                    Ok(()) => break true,
+                    Err(error) => {
+                        let error = unremoved(&entry.path, error);
+                        if !refused(&entry.path, &entry.destination, error)? {
+                            break false;
+                        }
+                    }
+                }
+            };
             drop(entry.source);
+            if !gone {
+                continue;
+            }
             removed(&entry.path, identity)?;
-            // Keep the output alive until native source removal has completed.
-            drop(entry.output);
+            // Kept until the archive it left is written without it.
+            let CopiedFile {
+                file,
+                path,
+                _parents,
+                ..
+            } = entry.output;
+            self.moved.push(Moved {
+                destination: path,
+                file,
+                _parents: Some(_parents),
+                _handles: entry._handles,
+            });
         }
         for mut link in std::mem::take(&mut self.links) {
             if !matches(&link.path) {
                 self.links.push(link);
                 continue;
             }
-            let identity = link.remove(checkpoint).map_err(|error| {
-                let source = &link.path;
-                let message = format!("Copied destination, but cannot remove {source:?}: {error}");
-                io::Error::new(error.kind(), message)
-            })?;
-            let MovedLink { path, source, .. } = link;
+            let identity = loop {
+                match link.remove(checkpoint, published) {
+                    Ok(identity) => break Some(identity),
+                    Err(error) => {
+                        let error = unremoved(&link.path, error);
+                        if !refused(&link.path, &link.destination, error)? {
+                            break None;
+                        }
+                    }
+                }
+            };
+            let Some(identity) = identity else {
+                continue;
+            };
+            let MovedLink {
+                path,
+                source,
+                destination,
+                created,
+                _handles,
+            } = link;
             drop(source);
             removed(&path, identity)?;
+            if let Some((file, _)) = created {
+                self.moved.push(Moved {
+                    destination,
+                    file,
+                    _parents: None,
+                    _handles,
+                });
+            }
         }
         Ok(())
     }
@@ -246,6 +349,14 @@ impl ArchiveMoveSources {
 mod tests {
     use super::*;
     use std::fs;
+
+    fn stop(_: &Path, _: &Path, error: io::Error) -> io::Result<bool> {
+        Err(error)
+    }
+
+    fn there() -> io::Result<bool> {
+        Ok(true)
+    }
 
     fn record(moves: &mut ArchiveMoveSources, source: &Path, destination: &Path) {
         let room = super::super::kept_handles::HandleRoom::default();
@@ -308,10 +419,15 @@ mod tests {
         record(&mut moves, &link.join("file"), &output);
         moves.verify_all(&mut || Ok(())).unwrap();
         moves
-            .remove_matching(&|_| true, &mut || {
-                retarget.apply();
-                Ok(())
-            })
+            .remove_matching(
+                &|_| true,
+                &mut || {
+                    retarget.apply();
+                    Ok(())
+                },
+                &mut there,
+                &mut stop,
+            )
             .unwrap();
         assert_eq!(fs::read(outside.join("file")).unwrap(), b"foreign witness");
         assert!(!chosen.join("file").exists());
@@ -335,10 +451,12 @@ mod tests {
         moves.entries[1].output.content = crate::models::content::CopiedContent::Hash(
             blake3::hash(b"different").to_hex().to_string(),
         );
-        assert!(moves.remove_matching(&|_| true, &mut || Ok(())).is_err());
+        assert!(moves
+            .remove_matching(&|_| true, &mut || Ok(()), &mut there, &mut stop)
+            .is_err());
         assert!(moves.verify_all(&mut || Ok(())).is_err());
         assert!(moves
-            .remove_matching(&|path| path == first, &mut || Ok(()))
+            .remove_matching(&|path| path == first, &mut || Ok(()), &mut there, &mut stop)
             .is_err());
         drop(moves);
         assert_eq!(fs::read(first).unwrap(), b"first");
@@ -355,9 +473,12 @@ mod tests {
         record(&mut moves, &source, &output);
         moves.verify_all(&mut || Ok(())).unwrap();
         let error = moves
-            .remove_matching(&|_| true, &mut || {
-                Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled"))
-            })
+            .remove_matching(
+                &|_| true,
+                &mut || Err(io::Error::new(io::ErrorKind::Interrupted, "cancelled")),
+                &mut there,
+                &mut stop,
+            )
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::Interrupted);
         drop(moves);
@@ -378,13 +499,18 @@ mod tests {
         record(&mut moves, &real, &root.path().join("real-output"));
         moves.verify_all(&mut || Ok(())).unwrap();
         moves
-            .remove_matching(&|path| path == staged, &mut || Ok(()))
+            .remove_matching(
+                &|path| path == staged,
+                &mut || Ok(()),
+                &mut there,
+                &mut stop,
+            )
             .unwrap();
         assert!(!staged.exists());
         assert!(real.is_file());
         assert!(fs::remove_file(&real).is_err());
         moves
-            .remove_matching(&|path| path == real, &mut || Ok(()))
+            .remove_matching(&|path| path == real, &mut || Ok(()), &mut there, &mut stop)
             .unwrap();
         assert!(!real.exists());
         assert_eq!(

@@ -32,7 +32,7 @@ struct Spec {
     elapsed: Duration,
     previous: Instant,
     cancel: Arc<AtomicBool>,
-    pause: Arc<AtomicBool>,
+    pauses: Vec<Arc<AtomicBool>>,
 }
 struct State {
     done: AtomicBool,
@@ -141,7 +141,11 @@ fn create(remaining: Duration, cancel: &AtomicBool) -> io::Result<Arc<Monitor>> 
                     .unwrap_or_else(|error| error.into_inner());
                 let mut stop = false;
                 for spec in &mut *scopes {
-                    if !spec.pause.load(Ordering::Acquire) {
+                    if !spec
+                        .pauses
+                        .iter()
+                        .any(|pause| pause.load(Ordering::Acquire))
+                    {
                         spec.elapsed = spec
                             .elapsed
                             .saturating_add(now.duration_since(spec.previous));
@@ -172,7 +176,7 @@ fn create(remaining: Duration, cancel: &AtomicBool) -> io::Result<Arc<Monitor>> 
 pub(super) fn watch(
     remaining: Duration,
     cancel: Arc<AtomicBool>,
-    pause: Arc<AtomicBool>,
+    pauses: Vec<Arc<AtomicBool>>,
 ) -> io::Result<super::IoCancellationGuard> {
     let monitor = match CURRENT.with(|current| current.borrow().upgrade()) {
         Some(monitor) => monitor,
@@ -201,7 +205,7 @@ pub(super) fn watch(
             elapsed: Duration::ZERO,
             previous: Instant::now(),
             cancel,
-            pause,
+            pauses,
         });
     }
     Ok(super::IoCancellationGuard::new(Scope { monitor, id }))

@@ -21,6 +21,7 @@ fn an_encoder_gets_what_its_operation_grants_and_a_decoder_never_more_than_one_g
                 output_limit: 2048,
                 memory,
                 password: None,
+                comment: Vec::new(),
                 limits,
             };
             assert_eq!(worker_memory(&encode) as u64, memory);
@@ -35,7 +36,10 @@ fn an_encoder_gets_what_its_operation_grants_and_a_decoder_never_more_than_one_g
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits,
         };
         assert_eq!(worker_memory(&sized(decode.clone())), MEMORY_BYTES);

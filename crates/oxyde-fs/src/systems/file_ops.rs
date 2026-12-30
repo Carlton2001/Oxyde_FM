@@ -12,6 +12,8 @@ use crate::platform::{follow_turbo_priority, RestoreNormalPriority, ThreadPriori
 
 mod agreement;
 pub mod archives;
+mod asking;
+mod checking;
 mod copy;
 mod decisions;
 mod delete;
@@ -29,6 +31,8 @@ mod scheduler;
 mod space;
 mod summaries;
 pub use crate::systems::copy_stages::CopyStage;
+pub use asking::{Asking, FailedMember};
+pub(crate) use checking::leaves_folders;
 pub use copy::with_copy_workers_for_benchmark;
 pub use questions::{FailedItem, FailedStep, FailureAnswer};
 pub(crate) use space::room_to_move;
@@ -131,6 +135,8 @@ pub struct FileOperation {
     /// Where what goes in a private folder is then copied.
     brought_into: Option<PathBuf>,
     archive_publication_finished: bool,
+    /// The archives found to give a name twice, which are decoded again.
+    archives_repeating_names: Vec<PathBuf>,
     /// The links that the views of a transfer hold.
     archive_links: Option<Arc<dyn archives::ArchiveViewLinks>>,
     /// The folders that a transfer brings into a view, or that take items there, with their
@@ -177,6 +183,8 @@ pub struct FileOperation {
     pub turbo_flag: Arc<AtomicBool>,
     resume_requested: bool,
     execution_started: bool,
+    /// Only looks for its conflicts: no scheduler resumes it.
+    checking: bool,
     /// Asks about the items that fail, when somebody answers.
     questions: Arc<questions::Questions>,
     /// The administrator it acts as where the user may not write, once they agreed.
@@ -261,6 +269,7 @@ impl FileOperation {
             extracted_modes: Default::default(),
             brought_into: None,
             archive_publication_finished: self.archive_publication_finished,
+            archives_repeating_names: Vec::new(),
             archive_links: None,
             view_folders: Vec::new(),
             folder_names: None,
@@ -294,6 +303,7 @@ impl FileOperation {
             turbo_flag: self.turbo_flag.clone(),
             resume_requested: self.resume_requested,
             execution_started: self.execution_started,
+            checking: self.checking,
             questions: self.questions.clone(),
             agreement: self.agreement.clone(),
             left_out: Default::default(),
@@ -313,6 +323,13 @@ impl FileOperation {
         destination: Option<PathBuf>,
         resolutions: Option<HashMap<String, ConflictAction>>,
     ) -> Self {
+        // The interface gives the text of names that are not valid Unicode.
+        let decoded = |path: PathBuf| match crate::utils::path_text::decoded(&path) {
+            std::borrow::Cow::Owned(decoded) => decoded,
+            std::borrow::Cow::Borrowed(_) => path,
+        };
+        let sources: Vec<_> = sources.into_iter().map(decoded).collect();
+        let destination = destination.map(decoded);
         Self {
             item_progress: sources
                 .iter()
@@ -357,6 +374,7 @@ impl FileOperation {
             extracted_modes: Default::default(),
             brought_into: None,
             archive_publication_finished: false,
+            archives_repeating_names: Vec::new(),
             archive_links: None,
             view_folders: Vec::new(),
             folder_names: None,
@@ -390,6 +408,7 @@ impl FileOperation {
             turbo_flag: Arc::new(AtomicBool::new(false)),
             resume_requested: false,
             execution_started: false,
+            checking: false,
             questions: Default::default(),
             agreement: Default::default(),
             left_out: Default::default(),
@@ -446,6 +465,16 @@ impl FileOperation {
                 self.folders.insert(real.clone(), folder);
             }
         }
+    }
+
+    /// The item that waits for an answer.
+    pub fn failed_item(&self) -> Option<FailedItem> {
+        self.questions.shown()
+    }
+
+    /// Answers `question`; false when it no longer waits.
+    pub fn answer_failure(&self, question: u64, answer: FailureAnswer) -> bool {
+        self.questions.answer(question, answer)
     }
 
     /// Keeps the operation out of the history: a copy made to open a file.
@@ -702,6 +731,9 @@ impl FileOperationManager {
                 locked.pause_flag.store(true, Ordering::Relaxed);
                 locked.resume_requested = false;
                 locked.status = OpStatus::Paused;
+            } else if locked.checking {
+                locked.pause_flag.store(false, Ordering::Relaxed);
+                locked.status = OpStatus::Calculating;
             } else if locked.pause_flag.load(Ordering::Relaxed)
                 || matches!(locked.status, OpStatus::Queued)
             {
@@ -719,20 +751,17 @@ impl FileOperationManager {
     pub fn failed_item(&self, id: &str) -> Option<FailedItem> {
         let operations = self.operations.lock().unwrap();
         let operation = operations.get(id)?.lock().unwrap();
-        operation.questions.shown()
+        operation.failed_item()
     }
 
     /// Answers `question` of operation `id`; false when it no longer waits.
     pub fn answer_failure(&self, id: &str, question: u64, answer: FailureAnswer) -> bool {
-        let questions = {
-            let operations = self.operations.lock().unwrap();
-            let Some(operation) = operations.get(id) else {
-                return false;
-            };
-            let questions = operation.lock().unwrap().questions.clone();
-            questions
+        let operations = self.operations.lock().unwrap();
+        let Some(operation) = operations.get(id) else {
+            return false;
         };
-        questions.answer(question, answer)
+        let operation = operation.lock().unwrap();
+        operation.answer_failure(question, answer)
     }
 
     pub fn get_operation(&self, id: &str) -> Option<FileOperation> {

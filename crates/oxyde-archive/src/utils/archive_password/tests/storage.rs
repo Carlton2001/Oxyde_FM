@@ -30,17 +30,17 @@ fn canonical_windows_paths_find_the_displayed_archive() {
     );
     forget(Path::new(r"\\?\C:\Users\Test\oxyde-canonical.7z"));
     assert!(for_archive(archive).is_none());
-    remember(
-        Path::new(r"\\server\share\a.zip"),
-        ArchiveSecret::new("three".into()).unwrap(),
-    );
+    // As once resolved: looking for this server could take minutes.
+    let shared = Path::new(r"\\server\share\a.zip");
+    let secret = ArchiveSecret::new("three".into()).unwrap();
+    remember_as(shared, None, secret);
     assert_eq!(
         for_archive(Path::new(r"\\?\UNC\server\share\a.zip"))
             .unwrap()
             .expose(),
         "three"
     );
-    forget(Path::new(r"\\server\share\a.zip"));
+    forget(shared);
 }
 
 #[test]

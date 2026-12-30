@@ -34,7 +34,7 @@ fn queued(op_type: FileOpType, source: &Path, destination: Option<&Path>) -> OpS
 }
 
 #[::core::prelude::v1::test]
-fn operations_on_a_name_that_is_not_utf8_are_refused_before_any_effect() {
+fn deletions_of_a_name_that_is_not_utf8_are_refused_before_any_effect() {
     let root = tempfile::tempdir().unwrap();
     let invalid = root.path().join(OsStr::from_bytes(b"a\xffb"));
     let lookalike = root.path().join("a\u{FFFD}b");
@@ -43,9 +43,7 @@ fn operations_on_a_name_that_is_not_utf8_are_refused_before_any_effect() {
     std::fs::write(&lookalike, b"other").unwrap();
     std::fs::create_dir(&target).unwrap();
     for (op_type, destination) in [
-        (FileOpType::Copy, Some(target.as_path())),
-        (FileOpType::Move, Some(target.as_path())),
-        (FileOpType::Delete, None),
+        (FileOpType::Delete, None::<&Path>),
         (FileOpType::Trash, None),
     ] {
         let status = queued(op_type, &invalid, destination);

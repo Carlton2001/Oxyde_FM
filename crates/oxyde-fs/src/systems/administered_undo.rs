@@ -22,6 +22,7 @@ use crate::platform::{
     platform, Administrator, AdministratorError, BatchControl, BatchOutcome, ProtectedChange,
     ProtectedCopy, ProtectedRemoval,
 };
+use crate::utils::path_text::{decode, encode};
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
@@ -112,8 +113,8 @@ impl Undo {
         let mut back = Vec::new();
         let mut gone = HashSet::new();
         for (source, copy) in moved.iter().chain(&returned).rev() {
-            let path = PathBuf::from(copy);
-            let source_path = Path::new(source);
+            let path = decode(copy);
+            let source_path = &decode(source);
             if !details.undo_left.iter().any(|it| it.still_at(source_path)) {
                 vacant(source_path)?;
             }
@@ -125,7 +126,7 @@ impl Undo {
             gone.insert(copy.as_str());
             back.push(Written {
                 path,
-                source: source.into(),
+                source: decode(source),
                 identity,
                 proof: content(copy),
             });
@@ -133,7 +134,7 @@ impl Undo {
 
         let mut copies = Vec::new();
         for copy in created.iter().filter(|copy| !gone.contains(copy.as_str())) {
-            let path = PathBuf::from(copy);
+            let path = decode(copy);
             let identity = copied
                 .get(copy.as_str())
                 .ok_or_else(|| move_identity_failure(&path, false))?;
@@ -142,10 +143,10 @@ impl Undo {
                 None if !is_move && sources.is_empty() => "",
                 source => source.ok_or_else(|| move_identity_failure(&path, false))?,
             };
-            only_copy(Path::new(source), &path)?;
+            only_copy(&decode(source), &path)?;
             copies.push(Written {
                 path,
-                source: source.into(),
+                source: decode(source),
                 identity: **identity,
                 proof: content(copy),
             });
@@ -288,7 +289,7 @@ fn named<T>(list: &Option<Vec<(String, T)>>) -> HashMap<&str, &T> {
 
 fn contents(details: &TransactionDetails) -> HashMap<String, Content> {
     let shared = details.shared_copies.iter().flatten().map(|copy| {
-        let path = copy.path.to_string_lossy().into_owned();
+        let path = encode(&copy.path);
         (path, Content::Shared(copy.content))
     });
     let hashes = details.copied_file_hashes.iter().flatten().rev();
@@ -303,7 +304,7 @@ fn proved(
 ) -> io::Result<Vec<(PathBuf, HistoryDirectoryIdentity)>> {
     let mut proved = Vec::with_capacity(folders.len());
     for path in folders {
-        let proof = path.to_str().and_then(|path| proofs.get(path));
+        let proof = proofs.get(&*encode(&path));
         let proof = proof.ok_or_else(|| move_identity_failure(&path, false))?;
         if !missing(&path)? {
             let known = proof.snapshot();
@@ -968,5 +969,5 @@ impl Work<'_> {
 }
 
 fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
+    encode(path)
 }

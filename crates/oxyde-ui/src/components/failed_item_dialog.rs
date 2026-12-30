@@ -42,6 +42,7 @@ fn failed(item: &FailedItem, theme: OxydeTheme, cx: &App) -> (SharedString, Vec<
             FailedStep::Copy => Message::FailedItemCopy,
             FailedStep::Move => Message::FailedItemMove,
             FailedStep::Extraction => Message::FailedItemExtraction,
+            FailedStep::Compression => Message::FailedItemCompression,
             FailedStep::Removal | FailedStep::Deletion | FailedStep::Recycling => {
                 Message::FailedItemRemoval
             }

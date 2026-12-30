@@ -26,8 +26,11 @@ impl<R: Read, W: Write> Client<R, W> {
     fn perform(&mut self, frame: Frame) -> io::Result<Frame> {
         let checkpoint = frame.message == Message::Checkpoint;
         self.wire.write(&mut self.output, &frame)?;
-        let reply = self.wire.read(&mut self.input)?;
-        if let Message::Ack { pause: true, turbo } = reply.message {
+        loop {
+            let reply = self.wire.read(&mut self.input)?;
+            let Message::Ack { pause: true, turbo } = reply.message else {
+                return Ok(reply);
+            };
             self.turbo = turbo;
             // As the parent does, count the pause from its confirmation to Resume.
             self.pauses.pause();
@@ -48,15 +51,14 @@ impl<R: Read, W: Write> Client<R, W> {
                     turbo: self.turbo,
                 }));
             }
-            return self.wire.read(&mut self.input);
         }
-        Ok(reply)
     }
 }
 /// Every frame is a rendezvous: before any effect, the parent checks cancellation, the
 /// deadline and memory pressure, and answers a requested pause instead, keeping the frame
-/// until Resume. A request therefore needs no Checkpoint of its own before it; the codecs
-/// send those while they compute, which also refresh the Turbo state.
+/// until Resume, and again each time the user has to decide about it. A request therefore needs
+/// no Checkpoint of its own before it; the codecs send those while they compute, which also
+/// refresh the Turbo state.
 impl<R: Read, W: Write> Exchange for Client<R, W> {
     fn exchange(&mut self, frame: Frame) -> io::Result<Frame> {
         let checkpoint = frame.message == Message::Checkpoint;

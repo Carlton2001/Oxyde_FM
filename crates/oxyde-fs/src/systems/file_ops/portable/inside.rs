@@ -1,15 +1,18 @@
 //! From a device to itself, or to another one. A move is one request where the device
 //! accepts it; everything else goes through a temporary file of the computer, as a device
 //! does not read and write at once.
+use super::asking::Stuck;
 use super::names::Places;
-use super::send::{deliver, fits, folder, make_folder};
-use super::{copying, failure, same_device, text, Devices, Run};
+use super::send::{deliver, fits, folder, planned_folder};
+use super::{above, failure, place, same_device, text, Devices, Run};
 use crate::models::error::{
     COPY_TARGET_NOT_REPLACEABLE, DESTINATION_INSIDE_SOURCE, OVERLAPPING_SOURCES,
 };
 use crate::models::FileEntry;
 use crate::platform::PortableSession;
 use crate::systems::file_ops::decisions::{Decisions, Taken};
+use crate::systems::file_ops::failures::{Asked, Failures};
+use crate::systems::file_ops::questions::FailedStep;
 use crate::systems::file_ops::space::Filling;
 use crate::systems::given_names::Reason;
 use crate::utils::portable_path;
@@ -22,6 +25,7 @@ use std::time::{Duration, UNIX_EPOCH};
 struct Transferred {
     source: String,
     destination: String,
+    size: u64,
     modified: u64,
     replace: bool,
 }
@@ -121,6 +125,7 @@ impl Plan<'_> {
                 self.files.push(Transferred {
                     source: entry.path,
                     destination,
+                    size: entry.size,
                     modified: entry.modified,
                     replace,
                 });
@@ -173,11 +178,12 @@ pub(super) fn run(
         room: Filling::default(),
         places: Places::new(run),
     };
+    let retried = run.op.lock().unwrap().folders.clone();
     // How many sources have each name.
     let mut names = HashMap::new();
     for source in &sources {
         if let Some((_, name)) = portable_path::split(text(source)) {
-            let destination = portable_path::child(target, &name);
+            let destination = place(target, retried.get(source), &name);
             plan.places.given.plan(Path::new(&destination));
             *names.entry(destination.to_lowercase()).or_insert(0) += 1;
         }
@@ -202,7 +208,18 @@ pub(super) fn run(
             .holding(path)
             .and_then(|device| device.entry(path))
             .map_err(reading)?;
-        let mut destination = portable_path::child(target, &entry.name);
+        let mut destination = place(target, retried.get(source), &entry.name);
+        let above = above(source, &destination, retried.get(source), &plan.folders);
+        if is_move {
+            let emptied = above.iter().map(|(path, _)| text(path).to_owned());
+            plan.emptied.extend(emptied);
+        }
+        plan.folders.extend(above);
+        // A folder it lacks is made first.
+        let there = match (retried.get(source), portable_path::split(&destination)) {
+            (Some(_), Some((folder, _))) => devices.entry(&folder).map_err(reading)?.is_some(),
+            _ => true,
+        };
         if portable_path::same_path(path, &destination) {
             if is_move {
                 run.op.lock().unwrap().item_skipped(source);
@@ -212,7 +229,7 @@ pub(super) fn run(
             destination = devices
                 .give(given, &destination, entry.is_dir, Reason::BesideSource)
                 .map_err(reading)?;
-        } else if is_move && same_device(path, target) {
+        } else if is_move && there && same_device(path, target) {
             let (taken, _) = plan.taken(devices, &entry, &destination).map_err(reading)?;
             // Folders of one name merge.
             let merges = entry.is_dir && names.get(&destination.to_lowercase()) > Some(&1);
@@ -237,40 +254,96 @@ pub(super) fn run(
         plan.select(run, devices, entry, destination, is_move)?;
     }
     run.planned(whole.len(), 0, 0);
-    for (entry, destination) in whole {
+    let failures = Failures::new(&run.op, Path::new(target), None, Asked::Room);
+    'whole: for (entry, destination) in whole {
         let source = PathBuf::from(&entry.path);
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(&source);
-        let moved = devices
-            .holding(target)
-            .and_then(|device| relocate(device, &entry.path, target, &destination));
-        match moved {
-            Ok(()) => run.file_done(&source),
-            Err(error) if error.kind() == io::ErrorKind::Unsupported => {
-                run.op.lock().unwrap().total_files -= 1;
-                plan.places.leave(&destination);
-                plan.select(run, devices, entry, destination, is_move)?;
+        let mut tried = false;
+        loop {
+            // The device may have moved it, and failed to say so.
+            let there =
+                |devices: &mut Devices, path: &str| devices.entry(path).map(|it| it.is_some());
+            let done = tried
+                && matches!(there(devices, &entry.path), Ok(false))
+                && matches!(there(devices, &destination), Ok(true));
+            let moved = devices.holding(target).and_then(|device| {
+                if done {
+                    return Ok(());
+                }
+                relocate(device, &entry.path, &destination)
+            });
+            let error = match moved {
+                Ok(()) => {
+                    run.file_done(&source);
+                    continue 'whole;
+                }
+                Err(error) if error.kind() == io::ErrorKind::Unsupported => {
+                    run.op.lock().unwrap().total_files -= 1;
+                    plan.places.leave(&destination);
+                    plan.select(run, devices, entry, destination, is_move)?;
+                    continue 'whole;
+                }
+                Err(error) => error,
+            };
+            let what = || format!("Cannot move {source:?} to {destination:?}");
+            let message = failure(io::Error::new(error.kind(), error.to_string()), what);
+            let stuck = Stuck {
+                step: FailedStep::Move,
+                source: &source,
+                destination: Path::new(&destination),
+                reading: false,
+                size: 0,
+            };
+            if !run.again(&failures, devices, stuck, error, message)? {
+                continue 'whole;
             }
-            Err(error) => {
-                let what = || format!("Cannot move {source:?} to {destination:?}");
-                return Err(failure(error, what));
-            }
+            tried = true;
         }
     }
     fits(run, devices, target, &plan.room)?;
     let verified = plan.bytes * if is_move { 2 } else { 1 };
     run.planned(plan.files.len(), plan.bytes, verified);
 
-    for (source, destination) in &plan.folders {
-        make_folder(run, devices, source, destination)?;
+    let mut index = 0;
+    while let Some((source, folder)) = plan.folders.get(index).cloned() {
+        let left = |path: &str| portable_path::is_within(path, text(&source));
+        let below = || {
+            let below = plan.files.iter().filter(|file| left(&file.source));
+            below.fold((0, 0), |(count, size), file| (count + 1, size + file.size))
+        };
+        if planned_folder(run, devices, &failures, (&source, &folder), &below, is_move)? {
+            index += 1;
+            continue;
+        }
+        // Even empty, the sources of what is left out stay. Another folder of this name is
+        // tried in its turn.
+        plan.emptied.retain(|path| !left(path));
+        plan.folders.retain(|(path, _)| !left(text(path)));
+        plan.files.retain(|file| !left(&file.source));
     }
     for file in &plan.files {
         let source = Path::new(&file.source);
         run.checkpoint().map_err(|error| error.to_string())?;
         run.started(source);
-        transfer(run, devices, file, is_move)
-            .map_err(|error| failure(error, copying(source, Path::new(&file.destination))))?;
-        run.file_done(source);
+        let sent = run.delivered(
+            devices,
+            &failures,
+            (source, Path::new(&file.destination), file.size),
+            is_move,
+            &mut |devices, tried| {
+                if tried && !file.replace && devices.entry(&file.destination)?.is_some() {
+                    return Err(io::ErrorKind::AlreadyExists.into());
+                }
+                transfer(run, devices, file)
+            },
+            &mut |devices, hash| {
+                run.remove_moved(devices.holding(&file.source)?, &file.source, hash)
+            },
+        )?;
+        if sent {
+            run.file_done(source);
+        }
     }
     if is_move {
         run.remove_emptied(devices, &plan.emptied)
@@ -279,17 +352,12 @@ pub(super) fn run(
     Ok(())
 }
 
-/// Moves `path` into `folder` as `destination`, whose name a device only gives in place.
-fn relocate(
-    device: &mut dyn PortableSession,
-    path: &str,
-    folder: &str,
-    destination: &str,
-) -> io::Result<()> {
+/// Moves `path` to `destination`, whose name a device only gives in place.
+fn relocate(device: &mut dyn PortableSession, path: &str, destination: &str) -> io::Result<()> {
     let split = |path| portable_path::split(path).ok_or(io::ErrorKind::InvalidInput);
-    let ((above, former), (_, name)) = (split(path)?, split(destination)?);
+    let ((above, former), (folder, name)) = (split(path)?, split(destination)?);
     let moved = |device: &mut dyn PortableSession, path: &str| {
-        device.relocate(path, folder)?;
+        device.relocate(path, &folder)?;
         // Asked again: some devices accept the request and move nothing.
         device.entry(destination).map(|_| ())
     };
@@ -311,7 +379,7 @@ fn relocate(
     })
 }
 
-fn transfer(run: &Run, devices: &mut Devices, file: &Transferred, is_move: bool) -> io::Result<()> {
+fn transfer(run: &Run, devices: &mut Devices, file: &Transferred) -> io::Result<String> {
     let mut spool = spool()?;
     let device = devices.holding(&file.source)?;
     run.read(device, &file.source, &mut |piece| match piece {
@@ -324,13 +392,7 @@ fn transfer(run: &Run, devices: &mut Devices, file: &Transferred, is_move: bool)
     }
     spool.seek(SeekFrom::Start(0))?;
     let device = devices.holding(&file.destination)?;
-    let hash = deliver(run, device, &spool, &file.destination, file.replace)?;
-    let source = Path::new(&file.source);
-    run.op.lock().unwrap().item_effect(source);
-    if is_move {
-        run.remove_moved(devices.holding(&file.source)?, &file.source, &hash)?;
-    }
-    Ok(())
+    deliver(run, device, &spool, &file.destination, file.replace)
 }
 
 /// A file no name leads to once closed, even by a crash.

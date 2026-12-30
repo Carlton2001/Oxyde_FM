@@ -54,6 +54,9 @@ fn broker_v2_preserves_binary_data_and_optional_passwords() {
             volumes: vec![],
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
+            extras: false,
             limits,
         };
         let encode = Operation::Encode {
@@ -63,6 +66,7 @@ fn broker_v2_preserves_binary_data_and_optional_passwords() {
             output_limit: 2,
             memory: MAX_ENCODE_MEMORY,
             password,
+            comment: Vec::new(),
             limits,
         };
         for (operation, prefix) in [
@@ -185,6 +189,7 @@ fn links_travel_with_their_kind_and_a_bounded_target() {
         created: None,
         accessed: None,
         special,
+        extras: None,
     };
     check(
         Frame::new(Message::Entry {

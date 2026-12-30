@@ -1,13 +1,13 @@
 //! Independent bounded TAR record verification; no tar codec is called here.
 //! Covers plain TAR payloads/names/types/targets/mode/mtime, not compressed containers.
 use super::{
-    archive_io_protocol::{Entry, Special, MAX_NAME},
+    archive_io_protocol::{Entry, Extras, Special, MAX_NAME},
     archive_limits::{ArchiveBudget, ArchiveLimits},
-    archive_links::target_text,
+    archive_links::{hard_target, target_text},
     archive_security::relative_archive_path,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{self, Read, Seek, SeekFrom},
     path::PathBuf,
@@ -23,6 +23,10 @@ pub(crate) struct Record {
     pub hash: Option<blake3::Hash>,
     /// Then `size` and `hash` are those of its target.
     pub special: Option<Special>,
+    /// A later member has its name.
+    pub replaced: bool,
+    /// Only of an archive written here.
+    pub extras: Option<Box<Extras>>,
 }
 pub(crate) fn failure() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, FidelityFailure::Records)
@@ -31,8 +35,6 @@ pub(crate) fn failure() -> io::Error {
 #[cfg_attr(test, allow(dead_code))]
 enum FidelityFailure {
     Records,
-    /// Two members of this name.
-    Repeated(String),
 }
 impl std::fmt::Display for FidelityFailure {
     fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -41,18 +43,22 @@ impl std::fmt::Display for FidelityFailure {
 }
 impl std::error::Error for FidelityFailure {}
 #[cfg(not(test))]
-pub(crate) fn source_error(
-    error: io::Error,
-    repeated: impl FnOnce(&str) -> io::Result<()>,
-) -> io::Error {
-    let cause = error.get_ref().and_then(|it| it.downcast_ref());
-    let named = match cause {
-        None => return error,
-        Some(FidelityFailure::Records) => Ok(()),
-        Some(FidelityFailure::Repeated(name)) => repeated(name),
-    };
-    let failure = |()| io::Error::other(crate::models::error::ArchiveProcessingFailure);
-    named.map_or_else(|named| named, failure)
+pub(crate) fn source_error(error: io::Error) -> io::Error {
+    match error.get_ref() {
+        Some(cause) if cause.is::<FidelityFailure>() => {
+            io::Error::other(crate::models::error::ArchiveProcessingFailure)
+        }
+        _ => error,
+    }
+}
+/// The name of a member that another replaces. `records` then lose those replaced, as the
+/// codec does not send them.
+#[cfg(not(test))]
+pub(crate) fn keep_last(records: &mut Vec<Record>) -> Option<String> {
+    let replaced = records.iter().find(|record| record.replaced)?;
+    let name = replaced.name.to_string_lossy().replace('\\', "/");
+    records.retain(|record| !record.replaced);
+    Some(name)
 }
 fn number(bytes: &[u8]) -> io::Result<u64> {
     if bytes[0] & 0x80 != 0 {
@@ -92,12 +98,15 @@ struct Extended {
     path: Option<String>,
     size: Option<u64>,
     target: Option<Vec<u8>>,
+    /// Every one, as it is.
+    records: Vec<(Vec<u8>, Vec<u8>)>,
 }
 fn pax(bytes: &[u8]) -> io::Result<Extended> {
     let Extended {
         mut path,
         mut size,
         mut target,
+        mut records,
     } = Extended::default();
     let mut offset = 0;
     while offset < bytes.len() {
@@ -143,9 +152,15 @@ fn pax(bytes: &[u8]) -> io::Result<Extended> {
             // them too (the date comes from the header).
             _ => {}
         }
+        records.push((field[..equal].to_vec(), field[equal + 1..].to_vec()));
         offset += length;
     }
-    Ok(Extended { path, size, target })
+    Ok(Extended {
+        path,
+        size,
+        target,
+        records,
+    })
 }
 
 /// GNU sparse map (`S`): four blocks in the header, then 21 per extension
@@ -232,7 +247,7 @@ fn scan_impl(
     let length = file.metadata()?.len();
     let mut offset = 0u64;
     let mut records = Vec::new();
-    let mut names = HashSet::new();
+    let mut names = HashMap::new();
     let mut name_bytes = 0usize;
     let mut long_name = None;
     let mut long_link: Option<Vec<u8>> = None;
@@ -292,7 +307,9 @@ fn scan_impl(
         if number(&header[148..156])? != checksum {
             return Err(failure());
         }
+        // Members have the owners they were given, compared with the others of their records.
         if canonical
+            && matches!(header[156], b'L' | b'K' | b'x')
             && (number(&header[108..116])? != 0
                 || number(&header[116..124])? != 0
                 || header[265..329].iter().any(|byte| *byte != 0))
@@ -320,12 +337,9 @@ fn scan_impl(
             continue;
         }
         if matches!(kind, b'L' | b'K' | b'x') {
-            if canonical && kind == b'x' {
-                return Err(failure());
-            }
             // Extended attributes can make PAX records longer than a name.
             let limit = if kind == b'x' {
-                64 * 1024
+                96 * 1024
             } else {
                 MAX_NAME * 2 + 1024
             };
@@ -385,6 +399,7 @@ fn scan_impl(
             path,
             size: override_size,
             target,
+            records: told,
         } = extended.take().unwrap_or_default();
         // The header name only counts without a long one, as in the tar crate:
         // GNU tar cuts it at 100 bytes, possibly inside a character.
@@ -443,10 +458,22 @@ fn scan_impl(
         {
             return Err(failure());
         }
-        if !names.insert(super::archive_io_state::name_key(&name)) {
-            let name = name.to_string_lossy().replace('\\', "/");
-            let repeated = FidelityFailure::Repeated(name);
-            return Err(io::Error::new(io::ErrorKind::InvalidData, repeated));
+        let key = super::archive_io_state::name_key(&name);
+        // A file with several names, archived twice, is a link to itself.
+        let itself = special == Some(Special::HardLink)
+            && names.contains_key(&key)
+            && target_text(&target)
+                .and_then(hard_target)
+                .is_some_and(|target| name == std::path::Path::new(&target));
+        if !itself {
+            if let Some(before) = names.insert(key, records.len()) {
+                let before: &mut Record = &mut records[before];
+                // Names that only differ by case are two files, for which there is one place.
+                if canonical || before.name != name {
+                    return Err(failure());
+                }
+                before.replaced = true;
+            }
         }
         let chosen = selected.as_ref().is_none_or(|selected| *selected == name);
         budget.entry(&name.to_string_lossy(), if chosen { size } else { 0 })?;
@@ -504,6 +531,11 @@ fn scan_impl(
                 remaining -= count as u64;
             }
         }
+        let extras = if canonical {
+            written_extras(&header, &told)?
+        } else {
+            None
+        };
         records.push(Record {
             name,
             directory,
@@ -514,6 +546,8 @@ fn scan_impl(
                 .and_then(|value| value.try_into().ok()),
             hash: (contents && chosen).then(|| hash.finalize()),
             special,
+            replaced: itself,
+            extras,
         });
         if canonical {
             let padding = (end - offset - stored) as usize;
@@ -524,6 +558,24 @@ fn scan_impl(
         }
         offset = end;
     }
+}
+
+/// What an archive written here says of a member besides, all of it: nothing else may be there.
+fn written_extras(
+    header: &[u8; 512],
+    records: &[(Vec<u8>, Vec<u8>)],
+) -> io::Result<Option<Box<Extras>>> {
+    let owners = [number(&header[108..116])?, number(&header[116..124])?];
+    let names = [text(&header[265..297])?, text(&header[297..329])?];
+    let told = records.iter().map(|(key, value)| (&key[..], &value[..]));
+    let extras = Extras::of_tar(header, told);
+    let own = |key: &[u8]| key != b"path" && key != b"linkpath";
+    let others = records.iter().filter(|(key, _)| own(key)).count();
+    let owned = owners != [0; 2] || names.iter().any(|name| !name.is_empty());
+    if owned != extras.owner.is_some() || others != extras.records.len() {
+        return Err(failure());
+    }
+    Ok(extras.told(&mut { usize::MAX }))
 }
 
 pub(crate) struct Verifier {

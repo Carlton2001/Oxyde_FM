@@ -143,8 +143,39 @@ impl FileOperation {
             .push((source.to_path_buf(), folder.to_path_buf()));
     }
 
+    /// Names what was left out as the user knows it, in its archive, once the private folder
+    /// it was read from is no longer needed.
+    pub fn left_out_of_views(&mut self) {
+        let mut left = std::mem::take(&mut self.left_out);
+        let files = left.files.iter_mut().map(|(source, _)| source);
+        for source in files.chain(&mut left.settled) {
+            *source = self.shown(source);
+        }
+        self.left_out = left;
+    }
+
+    /// Whether something was left out.
+    pub fn leaves_out(&self) -> bool {
+        !self.left_out.files.is_empty()
+    }
+
+    /// The sources left out so far.
+    pub fn sources_left_out(&self) -> impl Iterator<Item = &Path> {
+        self.left_out
+            .files
+            .iter()
+            .map(|(source, _)| source.as_path())
+    }
+
+    /// The operation starts again: what it left out is asked about anew.
+    pub fn forget_left_out(&mut self) {
+        self.left_out = LeftOut::default();
+        let items = self.item_progress.values_mut();
+        items.for_each(super::item_outcomes::ItemProgress::whole);
+    }
+
     /// `size` bytes of the plan will not be copied nor read back.
-    pub(super) fn discount(&mut self, size: u64) {
+    pub fn discount(&mut self, size: u64) {
         self.resized(size, 0);
     }
 

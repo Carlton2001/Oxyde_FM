@@ -1,6 +1,6 @@
 //! The extraction of an archive where only an administrator may put it: decoded in a private
-//! folder with the user's rights, then copied from there as any other file. All of it goes, or
-//! nothing: what was brought before a stop is removed.
+//! folder with the user's rights, then copied from there as any other file. What was brought
+//! before a stop is removed.
 use super::super::failures::{Asked, Failure, Failures, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
@@ -25,7 +25,7 @@ impl FileOperationManager {
     ) -> Result<bool, String> {
         let parents = HeldParents::new(place).map_err(|error| error.to_string())?;
         let folder = place.parent().unwrap_or(place);
-        let failures = Failures::new(op, folder, parents.directory(), Asked::Rights);
+        let failures = Failures::new(op, folder, Some(parents.directory()), Asked::All);
         let change = if is_directory {
             ProtectedChange::AddFolder { folder }
         } else {
@@ -92,6 +92,7 @@ impl FileOperationManager {
             Self::take_back(op, folder);
         }
         let mut locked = op.lock().unwrap();
+        locked.left_out_of_views();
         locked.forget_archive_view_effects(brought.is_ok());
         brought
     }

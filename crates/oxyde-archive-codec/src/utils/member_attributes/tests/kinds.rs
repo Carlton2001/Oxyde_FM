@@ -37,6 +37,7 @@ fn a_linked_folder_is_a_link_unless_it_holds_members() {
         created: None,
         accessed: None,
         special,
+        extras: None,
     };
     let mut members = [
         entry("Docs/Cloud", link),

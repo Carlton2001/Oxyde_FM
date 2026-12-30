@@ -8,7 +8,7 @@ use oxyde_core::models::{
     file_entry::{ConflictEntry, FileEntry},
     CommandError,
 };
-use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
+use oxyde_fs::systems::file_ops::{FileOpType, FileOperation, FileOperationManager, OpStatus};
 use std::{
     fs, io,
     path::{Path, PathBuf},
@@ -47,8 +47,14 @@ fn entry(entry: &FileEntry) -> impl PartialEq + std::fmt::Debug {
 #[track_caller]
 fn conflicts(sources: &[PathBuf], target: &Path, indexed: bool) -> Vec<ConflictEntry> {
     let sources: Vec<_> = sources.iter().map(|path| text(path)).collect();
-    let views = conflicts_from_views(sources.clone(), text(target), &mut check).unwrap();
-    let indexes = conflicts_from_indexes(&sources, &text(target));
+    let views = conflicts_from_views(
+        &operation(FileOpType::Copy),
+        sources.clone(),
+        text(target),
+        &mut check,
+    )
+    .unwrap();
+    let indexes = conflicts_from_indexes(&operation(FileOpType::Copy), &sources, &text(target));
     assert_eq!(indexes.is_some(), indexed, "{sources:?} {indexes:?}");
     // No archive is decoded for what its index tells.
     let (found, read) = reads(|| check(sources, text(target)).unwrap());
@@ -381,7 +387,7 @@ fn a_check_reads_an_index_only_where_it_spares_a_view() {
 }
 
 #[test]
-fn a_damaged_archive_is_reported_by_the_transfer_which_publishes_nothing() {
+fn a_damaged_member_is_reported_by_the_transfer_which_does_not_publish_it() {
     let _slot = alone();
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -403,21 +409,25 @@ fn a_damaged_archive_is_reported_by_the_transfer_which_publishes_nothing() {
         fs::write(&archive, &bytes).unwrap();
         settle();
         for kind in [FileOpType::Copy, FileOpType::Move] {
-            let source = archive.join("good.txt");
-            assert!(check(vec![text(&source)], text(&target))
-                .unwrap()
-                .is_empty());
             let moving = kind == FileOpType::Move;
-            FileOperationManager::perform_copy(
-                &operation(kind),
-                vec![source],
-                Some(target.clone()),
-                moving,
-                None,
-            )
-            .unwrap_err();
+            let transfer = |name: &str| {
+                let source = archive.join(name);
+                assert!(check(vec![text(&source)], text(&target))
+                    .unwrap()
+                    .is_empty());
+                let (operation, target) = (operation(kind.clone()), Some(target.clone()));
+                let sources = vec![source];
+                FileOperationManager::perform_copy(&operation, sources, target, moving, None)
+            };
+            transfer("bad.txt").unwrap_err();
             assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
             assert_eq!(fs::read(&archive).unwrap(), bytes);
+            // The other one goes out, but an archive that keeps a damaged member is not rebuilt.
+            assert_eq!(transfer("good.txt").is_err(), moving);
+            assert_eq!(fs::read(&archive).unwrap(), bytes);
+            let copied = fs::read(target.join("good.txt")).ok();
+            assert_eq!(copied, (!moving).then(|| b"content".to_vec()));
+            let _ = fs::remove_file(target.join("good.txt"));
         }
     });
 }
@@ -494,5 +504,63 @@ fn a_check_does_not_wait_for_a_search_or_a_listing_under_way() {
             },
             || assert_eq!(found(), 1),
         ));
+    });
+}
+
+/// A folder to merge, so that only a view tells its conflicts: what the user does while it is
+/// decoded, on the operation shown for it, then what is found and how often it was read.
+fn looked_for(
+    act: impl Fn(&FileOperationManager, &str) + 'static,
+) -> (Result<Option<Vec<ConflictEntry>>, CommandError>, usize) {
+    let temp = tempfile::tempdir().unwrap();
+    let (archive, target) = (temp.path().join("source.zip"), temp.path().join("target"));
+    super::zip(&archive, "docs/old.txt", &vec![7; 4 << 20], false);
+    fs::create_dir_all(target.join("docs")).unwrap();
+    fs::write(target.join("docs/old.txt"), b"here").unwrap();
+    let manager = std::sync::Arc::new(FileOperationManager::new());
+    let (seen, reads) = (manager.clone(), std::rc::Rc::new(std::cell::Cell::new(0)));
+    let counted = reads.clone();
+    let transfer = FileOperation::new(FileOpType::Copy, Vec::new(), None, None);
+    let found = with_hook_for_tests(
+        move |stage, _, _| {
+            if stage == Stage::BrokerBeforeSourceRead {
+                if counted.get() == 0 {
+                    let shown = seen.list_summaries();
+                    assert_eq!(shown.len(), 1);
+                    assert_eq!(shown[0].progress.status, OpStatus::Calculating);
+                    act(&seen, &shown[0].progress.id);
+                }
+                counted.set(counted.get() + 1);
+            }
+            Ok(())
+        },
+        || {
+            let sources = vec![text(&archive.join("docs"))];
+            manager.look_for_conflicts(transfer, sources, text(&target))
+        },
+    );
+    assert!(manager.list_summaries().is_empty());
+    (found, reads.get())
+}
+
+#[test]
+fn a_check_shows_as_an_operation_that_stops_and_pauses() {
+    let _slot = alone();
+    native(|| {
+        let (found, whole) = looked_for(|_, _| {});
+        assert_eq!(found.unwrap().unwrap().len(), 2);
+        let (found, read) = looked_for(|manager, id| assert!(manager.cancel_operation(id)));
+        assert!(found.unwrap().is_none());
+        assert!(read < whole, "{read} {whole}");
+        let (found, _) = looked_for(|manager, id| {
+            assert!(manager.set_paused(id, true));
+            assert_eq!(manager.operation_state(id).unwrap().1, OpStatus::Paused);
+            assert!(manager.set_paused(id, false));
+            assert_eq!(
+                manager.operation_state(id).unwrap().1,
+                OpStatus::Calculating
+            );
+        });
+        assert_eq!(found.unwrap().unwrap().len(), 2);
     });
 }

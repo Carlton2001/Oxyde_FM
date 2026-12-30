@@ -154,7 +154,10 @@ pub(super) fn decoded(
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: limits(allowance),
         },
     )
@@ -187,7 +190,10 @@ pub(super) fn failing_decode(
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: limits(allowance)
         }
     )

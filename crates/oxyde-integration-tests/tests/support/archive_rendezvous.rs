@@ -14,7 +14,10 @@ fn decode_operation(format: Format, size: usize) -> Operation {
         volumes: Vec::new(),
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
         password: None,
+        extras: false,
         limits: limits(),
     }
 }

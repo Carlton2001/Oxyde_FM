@@ -3,6 +3,8 @@ use crate::systems::file_ops::{
     Announced, FileOpType, FileOperation, FileOperationManager, OpStatus,
 };
 #[cfg(not(test))]
+use crate::systems::file_ops::{Asking, FailedMember, FailedStep};
+#[cfg(not(test))]
 use crate::systems::kept_handles::HandleRoom;
 #[cfg(not(test))]
 use crate::utils::archive_limits::ArchiveBudget;
@@ -36,6 +38,7 @@ pub(in crate::systems) fn compress(
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
     crate::systems::archive_recovery::scope(|| {
+        op.lock().unwrap().forget_left_out();
         FileOperationManager::with_room(op, || {
             let (sources, destination) = (sources.clone(), destination.clone());
             compress_prepared(op, sources, destination, &mut || Ok(()))
@@ -44,8 +47,11 @@ pub(in crate::systems) fn compress(
             crate::systems::archive_recovery::published(destination);
             crate::systems::archive_index::forget(destination);
         }
-        Ok(())
-    })
+        Ok::<_, String>(())
+    })?;
+    // Told once the archive is published.
+    let told = op.lock().unwrap().without_left_out();
+    told
 }
 
 pub(in crate::systems) fn compress_prepared(
@@ -114,6 +120,35 @@ fn compress_impl(
         ArchiveLimits::EXTRACTION
     }));
     #[cfg(not(test))]
+    let left: std::collections::HashSet<PathBuf> = {
+        let locked = op.lock().unwrap();
+        locked.sources_left_out().map(Path::to_path_buf).collect()
+    };
+    #[cfg(not(test))]
+    let folder = destination_parents.resolved_directory();
+    #[cfg(not(test))]
+    let asking = Asking::new(op, folder, None)
+        .filter(|_| update_destination && rebuilt.is_none())
+        .map(|asking| asking.named_from(&requested));
+    #[cfg(not(test))]
+    let mut unread = asking.as_ref().map(|asking| {
+        |path: &Path, name: &str, error: std::io::Error| {
+            let since = std::time::Instant::now();
+            let failed = FailedMember {
+                step: FailedStep::Compression,
+                source: path,
+                destination: &requested.join(name),
+                reading: true,
+                size: 0,
+                done: 0,
+                others: sources.len() > 1 || !sources.iter().any(|source| source == path),
+            };
+            let again = asking.again(failed, error, &|| false);
+            budget.exclude_wait(since.elapsed());
+            again
+        }
+    });
+    #[cfg(not(test))]
     let mut entries = crate::systems::compression_sources::plan_controlled(
         &sources,
         &mut || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
@@ -121,6 +156,12 @@ fn compress_impl(
         rebuilt.map_or_else(
             || Arc::new(HandleRoom::counted()),
             |rebuilt| rebuilt.from.room.clone(),
+        ),
+        (
+            &left,
+            unread
+                .as_mut()
+                .map(|unread| unread as crate::systems::compression_sources::Unread<'_>),
         ),
     )
     .map_err(|e| crate::systems::archive_encode::source_failure(e).to_string())?;
@@ -143,6 +184,10 @@ fn compress_impl(
         FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
     })
     .map_err(|error| error.to_string())?;
+    if entries.is_empty() {
+        // The user skipped all of it: there is no archive to write.
+        op.lock().unwrap().without_left_out()?;
+    }
     let total_bytes = entries.iter().map(|entry| entry.size()).sum();
     log::info!(target: "oxyde::archive_timing", "archive_compress_plan entries={} source_bytes={} wall_s={:.6}", entries.len(), total_bytes, timing_started.elapsed().as_secs_f64());
     after_plan().map_err(|error| error.to_string())?;
@@ -179,6 +224,9 @@ fn compress_impl(
             locked.destination = Some(target.clone());
         }
         locked.total_files = entries.len();
+        if update_destination {
+            locked.total_files += locked.sources_left_out().count();
+        }
         locked.total_bytes = total_bytes;
         locked.status = if locked.pause_flag.load(Ordering::Relaxed) {
             OpStatus::Paused
@@ -186,6 +234,8 @@ fn compress_impl(
             OpStatus::Running
         };
     }
+    #[cfg(not(test))]
+    let planned = op.lock().unwrap().total_files;
     let encoding_started = std::time::Instant::now();
     #[cfg(not(test))]
     {
@@ -195,6 +245,9 @@ fn compress_impl(
             &entries,
             retained,
             rebuilt.and_then(|rebuilt| rebuilt.expected),
+            rebuilt.map_or_else(Vec::new, |rebuilt| {
+                rebuilt.view.records.lock().unwrap().comment().to_vec()
+            }),
             &mut output.file,
             &budget,
             op,
@@ -202,6 +255,9 @@ fn compress_impl(
         .map_err(|e| {
             FileOperationManager::stopped_by(op, destination_parents.resolved_directory(), &e)
         })?;
+        if update_destination && op.lock().unwrap().sources_left_out().count() == planned {
+            op.lock().unwrap().without_left_out()?;
+        }
     }
     #[cfg(test)]
     {

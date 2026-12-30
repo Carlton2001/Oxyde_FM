@@ -66,6 +66,10 @@ fn a_kept_index_gives_back_the_folders_and_the_tree_of_the_worker() {
     assert!(folder(&archive, "", None).is_none());
     keep_now(&archive, None, &all);
     same(&whole(&archive, None).unwrap(), &all);
+    let sizes = |selected: Option<&str>| super::sizes(&archive, None, selected.map(Path::new));
+    assert_eq!(sizes(None), Some(vec![3, 5, 7]), "not the folder");
+    assert_eq!(sizes(Some("docs2/deep/er.txt")), Some(vec![5]));
+    assert_eq!(sizes(Some("er.txt")), Some(vec![]));
     for internal in ["", "docs", "docs2", "docs2/deep"] {
         same(
             &folder(&archive, internal, None).unwrap().unwrap(),

@@ -100,7 +100,7 @@ fn decode_in(
 }
 
 impl Aside {
-    /// Has it copied to its place, where `left` links of the archive are missing.
+    /// Has it copied to its place, where `left` members of the archive are missing.
     pub(super) fn bring(
         mut self,
         op: &Arc<Mutex<FileOperation>>,

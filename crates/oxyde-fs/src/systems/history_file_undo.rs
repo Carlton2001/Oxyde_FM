@@ -5,6 +5,7 @@ use crate::models::content::FileStamp;
 use crate::models::transaction::{HistoryDirectoryIdentity, HistoryFileIdentity, HistoryLink};
 use crate::models::{CommandError, TransactionDetails};
 use crate::platform::platform;
+use crate::utils::path_text::{decode, encode};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -146,9 +147,9 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+            .map(|(path, identity)| (decode(path), identity.clone()))
             .collect();
-        for path in created_dirs.iter().map(PathBuf::from) {
+        for path in created_dirs.iter().map(|path| decode(path)) {
             if directory_identities
                 .get(&path)
                 .and_then(HistoryDirectoryIdentity::snapshot)
@@ -164,16 +165,16 @@ impl Plan {
         }
         let hashes: HashMap<_, _> = hashes
             .iter()
-            .map(|(path, hash)| (PathBuf::from(path), hash))
+            .map(|(path, hash)| (decode(path), hash))
             .collect();
         let identities: HashMap<_, _> = details
             .copied_file_identities
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), *identity))
+            .map(|(path, identity)| (decode(path), *identity))
             .collect();
-        for path in created.iter().map(PathBuf::from) {
+        for path in created.iter().map(|path| decode(path)) {
             let identity = identities.get(&path).ok_or_else(|| {
                 io::Error::other(crate::models::error::HistoryIdentityFailure {
                     issue: crate::models::error::HistoryIdentityIssue::Unverified,
@@ -222,11 +223,11 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
         {
-            verified_file(Path::new(backup), None)?;
+            verified_file(&decode(backup), None)?;
         }
         let hashes: HashMap<_, _> = hashes
             .iter()
-            .map(|(path, hash)| (PathBuf::from(path), hash))
+            .map(|(path, hash)| (decode(path), hash))
             .collect();
         let mut files = Vec::new();
         let move_identities: HashMap<_, _> = details
@@ -234,15 +235,15 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+            .map(|(path, identity)| (decode(path), identity.clone()))
             .collect();
         let mut moved_targets = HashSet::new();
         // A copy whose source could not be removed, and is gone since, holds the only content
         // left: it goes back like a moved file.
         let returned = only_copies(details, moved, created)?;
         for (original, destination) in moved.iter().chain(&returned).rev() {
-            let original = PathBuf::from(original);
-            let destination = PathBuf::from(destination);
+            let original = decode(original);
+            let destination = decode(destination);
             match fs::symlink_metadata(&original) {
                 Ok(_) => {
                     return Err(io::Error::new(
@@ -329,7 +330,7 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), *identity))
+            .map(|(path, identity)| (decode(path), *identity))
             .collect();
         // A published copy whose source could not be removed is still user data.
         // Verify every such output before the first completed file is moved back.
@@ -345,7 +346,7 @@ impl Plan {
         }
         let mut source_dirs: Vec<_> = moved_dirs
             .iter()
-            .map(|(source, _)| PathBuf::from(source))
+            .map(|(source, _)| decode(source))
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
@@ -356,7 +357,7 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+            .map(|(path, identity)| (decode(path), identity.clone()))
             .collect();
         for path in &remove_dirs {
             if directory_identities
@@ -372,7 +373,7 @@ impl Plan {
             .as_deref()
             .unwrap_or_default()
             .iter()
-            .map(|(path, identity)| (PathBuf::from(path), identity.clone()))
+            .map(|(path, identity)| (decode(path), identity.clone()))
             .collect();
         for path in &source_dirs {
             let proof = restored
@@ -430,7 +431,7 @@ pub(super) fn only_copies(
     let mut only = Vec::new();
     for (source, copy) in details.copied_files.iter().flatten() {
         let beside = created.contains(copy.as_str()) && !gone.contains(copy.as_str());
-        if beside && missing(Path::new(source))? {
+        if beside && missing(&decode(source))? {
             only.push((source.clone(), copy.clone()));
         }
     }
@@ -439,7 +440,7 @@ pub(super) fn only_copies(
 pub(super) fn sorted_directories(paths: &[String]) -> Vec<PathBuf> {
     let mut paths: Vec<_> = paths
         .iter()
-        .map(PathBuf::from)
+        .map(|path| decode(path))
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
@@ -830,7 +831,7 @@ fn follow_returned(details: &mut TransactionDetails, returned: &HashSet<String>)
         .map(|(copy, identity)| (copy.as_str(), identity))
         .collect();
     for copy in details.shared_copies.iter_mut().flatten() {
-        let Some(identity) = identities.get(&*copy.path.to_string_lossy()) else {
+        let Some(identity) = identities.get(&*encode(&copy.path)) else {
             continue;
         };
         let stamp = HeldParents::new(&copy.source)

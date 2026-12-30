@@ -1393,12 +1393,13 @@ redo-rename-unverified = Cannot safely redo this rename: the file or folder’s 
 
 transfer-source-changed = The source was replaced or is no longer a regular file or folder. Check it and try again.
 transfer-source-special = { $path } is a special item that Oxyde can neither copy nor move, such as a pipe, a socket, a device, a Linux link seen from Windows, or a file whose driver is missing. It stays where it is.
+transfer-member-damaged = The archive is damaged: the data of this item cannot be read whole.
 transfer-links-not-held = The destination disk cannot hold links: this is the case with FAT32 and exFAT, and on some network shares.
 transfer-link-right-missing = Windows only lets administrators create symbolic links, unless Developer Mode is turned on in Windows Settings. Turn it on and try again, or skip this link.
 transfer-source-unverified = The source identity cannot be verified at this location. Try from a compatible local folder.
 transfer-target-not-replaceable = The existing item cannot be replaced because it is not a regular file (for example a link). It was kept; rename or move it and try again.
 transfer-copy-differs = The copy of { $path } does not match the original, which nothing changed meanwhile. Oxyde removed the copy and kept the original. The cause is often a faulty disk, USB drive, cable or memory module: check them before trying again.
-transfer-moved-copy-gone = The copy is no longer at its destination: it was renamed, moved or deleted before the move ended. The original stayed where it was.
+transfer-moved-copy-gone = The copy is no longer at its destination as it was made: it was renamed, moved, deleted or changed, if only its date, before the move ended. The original stayed where it was.
 transfer-moved-source-changed = The original was changed after it was copied. It stays where it is with its changes, which the copy does not have.
 transfer-portable-gone = The device no longer answers. Plug it in again, unlock it, allow file transfer again, then retry.
 transfer-device-conversion = The device did not provide { $path }.
@@ -1511,6 +1512,7 @@ failed-item-title = Operation on hold
 failed-item-copy = “{ $name }” could not be copied.
 failed-item-move = “{ $name }” could not be moved.
 failed-item-extraction = “{ $name }” could not be extracted.
+failed-item-compression = “{ $name }” could not be added to the archive.
 failed-item-removal = “{ $name }” was copied, but the original could not be removed.
 space-lacking = There is not enough free space on “{ $drive }”.
 space-on-volume = Space on the volume
@@ -1644,8 +1646,8 @@ archive-left-not-held = { $count ->
    *[other] The destination disk cannot hold { $number } symbolic links: this is the case with FAT32 and exFAT, and on some network shares.
     }
 archive-left-too-long = { $count ->
-    [one] The destination disk does not take { $number } link: its target or its name is too long.
-   *[other] The destination disk does not take { $number } links: their targets or their names are too long.
+    [one] The destination disk does not take { $number } item: its name, or the target of the link, is too long.
+   *[other] The destination disk does not take { $number } items: their names, or the targets of the links, are too long.
     }
 archive-left-special = { $count ->
     [one] { $number } item is a pipe, a socket or a device, which Oxyde never creates.
@@ -1658,6 +1660,10 @@ archive-left-no-return = { $count ->
 archive-left-protected = { $count ->
     [one] { $number } link was not created: the destination folder needs administrator rights, with which Oxyde creates no link on Windows.
    *[other] { $number } links were not created: the destination folder needs administrator rights, with which Oxyde creates no link on Windows.
+    }
+archive-left-damaged = { $count ->
+    [one] { $number } item is damaged in the archive: its data cannot be read whole.
+   *[other] { $number } items are damaged in the archive: their data cannot be read whole.
     }
 
 grouping = Group by

@@ -2,6 +2,8 @@
 use crate::models::error::ArchivePasswordFailure;
 use crate::models::CommandError;
 use crate::utils::archive_codec::password as archive_password;
+use crate::utils::member_attributes;
+use oxyde_archive_protocol::utils::archive_extras::{Extras, MAX_EXTRAS};
 use oxyde_archive_protocol::utils::archive_io_protocol::{
     invalid, Entry, Format, Frame, Limits, Message, Operation, Quality, Special, Timestamp,
     MAX_BLOCK,
@@ -31,6 +33,7 @@ pub(super) fn notify<T: Exchange>(connection: &Connection<T>, frame: Frame) -> i
 }
 
 mod encode;
+mod repeated_names;
 mod zip_members;
 pub mod zip_time;
 use encode::encode;
@@ -56,16 +59,23 @@ fn storable(special: Option<Special>, tar: bool) -> bool {
     }
 }
 
-fn metadata<T: Exchange>(connection: &Connection<T>, id: u64, tar: bool) -> io::Result<Entry> {
+/// None for a member that the archive goes without.
+fn metadata<T: Exchange>(
+    connection: &Connection<T>,
+    id: u64,
+    tar: bool,
+) -> io::Result<Option<Entry>> {
     let frame = request(connection, Frame::new(Message::Source { id }))?;
-    let Message::Entry { entry } = frame.message else {
-        return Err(invalid());
+    let entry = match frame.message {
+        Message::Entry { entry } => entry,
+        Message::Absent { id: absent } if absent == id && frame.data.is_empty() => return Ok(None),
+        _ => return Err(invalid()),
     };
     if entry.id != id || !frame.data.is_empty() || !storable(entry.special, tar) {
         return Err(invalid());
     }
     entry.validate()?;
-    Ok(entry)
+    Ok(Some(entry))
 }
 
 pub fn run<T: Exchange + Send + 'static>(
@@ -86,6 +96,7 @@ pub fn run<T: Exchange + Send + 'static>(
             output_limit,
             memory,
             password,
+            comment,
             ..
         } => {
             // Codec finish/MT backpressure can spend seconds computing without an
@@ -104,6 +115,7 @@ pub fn run<T: Exchange + Send + 'static>(
                         output_limit,
                         memory,
                         password.as_ref(),
+                        comment,
                         &budget,
                         &checkpoint,
                     )
@@ -166,6 +178,9 @@ pub fn run<T: Exchange + Send + 'static>(
             selected,
             password,
             repeats,
+            last_names,
+            skips,
+            extras,
             ..
         } => {
             decode(
@@ -174,9 +189,13 @@ pub fn run<T: Exchange + Send + 'static>(
                 source_size,
                 if repeats {
                     Wanted::EveryName
+                } else if last_names && selected.is_none() {
+                    Wanted::LastNames
                 } else {
                     selected.as_deref().map_or(Wanted::All, Wanted::Only)
                 },
+                skips,
+                if extras { MAX_EXTRAS } else { 0 },
                 password.as_ref(),
                 &budget,
                 &checkpoint,
@@ -198,6 +217,7 @@ fn empty_entry(id: u64, name: String, directory: bool, size: u64) -> Entry {
         accessed: None,
         special: None,
         mode: 0,
+        extras: None,
     }
 }
 /// A link whose target is not usable and a device have no content for the parent, whatever
@@ -309,16 +329,21 @@ fn copy_entry<T: Exchange>(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wanted<'a> {
     All,
+    /// The last member of each name, of a TAR known to give some twice.
+    LastNames,
     /// Every member, to rebuild the archive: a name given twice is announced twice.
     EveryName,
     Only(&'a str),
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decode<T: Exchange + Send + 'static>(
     connection: &Connection<T>,
     format: Format,
     size: u64,
     wanted: Wanted<'_>,
+    skips: bool,
+    extras: usize,
     password: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -332,9 +357,10 @@ fn decode<T: Exchange + Send + 'static>(
             let mut archive = zip_members::read_archive(Box::new(source(connection, size)))?;
             budget.check_entry_count(archive.len())?;
             let mut members = Vec::with_capacity(archive.len());
+            let mut left = extras;
             for index in 0..archive.len() {
                 budget.checkpoint(checkpoint)?;
-                members.push(zip_members::described(&mut archive, index)?);
+                members.push(zip_members::described(&mut archive, index, &mut left)?);
             }
             zip_members::keep_real_folders(&mut members);
             if wanted == Wanted::EveryName && archive.has_duplicate_names() {
@@ -366,11 +392,16 @@ fn decode<T: Exchange + Send + 'static>(
             if requested.is_some() && selection.is_none() {
                 return Err(invalid().into());
             }
+            if extras != 0 && !archive.comment().is_empty() {
+                let comment = archive.comment().to_vec();
+                notify(connection, Frame::data(Message::Comment, comment))?;
+            }
             notify(connection, Frame::new(Message::ManifestEnd))?;
             zip_members::send(
                 connection,
                 &mut archive,
                 selection,
+                skips,
                 password,
                 budget,
                 checkpoint,
@@ -379,7 +410,7 @@ fn decode<T: Exchange + Send + 'static>(
         Format::SevenZip => decode_seven(
             connection,
             size,
-            requested.as_deref(),
+            (requested.as_deref(), wanted == Wanted::EveryName, extras),
             password,
             budget,
             checkpoint,
@@ -397,7 +428,7 @@ fn decode<T: Exchange + Send + 'static>(
                 connection,
                 format,
                 size,
-                requested.as_deref(),
+                (requested.as_deref(), wanted == Wanted::LastNames, extras),
                 budget,
                 checkpoint,
             )?;
@@ -429,10 +460,18 @@ fn decode<T: Exchange + Send + 'static>(
     Ok(())
 }
 
-fn seven_meta(id: u64, entry: &sevenz_rust2::ArchiveEntry) -> io::Result<Entry> {
+fn seven_meta(
+    id: u64,
+    entry: &sevenz_rust2::ArchiveEntry,
+    extras: &mut usize,
+) -> io::Result<Entry> {
     let mut meta = empty_entry(id, entry.name().into(), entry.is_directory(), entry.size());
     set_special(&mut meta, super::archive_seven_open::special(entry)?);
     meta.mode = super::archive_seven_open::permissions(entry);
+    if *extras != 0 && entry.has_windows_attributes {
+        let usual = member_attributes::usual(entry.is_directory());
+        meta.extras = Extras::of_windows(entry.windows_attributes, usual, "").told(extras);
+    }
     if entry.has_last_modified_date {
         meta.modified = Some(Timestamp::from_system(entry.last_modified_date().into())?);
     }
@@ -449,7 +488,7 @@ fn seven_meta(id: u64, entry: &sevenz_rust2::ArchiveEntry) -> io::Result<Entry> 
 fn decode_seven<T: Exchange>(
     connection: &Connection<T>,
     size: u64,
-    requested: Option<&std::path::Path>,
+    (requested, every_name, mut extras): (Option<&std::path::Path>, bool, usize),
     secret: Option<&ArchiveSecret>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
@@ -465,13 +504,19 @@ fn decode_seven<T: Exchange>(
     budget.check_entry_count(archive.files.len())?;
     let members = archive.files.iter().enumerate();
     let mut members = members
-        .map(|(index, entry)| seven_meta(index as u64, entry))
+        .map(|(index, entry)| seven_meta(index as u64, entry, &mut extras))
         .collect::<io::Result<Vec<_>>>()?;
-    crate::utils::member_attributes::keep_real_folders(&mut members, |index| {
-        archive.files[index].is_directory()
-    });
+    member_attributes::keep_real_folders(&mut members, |index| archive.files[index].is_directory());
+    let sent = if every_name {
+        members.into_iter().map(Some).collect()
+    } else {
+        repeated_names::last_of_each(members.into_iter().map(|meta| (meta, None)))?
+    };
     let mut selected = None;
-    for (index, (entry, meta)) in archive.files.iter().zip(members).enumerate() {
+    for (index, (entry, meta)) in archive.files.iter().zip(&sent).enumerate() {
+        let Some(meta) = meta else {
+            continue;
+        };
         budget.checkpoint(checkpoint)?;
         let chosen = requested.is_none_or(|requested| {
             relative_archive_path(entry.name()).is_ok_and(|path| path == requested)
@@ -481,15 +526,20 @@ fn decode_seven<T: Exchange>(
             if selected.is_some() || meta.directory {
                 return Err(invalid().into());
             }
-            selected = Some(index);
+            selected = Some((index, meta));
         }
-        notify(connection, Frame::new(Message::Entry { entry: meta }))?;
+        notify(
+            connection,
+            Frame::new(Message::Entry {
+                entry: meta.clone(),
+            }),
+        )?;
     }
     if requested.is_some() && selected.is_none() {
         return Err(invalid().into());
     }
     notify(connection, Frame::new(Message::ManifestEnd))?;
-    if let Some(index) = selected {
+    if let Some((index, meta)) = selected {
         let entry = &archive.files[index];
         if !entry.has_stream {
             if entry.size() != 0 {
@@ -497,7 +547,7 @@ fn decode_seven<T: Exchange>(
             }
             copy_entry(
                 connection,
-                &seven_meta(index as u64, entry)?,
+                &meta.clone(),
                 &mut io::empty(),
                 budget,
                 checkpoint,
@@ -522,13 +572,7 @@ fn decode_seven<T: Exchange>(
                         checkpoint,
                     };
                     if std::ptr::eq(candidate, entry) {
-                        copy_entry(
-                            connection,
-                            &seven_meta(index as u64, entry)?,
-                            &mut input,
-                            budget,
-                            checkpoint,
-                        )?;
+                        copy_entry(connection, &meta.clone(), &mut input, budget, checkpoint)?;
                         // The next member starts after what this one stores, sent or not.
                         io::copy(&mut input, &mut io::sink())?;
                         decoded = decoded.checked_add(entry.size()).ok_or_else(invalid)?;
@@ -550,22 +594,21 @@ fn decode_seven<T: Exchange>(
         }
     } else {
         // Rewind through an independent reader after preflight; no pathname reopen.
-        let indices: std::collections::HashMap<_, _> = archive
-            .files
-            .iter()
-            .enumerate()
-            .map(|(index, entry)| (entry.name(), index))
-            .collect();
         let mut seven =
             sevenz_rust2::ArchiveReader::new(Reader::new(connection.clone(), 0, size), password)
                 .map_err(archive_error)?;
         seven.set_thread_count(1);
+        // A name does not tell a member from another of the same: its place does.
+        let first = seven.archive().files.as_ptr().addr();
         seven
             .for_each_entries(|entry, input| {
-                let index = *indices.get(entry.name()).ok_or_else(invalid)?;
-                let meta = seven_meta(index as u64, entry)?;
-                copy_entry(connection, &meta, input, budget, checkpoint)?;
-                if !has_content(&meta) {
+                let place = std::ptr::from_ref(entry).addr() - first;
+                let index = place / size_of::<sevenz_rust2::ArchiveEntry>();
+                let meta = sent.get(index).ok_or_else(invalid)?.as_ref();
+                if let Some(meta) = meta {
+                    copy_entry(connection, meta, input, budget, checkpoint)?;
+                }
+                if meta.is_none_or(|meta| !has_content(meta)) {
                     // The next member starts after what this one stores.
                     let mut input = BudgetReader {
                         reader: ReportedReader::new(input, connection),
@@ -599,6 +642,19 @@ struct TarMember {
     target: Option<Vec<u8>>,
 }
 impl TarMember {
+    /// Without its content: what it is called, and what it is another name of.
+    fn named(self) -> (Entry, Option<Vec<u8>>) {
+        let hard = self.meta.special == Some(Special::HardLink);
+        (self.meta, self.target.filter(|_| hard))
+    }
+    /// The hash of its content, whole.
+    fn hash(&self, entry: &mut impl Read) -> io::Result<blake3::Hash> {
+        let mut hash = blake3::Hasher::new();
+        if io::copy(&mut self.content(entry), &mut hash)? != self.meta.size {
+            return Err(invalid());
+        }
+        Ok(hash.finalize())
+    }
     fn content<'a>(&'a self, entry: &'a mut impl Read) -> Box<dyn Read + 'a> {
         match &self.target {
             Some(target) => Box::new(target.as_slice()),
@@ -606,7 +662,11 @@ impl TarMember {
         }
     }
 }
-fn tar_member<R: Read>(id: u64, entry: &mut tar::Entry<'_, R>) -> io::Result<TarMember> {
+fn tar_member<R: Read>(
+    id: u64,
+    entry: &mut tar::Entry<'_, R>,
+    extras: &mut usize,
+) -> io::Result<TarMember> {
     use crate::utils::tar_members::{member, Member};
     let (directory, special) = match member(entry)? {
         Member::Directory => (true, None),
@@ -626,6 +686,12 @@ fn tar_member<R: Read>(id: u64, entry: &mut tar::Entry<'_, R>) -> io::Result<Tar
         .ok()
         .and_then(|seconds| seconds.try_into().ok())
         .map(|seconds| Timestamp { seconds, nanos: 0 });
+    if *extras != 0 {
+        let header = *entry.header().as_bytes();
+        let records = entry.pax_extensions()?.into_iter().flatten().flatten();
+        let records = records.map(|record| (record.key_bytes(), record.value_bytes()));
+        meta.extras = Extras::of_tar(&header, records).told(extras);
+    }
     meta.validate()?;
     Ok(TarMember {
         meta,
@@ -637,7 +703,7 @@ fn decode_tar<T: Exchange + 'static>(
     connection: &Connection<T>,
     format: Format,
     size: u64,
-    requested: Option<&std::path::Path>,
+    (requested, last_names, extras): (Option<&std::path::Path>, bool, usize),
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
@@ -647,42 +713,70 @@ fn decode_tar<T: Exchange + 'static>(
     // A selected TAR uses a complete first pass, then reads only that member on
     // a fresh source cursor. The hash ties the two traversals to the selected data.
     let mut selection = None;
+    let mut members = Vec::new();
+    let mut sent = None;
+    let renewed = budget.renewed();
+    let budget = if last_names {
+        let mut archive = tar::Archive::new(BudgetReader {
+            reader: ReportedReader::new(tar_reader(connection, format, size)?, connection),
+            budget,
+            checkpoint,
+        });
+        let mut left = extras;
+        for (index, entry) in crate::utils::tar_members::members(archive.entries()?).enumerate() {
+            let member = tar_member(index as u64, &mut entry?, &mut left)?;
+            budget.entry(&member.meta.name, member.meta.size)?;
+            members.push(member.named());
+        }
+        sent = Some(repeated_names::last_of_each(members.drain(..))?);
+        &renewed
+    } else {
+        budget
+    };
     let mut archive = tar::Archive::new(BudgetReader {
         reader: ReportedReader::new(tar_reader(connection, format, size)?, connection),
         budget,
         checkpoint,
     });
+    let mut left = extras;
     for (index, entry) in crate::utils::tar_members::members(archive.entries()?).enumerate() {
         let mut entry = entry?;
-        let member = tar_member(index as u64, &mut entry)?;
+        let mut member = tar_member(index as u64, &mut entry, &mut left)?;
+        if let Some(sent) = &sent {
+            let Some(last) = sent.get(index).ok_or_else(invalid)? else {
+                continue;
+            };
+            member.meta.id = last.id;
+            if member.meta != *last {
+                return Err(invalid().into());
+            }
+        }
         let meta = &member.meta;
         let chosen = requested.is_none_or(|requested| {
             relative_archive_path(&meta.name).is_ok_and(|path| path == requested)
         });
         budget.entry(&meta.name, if chosen { meta.size } else { 0 })?;
-        notify(
-            connection,
-            Frame::new(Message::Entry {
-                entry: meta.clone(),
-            }),
-        )?;
         if requested.is_none() {
+            notify(
+                connection,
+                Frame::new(Message::Entry {
+                    entry: meta.clone(),
+                }),
+            )?;
             let mut content = member.content(&mut entry);
             copy_entry(connection, meta, &mut content, budget, checkpoint)?;
-        } else if chosen {
-            if selection.is_some() || meta.directory {
-                return Err(invalid().into());
-            }
-            let mut hash = blake3::Hasher::new();
-            if io::copy(&mut member.content(&mut entry), &mut hash)? != meta.size {
-                return Err(invalid().into());
-            }
-            selection = Some((meta.clone(), hash.finalize()));
+            continue;
         }
+        if chosen {
+            selection = Some((meta.clone(), member.hash(&mut entry)?));
+        }
+        members.push(member.named());
     }
-    notify(connection, Frame::new(Message::ManifestEnd))?;
+    let sent = repeated_names::announce_last(connection, members)?;
     if requested.is_some() {
         let (meta, hash) = selection.ok_or_else(invalid)?;
+        let id = sent.get(meta.id as usize).copied().flatten();
+        let id = id.filter(|_| !meta.directory).ok_or_else(invalid)?;
         let second = budget.renewed();
         let check = || budget.checkpoint(checkpoint);
         let mut archive = tar::Archive::new(BudgetReader {
@@ -696,15 +790,15 @@ fn decode_tar<T: Exchange + 'static>(
             if index as u64 != meta.id {
                 continue;
             }
-            let member = tar_member(index as u64, &mut entry)?;
+            let member = tar_member(index as u64, &mut entry, &mut 0)?;
             if member.meta != meta {
                 return Err(invalid().into());
             }
-            notify(connection, Frame::new(Message::Begin { id: meta.id }))?;
+            notify(connection, Frame::new(Message::Begin { id }))?;
             let mut hash_writer = HashWriter {
                 output: ChunkWriter {
                     connection,
-                    id: meta.id,
+                    id,
                     offset: 0,
                 },
                 hash: blake3::Hasher::new(),
@@ -718,7 +812,7 @@ fn decode_tar<T: Exchange + 'static>(
             {
                 return Err(invalid().into());
             }
-            notify(connection, Frame::new(Message::End { id: meta.id }))?;
+            notify(connection, Frame::new(Message::End { id }))?;
             found = true;
             break;
         }
@@ -818,6 +912,7 @@ fn decode_plain_tar_selection<T: Exchange>(
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
     let mut selection = None;
+    let mut members = Vec::new();
     let mut archive = tar::Archive::new(SeekBudget {
         reader: BudgetReader {
             reader: Reader::new(connection.clone(), 0, size),
@@ -829,29 +924,19 @@ fn decode_plain_tar_selection<T: Exchange>(
         crate::utils::tar_members::members(archive.entries_with_seek()?).enumerate()
     {
         let mut entry = entry?;
-        let member = tar_member(index as u64, &mut entry)?;
+        let member = tar_member(index as u64, &mut entry, &mut 0)?;
         let meta = &member.meta;
         let chosen = relative_archive_path(&meta.name)? == requested;
         budget.entry(&meta.name, if chosen { meta.size } else { 0 })?;
-        notify(
-            connection,
-            Frame::new(Message::Entry {
-                entry: meta.clone(),
-            }),
-        )?;
         if chosen {
-            if selection.is_some() || meta.directory {
-                return Err(invalid().into());
-            }
-            let mut hash = blake3::Hasher::new();
-            if io::copy(&mut member.content(&mut entry), &mut hash)? != meta.size {
-                return Err(invalid().into());
-            }
-            selection = Some((meta.clone(), hash.finalize()));
+            selection = Some((meta.clone(), member.hash(&mut entry)?));
         }
+        members.push(member.named());
     }
     let (meta, hash) = selection.ok_or_else(invalid)?;
-    notify(connection, Frame::new(Message::ManifestEnd))?;
+    let sent = repeated_names::announce_last(connection, members)?;
+    let id = sent.get(meta.id as usize).copied().flatten();
+    let id = id.filter(|_| !meta.directory).ok_or_else(invalid)?;
     let mut archive = tar::Archive::new(SeekBudget {
         reader: BudgetReader {
             reader: Reader::new(connection.clone(), 0, size),
@@ -866,15 +951,15 @@ fn decode_plain_tar_selection<T: Exchange>(
         if index as u64 != meta.id {
             continue;
         }
-        let member = tar_member(index as u64, &mut entry)?;
+        let member = tar_member(index as u64, &mut entry, &mut 0)?;
         if member.meta != meta {
             return Err(invalid().into());
         }
-        notify(connection, Frame::new(Message::Begin { id: meta.id }))?;
+        notify(connection, Frame::new(Message::Begin { id }))?;
         let mut writer = HashWriter {
             output: ChunkWriter {
                 connection,
-                id: meta.id,
+                id,
                 offset: 0,
             },
             hash: blake3::Hasher::new(),
@@ -884,7 +969,7 @@ fn decode_plain_tar_selection<T: Exchange>(
         {
             return Err(invalid().into());
         }
-        notify(connection, Frame::new(Message::End { id: meta.id }))?;
+        notify(connection, Frame::new(Message::End { id }))?;
         return Ok(());
     }
     Err(invalid().into())
@@ -944,6 +1029,7 @@ mod tests {
                 output_limit: 2 * 1024 * 1024,
                 memory: oxyde_archive_protocol::utils::archive_io_protocol::encode_memory(format),
                 password: None,
+                comment: Vec::new(),
                 limits: limits(content.len() as u64),
             },
         )

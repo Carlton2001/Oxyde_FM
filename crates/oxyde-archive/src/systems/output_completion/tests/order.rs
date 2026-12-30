@@ -60,7 +60,14 @@ fn every_file_is_marked_and_closed_before_it_counts_whatever_turbo_does() {
         for index in 0..60 {
             let (path, file) = decoded.file(index);
             completion
-                .add(&decoded.tree, path, file, 1, turbo(index), &mut finished)
+                .add(
+                    &decoded.tree,
+                    path,
+                    file.into(),
+                    (1, None),
+                    turbo(index),
+                    &mut finished,
+                )
                 .unwrap();
             assert!(completion.queue.len() <= WINDOW);
             assert_eq!(count.get() + completion.queue.len(), index + 1);
@@ -95,7 +102,14 @@ fn a_refused_flush_is_reported_in_order_and_stops_the_count() {
                     20 | 23 => decoded.unflushable(index),
                     _ => decoded.file(index),
                 };
-                result = completion.add(&decoded.tree, path, file, 1, turbo, &mut || count += 1);
+                result = completion.add(
+                    &decoded.tree,
+                    path,
+                    file.into(),
+                    (1, None),
+                    turbo,
+                    &mut || count += 1,
+                );
                 if result.is_err() {
                     break;
                 }
@@ -126,7 +140,14 @@ fn a_file_replaced_before_its_mark_is_refused_in_order() {
         let (path, file) = decoded.file(index);
         // The third one is handed over with the file of another path.
         let path = if index == 2 { decoded.path(0) } else { path };
-        let added = completion.add(&decoded.tree, path, file, 1, true, &mut || count += 1);
+        let added = completion.add(
+            &decoded.tree,
+            path,
+            file.into(),
+            (1, None),
+            true,
+            &mut || count += 1,
+        );
         if added.is_err() {
             assert!(completion.refused);
             assert_eq!(count, 2);
@@ -168,6 +189,7 @@ fn an_earlier_file_still_pending_explains_a_later_failure_unless_stopped() {
                 path,
                 file,
                 size: 0,
+                content: None,
                 step: Step::Settling(answer),
             });
         }
@@ -192,6 +214,51 @@ fn an_earlier_file_still_pending_explains_a_later_failure_unless_stopped() {
     }
 }
 
+/// The system may have dropped what it could not write: only its content proves a file.
+#[test]
+fn a_file_whose_flush_failed_is_written_again_or_the_extraction_begins_again() {
+    for (turbo, lost) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut decoded = Decoded::new();
+        let mut completion = Completion::new(Durability::Kept, None);
+        let (path, file) = decoded.unflushable(0);
+        let content = Some(blake3::hash(b"content 0"));
+        let mut count = 0;
+        completion
+            .add(
+                &decoded.tree,
+                path.clone(),
+                file.into(),
+                (9, content),
+                turbo,
+                &mut || count += 1,
+            )
+            .and_then(|()| completion.finish(&decoded.tree, &mut || count += 1))
+            .unwrap_err();
+        assert_eq!(completion.failed().unwrap().0, path);
+        if lost {
+            std::fs::write(&path, b"\0\0\0\0\0\0\0\0\0").unwrap();
+        }
+        let file = File::options().read(true).write(true).open(&path).unwrap();
+        let date = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1 << 30);
+        file.set_modified(date).unwrap();
+        completion.failed.as_mut().unwrap().file = file.into();
+        let stop = || Err(io::ErrorKind::Interrupted.into());
+        let stopped = completion.again(&decoded.tree, &stop, &mut || count += 1);
+        assert_eq!(stopped.unwrap_err().kind(), io::ErrorKind::Interrupted);
+        let again = completion.again(&decoded.tree, &|| Ok(()), &mut || count += 1);
+        if lost {
+            assert!(FileOperation::begins_again(&again.unwrap_err()));
+            assert_eq!(count, 0);
+            continue;
+        }
+        again.unwrap();
+        assert_eq!(count, 1);
+        assert!(completion.failed().is_none());
+        assert_eq!(std::fs::read(&path).unwrap(), b"content 0");
+        assert_eq!(path.metadata().unwrap().modified().unwrap(), date);
+    }
+}
+
 #[test]
 fn names_alone_start_no_helper() {
     let mut decoded = Decoded::new();
@@ -200,7 +267,14 @@ fn names_alone_start_no_helper() {
     for index in 0..4 {
         let (path, file) = decoded.file(index);
         completion
-            .add(&decoded.tree, path, file, 1, true, &mut || count += 1)
+            .add(
+                &decoded.tree,
+                path,
+                file.into(),
+                (1, None),
+                true,
+                &mut || count += 1,
+            )
             .unwrap();
     }
     assert_eq!(count, 4);
@@ -227,7 +301,14 @@ fn large_files_wait_together_within_a_bound_or_alone() {
             let size = if index % 3 == 2 { 1 } else { size };
             let (path, file) = decoded.file(index);
             completion
-                .add(&decoded.tree, path, file, size, true, &mut || count += 1)
+                .add(
+                    &decoded.tree,
+                    path,
+                    file.into(),
+                    (size, None),
+                    true,
+                    &mut || count += 1,
+                )
                 .unwrap();
             assert!(completion.waiting <= WINDOW_BYTES);
             let waiting: u64 = completion.queue.iter().map(|file| file.size).sum();
@@ -255,7 +336,14 @@ fn files_are_finished_without_helpers_when_the_system_refuses_them() {
     for index in 0..4 {
         let (path, file) = decoded.file(index);
         completion
-            .add(&decoded.tree, path, file, 1, true, &mut || count += 1)
+            .add(
+                &decoded.tree,
+                path,
+                file.into(),
+                (1, None),
+                true,
+                &mut || count += 1,
+            )
             .unwrap();
         assert!(completion.queue.is_empty());
         assert_eq!(mark_of(&decoded.path(index)).unwrap(), MARK);

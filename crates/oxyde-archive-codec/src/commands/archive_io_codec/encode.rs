@@ -1,5 +1,5 @@
 use super::*;
-use crate::utils::member_attributes;
+use zip::write::{FullFileOptions, SimpleFileOptions};
 #[path = "parallel.rs"]
 mod parallel;
 #[cfg(test)]
@@ -12,8 +12,18 @@ use parallel::*;
 const ZIP64_FROM: u64 = 0xF000_0000;
 
 /// Options of one ZIP member, written whole or by a parallel job.
-pub(super) fn zip_options(entry: &Entry, level: i64) -> zip::write::SimpleFileOptions {
-    let mut options = zip::write::SimpleFileOptions::default()
+pub(super) fn zip_options(entry: &Entry, level: i64) -> FullFileOptions<'static, 'static> {
+    let options = plain_options(entry, level).into_full_options();
+    match &entry.extras {
+        Some(extras) if !extras.comment.is_empty() => {
+            options.with_file_comment(extras.comment.as_str())
+        }
+        _ => options,
+    }
+}
+
+fn plain_options(entry: &Entry, level: i64) -> SimpleFileOptions {
+    let mut options = SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .compression_level(Some(level))
         .large_file(entry.size >= ZIP64_FROM);
@@ -24,8 +34,8 @@ pub(super) fn zip_options(entry: &Entry, level: i64) -> zip::write::SimpleFileOp
             .compression_level(None);
     }
     // Without a mode, the archive says nothing instead of the one the writer would make up.
-    let plain = if entry.directory { 0x10 } else { 0x20 };
-    let attributes = member_attributes::written(entry).unwrap_or(plain);
+    let usual = member_attributes::usual(entry.directory);
+    let attributes = member_attributes::written(entry).unwrap_or(usual.into());
     // The attributes of Windows have no mode in their high half.
     let system = if attributes >> 16 == 0 {
         zip::System::Dos
@@ -53,6 +63,7 @@ pub(super) fn encode<T: Exchange>(
     output_limit: u64,
     memory: u64,
     password: Option<&ArchiveSecret>,
+    comment: Vec<u8>,
     budget: &ArchiveBudget,
     checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
@@ -82,10 +93,14 @@ pub(super) fn encode<T: Exchange>(
         Format::Zip => {
             // raw_copy_file copies in small blocks; coalesce them before IPC.
             let mut writer = zip::ZipWriter::new(io::BufWriter::with_capacity(MAX_BLOCK, output));
+            let comment = comment.into_boxed_slice();
+            writer.set_raw_comment(comment).map_err(io::Error::other)?;
             let mut jobs = ZipJobs::new(memory);
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
-                let entry = metadata(connection, id, false)?;
+                let Some(entry) = metadata(connection, id, false)? else {
+                    continue;
+                };
                 budget.entry(&entry.name, entry.size)?;
                 notify(connection, Frame::new(Message::Begin { id }))?;
                 // Encryption happens as the writer stores: compressed jobs cannot be copied raw.
@@ -158,7 +173,9 @@ pub(super) fn encode<T: Exchange>(
             let mut solid_bytes = 0u64;
             for id in 0..entries {
                 budget.checkpoint(checkpoint)?;
-                let entry = metadata(connection, id, false)?;
+                let Some(entry) = metadata(connection, id, false)? else {
+                    continue;
+                };
                 budget.entry(&entry.name, entry.size)?;
                 notify(connection, Frame::new(Message::Begin { id }))?;
                 let mut seven = if entry.directory {
@@ -292,7 +309,9 @@ fn encode_tar<T: Exchange, W: Write>(
 ) -> io::Result<()> {
     for id in 0..entries {
         budget.checkpoint(checkpoint)?;
-        let entry = metadata(connection, id, true)?;
+        let Some(entry) = metadata(connection, id, true)? else {
+            continue;
+        };
         budget.entry(&entry.name, entry.size)?;
         notify(connection, Frame::new(Message::Begin { id }))?;
         let mut header = tar::Header::new_gnu();
@@ -308,22 +327,52 @@ fn encode_tar<T: Exchange, W: Write>(
             Reader::new(connection.clone(), id, entry.size),
         );
         let mut size = entry.size;
+        let extras = entry.extras.as_deref();
+        let records = extras.iter().flat_map(|extras| &extras.records);
+        let mut records: Vec<(&str, &[u8])> = records
+            .map(|record| (record.key.as_str(), record.value.as_slice()))
+            .collect();
+        let mut target = Vec::new();
         if entry.special.is_some() {
             // The header holds the target, byte for byte: `append_link` would tidy it.
-            let mut target = Vec::with_capacity(size as usize);
             if budget.copy(&mut content, &mut target, checkpoint)? != size {
                 return Err(invalid());
             }
             size = 0;
-            append_target(writer, &mut header, &target)?;
+            if records.is_empty() {
+                append_target(writer, &mut header, &target)?;
+            } else {
+                let room = header.as_old().linkname.len();
+                header.set_link_name_literal(&target[..target.len().min(room)])?;
+                if target.len() > room {
+                    records.push(("linkpath", &target));
+                }
+            }
+        }
+        if let Some(owner) = extras.and_then(|extras| extras.owner.as_ref()) {
+            header.set_uid(owner.user);
+            header.set_gid(owner.group);
+            header.set_username(&owner.user_name)?;
+            header.set_groupname(&owner.group_name)?;
         }
         header.set_size(size);
         header.set_mode(entry.mode);
         if let Some(time) = entry.modified.filter(|time| time.seconds >= 0) {
             header.set_mtime(time.seconds as u64);
         }
-        header.set_cksum();
-        writer.append_data(&mut header, entry.name, content)?;
+        let room = header.as_old().name.len();
+        if records.is_empty() || entry.name.len() <= room {
+            writer.append_pax_extensions(records)?;
+            writer.append_data(&mut header, &entry.name, content)?;
+        } else {
+            // Not in a record of GNU, which some programs do not read together with those.
+            records.push(("path", entry.name.as_bytes()));
+            writer.append_pax_extensions(records)?;
+            let shown = &entry.name.as_bytes()[..entry.name.floor_char_boundary(room)];
+            header.as_old_mut().name[..shown.len()].copy_from_slice(shown);
+            header.set_cksum();
+            writer.append(&header, content)?;
+        }
         notify(connection, Frame::new(Message::End { id }))?;
     }
     writer.finish()

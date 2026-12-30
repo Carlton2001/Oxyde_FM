@@ -280,6 +280,8 @@ pub const PORTABLE_HOLDS_NO_LINK: &str = "A portable device holds no link";
 pub const ARCHIVE_READ_ONLY: &str = "The archive file is marked read-only";
 /// A destination whose volume records no link, such as FAT.
 pub const LINKS_NOT_HELD: &str = "The destination volume holds no link";
+/// A member whose stored data is damaged: the other ones may still be read.
+pub const MEMBER_DAMAGED: &str = "The data of this member is damaged";
 /// Windows keeps the creation of symbolic links for administrators and the developer mode.
 pub const LINK_RIGHT_MISSING: &str = "Windows refuses to create symbolic links";
 /// An item its folder lists but that cannot be opened by its name, so not deleted: seen
@@ -470,6 +472,8 @@ pub enum MemberLeft {
     NoReturn,
     /// Only an administrator may write there, and Windows lets none create links for Oxyde.
     Protected,
+    /// Its data cannot be read whole.
+    Damaged,
 }
 impl MemberLeft {
     /// Why the system did not create a link. None when nothing explains `error`.

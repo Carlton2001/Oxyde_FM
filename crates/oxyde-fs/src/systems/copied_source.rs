@@ -20,6 +20,8 @@ pub(super) struct CopiedSource {
     /// Held without the right to remove it: opened again for that, or let go for an
     /// administrator to do it.
     reading: bool,
+    /// Its blocks, which its copy shares, are counted as verified.
+    counted: bool,
 }
 impl CopiedSource {
     #[cfg(test)]
@@ -36,6 +38,7 @@ impl CopiedSource {
             _parents: parents,
             early: None,
             reading: false,
+            counted: false,
         })
     }
     pub fn open_selected(selected: &super::source_selection::SelectedFile) -> io::Result<Self> {
@@ -51,6 +54,7 @@ impl CopiedSource {
             _parents: parents,
             early: None,
             reading: false,
+            counted: false,
         })
     }
     /// As `open_selected`, for what reads it by its path meanwhile, or a source the user may not
@@ -68,6 +72,7 @@ impl CopiedSource {
             _parents: parents,
             early: None,
             reading: true,
+            counted: false,
         })
     }
     pub fn path(&self) -> &std::path::Path {
@@ -75,6 +80,10 @@ impl CopiedSource {
     }
     pub fn file(&self) -> &File {
         self.file.as_ref().expect("a source is held until removed")
+    }
+    /// The file, unless a removal refused without a word left another one, or none.
+    pub fn held(&self) -> io::Result<&File> {
+        self.file.as_ref().ok_or_else(|| self.changed())
     }
     /// Why this source could not go once copied, as far as the system tells before: a folder
     /// or a volume without the right to write. Windows tells nothing.
@@ -106,11 +115,17 @@ impl CopiedSource {
             }
         }
         let _verifying = super::copy_stages::enter(super::copy_stages::CopyStage::VerifyingSource);
+        let before = State::of(self.file())?;
         // Read like the copy, by position on a helper thread past a few MiB.
         let (hash, _) = super::copy_hash::hash(self.file(), checkpoint)?;
         if hash != expected {
             return Err(self.changed());
         }
+        // Verified again right before its removal, it is read again only if it changed.
+        self.early = (State::of(self.file())? == before).then_some(SourceRead {
+            hash,
+            state: before,
+        });
         Ok(())
     }
     fn changed(&self) -> io::Error {
@@ -128,7 +143,9 @@ impl CopiedSource {
         };
         // Its blocks are the copy's as long as nothing wrote it.
         if FileStamp::of(self.file())? == Some(shared.source) {
-            super::copy_stages::verified(shared.source.length());
+            if !std::mem::replace(&mut self.counted, true) {
+                super::copy_stages::verified(shared.source.length());
+            }
             return Ok(());
         }
         let (copied, _) = super::copy_hash::hash_uncounted(&output.file, checkpoint)?;
@@ -141,8 +158,8 @@ impl CopiedSource {
     ) -> io::Result<()> {
         checkpoint()?;
         let _removing = super::copy_stages::enter(super::copy_stages::CopyStage::RemovingSource);
-        let identity = platform().file_identity(self.file())?;
-        platform().remove_open_file(self.file(), &self.path)?;
+        let identity = platform().file_identity(self.held()?)?;
+        platform().remove_open_file(self.held()?, &self.path)?;
         self.file = None;
         let folder = self._parents.directory();
         let Err(refused) = platform().confirm_removal(folder, &self.path, identity) else {
@@ -167,21 +184,20 @@ impl CopiedSource {
         output: &CopiedFile,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
-        // A removal refused without a word left another file, or none, under the name.
-        if self.file.is_none() {
-            return Err(self.changed());
-        }
+        self.remove_published(output, checkpoint, &mut || Ok(true))
+    }
+    /// As `remove_copied`, also once `published` tells that what `output` was made for is there.
+    pub fn remove_published(
+        &mut self,
+        output: &CopiedFile,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        published: &mut dyn FnMut() -> io::Result<bool>,
+    ) -> io::Result<()> {
+        self.held()?;
         if self.reading {
             self.hold_to_remove()?;
         }
-        // The copied file remains held throughout verification/deletion; it
-        // cannot be replaced or written through an incompatible Windows handle.
-        self.verify_copy(output, checkpoint)?;
-        // Waits during a pause: the name is checked after it.
-        checkpoint()?;
-        if !output.at_its_destination()? {
-            return Err(io::Error::other(MOVED_COPY_GONE));
-        }
+        self.settled(output, checkpoint, published)?;
         self.remove_verified(&mut || Ok(())).map_err(|error| {
             // Many editors save by putting another file under the name.
             let replaced = self
@@ -199,6 +215,46 @@ impl CopiedSource {
 }
 
 impl CopiedSource {
+    /// Verifies this source against `output`, then that `output` and what it was made for are
+    /// there, and last that nothing wrote the source meanwhile: outside Windows, any program
+    /// may save it in place at any time, and the new version would leave with it.
+    fn settled(
+        &mut self,
+        output: &CopiedFile,
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+        published: &mut dyn FnMut() -> io::Result<bool>,
+    ) -> io::Result<()> {
+        // A program that only touches it has it read again, but not for ever.
+        for _ in 0..3 {
+            // The copied file remains held throughout verification/deletion; it
+            // cannot be replaced or written through an incompatible Windows handle.
+            self.verify_copy(output, checkpoint)?;
+            // Waits during a pause: all the rest is checked after it.
+            checkpoint()?;
+            if !output.at_its_destination()? || !published()? {
+                return Err(io::Error::other(MOVED_COPY_GONE));
+            }
+            if self.as_verified(output)? {
+                return Ok(());
+            }
+        }
+        Err(self.changed())
+    }
+
+    /// Whether nothing wrote it since `verify_copy`. Reads nothing of it.
+    fn as_verified(&self, output: &CopiedFile) -> io::Result<bool> {
+        let file = self.held()?;
+        if let CopiedContent::Shared(shared) = &output.content {
+            if FileStamp::of(file)? == Some(shared.source) {
+                return Ok(true);
+            }
+        }
+        match &self.early {
+            Some(read) => Ok(State::of(file)? == read.state),
+            None => Ok(false),
+        }
+    }
+
     /// Opens it again with the right to remove it. A write in between shows in its state.
     fn hold_to_remove(&mut self) -> io::Result<()> {
         let identity = platform().file_identity(self.file())?;
@@ -237,12 +293,12 @@ impl CopiedSource {
         if self.file.is_none() {
             return Err(self.changed());
         }
-        self.verify_copy(output, checkpoint)?;
-        checkpoint()?;
-        if !output.at_its_destination()? {
-            return Err(io::Error::other(MOVED_COPY_GONE));
-        }
+        self.settled(output, checkpoint, &mut || Ok(true))?;
         let metadata = self.file().metadata()?;
+        // The state the administrator compares is that of what was verified.
+        if !self.as_verified(output)? {
+            return Err(self.changed());
+        }
         let proof = platform().track_source_item(self._parents.directory(), &self.path)?;
         if platform().file_identity(&proof)? != platform().file_identity(self.file())? {
             return Err(self.changed());
@@ -288,6 +344,18 @@ mod tests {
     use super::*;
     use std::fs;
     use std::io::ErrorKind;
+
+    /// As after a share that stopped while its source was opened again.
+    #[test]
+    fn a_source_no_longer_held_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        fs::write(&source, "text").unwrap();
+        let mut held = CopiedSource::open(&source).unwrap();
+        held.file = None;
+        held.remove_verified(&mut || Ok(())).unwrap_err();
+        assert_eq!(fs::read(&source).unwrap(), b"text");
+    }
 
     #[test]
     fn a_move_counts_its_copy_and_its_source_as_verified_and_leaves_no_stage() {

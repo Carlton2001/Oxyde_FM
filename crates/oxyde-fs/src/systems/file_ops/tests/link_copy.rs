@@ -44,8 +44,27 @@ fn linked_folder(root: &Path) -> (PathBuf, PathBuf) {
 
 #[::core::prelude::v1::test]
 fn copied_links_keep_their_targets_and_undo_and_redo_follow_them() {
+    use std::os::unix::fs::MetadataExt;
     let root = tempfile::tempdir().unwrap();
     let (source, target) = linked_folder(root.path());
+    for (name, date) in [
+        ("to-file", "2001-02-03 04:05:06.7"),
+        ("broken", "1960-01-01"),
+    ] {
+        let dated = std::process::Command::new("touch")
+            .args(["-h", "-d", date])
+            .arg(source.join(name))
+            .status();
+        assert!(dated.unwrap().success());
+    }
+    let dates = |folder: &Path| {
+        ["to-file", "broken"].map(|name| {
+            let link = folder.join(name).symlink_metadata().unwrap();
+            (link.mtime(), link.mtime_nsec())
+        })
+    };
+    let kept = dates(&source);
+    assert_eq!(kept[0].1, 700_000_000);
     let outside = root.path().join("outside");
     let copied = target.join("source");
     let history = Arc::new(HistoryManager::new());
@@ -57,6 +76,7 @@ fn copied_links_keep_their_targets_and_undo_and_redo_follow_them() {
         assert_link(&copied.join("to-file"), "data.txt");
         assert_link(&copied.join("to-folder"), outside.to_str().unwrap());
         assert_link(&copied.join("broken"), "missing");
+        assert_eq!(dates(&copied), kept);
         assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 1);
 
         crate::commands::ops::undo_last_action(&history)
@@ -71,6 +91,7 @@ fn copied_links_keep_their_targets_and_undo_and_redo_follow_them() {
             .unwrap();
         assert_link(&copied.join("to-file"), "data.txt");
         assert_link(&copied.join("broken"), "missing");
+        assert_eq!(dates(&copied), kept);
         crate::commands::ops::undo_last_action(&history)
             .await
             .unwrap();

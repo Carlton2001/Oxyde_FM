@@ -53,7 +53,10 @@ fn decode_with(
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: password.map(|value| ArchiveSecret::new(value.into()).unwrap()),
+            extras: false,
             limits: limits(1024),
         },
     );
@@ -75,6 +78,9 @@ fn parent_failure(frame: &Frame) -> io::Error {
         volumes: vec![],
         manifest_only: false,
         repeats: false,
+        last_names: false,
+        skips: false,
+        extras: false,
         limits: limits(1024),
     };
     crate::utils::archive_io_failure::checked_failure(frame, &operation)
@@ -152,6 +158,7 @@ fn encrypted(format: Format, password: &str) -> Vec<u8> {
             output_limit: 1024 * 1024,
             memory: crate::utils::archive_io_protocol::encode_memory(format),
             password: ArchiveSecret::new(password.into()),
+            comment: Vec::new(),
             limits: limits(1024),
         },
     )

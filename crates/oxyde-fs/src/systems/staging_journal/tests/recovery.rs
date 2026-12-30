@@ -65,6 +65,22 @@ fn an_ended_process_leaves_nothing_after_the_next_start() {
     assert_eq!(noted(&notes), 0);
 }
 
+#[test]
+fn a_name_that_is_no_text_is_noted_too() {
+    #[cfg(unix)]
+    let name: std::ffi::OsString = std::os::unix::ffi::OsStringExt::from_vec(vec![b'a', 0xe9]);
+    #[cfg(windows)]
+    let name: std::ffi::OsString = std::os::windows::ffi::OsStringExt::from_wide(&[0x61, 0xd800]);
+    let root = tempfile::tempdir().unwrap();
+    let folder = root.path().join(name);
+    std::fs::create_dir(&folder).unwrap();
+    let notes = root.path().join("notes");
+    let (path, entry) = partial(&folder, &notes, "partial");
+    end(entry);
+    assert_eq!(recover_in(&notes).removed, [path]);
+    assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+}
+
 /// Such as what an archive gave on its way to a protected folder.
 #[test]
 fn a_private_folder_goes_whole_without_a_word() {

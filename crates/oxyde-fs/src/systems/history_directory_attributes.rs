@@ -2,6 +2,7 @@
 use super::history_directories::Directories;
 use crate::models::transaction::TransactionDetails;
 use crate::platform::{platform, DirectoryAttributes};
+use crate::utils::path_text::decode;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -32,8 +33,8 @@ impl RecordedDirectories {
                 .iter()
                 .flatten()
                 .filter_map(|(source, destination)| {
-                    let metadata = created.get(Path::new(destination))?;
-                    Some((PathBuf::from(source), metadata.clone()))
+                    let metadata = created.get(&decode(destination))?;
+                    Some((decode(source), metadata.clone()))
                 })
                 .collect(),
         )

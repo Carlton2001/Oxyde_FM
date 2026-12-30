@@ -83,9 +83,10 @@ pub trait ArchiveOperations: Send + Sync {
         destination: Option<PathBuf>,
     ) -> Result<(), String>;
     /// Runs `check` on temporary views of the archives `sources` and `target` reach, and
-    /// returns its conflicts at their paths in the archives.
+    /// returns its conflicts at their paths in the archives. `op` may be stopped meanwhile.
     fn check_conflicts(
         &self,
+        op: &Arc<Mutex<FileOperation>>,
         sources: Vec<String>,
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
@@ -211,6 +212,7 @@ impl ArchiveOperations for WithoutArchives {
     }
     fn check_conflicts(
         &self,
+        _op: &Arc<Mutex<FileOperation>>,
         sources: Vec<String>,
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,

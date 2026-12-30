@@ -7,14 +7,19 @@
 //! the archive's order: the checks between the two steps, the cache's proof, the count of
 //! finished files and the first error. Without Turbo, everything runs there, one file
 //! after the other.
-use super::{archive_owned_tree::OwnedTree, output_durability::Durability};
+use super::{
+    archive_owned_tree::OwnedTree, file_ops::FileOperation, output_durability::Durability,
+};
 #[cfg(not(test))]
 use crate::utils::archive_mutation_test::checkpoint;
-use crate::{platform::platform, utils::archive_mutation_test::Stage};
+use crate::{
+    platform::platform,
+    utils::{archive_io_protocol::MAX_BLOCK, archive_mutation_test::Stage},
+};
 use std::{
     collections::VecDeque,
     fs::File,
-    io,
+    io::{self, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -51,7 +56,45 @@ struct Pending {
     path: PathBuf,
     file: Arc<File>,
     size: u64,
+    content: Option<blake3::Hash>,
     step: Step,
+}
+
+impl Pending {
+    /// Writes the file once more: after a flush that failed, another one that succeeds says
+    /// nothing of what the first one lost, and the cache may no longer hold it. What is read
+    /// is then compared with `content`, and the extraction begins again when it differs.
+    fn rewrite(&self, checkpoint: &dyn Fn() -> io::Result<()>) -> io::Result<()> {
+        let Some(content) = self.content else {
+            return Ok(());
+        };
+        let mut file = self.file.as_ref();
+        let metadata = file.metadata()?;
+        let mut hasher = blake3::Hasher::new();
+        let mut block = vec![0; MAX_BLOCK];
+        let mut offset = 0;
+        file.rewind()?;
+        loop {
+            checkpoint()?;
+            let read = file.read(&mut block)?;
+            if read == 0 {
+                break;
+            }
+            hasher.update(&block[..read]);
+            file.seek(SeekFrom::Start(offset))?;
+            file.write_all(&block[..read])?;
+            offset += read as u64;
+        }
+        if hasher.finalize() != content {
+            log::warn!("{:?} lost what was written to it", self.path);
+            return Err(FileOperation::begin_again());
+        }
+        let mut times = std::fs::FileTimes::new().set_modified(metadata.modified()?);
+        if let Ok(accessed) = metadata.accessed() {
+            times = times.set_accessed(accessed);
+        }
+        oxyde_core::utils::file_dates::apply(file, times)
+    }
 }
 
 pub(crate) struct Completion {
@@ -61,6 +104,8 @@ pub(crate) struct Completion {
     durability: Durability,
     provenance: Option<Arc<[u8]>>,
     refused: bool,
+    /// The file already taken whose end last failed.
+    failed: Option<Pending>,
     /// The bytes of the queue.
     waiting: u64,
     /// The largest file that may overlap others, once the disk was looked at.
@@ -75,6 +120,7 @@ impl Completion {
             durability,
             provenance: provenance.map(Into::into),
             refused: false,
+            failed: None,
             waiting: 0,
             largest: None,
         }
@@ -90,23 +136,31 @@ impl Completion {
             && self.helpers.staffed(self.queue.len() + 1)
     }
 
-    /// Takes a file of `size` bytes whose content and dates are written. `finished` is called
-    /// for each file once nothing is left to do for it, this one or an earlier one.
+    /// Takes a file of `size` bytes whose content and dates are written; `content` is its hash
+    /// when `again` may follow a flush that failed. `finished` is called for each file once
+    /// nothing is left to do for it, this one or an earlier one.
     pub fn add(
         &mut self,
         target: &OwnedTree,
         path: PathBuf,
-        file: File,
-        size: u64,
+        file: Arc<File>,
+        (size, content): (u64, Option<blake3::Hash>),
         turbo: bool,
         finished: &mut dyn FnMut(),
     ) -> io::Result<()> {
-        let file = Arc::new(file);
         if !self.overlaps(target, size, turbo) {
             self.finish(target, finished)?;
-            let result = self.finish_alone(target, &path, &file);
-            self.refused |= result.is_err();
-            result?;
+            if let Err(error) = self.finish_alone(target, &path, &file) {
+                self.refused = true;
+                self.failed = Some(Pending {
+                    path,
+                    file,
+                    size,
+                    content,
+                    step: Step::Finished,
+                });
+                return Err(error);
+            }
             drop(file);
             finished();
             return Ok(());
@@ -125,9 +179,39 @@ impl Completion {
             path,
             file,
             size,
+            content,
             step: Step::Settling(answer),
         });
-        self.advance(target, finished)
+        // An earlier file that failed meanwhile is told by the next call: this one is taken.
+        Ok(())
+    }
+
+    /// The file taken that a failure concerns, with its size.
+    pub fn failed(&self) -> Option<(&Path, u64)> {
+        self.failed
+            .as_ref()
+            .map(|file| (file.path.as_path(), file.size))
+    }
+
+    /// Writes and finishes once more the file that failed.
+    pub fn again(
+        &mut self,
+        target: &OwnedTree,
+        checkpoint: &dyn Fn() -> io::Result<()>,
+        finished: &mut dyn FnMut(),
+    ) -> io::Result<()> {
+        if let Some(file) = &self.failed {
+            file.rewrite(checkpoint)?;
+            self.finish_alone(target, &file.path, &file.file)?;
+            self.failed = None;
+            finished();
+        }
+        Ok(())
+    }
+
+    /// Goes on without the file that failed, closed, for the caller to remove.
+    pub fn leave(&mut self) -> Option<PathBuf> {
+        self.failed.take().map(|file| file.path)
     }
 
     fn finish_alone(&self, target: &OwnedTree, path: &Path, file: &File) -> io::Result<()> {
@@ -236,16 +320,19 @@ impl Completion {
     }
 
     fn take_first(&mut self, target: &OwnedTree, finished: &mut dyn FnMut()) -> io::Result<()> {
-        let Some(first) = self.queue.pop_front() else {
+        let Some(mut first) = self.queue.pop_front() else {
             return Ok(());
         };
         self.waiting -= first.size;
-        let result = match first.step {
+        let result = match std::mem::replace(&mut first.step, Step::Finished) {
             Step::Refused(error) => Err(error),
             _ => target.complete_cache_write(&first.path, &first.file),
         };
-        self.refused |= result.is_err();
-        result?;
+        if let Err(error) = result {
+            self.refused = true;
+            self.failed = Some(first);
+            return Err(error);
+        }
         // The helpers gave the file back with their answer: this closes it.
         drop(first.file);
         finished();

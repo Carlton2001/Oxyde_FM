@@ -79,7 +79,10 @@ fn decode_until(
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: password.and_then(|password| ArchiveSecret::new(password.into())),
+            extras: false,
             limits,
         },
     );
@@ -315,7 +318,15 @@ fn written_bytes_count_together_across_threads() {
         }));
         let mut archive = opened(&bytes);
         let checkpoint = || notify(&connection, Frame::new(Message::Checkpoint));
-        let result = send(&connection, &mut archive, None, None, &budget, &checkpoint);
+        let result = send(
+            &connection,
+            &mut archive,
+            None,
+            false,
+            None,
+            &budget,
+            &checkpoint,
+        );
         errors.push(format!("{:?}", result.unwrap_err()));
         let content = &connection.lock().unwrap().content;
         let sent: usize = content.iter().map(|(_, _, length)| length).sum();

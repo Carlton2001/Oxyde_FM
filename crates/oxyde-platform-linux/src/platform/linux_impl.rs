@@ -300,7 +300,7 @@ impl Platform for LinuxPlatform {
         metadata
             .file_type()
             .is_symlink()
-            .then(|| super::linux_links::target(captured))
+            .then(|| Ok(super::linux_links::target(captured)?.dated(metadata.modified().ok())))
     }
     fn in_trash(&self, path: &std::path::Path) -> bool {
         // Asked of a child, so that the `files` folder itself counts.

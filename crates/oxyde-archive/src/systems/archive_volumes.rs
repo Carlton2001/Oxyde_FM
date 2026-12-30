@@ -1,5 +1,7 @@
 //! The volumes of a split RAR, served to the confined broker as sources 0, 1, 2…, and the
 //! set's listing, which the broker sends as a manifest: no worker sees more than its reads.
+#[cfg(not(test))]
+use super::archive_unchanged::Unchanged;
 use super::path_parents::HeldParents;
 #[cfg(not(test))]
 use crate::models::{CommandError, FileEntry};
@@ -69,6 +71,12 @@ impl VolumeFiles {
         self.files[1..].iter().map(|(_, size)| *size).collect()
     }
 
+    /// Tells after a wait whether the volumes, one of which is `path`, are still the same.
+    #[cfg(not(test))]
+    pub(crate) fn unchanged(&self, path: &Path) -> io::Result<Unchanged> {
+        Unchanged::since_now(path, self.files.iter().map(|(file, _)| file))
+    }
+
     /// The bytes a `Read` frame asks for, inside the volume it names.
     pub(crate) fn serve(&mut self, source: u64, offset: u64, length: u32) -> io::Result<Frame> {
         let (file, size) = self
@@ -119,6 +127,9 @@ pub(crate) fn index_rar_set(
         volumes: files.later_sizes(),
         manifest_only: true,
         repeats: false,
+        last_names: false,
+        skips: false,
+        extras: false,
         limits,
     };
     let origin = Arc::new(path.to_path_buf());

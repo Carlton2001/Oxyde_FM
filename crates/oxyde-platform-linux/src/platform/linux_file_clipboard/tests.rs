@@ -52,6 +52,12 @@ fn uri_lists_keep_local_files_and_skip_comments_and_remote_links() {
         Some(vec!["/tmp/é a".to_string(), "/tmp/c".to_string()])
     );
     assert_eq!(wayland::uris("https://example.com/b".lines()), None);
+    // A name that is not UTF-8 goes with the others; no path holds NUL.
+    let text = "file:///tmp/a%E9\nfile:///tmp/b%00C9\nfile:///tmp/c";
+    assert_eq!(
+        wayland::uris(text.lines()),
+        Some(vec!["/tmp/a\0E9".to_string(), "/tmp/c".to_string()])
+    );
     assert_eq!(
         wayland::TYPES[0],
         wayland::FORMAT,

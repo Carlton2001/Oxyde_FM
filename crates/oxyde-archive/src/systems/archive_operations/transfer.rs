@@ -163,7 +163,7 @@ pub(in crate::systems) fn transfer_with(
         (op.total_bytes, op.processed_bytes) = (0, 0);
         return Ok(());
     }
-    FileOperationManager::perform_copy_real(
+    let copied = FileOperationManager::perform_copy_real(
         op,
         real_sources.clone(),
         Some(real_target.clone()),
@@ -171,12 +171,13 @@ pub(in crate::systems) fn transfer_with(
         mapped_resolutions,
         &trash_entries,
         deferred_moves.clone(),
-    )?;
+    );
+    op.lock().unwrap().left_out_of_views();
+    copied?;
     FileOperationManager::archive_checkpoint(op)?;
     after_copy()?;
     let mut changed = HashSet::new();
     if let Some(archive) = &target_archive {
-        changed.insert(archive.clone());
         let received = {
             let locked = op.lock().unwrap();
             // A folder that was there keeps what its archive says of it.
@@ -184,6 +185,10 @@ pub(in crate::systems) fn transfer_with(
             let folders = locked.view_folders.iter();
             let folders = folders.filter(|(_, place)| created.contains(place));
             let items = folders.chain(&locked.copied_files);
+            // Nothing was given for the archive to be written again.
+            if !locked.leaves_out() || !locked.copied_files.is_empty() || !created.is_empty() {
+                changed.insert(archive.clone());
+            }
             items.cloned().collect::<Vec<_>>()
         };
         workspaces.received(archive, &received, is_move);
@@ -239,6 +244,7 @@ pub(in crate::systems) fn transfer_with(
         rebuild.outputs = moves
             .retained_outputs()
             .map_err(|error| error.to_string())?;
+        rebuild.moves = Some(moves);
     }
     // The target is rebuilt with the folders it received: refused before any publication.
     if target_archive.is_some() {
@@ -250,25 +256,49 @@ pub(in crate::systems) fn transfer_with(
     }
     // Prepare every replacement before any original is moved. Stable order
     // keeps the destination first, with rollback across the complete group.
-    if let Some(archive) = &target_archive {
-        changed.remove(archive);
-    }
+    let target_changed = target_archive
+        .clone()
+        .filter(|archive| changed.remove(archive));
     let mut remaining: Vec<_> = changed.into_iter().collect();
     remaining.sort();
-    let ordered: Vec<_> = target_archive.iter().cloned().chain(remaining).collect();
-    crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &rebuild)?;
+    let received = target_changed.is_some();
+    let ordered: Vec<_> = target_changed.into_iter().chain(remaining).collect();
+    let published =
+        crate::systems::archive_workspace::commit_group(&workspaces, &ordered, op, &rebuild)?;
+    let mut published = published.into_iter().next().filter(|_| received);
+    if let Some(archive) = published.as_mut().filter(|_| is_move) {
+        archive.hold();
+    }
     drop(rebuild);
     drop(moves);
     if is_move {
+        // Outside an archive, each copy tells by itself whether it is there.
+        let published = std::cell::RefCell::new(published);
+        let stands = || match &mut *published.borrow_mut() {
+            Some(archive) => archive.stands(),
+            None => Ok(target_archive.is_none()),
+        };
         // Sources have remained held since copy, including during reconstruction.
         deferred_moves
             .as_ref()
             .unwrap()
             .lock()
             .unwrap()
-            .remove_matching(&|source| workspaces.display(source) == source, &mut || {
-                FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
-            })
+            .remove_matching(
+                &|source| workspaces.display(source) == source,
+                &mut || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
+                &mut || stands(),
+                &mut |source, destination, error| {
+                    let place = destination.strip_prefix(&real_target);
+                    let destination = target.join(place.unwrap_or(destination));
+                    let item = (source, destination.as_path());
+                    let there = &mut || match &target_archive {
+                        Some(_) => stands().unwrap_or(true),
+                        None => destination.symlink_metadata().is_ok(),
+                    };
+                    FileOperationManager::source_stays(op, &target, item, error, there)
+                },
+            )
             .map_err(|error| error.to_string())?;
         deferred_moves
             .as_ref()

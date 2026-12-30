@@ -2,6 +2,7 @@
 //! opens: the engine reads and writes them through `PortableSession`, one request at a
 //! time, on the thread of the operation. Every copy is read back and compared, as those
 //! between folders are.
+mod asking;
 mod conflicts;
 mod inside;
 mod names;
@@ -263,6 +264,12 @@ impl Run {
         }
     }
 
+    /// Goes back to `before` bytes read back: what they were of is done again.
+    fn verified_again(&self, before: u64) {
+        let since = self.stages.verified().saturating_sub(before);
+        self.stages.remove_verified(since);
+    }
+
     /// Removes a moved file from the device once it still reads as the copy that stays.
     fn remove_moved(
         &self,
@@ -312,6 +319,34 @@ fn failure(error: io::Error, what: impl FnOnce() -> String) -> String {
         io::ErrorKind::Interrupted => error.to_string(),
         _ => format!("{}: {error}", what()),
     }
+}
+
+/// Where an item called `name` goes on a device: into `folder`, from `target`, when it is of a
+/// folder transferred earlier.
+fn place(target: &str, folder: Option<&PathBuf>, name: &str) -> String {
+    let above = folder.into_iter().flat_map(|folder| folder.components());
+    let folder = above.fold(target.to_owned(), |path, name| {
+        portable_path::child(&path, &name.as_os_str().to_string_lossy())
+    });
+    portable_path::child(&folder, name)
+}
+
+/// The folders `source` was in when it was left out, with their place on the device, none of
+/// which `folders` holds yet.
+fn above(
+    source: &Path,
+    destination: &str,
+    folder: Option<&PathBuf>,
+    folders: &[(PathBuf, String)],
+) -> Vec<(PathBuf, String)> {
+    let Some(folder) = folder else {
+        return Vec::new();
+    };
+    super::retry::moved_folders(source, Path::new(destination), folder)
+        .into_iter()
+        .map(|(source, place)| (source, text(&place).to_owned()))
+        .filter(|(source, _)| folders.iter().all(|(known, _)| known != source))
+        .collect()
 }
 
 fn copying(source: &Path, destination: &Path) -> impl FnOnce() -> String {
@@ -372,6 +407,9 @@ pub(crate) mod fake;
 #[path = "portable/tests/transfers.rs"]
 mod transfer_tests;
 
+#[cfg(test)]
+#[path = "portable/tests/asked.rs"]
+mod asked_tests;
 #[cfg(test)]
 #[path = "portable/tests/kept_both.rs"]
 mod kept_both_tests;

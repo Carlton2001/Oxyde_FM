@@ -380,7 +380,9 @@ impl FileOperationManager {
     }
 
     /// Does `work`, which leaves nothing behind when it fails, again each time it lacked room
-    /// (`Announced::check`, `stopped_by`) and the user made some.
+    /// (`Announced::check`, `stopped_by`) and the user made some, or when it found that its
+    /// archive repeats a name (`FileOperation::repeated_names`), or has to go without a file it
+    /// had begun (`FileOperation::begin_again`).
     pub fn with_room<T>(
         op: &Arc<Mutex<FileOperation>>,
         mut work: impl FnMut() -> Result<T, String>,
@@ -396,9 +398,10 @@ impl FileOperationManager {
                 Ok(done) => return Ok(done),
                 Err(error) => error,
             };
-            let Some(missing) = NotEnoughSpace::from_message(&error) else {
+            let missing = NotEnoughSpace::from_message(&error);
+            if missing.is_none() && ![NAMES_REPEATED, BEGIN_AGAIN].contains(&error.as_str()) {
                 return Err(error);
-            };
+            }
             let (known, destination) = {
                 let mut locked = op.lock().unwrap();
                 locked.restart_progress();
@@ -410,6 +413,9 @@ impl FileOperationManager {
                     locked.requested_destination.clone(),
                 )
             };
+            let Some(missing) = missing else {
+                continue;
+            };
             let destination = destination.unwrap_or_default();
             // `stopped_by` tells no amounts.
             let waiting = Waiting {
@@ -418,6 +424,35 @@ impl FileOperationManager {
             };
             ask(op, missing, None, &destination, waiting, &|| false)?;
         }
+    }
+}
+
+/// Ends the decoding of an archive that gives a name twice: only the last member of each name
+/// is to be written, which takes reading it whole first.
+const NAMES_REPEATED: &str = "The archive repeats a name";
+
+/// Ends the writing of an archive that holds part of a file left out.
+const BEGIN_AGAIN: &str = "The archive is written again without a file";
+
+impl FileOperation {
+    /// The error that has the new archive written again, without what is left out.
+    pub fn begin_again() -> std::io::Error {
+        std::io::Error::other(BEGIN_AGAIN)
+    }
+
+    pub fn begins_again(error: &std::io::Error) -> bool {
+        error.to_string() == BEGIN_AGAIN
+    }
+
+    /// Whether the archive `path` is known to give a name twice.
+    pub fn repeats_names(&self, path: &Path) -> bool {
+        self.archives_repeating_names.iter().any(|it| it == path)
+    }
+
+    /// The error that has the archive `path`, which gives a name twice, decoded again.
+    pub fn repeated_names(&mut self, path: &Path) -> std::io::Error {
+        self.archives_repeating_names.push(path.to_path_buf());
+        std::io::Error::other(NAMES_REPEATED)
     }
 }
 

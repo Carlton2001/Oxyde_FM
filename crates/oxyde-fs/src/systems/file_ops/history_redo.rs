@@ -215,7 +215,7 @@ pub(crate) fn copy_files(
                 &pending,
                 &mut |copied| observer.progress(copied),
             )?;
-            let path = destination.to_string_lossy().into_owned();
+            let path = crate::utils::path_text::encode(&destination);
             match &content {
                 CopiedContent::Hash(hash) => redone.hashes.push((path.clone(), hash.clone())),
                 CopiedContent::Shared(content) => redone.shared.push(SharedCopy {

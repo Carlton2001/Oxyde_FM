@@ -7,7 +7,7 @@ use super::questions::{FailedItem, FailedStep, FailureAnswer, Prompt, Questions}
 use super::{left_out, space, FileOperation};
 use crate::models::error::{
     SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
-    LINKS_NOT_HELD, MOVED_SOURCE_CHANGED,
+    LINKS_NOT_HELD, MEMBER_DAMAGED, MOVED_SOURCE_CHANGED,
 };
 use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
 use std::io::{self, ErrorKind};
@@ -58,15 +58,15 @@ pub(super) enum Next {
     LeftOut,
 }
 
-/// What the user is asked about.
+/// What the user is asked about, besides each item that fails.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Asked {
-    /// Each item that fails.
+    /// The rights that are missing, which an administrator may have, and the room.
+    All,
+    /// The room: an administrator has no part in what an archive gives or loses.
+    Room,
+    /// Nothing: it goes to a private folder, on its way to an archive.
     Items,
-    /// Only the rights that are missing: an archive gives all that is asked of it or nothing.
-    Rights,
-    /// Nothing: archives are written with what is transferred.
-    Nothing,
 }
 
 #[derive(Clone)]
@@ -76,23 +76,22 @@ pub(super) struct Failures {
     agreement: Arc<Agreement>,
     cancel: Arc<AtomicBool>,
     target: PathBuf,
+    /// Where the names of what is left out start.
+    root: PathBuf,
     /// The size no file may exceed there, answered as a full disk.
     largest: Option<u64>,
     asked: Asked,
-    /// Whether a volume that fills up is waited for. What an archive gave, once decoded, is
-    /// not to be decoded again for it.
-    refills: bool,
 }
 
 impl Failures {
     pub(super) fn new(
         operation: &Arc<Mutex<FileOperation>>,
         target: &Path,
-        folder: &std::fs::File,
+        folder: Option<&std::fs::File>,
         asked: Asked,
     ) -> Self {
         // The interface polls the operation: nothing is asked of the volume meanwhile.
-        let largest = platform().largest_file(folder);
+        let largest = folder.and_then(|folder| platform().largest_file(folder));
         let locked = operation.lock().unwrap();
         Self {
             operation: operation.clone(),
@@ -100,20 +99,47 @@ impl Failures {
             agreement: locked.agreement.clone(),
             cancel: locked.cancel_flag.clone(),
             target: target.to_path_buf(),
+            root: target.to_path_buf(),
             largest,
             asked,
-            refills: asked == Asked::Items || locked.extracted.is_some(),
         }
+    }
+
+    pub(super) fn named_from(self, root: &Path) -> Self {
+        let root = root.to_path_buf();
+        Self { root, ..self }
+    }
+
+    /// The folder in which `destination` is, from where the names of what is left out start.
+    pub(super) fn folder_of<'a>(&self, destination: &'a Path) -> &'a Path {
+        left_out::folder_in(&self.root, destination)
+    }
+
+    /// Whether `error` is a full disk, and not a file of `size` bytes that its volume cannot
+    /// hold.
+    pub(super) fn lacks_room(&self, error: &io::Error, size: u64) -> bool {
+        space::full(error) && !self.too_large(error, size)
+    }
+
+    fn too_large(&self, error: &io::Error, size: u64) -> bool {
+        error.kind() == ErrorKind::StorageFull && self.largest.is_some_and(|largest| size > largest)
+    }
+
+    /// `bytes` of an item left out no longer count as done.
+    pub(super) fn undone(&self, bytes: u64) {
+        let mut operation = self.operation.lock().unwrap();
+        operation.processed_bytes = operation.processed_bytes.saturating_sub(bytes);
+        operation.speed_sample_bytes = operation.speed_sample_bytes.min(operation.processed_bytes);
     }
 
     /// Whether a failure is asked about. Without, it stops the transfer.
     pub(super) fn asks(&self) -> bool {
-        self.asked == Asked::Items && self.questions.attended()
+        self.questions.attended()
     }
 
     /// Whether the user could be asked for an administrator.
     pub(super) fn may_administer(&self) -> bool {
-        self.asked != Asked::Nothing && self.questions.attended()
+        self.asked == Asked::All && self.questions.attended()
     }
 
     pub(super) fn agreement(&self) -> &Agreement {
@@ -130,18 +156,17 @@ impl Failures {
         &self,
         change: ProtectedChange<'_>,
     ) -> Option<Arc<dyn Administrator>> {
-        (self.asked != Asked::Nothing).then(|| self.agreement.side_for(change))?
+        (self.asked == Asked::All).then(|| self.agreement.side_for(change))?
     }
 
     /// Whether a volume that fills up is asked about.
     fn waits_for_room(&self) -> bool {
-        self.refills && self.questions.attended()
+        self.asked != Asked::Items && self.questions.attended()
     }
 
     /// Whether `error` would wait for the user.
     pub(super) fn will_wait(&self, error: &io::Error) -> bool {
-        let item = self.asked == Asked::Items && self.questions.will_wait();
-        item || self.waits_for_room() && space::full(error)
+        self.questions.will_wait() || self.waits_for_room() && space::full(error)
     }
 
     /// The user's decision about an item that failed, recorded when it is left out. An error
@@ -169,9 +194,7 @@ impl Failures {
         if stopped() {
             return Err(message);
         }
-        let too_large = error.kind() == ErrorKind::StorageFull
-            && self.largest.is_some_and(|largest| size > largest);
-        let precise = if too_large {
+        let precise = if self.too_large(&error, size) {
             Some(TOO_LARGE)
         } else {
             refused_name(&error, destination, reading)
@@ -195,8 +218,10 @@ impl Failures {
         }
         // Tried again, it would fail as surely.
         let text = error.to_string();
-        let hopeless =
-            SourceSelectionFailure::special_path(&text).is_some() || text.contains(LINKS_NOT_HELD);
+        let hopeless = SourceSelectionFailure::special_path(&text).is_some()
+            || [LINKS_NOT_HELD, MEMBER_DAMAGED]
+                .iter()
+                .any(|cause| text.contains(cause));
         let changed = step == FailedStep::Removal && changed_since(&error);
         if changed {
             error = io::Error::other(MOVED_SOURCE_CHANGED);
@@ -211,15 +236,17 @@ impl Failures {
         }
         log::warn!("Waiting for an answer: {message}");
         let since = std::time::Instant::now();
-        let (paused, shown) = {
+        let (paused, shown, place) = {
             let operation = self.operation.lock().unwrap();
-            (operation.paused_total, operation.shown(source))
+            let shown = [source, destination].map(|path| operation.shown(path));
+            let [source, destination] = shown;
+            (operation.paused_total, source, destination)
         };
         let item = FailedItem {
             question: 0,
             step,
             source: shown,
-            destination: destination.to_path_buf(),
+            destination: place,
             cause: cause(&error, &message),
             others: others && self.asks(),
             retry: !hopeless && !changed && administered.is_none(),
@@ -254,7 +281,7 @@ impl Failures {
                 FailureAnswer::Retry | FailureAnswer::Anyway | FailureAnswer::Administrator { .. },
             ) => Ok(Next::Again),
             Some(FailureAnswer::Skip | FailureAnswer::SkipAll) => {
-                let folder = left_out::folder_in(&self.target, destination);
+                let folder = self.folder_of(destination);
                 operation.leave_out(source, folder, size, message);
                 operation.left_out.skipped = true;
                 if hopeless {
@@ -280,15 +307,20 @@ impl Failures {
         {
             return true;
         }
-        if !platform().volume_answers(&self.target)
+        // A device is asked by its own protocol, before.
+        let answers = |folder: &Path| {
+            super::portable::is_portable(folder) || platform().volume_answers(folder)
+        };
+        if !answers(&self.target)
             || !self
                 .selection_folder(source)
-                .is_none_or(|folder| platform().volume_answers(&folder))
+                .is_none_or(|folder| answers(&folder))
         {
             return true;
         }
         !reading
             && error.kind() == ErrorKind::PermissionDenied
+            && !super::portable::is_portable(&self.target)
             && platform().folder_denies_writes(&self.target)
     }
 

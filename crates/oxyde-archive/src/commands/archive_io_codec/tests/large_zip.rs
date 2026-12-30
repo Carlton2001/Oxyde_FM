@@ -82,6 +82,7 @@ fn a_zip_member_compressing_past_4_gib_is_written() {
             output_limit: u64::MAX / 2,
             memory: crate::utils::archive_io_protocol::encode_memory(Format::Zip),
             password: None,
+            comment: Vec::new(),
             limits: Limits {
                 entries: 10,
                 bytes: SIZE * 2,

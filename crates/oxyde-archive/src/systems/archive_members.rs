@@ -4,7 +4,7 @@
 use crate::models::error::{ArchiveLinkIssue, ArchiveLinkRefusal, MemberLeft};
 use crate::platform::{platform, LinkTarget};
 use crate::systems::file_ops::archives::{ArchiveViewLinks, Leaving};
-use crate::utils::archive_io_protocol::{Special, Timestamp};
+use crate::utils::archive_io_protocol::{Extras, Special, Timestamp};
 use crate::utils::archive_links::{
     confined_target, reparse_target, reparse_text, target_text, WSL,
 };
@@ -187,7 +187,11 @@ impl ArchiveViewLinks for HeldLinks {
             return Ok(Some(Leaving::Left(MemberLeft::Unreadable)));
         };
         Ok(Some(match confined_target(place, &text) {
-            Some(text) => Leaving::Link(platform().relative_link(&text, link.directory)),
+            Some(text) => {
+                let target = platform().relative_link(&text, link.directory);
+                // The file that stands for it has the date of the member.
+                Leaving::Link(target.dated(file.metadata()?.modified().ok()))
+            }
             None => Leaving::Left(MemberLeft::Outside),
         }))
     }
@@ -216,7 +220,7 @@ impl ArchiveViewLinks for HeldLinks {
 }
 
 /// What the archive says of a member besides its name and content.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Kept {
     /// None when the archive tells none.
     pub mode: Option<u32>,
@@ -225,6 +229,8 @@ pub(crate) struct Kept {
     pub accessed: Option<Timestamp>,
     /// The members that are one file under several names, in a TAR.
     pub group: Option<u64>,
+    /// What Oxyde does not use, for a rebuild.
+    pub extras: Option<Arc<Extras>>,
 }
 
 /// Those of a view, by path from its root. What changes the view tells it here: a path without
@@ -233,14 +239,21 @@ pub(crate) struct Kept {
 pub(crate) struct Records {
     by_path: HashMap<PathBuf, Kept>,
     groups: u64,
+    /// That of the archive, a ZIP.
+    comment: Vec<u8>,
 }
 
 impl Records {
-    pub fn new(members: impl Iterator<Item = (PathBuf, Kept)>) -> Self {
+    pub fn new(members: impl Iterator<Item = (PathBuf, Kept)>, comment: Vec<u8>) -> Self {
         Self {
             by_path: members.collect(),
             groups: 0,
+            comment,
         }
+    }
+
+    pub fn comment(&self) -> &[u8] {
+        &self.comment
     }
 
     pub fn get(&self, path: &Path) -> Option<&Kept> {
@@ -254,12 +267,12 @@ impl Records {
 
     /// `path` is another name of the file `source`, which alone tells what they are.
     pub fn same_file(&mut self, source: &Path, path: &Path) {
-        let Some(mut kept) = self.get(source).copied() else {
+        let Some(mut kept) = self.get(source).cloned() else {
             return;
         };
         kept.group = kept.group.or_else(|| Some(self.new_group()));
         for path in [source, path] {
-            self.by_path.insert(path.to_path_buf(), kept);
+            self.by_path.insert(path.to_path_buf(), kept.clone());
         }
     }
 

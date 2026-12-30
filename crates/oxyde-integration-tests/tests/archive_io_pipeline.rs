@@ -19,6 +19,8 @@ mod archive_conflicts;
 mod archive_index;
 #[path = "support/archive_links.rs"]
 mod archive_links;
+#[path = "support/archive_questions.rs"]
+mod archive_questions;
 #[path = "support/archive_turbo.rs"]
 mod archive_turbo;
 #[path = "support/broker_cancellation.rs"]
@@ -1386,6 +1388,18 @@ fn a_selection_of_links_counts_them_alone() {
 }
 
 #[test]
+fn a_name_too_long_for_the_disk_costs_no_other() {
+    let _slot = slot();
+    archive_questions::a_name_too_long_for_the_disk_costs_no_other();
+}
+
+#[test]
+fn a_change_keeps_what_the_archive_says_of_the_others() {
+    let _slot = slot();
+    archive_links::extras::a_change_keeps_what_the_archive_says_of_the_others();
+}
+
+#[test]
 fn a_change_keeps_every_other_member_as_it_was() {
     let _slot = slot();
     archive_links::changes::a_change_keeps_every_other_member_as_it_was();
@@ -1468,4 +1482,101 @@ fn a_junction_is_stored_with_the_folder_it_leads_to() {
 fn install_test_platform() {
     oxyde_platform_windows::platform::install();
     oxyde_archive::systems::archive_operations::install();
+}
+
+#[test]
+fn a_new_archive_goes_without_what_the_user_skips() {
+    let _slot = slot();
+    archive_questions::a_new_archive_goes_without_what_the_user_skips();
+}
+
+#[test]
+fn no_archive_is_made_of_nothing_nor_without_a_word() {
+    let _slot = slot();
+    archive_questions::no_archive_is_made_of_nothing_nor_without_a_word();
+}
+
+#[test]
+fn no_new_archive_holds_a_part_of_a_file() {
+    let _slot = slot();
+    archive_questions::no_new_archive_holds_a_part_of_a_file();
+}
+
+#[test]
+fn an_extraction_goes_on_without_what_the_user_skips() {
+    let _slot = slot();
+    archive_questions::an_extraction_goes_on_without_what_the_user_skips();
+}
+
+#[test]
+fn a_full_disk_waits_and_nothing_is_extracted_twice() {
+    let _slot = slot();
+    archive_questions::a_full_disk_waits_and_nothing_is_extracted_twice();
+}
+
+#[test]
+fn a_file_refused_at_its_end_leaves_nothing_behind() {
+    let _slot = slot();
+    archive_questions::a_file_refused_at_its_end_leaves_nothing_behind();
+}
+
+#[test]
+fn a_damaged_member_costs_no_other() {
+    let _slot = slot();
+    archive_questions::a_damaged_member_costs_no_other();
+}
+
+#[test]
+fn files_enter_an_archive_without_those_that_cannot_be_read() {
+    let _slot = slot();
+    archive_questions::files_enter_an_archive_without_those_that_cannot_be_read();
+}
+
+#[test]
+fn a_source_stays_when_its_archive_left_during_the_question() {
+    let _slot = slot();
+    archive_questions::a_source_stays_when_its_archive_left_during_the_question();
+}
+
+#[test]
+fn a_source_written_during_the_question_stays() {
+    let _slot = slot();
+    archive_questions::a_source_written_during_the_question_stays();
+}
+
+#[test]
+fn a_file_that_fails_late_is_not_told_as_damaged() {
+    let _slot = slot();
+    archive_questions::a_file_that_fails_late_is_not_told_as_damaged();
+}
+
+#[test]
+fn what_a_move_copied_is_checked_again_once_the_archive_is_written() {
+    let _slot = slot();
+    archive_questions::what_a_move_copied_is_checked_again_once_the_archive_is_written();
+}
+
+#[test]
+fn an_archive_written_during_the_question_is_not_read_any_further() {
+    let _slot = slot();
+    archive_questions::an_archive_written_during_the_question_is_not_read_any_further();
+}
+
+#[test]
+fn an_archive_dated_during_the_question_is_refused_outside_windows() {
+    let _slot = slot();
+    archive_questions::an_archive_dated_during_the_question_is_refused_outside_windows();
+}
+
+#[test]
+fn a_member_moved_between_archives_replaces_the_one_there() {
+    let _slot = slot();
+    archive_questions::a_member_moved_between_archives_replaces_the_one_there();
+}
+
+#[test]
+#[ignore = "requires OXYDE_TEST_EXFAT, a folder on an exFAT volume"]
+fn files_move_through_archives_on_exfat() {
+    let _slot = slot();
+    archive_questions::files_move_through_archives_on_exfat();
 }

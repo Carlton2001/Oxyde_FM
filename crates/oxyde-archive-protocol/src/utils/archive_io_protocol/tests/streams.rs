@@ -11,7 +11,10 @@ fn start(format: Format, stream_name: Option<&str>) -> io::Result<()> {
             volumes: Vec::new(),
             manifest_only: false,
             repeats: false,
+            last_names: false,
+            skips: false,
             password: None,
+            extras: false,
             limits: Limits {
                 entries: 1,
                 bytes: 1,
@@ -54,6 +57,7 @@ fn encoders_exist_for_writable_tar_codecs_only() {
                 output_limit: 1,
                 memory,
                 password: None,
+                comment: Vec::new(),
                 limits: Limits {
                     entries: 1,
                     bytes: 1,
@@ -88,17 +92,23 @@ fn encoders_exist_for_writable_tar_codecs_only() {
 }
 
 #[test]
-fn only_a_whole_zip_tells_the_names_it_repeats() {
-    let start = |format, selected: Option<&str>| {
+fn only_a_whole_zip_or_7z_tells_the_names_it_repeats() {
+    let start = |field, format, selected: Option<&str>| {
         let json = format!(
-            r#"{{"kind":"Start","operation":{{"mode":"Decode","format":"{format}","source_size":1,"selected":{},"repeats":true,"limits":{{"entries":1,"bytes":1,"depth":1,"seconds":1,"decoded":1}}}}}}"#,
+            r#"{{"kind":"Start","operation":{{"mode":"Decode","format":"{format}","source_size":1,"selected":{},"{field}":true,"limits":{{"entries":1,"bytes":1,"depth":1,"seconds":1,"decoded":1}}}}}}"#,
             selected.map_or("null".into(), |name| format!("{name:?}")),
         );
         Frame::new(serde_json::from_str(&json).unwrap()).validate()
     };
-    assert!(start("Zip", None).is_ok());
-    assert!(start("Zip", Some("a.txt")).is_err());
-    assert!(start("Tar", None).is_err());
+    for format in ["Zip", "SevenZip"] {
+        assert!(start("repeats", format, None).is_ok());
+        assert!(start("repeats", format, Some("a.txt")).is_err());
+        assert!(start("last_names", format, None).is_err());
+    }
+    assert!(start("repeats", "Tar", None).is_err());
+    for selected in [None, Some("a.txt")] {
+        assert!(start("last_names", "TarGz", selected).is_ok());
+    }
 }
 
 #[test]
@@ -114,6 +124,9 @@ fn only_a_rar_carries_volumes_or_asks_for_its_manifest_alone() {
                 volumes,
                 manifest_only,
                 repeats: false,
+                last_names: false,
+                skips: false,
+                extras: false,
                 limits: Limits {
                     entries: 1,
                     bytes: 1,

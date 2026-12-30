@@ -86,3 +86,73 @@ fn a_source_whose_copy_left_its_name_during_a_pause_is_not_removed() {
         assert_eq!(std::fs::read(&source).unwrap(), b"only content");
     }
 }
+
+/// A source copied for a move, and its copy.
+fn copied(folder: &std::path::Path) -> (CopiedSource, CopiedFile) {
+    let (source, destination) = (folder.join("source"), folder.join("destination"));
+    std::fs::write(&source, b"original").unwrap();
+    let _ = std::fs::remove_file(&destination);
+    let held = CopiedSource::open(&source).unwrap();
+    let file = Some(held.file());
+    let output =
+        super::super::file_copy::copy_with_source(&source, &destination, false, file, &mut |_| {
+            Ok(())
+        });
+    (held, output.unwrap())
+}
+
+/// Many programs save so, and the copy does not have it.
+#[test]
+fn a_source_saved_in_place_as_its_archive_is_checked_is_not_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let save = || std::fs::write(&source, b"new version, longer");
+    for paused in [false, true] {
+        let (mut held, output) = copied(root.path());
+        let mut pause = || if paused { save() } else { Ok(()) };
+        let mut published = || {
+            save()?;
+            Ok(true)
+        };
+        let error = held.remove_published(&output, &mut pause, &mut published);
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains(MOVED_SOURCE_CHANGED), "{paused}: {error}");
+        assert_eq!(std::fs::read(&source).unwrap(), b"new version, longer");
+        assert_eq!(std::fs::read(&output.path).unwrap(), b"original");
+    }
+}
+
+#[test]
+fn a_source_saved_in_place_during_a_pause_is_not_given_to_an_administrator() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let (mut held, output) = copied(root.path());
+    let expected = blake3::hash(b"original").to_hex().to_string();
+    held.verify(&expected, &mut || Ok(())).unwrap();
+    let mut pause = || std::fs::write(&source, b"new version, longer");
+    let released = held.release(&output, &mut pause);
+    assert!(released.is_err());
+    assert_eq!(std::fs::read(&source).unwrap(), b"new version, longer");
+}
+
+#[test]
+fn a_source_only_touched_as_its_archive_is_checked_is_read_again() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("source");
+    let date = std::time::SystemTime::UNIX_EPOCH;
+    for always in [false, true] {
+        let (mut held, output) = copied(root.path());
+        let mut asked = 0;
+        let mut published = || {
+            asked += 1;
+            if always || asked == 1 {
+                let date = date + std::time::Duration::from_secs(asked);
+                std::fs::File::open(&source)?.set_modified(date)?;
+            }
+            Ok(true)
+        };
+        let removed = held.remove_published(&output, &mut || Ok(()), &mut published);
+        assert_eq!((removed.is_ok(), source.exists()), (!always, always));
+        assert_eq!(asked, if always { 3 } else { 2 });
+    }
+}

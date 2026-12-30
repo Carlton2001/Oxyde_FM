@@ -8,10 +8,15 @@ use crate::utils::archive_io_protocol::Special;
 #[cfg(test)]
 use std::fs::Metadata;
 use std::{
+    collections::HashSet,
     fs::File,
     io,
     path::{Path, PathBuf},
 };
+/// Decides about a source that cannot be read, named as in the archive: whether to try again, or
+/// to go on without it.
+pub(super) type Unread<'a> = &'a mut dyn FnMut(&Path, &str, io::Error) -> io::Result<bool>;
+
 pub(super) struct Entry {
     pub source: SelectedEntry,
     pub name: String,
@@ -90,7 +95,7 @@ pub(super) fn describe(
         if entry.link.is_some() {
             return Err(io::Error::other("A view of an archive holds a link"));
         }
-        entry.kept = records.get(Path::new(&entry.name)).copied();
+        entry.kept = records.get(Path::new(&entry.name)).cloned();
         if !entry.source.is_dir() && entry.source.size() == view.held.size() {
             let (_parents, file) = entry.open(Some(retained))?;
             let link = view.held.find(&file)?;
@@ -118,7 +123,12 @@ pub(super) fn settle(entries: &mut [Entry], tar: bool) -> io::Result<()> {
             }
             _ => {}
         }
-        let Some(group) = entry.kept.and_then(|kept| kept.group).filter(|_| tar) else {
+        let Some(group) = entry
+            .kept
+            .as_ref()
+            .and_then(|kept| kept.group)
+            .filter(|_| tar)
+        else {
             continue;
         };
         match firsts.entry(group) {
@@ -158,14 +168,29 @@ pub(super) fn plan(
     sources: &[PathBuf],
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
 ) -> io::Result<Vec<Entry>> {
-    plan_controlled(sources, checkpoint, None, Default::default())
+    plan_controlled(
+        sources,
+        checkpoint,
+        None,
+        Default::default(),
+        (&Default::default(), None),
+    )
 }
 pub(super) fn plan_controlled(
     sources: &[PathBuf],
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
     budget: Option<&crate::utils::archive_limits::ArchiveBudget>,
     room: std::sync::Arc<super::kept_handles::HandleRoom>,
+    (left, mut unread): (&HashSet<PathBuf>, Option<Unread<'_>>),
 ) -> io::Result<Vec<Entry>> {
+    use crate::models::error::ArchiveLimitFailure;
+    // Without `unread`, or when the archive itself has to stop, the error is the answer.
+    let mut decide = |path: &Path, name: &str, error: io::Error| match &mut unread {
+        Some(unread) if ArchiveLimitFailure::from_message(&error.to_string()).is_none() => {
+            unread(path, name, error)
+        }
+        _ => Err(error),
+    };
     if let Some(budget) = budget {
         budget.check_entry_count(sources.len())?;
     }
@@ -180,7 +205,20 @@ pub(super) fn plan_controlled(
     let mut parents = super::source_selection::SelectionParents::counted_in(room);
     for path in sources {
         check()?;
-        roots.push(SelectedEntry::select_in(path, &mut parents)?);
+        while !left.contains(path) {
+            match SelectedEntry::select_in(path, &mut parents) {
+                Ok(root) => {
+                    roots.push(root);
+                    break;
+                }
+                Err(error) => {
+                    let name = path.file_name().unwrap_or_default().to_string_lossy();
+                    if !decide(path, &name, error)? {
+                        break;
+                    }
+                }
+            }
+        }
     }
     let mut entries = Vec::new();
     let mut names = std::collections::HashSet::new();
@@ -194,6 +232,16 @@ pub(super) fn plan_controlled(
             .or_else(|| drive_letter(&source))
             .ok_or_else(|| io::Error::other("Invalid compression source name"))?;
         let base = base.as_os_str();
+        let named = |path: &Path| {
+            let relative = path.strip_prefix(&source).map_err(io::Error::other)?;
+            // Empty relative paths must not add a separator to single-file names.
+            let name = if relative.as_os_str().is_empty() {
+                PathBuf::from(base)
+            } else {
+                Path::new(base).join(relative)
+            };
+            Ok::<_, io::Error>(name.to_string_lossy().replace('\\', "/"))
+        };
         let mut walk = SourceWalk::new(root).naming_unread();
         loop {
             if let Some(budget) = budget {
@@ -203,16 +251,32 @@ pub(super) fn plan_controlled(
                 );
             }
             let read = walk.next(&mut check);
-            let Some(source_entry) = read.map_err(|error| match walk.unread() {
-                Some((path, _)) if error.kind() == io::ErrorKind::PermissionDenied => {
-                    let message = format!("Cannot read {path:?}: {error}");
-                    io::Error::new(error.kind(), message)
+            let source_entry = match read {
+                Ok(Some(entry)) => entry,
+                Ok(None) => break,
+                Err(error) => {
+                    let Some((path, listed)) = walk.unread() else {
+                        return Err(error);
+                    };
+                    let error = if error.kind() == io::ErrorKind::PermissionDenied {
+                        let message = format!("Cannot read {path:?}: {error}");
+                        io::Error::new(error.kind(), message)
+                    } else {
+                        error
+                    };
+                    if !left.contains(path) && decide(path, &named(path)?, error)? {
+                        walk.again();
+                    } else if listed {
+                        // Empty in the archive, a folder would pass for one that is.
+                        entries.pop();
+                    }
+                    continue;
                 }
-                _ => error,
-            })?
-            else {
-                break;
             };
+            if left.contains(source_entry.path()) {
+                walk.skip_current_dir();
+                continue;
+            }
             if source_entry.goes_quietly(sources) {
                 continue;
             }
@@ -221,17 +285,7 @@ pub(super) fn plan_controlled(
                 .map(|target| storable(source_entry.path(), target))
                 .transpose()?
                 .map(|target| (Special::SymbolicLink, target));
-            let relative = source_entry
-                .path()
-                .strip_prefix(&source)
-                .map_err(io::Error::other)?;
-            // Empty relative paths must not add a separator to single-file names.
-            let archive_path = if relative.as_os_str().is_empty() {
-                PathBuf::from(base)
-            } else {
-                Path::new(base).join(relative)
-            };
-            let name = archive_path.to_string_lossy().replace('\\', "/");
+            let name = named(source_entry.path())?;
             if let Some(budget) = budget {
                 let size = link.as_ref().map(|(_, target)| target.len() as u64);
                 budget.entry(&name, size.unwrap_or(source_entry.size()))?;
@@ -334,6 +388,7 @@ mod tests {
             &mut || Ok(()),
             Some(&ArchiveBudget::new(value)),
             Default::default(),
+            (&Default::default(), None),
         )
         .err()
         .unwrap();
@@ -354,6 +409,7 @@ mod tests {
                 &mut || Ok(()),
                 Some(&ArchiveBudget::new(value)),
                 Default::default(),
+                (&Default::default(), None),
             )
             .unwrap()
             .len(),
@@ -367,6 +423,7 @@ mod tests {
                 ..value
             })),
             Default::default(),
+            (&Default::default(), None),
         )
         .err()
         .unwrap();
@@ -388,6 +445,7 @@ mod tests {
             &mut || Ok(()),
             Some(&ArchiveBudget::new(value)),
             Default::default(),
+            (&Default::default(), None),
         )
         .is_err());
     }

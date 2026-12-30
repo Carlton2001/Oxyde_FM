@@ -11,16 +11,17 @@ Unix names are bytes (`photo-\xe9t\xe9.jpg` in Latin-1) and NTFS names UTF-16 un
 | Unix | Each invalid byte: NUL + 2 hex digits |
 | Windows | Each lone surrogate: NUL + 4 hex digits |
 
-NUL appears in no path, so the text matches no other file, and code opening it without `decode` fails (`InvalidInput`). This avoided reworking some 370 `String`/`Path` conversions.
+NUL appears in no path, so the text matches no other file, and code opening it without `decode` fails (`InvalidInput`). This avoided reworking some 370 `String`/`Path` conversions. The engine decodes on entry (`FileOperation::new`) and works on real paths; the history keeps the reversible text and decodes it for Undo and Redo.
 
 ## Behavior
 
 - **Display**, as GLib: `U+FFFD` in names, tabs and address bar; "(invalid encoding)" in the list, grid and tooltip.
-- **Supported**: listing and watching such a folder, search, renaming such an item (the remedy), trash restore and purge.
-- **Refused before any effect**: copy, move, delete, trash, compress and extract (`UnrepresentablePathFailure`, checked at preparation and in the queue), with a message inviting a rename. Accepting them would mean keeping bytes across the engine and the journal.
+- **Supported**: listing and watching such a folder, search, renaming such an item, trash restore and purge, copy and move between folders with their conflicts, Undo and Redo, as in Nautilus. The name stays byte for byte.
+- **Refused before any effect** (`UnrepresentablePathFailure`, checked at preparation and in the queue), with a message inviting a rename: delete and trash, whose journal and results name items by text; compress, extract and transfers with an archive or a phone, which hold names in Unicode.
+- Paste on Linux takes such names from Nautilus, and gives them to it. Such an item is not offered to another program by a drag.
 - Open, preview and Properties use the decoded path on Windows. On Linux they fail without effect.
 
-Code: `models/file_entry.rs` (`has_invalid_name`) and `models/error.rs` in `oxyde-core`; `systems/file_ops/scheduler.rs`, `commands/ops/conflicts.rs`, `commands/io.rs` in `oxyde-fs`; `commands/search.rs` in `oxyde-search`.
+Code: `models/file_entry.rs` (`has_invalid_name`) and `models/error.rs` in `oxyde-core`; `systems/file_ops/scheduler.rs` (`check_representable`), `systems/file_ops/checking.rs`, `commands/ops/conflicts.rs`, `commands/io.rs` in `oxyde-fs`; `commands/search.rs` in `oxyde-search`.
 
 ## Windows
 

@@ -1,9 +1,10 @@
 //! A failed operation run again, for what the failure left: once its archive is unlocked, for
 //! the files a phone or a camera did not give, or for the items the user skipped. What was
 //! done is not done twice and the conflict decisions still apply.
+use super::archives::archive_operations;
 use super::{left_out, portable, FileOpType, FileOperation, FileOperationManager};
 use super::{ItemOutcome, OpStatus};
-use crate::models::error::PORTABLE_DEVICE_GONE;
+use crate::models::error::{MemberLeft, PORTABLE_DEVICE_GONE};
 use crate::utils::device_media;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -39,6 +40,7 @@ impl FileOperationManager {
         matches!(&op.status, OpStatus::Error(error)
             if op.left_out.files.is_empty()
                 && !op.archived_left.is_empty()
+                && op.archived_left.iter().all(|(_, cause)| *cause != MemberLeft::Damaged)
                 && op.without_left_out().as_ref() == Err(error))
     }
 
@@ -84,7 +86,12 @@ impl FileOperationManager {
         sources: &[PathBuf],
     ) -> Result<Vec<Option<PathBuf>>, String> {
         let mut devices = portable::Devices::default();
+        let archives = archive_operations();
         let mut present = |path: &Path| {
+            // Its archive tells once it is opened.
+            if archives.virtual_source(path) {
+                return Ok(true);
+            }
             if !portable::is_portable(path) {
                 return Ok(path.symlink_metadata().is_ok());
             }

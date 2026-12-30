@@ -315,9 +315,9 @@ impl Platform for WindowsPlatform {
         &self,
         remaining: std::time::Duration,
         cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
-        pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        pauses: Vec<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     ) -> std::io::Result<super::IoCancellationGuard> {
-        super::windows_broker_cancellation::watch(remaining, cancel, pause)
+        super::windows_broker_cancellation::watch(remaining, cancel, pauses)
     }
     fn share_broker_io(&self) -> super::SharedBrokerIo {
         super::windows_broker_cancellation::share()

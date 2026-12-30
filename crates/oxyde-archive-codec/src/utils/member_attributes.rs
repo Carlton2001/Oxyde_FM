@@ -9,6 +9,13 @@ const LINK: u32 = 0o120000;
 /// FILE_ATTRIBUTE_REPARSE_POINT: 7-Zip sets it on the links of Windows it stores, whose
 /// content is then the data of the link.
 const REPARSE: u32 = 0x400;
+const DIRECTORY: u32 = 0x10;
+const ARCHIVE: u32 = 0x20;
+
+/// The attributes of Windows a member has when nothing else is said.
+pub fn usual(directory: bool) -> u16 {
+    (if directory { DIRECTORY } else { ARCHIVE }) as u16
+}
 
 /// `mode`: the whole Unix mode when the archive gives one, then `attributes` are ignored.
 pub fn special(mode: Option<u32>, attributes: u32, directory: bool, size: u64) -> Option<Special> {
@@ -58,15 +65,16 @@ pub fn permissions(mode: Option<u32>) -> u32 {
 /// The attributes a member is written with, its Unix mode in their high half. None when the
 /// member has none to give: the archive then says nothing, as those of Windows.
 pub fn written(entry: &Entry) -> Option<u32> {
-    const DIRECTORY: u32 = 0x10;
-    const ARCHIVE: u32 = 0x20;
-    let mode = |kind: u32, flags: u32| (kind | entry.mode) << 16 | flags;
+    let told = entry.extras.as_ref().and_then(|extras| extras.attributes);
+    let flags = u32::from(told.unwrap_or(usual(entry.directory))) & !DIRECTORY
+        | if entry.directory { DIRECTORY } else { 0 };
+    let mode = |kind: u32| (kind | entry.mode) << 16 | flags;
     match entry.special {
-        Some(Special::WindowsLink) => Some(REPARSE | ARCHIVE),
-        Some(_) => Some(mode(LINK, ARCHIVE)),
-        None if entry.mode == 0 => None,
-        None if entry.directory => Some(mode(0o040000, DIRECTORY)),
-        None => Some(mode(0o100000, ARCHIVE)),
+        Some(Special::WindowsLink) => Some(REPARSE | flags),
+        Some(_) => Some(mode(LINK)),
+        None if entry.mode == 0 => told.map(|_| flags),
+        None if entry.directory => Some(mode(0o040000)),
+        None => Some(mode(0o100000)),
     }
 }
 

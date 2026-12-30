@@ -313,6 +313,7 @@ fn entry(
         created: None,
         accessed: None,
         special: special.map(|(kind, _)| *kind),
+        extras: None,
         mode: permissions(meta),
     };
     entry.validate()?;

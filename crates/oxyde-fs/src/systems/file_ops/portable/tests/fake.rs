@@ -31,6 +31,8 @@ struct State {
     refused: Vec<String>,
     /// Set for a while once the next file it gives is begun.
     pauses: Option<Arc<AtomicBool>>,
+    /// Requests it refuses, each once.
+    fails: Vec<&'static str>,
     /// Changes the next file it takes.
     corrupts: bool,
     /// Requests it still answers.
@@ -61,6 +63,7 @@ impl Phone {
             pretends: false,
             refused: Vec::new(),
             pauses: None,
+            fails: Vec::new(),
             corrupts: false,
             answers: usize::MAX,
             free: u64::MAX,
@@ -110,6 +113,9 @@ impl Phone {
     pub(crate) fn without_moves(&self) {
         self.0.lock().unwrap().relocates = false;
     }
+    pub(crate) fn with_moves(&self) {
+        self.0.lock().unwrap().relocates = true;
+    }
     pub(crate) fn pretending_to_move(&self) {
         self.0.lock().unwrap().pretends = true;
     }
@@ -137,6 +143,9 @@ impl Phone {
     }
     pub(crate) fn corrupting(&self) {
         self.0.lock().unwrap().corrupts = true;
+    }
+    pub(crate) fn failing(&self, requests: &[&'static str]) {
+        self.0.lock().unwrap().fails = requests.to_vec();
     }
     pub(crate) fn unplugged_after(&self, requests: usize) {
         self.0.lock().unwrap().answers = requests;
@@ -182,6 +191,10 @@ impl Phone {
         }
         state.answers -= 1;
         state.requests.push(request);
+        if let Some(index) = state.fails.iter().position(|failing| *failing == request) {
+            state.fails.remove(index);
+            return Err(io::Error::other("the device refused once"));
+        }
         run(&mut state)
     }
 }

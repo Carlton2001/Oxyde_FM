@@ -21,7 +21,7 @@ fn blocked_native_broker_read_is_cancelled_and_its_thread_can_read_again() {
                     Duration::from_secs(10)
                 },
                 flag,
-                Arc::new(AtomicBool::new(false)),
+                Default::default(),
             )
             .unwrap();
             sender.send(None).unwrap();
@@ -63,7 +63,12 @@ fn nested_deadline_shares_one_monitor_honors_pause_and_leaves_outer_io_usable() 
                 Default::default(),
             )
             .unwrap();
-            let inner = watch(Duration::from_millis(100), Default::default(), inner_pause).unwrap();
+            let inner = watch(
+                Duration::from_millis(100),
+                Default::default(),
+                vec![inner_pause],
+            )
+            .unwrap();
             let outer_state = outer.state().downcast_ref::<Scope>().unwrap();
             let inner_state = inner.state().downcast_ref::<Scope>().unwrap();
             assert!(Arc::ptr_eq(&outer_state.monitor, &inner_state.monitor));

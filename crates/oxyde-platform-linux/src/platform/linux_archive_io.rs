@@ -5,7 +5,9 @@ use super::linux_sandbox::Profile;
 use super::linux_worker::Worker;
 use crate::models::error::{ArchiveLimitFailure, ArchiveLimitKind, ArchiveSourceConflict};
 use crate::utils::archive_io_failure::{cancelled, checked_failure};
-use crate::utils::archive_io_protocol::{invalid, Control, Frame, Message, Operation, Wire};
+use crate::utils::archive_io_protocol::{
+    invalid, is_held, Control, Frame, Message, Operation, Wire,
+};
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, TryLockError};
@@ -21,6 +23,10 @@ const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const EXIT_GRACE: Duration = Duration::from_secs(10);
 static TARGETED: Mutex<()> = Mutex::new(());
 static BULK: Mutex<()> = Mutex::new(());
+/// What an operation that asked the user something goes on with: its answer may take hours,
+/// and one other operation of its kind may start meanwhile. No more than one goes aside, so
+/// that at most one envelope is added.
+static ASIDE: Mutex<()> = Mutex::new(());
 
 fn worker_memory(operation: &Operation) -> u64 {
     match operation {
@@ -36,6 +42,15 @@ fn check(controls: &dyn Fn() -> io::Result<Control>) -> io::Result<Control> {
         Err(cancelled())
     } else {
         Ok(control)
+    }
+}
+
+fn take(slot: &'static Mutex<()>) -> Option<MutexGuard<'static, ()>> {
+    match slot.try_lock() {
+        Ok(guard) => Some(guard),
+        // The slot guards no data: a panic that poisoned it left nothing to repair.
+        Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        Err(TryLockError::WouldBlock) => None,
     }
 }
 
@@ -60,11 +75,8 @@ fn admission(
     };
     loop {
         if !check(controls)?.paused {
-            match slot.try_lock() {
-                Ok(guard) => return Ok(guard),
-                // The slot guards no data: a panic that poisoned it left nothing to repair.
-                Err(TryLockError::Poisoned(poisoned)) => return Ok(poisoned.into_inner()),
-                Err(TryLockError::WouldBlock) => {}
+            if let Some(guard) = take(slot) {
+                return Ok(guard);
             }
         }
         std::thread::sleep(Duration::from_millis(10));
@@ -76,7 +88,7 @@ pub(super) fn run(
     controls: &dyn Fn() -> io::Result<Control>,
     handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
 ) -> io::Result<Duration> {
-    let _slot = admission(&operation, controls)?;
+    let mut slot = admission(&operation, controls)?;
     let deadline = Duration::from_secs(match &operation {
         Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => limits.seconds,
     });
@@ -87,7 +99,13 @@ pub(super) fn run(
         controls,
         &mut |frame| {
             let result = handler(frame);
-            parent_failed |= result.is_err();
+            if result.as_ref().is_err_and(is_held) {
+                if let Some(aside) = take(&ASIDE) {
+                    slot = aside;
+                }
+            } else {
+                parent_failed |= result.is_err();
+            }
             result
         },
         deadline,
@@ -247,8 +265,12 @@ fn converse(
                 }),
             )?,
             _ => {
-                let reply = handler(frame)?;
-                wire.write(&mut *conversation, &reply)?;
+                let mut reply = handler(frame);
+                while reply.as_ref().is_err_and(is_held) {
+                    let turbo = pause(conversation, &mut wire, control.turbo)?;
+                    reply = handler(Frame::new(Message::Resume { turbo }));
+                }
+                wire.write(&mut *conversation, &reply?)?;
             }
         }
         if finished {
