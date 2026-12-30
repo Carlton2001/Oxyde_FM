@@ -207,6 +207,7 @@ operations-calculating = Calculating…
 operations-running = Running
 operations-paused = Paused
 operations-waiting = Waiting for an answer
+operations-answer = Answer
 operations-cancelled = Cancelled
 operations-completed = Completed
 operations-incomplete = Incomplete

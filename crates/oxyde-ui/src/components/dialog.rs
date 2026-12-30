@@ -1,7 +1,8 @@
 //! The footer buttons and keyboard of modal prompts: one look, a focus ring only when
 //! the keyboard brought the focus, a press on release as GTK does, or on Enter and Space
 //! while the button has the keyboard. The calling dialog keeps its state, its order of
-//! focus stops and what Escape and Enter mean elsewhere.
+//! focus stops and what Escape and Enter mean elsewhere. One press, one answer: a key held or
+//! the second click of a double-click would answer the prompt that follows, unseen.
 use crate::elements::button::{action, button_style, ButtonVariant};
 use crate::elements::focus_ring::{focus_ring, keyboard_focused};
 use crate::theme::ThemeContext;
@@ -94,9 +95,8 @@ impl RenderOnce for DialogButton {
             button
                 .track_focus(&focus)
                 .on_key_down(move |event, window, cx| {
-                    let key = event.keystroke.key.as_str();
-                    if matches!(key, "enter" | "space") && !event.keystroke.modifiers.modified() {
-                        if let Some(press) = &key_press {
+                    if let Some(presses) = accepts_key(event) {
+                        if let Some(press) = key_press.as_ref().filter(|_| presses) {
                             press(window, cx);
                         }
                         cx.stop_propagation();
@@ -106,7 +106,7 @@ impl RenderOnce for DialogButton {
         // Keys are handled above, on press, as the dialogs' other controls.
         .when_some(press, |button, press| {
             button.on_click(move |event, window, cx| {
-                if !event.is_keyboard() {
+                if accepts_click(event.is_keyboard(), event.click_count()) {
                     press(window, cx);
                 }
             })
@@ -128,6 +128,20 @@ impl RenderOnce for DialogButton {
         .child(self.label);
         focus_ring(button, ring, false, theme)
     }
+}
+
+/// Whether a key of the button presses it: not one held since another prompt. None for the
+/// other keys.
+fn accepts_key(event: &KeyDownEvent) -> Option<bool> {
+    let keystroke = &event.keystroke;
+    let takes = matches!(keystroke.key.as_str(), "enter" | "space");
+    (takes && !keystroke.modifiers.modified()).then_some(!event.is_held)
+}
+
+/// Whether a click presses a button that may close one prompt and show the next under the
+/// pointer: not the second one of a double-click, nor the click a key makes, handled as a key.
+pub(crate) fn accepts_click(keyboard: bool, click_count: usize) -> bool {
+    !keyboard && click_count <= 1
 }
 
 /// Moves the keyboard to the next stop of `order`, or the previous one with Shift.
@@ -186,3 +200,7 @@ fn next_stop(current: Option<usize>, count: usize, backwards: bool) -> Option<us
 #[cfg(test)]
 #[path = "dialog/tests/cycle.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dialog/tests/press.rs"]
+mod press_tests;

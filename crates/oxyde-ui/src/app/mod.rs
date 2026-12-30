@@ -281,6 +281,10 @@ pub(crate) struct PendingFileOperation {
     staging: Option<std::rc::Rc<crate::platform::DropStaging>>,
     /// The main window it was asked in (`reporting_window`).
     window: Option<WindowId>,
+    /// Tells it from the others, once it waits for an answer.
+    id: u64,
+    /// Shown long after the user asked for the operation, or after other conflicts.
+    opens_by_itself: bool,
 }
 
 #[derive(Clone)]

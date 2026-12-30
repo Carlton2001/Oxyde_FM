@@ -519,7 +519,10 @@ impl OxydeApp {
                     && self.pinned_rail_open.is_none()
                     && !self.shows_quick_search() =>
             {
-                self.defer_form(cx, |form, window, cx| form.finish(None, window, cx));
+                // Held, it already answered the question about replacing a file.
+                if !event.is_held {
+                    self.defer_form(cx, |form, window, cx| form.finish(None, window, cx));
+                }
                 true
             }
             ("tab", false, false, back) => {

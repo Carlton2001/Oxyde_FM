@@ -146,6 +146,7 @@ impl OverwritePrompt {
 
     fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
+            "escape" if event.is_held => {}
             "escape" => self.answer(false, window, cx),
             "tab" => {
                 let order = [self.cancel.clone(), self.replace.clone()];

@@ -1557,11 +1557,18 @@ impl WaylandConnection {
             // Oxyde: a menu keeps the keyboard until it closes, and a popup cannot parent a
             // toplevel: the window it opens would otherwise lose its parent. Between a popup's
             // closing and the Enter of its window, no window holds the keyboard: the window
-            // it returns to is the parent.
+            // it returns to is the parent. A window named as parent wins: what holds the
+            // keyboard may be another of the client's windows, or none.
             _ => (
-                state
-                    .keyboard_focused_window
-                    .as_ref()
+                params
+                    .parent_window
+                    .and_then(|parent| {
+                        state
+                            .windows
+                            .values()
+                            .find(|window| window.handle() == parent)
+                    })
+                    .or(state.keyboard_focused_window.as_ref())
                     .or(state.keyboard_return_window.as_ref())
                     .map(|window| window.popup_root()),
                 None,

@@ -344,7 +344,7 @@ impl OxydeApp {
         let mut cards = if self.chooser.is_some() {
             Vec::new()
         } else {
-            crate::components::operations::render_operation_progress(self, cx)
+            crate::components::operations::render_operation_progress(self, window, cx)
         };
         let mut stack_width = 24.0_f32;
         let shown = self

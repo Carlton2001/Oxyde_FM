@@ -315,6 +315,7 @@ unsafe extern "system" fn subclass(
             }
             // Ownership supplies stacking without being globally topmost.
             // Run outside the GPUI App borrow, just like movement and resize.
+            // Its owner stays where it is: a question may just have come in front of it.
             if let Err(error) = unsafe {
                 SetWindowPos(
                     window,
@@ -323,7 +324,7 @@ unsafe extern "system" fn subclass(
                     0,
                     0,
                     0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED,
                 )
             } {
                 log::warn!("Cannot initialize hover window: {error}");

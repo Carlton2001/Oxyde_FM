@@ -191,6 +191,8 @@ impl ChooserForm {
                 }
                 cx.notify();
             }
+            // Held since the question about replacing a file.
+            "escape" if window.last_key_was_held() => {}
             // The entries keep their own Escape, which also cancels.
             "escape" if current > 0 => self.finish(None, window, cx),
             _ => return false,

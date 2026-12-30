@@ -385,6 +385,7 @@ impl Render for BatchRenameWindow {
                             window.focus_next(cx);
                         }
                     }
+                    "escape" if event.is_held => {}
                     "escape" => this.escape(window, cx),
                     "enter" if modifiers.control => this.submit(false, window, cx),
                     _ => return,

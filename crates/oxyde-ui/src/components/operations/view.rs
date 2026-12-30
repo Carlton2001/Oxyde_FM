@@ -29,7 +29,7 @@ impl OperationsPanelView {
             _app_subscription: subscription,
             focus: cx.focus_handle(),
             list_focus: cx.focus_handle().tab_stop(true),
-            footer_focus: [(); 5].map(|_| cx.focus_handle()),
+            footer_focus: [(); 6].map(|_| cx.focus_handle()),
             selected: None,
             list_scroll: ScrollHandle::new(),
             list_width,
@@ -144,20 +144,37 @@ impl OperationsPanelView {
             Some(_) => 3,
             None => 0,
         };
+        let asking = operation.filter(|operation| operation.asking);
         let buttons = any_finished
             .then(|| self.footer_focus[0].clone())
             .into_iter()
-            .chain(self.footer_focus[1..1 + commands].iter().cloned())
-            .chain([self.footer_focus[4].clone()])
+            .chain(asking.map(|_| self.footer_focus[1].clone()))
+            .chain(self.footer_focus[2..2 + commands].iter().cloned())
+            .chain([self.footer_focus[5].clone()])
             .collect();
         crate::components::dialog::button_row(crate::components::tool_window::footer(cx), buttons)
             .child(dismiss)
             .child(div().flex_1())
+            .when_some(asking, |footer, operation| {
+                let (app, id) = (self.app.clone(), operation.id.clone());
+                footer.child(
+                    super::detail::controls::button(
+                        "operation-answer",
+                        "icons/circle-question-mark.svg",
+                        cx.i18n().text(Message::OpsAnswer),
+                        true,
+                        false,
+                        &self.footer_focus[1],
+                        cx,
+                    )
+                    .on_click(move |_, _, cx| super::detail::answer(&app, &id, cx)),
+                )
+            })
             .when_some(operation, |footer, operation| {
                 footer.child(super::detail::controls::render(
                     operation,
                     self.app.clone(),
-                    &self.footer_focus[1..4],
+                    &self.footer_focus[2..5],
                     cx,
                 ))
             })
@@ -168,7 +185,7 @@ impl OperationsPanelView {
                     true,
                     cx,
                 )
-                .track_focus(&self.footer_focus[4].clone().tab_stop(true))
+                .track_focus(&self.footer_focus[5].clone().tab_stop(true))
                 .on_click({
                     let app = self.app.clone();
                     move |_, window, cx| super::lifecycle::close(&app, window, cx)
@@ -214,6 +231,12 @@ impl Render for OperationsPanelView {
         if let Some(operation) = &operation {
             self.follow_items(operation, cx);
         }
+        // The answer given, its button goes, and the keyboard with it.
+        let asking = operation.as_ref().is_some_and(|operation| operation.asking);
+        if !asking && self.footer_focus[1].is_focused(window) {
+            window.focus(&self.list_focus, cx);
+        }
+        app.update(cx, |app, cx| app.ask_over_operations(window, cx));
         self.measure_items(window, cx);
         let detail = match &operation {
             // A new folder in an archive and a format have no items to list.

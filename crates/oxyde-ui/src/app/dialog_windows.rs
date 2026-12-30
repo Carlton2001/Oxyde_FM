@@ -25,6 +25,7 @@ fn menu_position(
 mod menu_position_tests;
 
 mod fixed;
+mod shown;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum DialogKind {
@@ -82,7 +83,7 @@ impl DialogKind {
         }
     }
     /// What tells the question a window opened for from the one that follows it.
-    fn request(self, app: &OxydeApp) -> Option<u64> {
+    pub(super) fn request(self, app: &OxydeApp) -> Option<u64> {
         match self {
             Self::Trash => app
                 .trash_settings
@@ -90,6 +91,18 @@ impl DialogKind {
                 .map(|dialog| dialog.request_id().as_u64()),
             Self::Administrator => app.administrator_prompts.front().map(|prompt| prompt.id),
             Self::RunProgram => app.run_program.as_ref().map(|prompt| prompt.id),
+            // The next question shows in the same window, unless it was asked in another
+            // main window.
+            Self::Conflict => app
+                .pending_file_operations
+                .front()
+                .and_then(|pending| pending.window)
+                .map(|window| window.as_u64()),
+            Self::FailedItem => app
+                .failed_items
+                .front()
+                .and_then(|prompt| prompt.window)
+                .map(|window| window.as_u64()),
             _ => None,
         }
     }
@@ -119,6 +132,7 @@ pub(super) struct DialogWindow {
     kind: DialogKind,
     advanced: bool,
     request: Option<u64>,
+    shown: shown::Shown,
     simple_size: Option<Size<Pixels>>,
     restoring_simple_width: Option<Pixels>,
     context_menus: Vec<super::ContextMenuInstance>,
@@ -149,6 +163,19 @@ pub(crate) fn activate_owned_dialog(owner: WindowId, cx: &mut App) -> bool {
         dialog
             .update(cx, |_, window, _| window.activate_window())
             .is_ok()
+    })
+}
+
+/// The window showing the question about a failed item that is first now, with the main
+/// window it is over.
+pub(super) fn failed_item_window(
+    app: &OxydeApp,
+    cx: &App,
+) -> Option<(AnyWindowHandle, AnyWindowHandle)> {
+    cx.windows().into_iter().find_map(|handle| {
+        let view = handle.downcast::<DialogWindow>()?.read(cx).ok()?;
+        let shows = view.kind == DialogKind::FailedItem && view.request == view.kind.request(app);
+        shows.then_some((handle, view.owner_window))
     })
 }
 
@@ -207,7 +234,7 @@ impl OxydeApp {
         // A prompt opens over the main window the user works in, or the one it names; an
         // operation's notice, conflicts or failed item over the main window it was asked in while
         // that one is open, else over the active browsing window, waiting for one if
-        // need be.
+        // need be. Without any, the operations window asks over itself.
         let origin = match kind {
             DialogKind::Notice => Some(self.notice_window),
             DialogKind::Conflict => self
@@ -225,7 +252,8 @@ impl OxydeApp {
         let over = match origin {
             Some(origin) => match self.report_window(origin) {
                 Some(over) => Some(over),
-                None => return,
+                None if self.is_main_window(window.window_handle().window_id()) => return,
+                None => None,
             },
             None => kind.fixed_owner(self).or_else(|| self.active_main_window()),
         };
@@ -234,7 +262,12 @@ impl OxydeApp {
         }
         self.dialog_windows_open.insert(slot);
         let owner = cx.entity().downgrade();
-        let owner_bounds = window.bounds();
+        // Minimized, a window is off every screen: the prompt goes where it comes back.
+        let owner_bounds = if window.visibility().is_visible() {
+            window.bounds()
+        } else {
+            window.window_bounds().get_bounds()
+        };
         let owner_window = window.window_handle();
         let origin = owner_bounds.origin + point(px(60.0), px(60.0));
         let native_owner = {
@@ -278,6 +311,7 @@ impl OxydeApp {
                     ))),
                     is_resizable: false,
                     is_minimizable: false,
+                    parent_window: Some(owner_window),
                     titlebar: Some(TitlebarOptions {
                         appears_transparent: true,
                         ..Default::default()
@@ -315,6 +349,7 @@ impl OxydeApp {
                     window_min_size: matches!(kind, DialogKind::Conflict)
                         .then_some(size(px(rem * 40.0), px(rem * 12.0))),
                     is_minimizable: true,
+                    parent_window: Some(owner_window),
                     titlebar: Some(TitlebarOptions {
                         appears_transparent: true,
                         ..Default::default()
@@ -355,6 +390,17 @@ impl OxydeApp {
                         crate::components::tool_window::close_transients(window, cx);
                         return true;
                     };
+                    // The question on screen: another one may be first since. Alt+F4 may
+                    // still be typed for something else.
+                    let question = window.root::<DialogWindow>().flatten().map(|view| {
+                        let shown = &view.read(cx).shown;
+                        let ignored = shown.ignores_keys(std::time::Instant::now());
+                        (shown.question().cloned(), ignored)
+                    });
+                    let (question, ignored) = question.unwrap_or_default();
+                    if ignored {
+                        return false;
+                    }
                     let allowed = main.update(cx, |app, cx| {
                         if kind.request(app) != request {
                             return true;
@@ -367,7 +413,11 @@ impl OxydeApp {
                                 app.trash_settings = None;
                                 cx.notify();
                             }
-                            DialogKind::Conflict => app.cancel_pending_file_operation(cx),
+                            DialogKind::Conflict | DialogKind::FailedItem => {
+                                if let Some(question) = &question {
+                                    app.cancel_question(question, cx);
+                                }
+                            }
                             _ => return kind.request_fixed_close(app, window, cx),
                         }
                         true
@@ -493,6 +543,7 @@ impl OxydeApp {
                         kind,
                         advanced: false,
                         request,
+                        shown: Default::default(),
                         simple_size: None,
                         restoring_simple_width: None,
                         context_menus: Vec::new(),
@@ -551,6 +602,8 @@ impl Render for DialogWindow {
                 .pending_file_operations
                 .front()
                 .is_some_and(|p| p.dialog.is_advanced());
+        let question = self.kind.question(owner.read(cx));
+        self.shown.show(question, std::time::Instant::now());
         window.set_rem_size(px(owner.read(cx).ui_rem_size() as f32));
         if advanced != self.advanced {
             let requested_size = if advanced {
@@ -625,6 +678,19 @@ impl Render for DialogWindow {
             .text_color(cx.theme().text)
             .font_family("Inter")
             .font_weight(crate::style::DEFAULT_FONT_WEIGHT)
+            .capture_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                let key = event.keystroke.key.as_str();
+                let now = std::time::Instant::now();
+                if view.shown.ignores(key, event.is_held, now) {
+                    cx.stop_propagation();
+                }
+            }))
+            // In a field, Enter is an action, which comes before the keys.
+            .capture_action(|_: &crate::components::input::Enter, window, cx| {
+                if window.last_key_was_held() {
+                    cx.stop_propagation();
+                }
+            })
             .child(content);
         let mut root = root;
         for (index, menu) in self.context_menus.iter().enumerate() {

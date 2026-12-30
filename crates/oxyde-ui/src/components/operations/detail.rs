@@ -6,6 +6,8 @@ mod graph;
 mod metrics;
 
 use super::OperationsPanelView;
+use crate::app::OxydeApp;
+use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::format::format_number;
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::theme::{OxydeTheme, ThemeContext};
@@ -45,7 +47,7 @@ pub(super) fn status_badge(status: &OpStatus, theme: OxydeTheme) -> (Hsla, Hsla)
 /// `asking`: it waits for the user about an item that failed.
 pub(super) fn status_label(status: &OpStatus, asking: bool) -> Message {
     match status {
-        OpStatus::Calculating | OpStatus::Running if asking => Message::OpsWaiting,
+        _ if super::waits_for_answer(status, asking) => Message::OpsWaiting,
         OpStatus::Queued => Message::OpsQueued,
         OpStatus::Calculating => Message::OpsCalculating,
         OpStatus::Running => Message::OpsRunning,
@@ -54,6 +56,38 @@ pub(super) fn status_label(status: &OpStatus, asking: bool) -> Message {
         OpStatus::Completed => Message::OpsCompleted,
         OpStatus::Error(error) if incomplete(error) => Message::OpsIncomplete,
         OpStatus::Error(_) => Message::OpsError,
+    }
+}
+
+/// The state of `operation` on its badge. Waiting for an answer, a click brings its question
+/// in front.
+pub(super) fn state_badge(
+    place: &'static str,
+    operation: &str,
+    status: &OpStatus,
+    asking: bool,
+    app: &WeakEntity<OxydeApp>,
+    cx: &App,
+) -> AnyElement {
+    let (fill, text) = status_badge(status, *cx.theme());
+    let label = cx.i18n().text(status_label(status, asking));
+    let badge = super::items::outcome::badge(label, fill, text);
+    if !super::waits_for_answer(status, asking) {
+        return badge.into_any_element();
+    }
+    let (app, operation) = (app.clone(), operation.to_owned());
+    badge
+        .id(SharedString::from(format!("{place}-{operation}")))
+        .hover(|badge| badge.opacity(0.85))
+        .fixed_tooltip(Tooltip::text(cx.i18n().text(Message::OpsAnswer)))
+        .on_click(move |_, _, cx| answer(&app, &operation, cx))
+        .into_any_element()
+}
+
+/// Brings what `operation` asks in front.
+pub(super) fn answer(app: &WeakEntity<OxydeApp>, operation: &str, cx: &mut App) {
+    if let Some(app) = app.upgrade() {
+        crate::app::failed_items::show_question(&app, operation, cx);
     }
 }
 
@@ -137,7 +171,6 @@ impl OperationsPanelView {
     ) -> Div {
         let theme = *cx.theme();
         let (kind, icon) = kind(&operation.op_type);
-        let (fill, text) = status_badge(&operation.status, theme);
         let summary = source_summary(
             operation.first_source.as_deref(),
             operation.source_count,
@@ -173,11 +206,13 @@ impl OperationsPanelView {
                 )
             })
             .child(div().flex_1())
-            .child(super::items::outcome::badge(
-                cx.i18n()
-                    .text(status_label(&operation.status, operation.asking)),
-                fill,
-                text,
+            .child(state_badge(
+                "operation-state",
+                &operation.id,
+                &operation.status,
+                operation.asking,
+                &self.app,
+                cx,
             ))
     }
 

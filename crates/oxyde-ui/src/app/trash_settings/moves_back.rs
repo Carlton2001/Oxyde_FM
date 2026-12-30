@@ -18,6 +18,7 @@ impl OxydeApp {
             folders.entry(item.folder).or_default().push(item.content);
         }
         let origin = self.reporting_window();
+        let asked = std::time::Instant::now();
         cx.spawn(async move |this, cx| {
             let runtime = tokio::runtime::Handle::current();
             let checking = runtime.clone();
@@ -44,8 +45,8 @@ impl OxydeApp {
                         );
                     }
                     if let Some(taken) = checked.taken {
-                        this.pending_file_operations
-                            .push_back(PendingFileOperation::moves_back(taken, runtime, origin));
+                        let pending = PendingFileOperation::moves_back(taken, runtime, origin);
+                        this.ask_about_conflicts(pending, asked);
                     }
                     cx.notify();
                 })
@@ -66,6 +67,8 @@ impl PendingFileOperation {
             runtime,
             staging: None,
             window,
+            id: 0,
+            opens_by_itself: false,
         }
     }
 }

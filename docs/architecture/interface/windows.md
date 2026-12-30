@@ -33,6 +33,9 @@ An identifier reuses its window; the factory rebuilds current state, and close r
 
 On Windows, Properties and dialogs stay above the main window without a taskbar entry; Advanced Search, Duplicates, Operations, their file list and the detached Viewer are independent. Linux does the same with `WindowKind::Floating`; Wayland cannot hide a taskbar entry. A window opened from a menu takes that menu's window as parent.
 
+- A prompt names the window it is over, `WindowOptions::parent_window` (GPUI patch, [README](../../../vendor/gpui_linux/README.oxyde.md)). By default Linux parents to the window that has the keyboard: with another application in front there was none, and the question went behind the main window at the first click.
+- On Windows, preparing a tooltip must not raise its owner (`SWP_NOOWNERZORDER`): a question may just have come in front.
+
 ### Kept menus on Windows
 
 Creating a popup costs about 200 ms, so `show_kept` hides instead of destroying the place and context menus (one window per submenu depth, `popup/window/parking.rs`); `prepare_kept` creates the first ones ahead. A kept window is shown cloaked, measured, then revealed. Hidden, it runs no timer: the check that closes a menu with its family starts again when it shows. Elsewhere `show_kept` is `show`.
@@ -44,6 +47,11 @@ Real owned windows, fixed width, fitted height.
 - Windows: `configure_fixed_dialog` disables the owner and centers without move or resize; `follow_fixed_dialog_owner` recenters. Closing goes through `request_fixed_close`.
 - Linux: `WindowKind::Dialog` with `xdg_dialog_v1`; GPUI ignores the parent's input while the prompt exists.
 - The question about [an item that fails](../files/operations.md#items-that-fail) has the same look but leaves its owner usable (`locks_owner`), as the conflicts do: the item may have to be freed there. So does the one about a volume [without enough room](../files/operations.md#free-space).
+- The way back to it, from any application or window in front: a click on what says "Waiting for an answer" (`failed_items::show_question`). With the keyboard: Enter on the card of the main window, the "Answer" button in Operations. It restores a minimized main window, then gives the question the keyboard (`keep_question_active`).
+- One press, one answer (`components/dialog.rs`): a held Enter, Space or Escape and the second click of a double-click never reach the prompt that follows. A held key in a field is an action: `Window::last_key_was_held`.
+- A question that opens by itself takes the keyboard from whatever was being typed. Until 500 ms pass without a key, it ignores all but Tab and the arrows, Alt+F4 included, and each ignored key restarts the wait (`dialog_windows/shown.rs`). The mouse works at once. This covers an item that fails, and conflicts found by a check that lasted or queued behind others; not a question brought back.
+- Closing a window answers the question it last drew, never the one that took the first place since (`cancel_question`).
+- With no browsing window left, a file chooser having closed, the operations window shows the question over itself (`ask_over_operations`).
 - The question before [continuing as administrator](../files/administrator.md) replaces the rename prompt, which comes back with its name if declined. `DialogKind::request` tells a question from the next one: each opens a window of its own over its main window.
 - A prompt works with the fields of the main window it locks, whichever is active (`follow_scope`). Each main window can have its own name prompt (`DialogKind::slot`).
 - Windows: a prompt that replaced another gives the foreground back to its owner itself (`windows_fixed_dialog::release`), as Windows would activate another application.

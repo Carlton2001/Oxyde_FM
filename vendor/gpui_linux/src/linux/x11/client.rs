@@ -1736,9 +1736,20 @@ impl X11Client {
         params: WindowParams,
     ) -> anyhow::Result<Box<dyn PlatformWindow>> {
         let mut state = self.0.borrow_mut();
-        let parent_window = state
-            .keyboard_focused_window
-            .and_then(|focused_window| state.windows.get(&focused_window))
+        // Oxyde: the window named as parent, else the one holding the keyboard.
+        let parent_window = params
+            .parent_window
+            .and_then(|parent| {
+                state
+                    .windows
+                    .values()
+                    .find(|window| window.handle() == parent)
+            })
+            .or_else(|| {
+                state
+                    .keyboard_focused_window
+                    .and_then(|focused_window| state.windows.get(&focused_window))
+            })
             .map(|w| w.window.clone());
         let x_window = state
             .xcb_connection

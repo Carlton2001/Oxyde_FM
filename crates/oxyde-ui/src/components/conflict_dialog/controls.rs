@@ -133,7 +133,7 @@ pub(super) fn button_with_label(
     .child(label.unwrap_or_else(|| cx.i18n().text(message)))
     // Keys are handled below, on press.
     .on_click(move |event, window, cx| {
-        if accepts_click(event.is_keyboard(), event.click_count()) {
+        if crate::components::dialog::accepts_click(event.is_keyboard(), event.click_count()) {
             click_callback(&handle, cx);
             restore_focus(&handle, window, cx);
         }
@@ -147,11 +147,6 @@ pub(super) fn button_with_label(
             }
         }
     })
-}
-/// A choice moves on to the next conflict, under the pointer: the second click of a
-/// double-click would answer a conflict the user has not seen.
-fn accepts_click(keyboard: bool, click_count: usize) -> bool {
-    !keyboard && click_count <= 1
 }
 fn is_activation_key(key: &str) -> bool {
     matches!(key, "enter" | "space")

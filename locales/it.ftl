@@ -304,6 +304,7 @@ operations-running = In corso
 
 operations-paused = In pausa
 operations-waiting = In attesa di risposta
+operations-answer = Rispondi
 
 operations-cancelled = Annullata
 

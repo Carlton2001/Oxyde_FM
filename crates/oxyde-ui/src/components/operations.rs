@@ -28,9 +28,9 @@ pub struct OperationsPanelView {
     focus: FocusHandle,
     /// The list's one Tab stop, whose arrows choose the operation shown.
     list_focus: FocusHandle,
-    /// The footer's stops: removing the finished operations, the selected one's three
-    /// commands, then Close.
-    footer_focus: [FocusHandle; 5],
+    /// The footer's stops: removing the finished operations, answering what the selected one
+    /// asks, its three commands, then Close.
+    footer_focus: [FocusHandle; 6],
     /// The operation shown on the right; the newest running one when none was chosen.
     selected: Option<String>,
     list_scroll: ScrollHandle,
@@ -45,6 +45,11 @@ pub struct OperationsPanelView {
     grab_offset: f32,
     /// The dragged thumb's track, viewport and content heights.
     scroll_drag: Option<(String, f32, f32)>,
+}
+
+/// Whether an operation reads "Waiting for an answer": paused, it says that instead.
+pub(crate) fn waits_for_answer(status: &OpStatus, asking: bool) -> bool {
+    asking && matches!(status, OpStatus::Calculating | OpStatus::Running)
 }
 
 fn is_final(status: &OpStatus) -> bool {

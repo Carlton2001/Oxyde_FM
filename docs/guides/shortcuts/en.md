@@ -6,7 +6,7 @@ Oxyde uses the keys of the usual file managers: Nautilus on Linux, Explorer on W
 
 | Action | Keys |
 | --- | --- |
-| Next region: sidebar, settings, path, files | `F6` · `Tab` |
+| Next region: sidebar, settings, path, files, operation waiting for an answer | `F6` · `Tab` |
 | Previous region | `Shift+F6` · `Shift+Tab` |
 | Back to the files | `Esc` |
 | Open this list | `F1` |

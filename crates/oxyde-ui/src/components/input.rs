@@ -740,6 +740,10 @@ impl TextInput {
     }
 
     fn escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
+        // One press, one step: held, it would go on to what opens or stays behind.
+        if window.last_key_was_held() {
+            return;
+        }
         if !self.completions.is_empty() {
             self.dismiss_completions(cx);
             return;

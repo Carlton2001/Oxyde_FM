@@ -100,6 +100,28 @@ fn hover_is_passive_owned_mouse_transparent_and_not_globally_topmost() {
 }
 
 #[test]
+fn preparing_a_hover_leaves_its_owner_behind_a_window_that_came_in_front() {
+    let owner = TestWindow::new();
+    let front = TestWindow::new();
+    let below = |window: HWND| {
+        std::iter::successors(Some(window), |window| {
+            unsafe { GetWindow(*window, GW_HWNDNEXT) }.ok()
+        })
+        .any(|window| window == owner.0)
+    };
+    for window in [owner.0, front.0] {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        unsafe { SetWindowPos(window, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags) }.unwrap();
+    }
+    assert!(below(front.0));
+    let hover = TestWindow::new();
+    super::super::windows_window_owner::set_owner(hover.0, owner.0).unwrap();
+    configure(hover.raw()).unwrap();
+    apply_pending(hover.0);
+    assert!(below(front.0));
+}
+
+#[test]
 fn placements_are_deferred_coalesced_and_cancelled_by_hide() {
     let hover = TestWindow::new();
     configure(hover.raw()).unwrap();

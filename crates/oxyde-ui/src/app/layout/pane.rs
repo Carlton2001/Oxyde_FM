@@ -69,6 +69,7 @@ impl OxydeApp {
                             || this.regions.sidebar.is_focused(window)
                             || this.regions.groups.is_focused(window)
                             || this.regions.settings.is_focused(window)
+                            || this.regions.question.is_focused(window)
                             || this
                                 .viewers
                                 .values()

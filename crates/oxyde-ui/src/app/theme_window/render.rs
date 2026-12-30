@@ -359,6 +359,11 @@ impl Render for ThemeWindow {
                     return;
                 }
                 if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    // One press, one step: the prompt, the draft, then the window.
+                    if event.is_held {
+                        return;
+                    }
                     let _ = keys.update(cx, |this, cx| {
                         if this.prompt.is_some() {
                             this.answer_prompt(false, window, cx)
@@ -368,7 +373,6 @@ impl Render for ThemeWindow {
                             this.close(window, cx)
                         }
                     });
-                    cx.stop_propagation();
                 }
             })
             .child(header(ICON, title, window, false, cx, move |window, cx| {

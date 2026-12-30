@@ -1,8 +1,7 @@
 //! The operations beside the selected one, as the Duplicates window lists its
 //! locations: running ones, then finished ones, each under a section title and in a
 //! framed box.
-use super::detail::{kind, source_summary, status_badge, status_label};
-use super::items::outcome::badge;
+use super::detail::{kind, source_summary, state_badge};
 use super::{is_final, OperationsPanelView};
 use crate::components::scrollbar::{render_scrollbar_with_pointer, ScrollbarAxis};
 use crate::elements::progress_bar::checked_progress_bar;
@@ -116,10 +115,16 @@ impl OperationsPanelView {
                 } else {
                     format!("{}%", (fraction * 100.0).round() as u32).into()
                 })
+                .into_any_element()
         } else {
-            let (fill, text) = status_badge(&progress.status, theme);
-            let label = status_label(&progress.status, progress.asking);
-            badge(cx.i18n().text(label), fill, text)
+            state_badge(
+                "operation-row-state",
+                &id,
+                &progress.status,
+                progress.asking,
+                &self.app,
+                cx,
+            )
         };
         let summary_text =
             source_summary(summary.first_source.as_deref(), summary.source_count, cx);

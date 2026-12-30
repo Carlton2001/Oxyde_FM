@@ -1,4 +1,5 @@
 use crate::app::OxydeApp;
+use crate::elements::focus_ring::{self, keyboard_focused};
 use crate::elements::progress_bar::checked_progress_bar;
 use crate::i18n::{I18nContext, Message};
 use crate::style::TabularFigures;
@@ -6,6 +7,9 @@ use crate::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 use oxyde_fs::systems::file_ops::OpStatus;
+
+/// Corners of a card.
+const RADIUS: Rems = rems(0.5);
 
 /// The share of an operation done: by bytes, else by files; past 1 while it finalizes.
 pub(super) fn completed_share(op: &oxyde_fs::systems::file_ops::OperationProgress) -> f64 {
@@ -20,7 +24,11 @@ pub(super) fn completed_share(op: &oxyde_fs::systems::file_ops::OperationProgres
 
 /// One nonblocking notification per active operation, in the window it started in
 /// (`OxydeApp::shows_progress_of`), sharing the completion stack.
-pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) -> Vec<AnyElement> {
+pub(crate) fn render_operation_progress(
+    app: &OxydeApp,
+    window: &Window,
+    cx: &Context<OxydeApp>,
+) -> Vec<AnyElement> {
     let theme = *cx.theme();
     app.file_ops
         .list_active_progress()
@@ -33,6 +41,8 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             let ratio = completed_share(&op);
             let finalizing = matches!(op.status, OpStatus::Running) && ratio >= 1.0;
             let paused = matches!(op.status, OpStatus::Paused);
+            let waiting = super::waits_for_answer(&op.status, op.asking);
+            let keyboard = waiting && app.on_question(&op.id, window);
             let ratio = ratio.clamp(0.0, 1.0) as f32;
             // A pause changes lightness, not only hue: the bar, the icon and the label dim.
             let color = if paused {
@@ -42,7 +52,7 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             };
             let icon = if paused {
                 "icons/pause.svg"
-            } else if op.asking {
+            } else if waiting {
                 "icons/circle-question-mark.svg"
             } else {
                 icon
@@ -50,7 +60,7 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             let verified = super::verification::verified_fill(&op.verification, paused, theme);
             let progress_label = if paused {
                 cx.i18n().text(Message::OpsPaused)
-            } else if op.asking {
+            } else if waiting {
                 cx.i18n().text(Message::OpsWaiting)
             } else if finalizing {
                 super::verification::short_stage(&op.verification, cx.i18n())
@@ -60,15 +70,28 @@ pub(crate) fn render_operation_progress(app: &OxydeApp, cx: &Context<OxydeApp>) 
             div()
                 .id(SharedString::from(format!("operation-progress-{}", op.id)))
                 .flex_none()
+                // Waiting for an answer, it brings the question back.
                 .on_click(move |_, _, cx| {
-                    super::open_operations_window(owner.clone(), Some(operation.clone()), cx);
+                    if waiting {
+                        crate::app::failed_items::show_question(&owner, &operation, cx);
+                    } else {
+                        super::open_operations_window(owner.clone(), Some(operation.clone()), cx);
+                    }
+                })
+                .when(keyboard, |card| {
+                    let ring = keyboard_focused(&app.regions.question, window);
+                    card.relative()
+                        .track_focus(&app.regions.question)
+                        .when(ring, |card| {
+                            card.child(focus_ring::ring(theme).rounded(focus_ring::around(RADIUS)))
+                        })
                 })
                 .w(rems(24.0))
                 .min_h(rems(3.0))
                 .max_w_full()
                 .px(rems(1.0))
                 .py(rems(0.75))
-                .rounded(rems(0.5))
+                .rounded(RADIUS)
                 .border(rems(0.0625))
                 .border_color(theme.border)
                 .bg(theme.surface)

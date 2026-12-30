@@ -57,6 +57,7 @@ impl Render for OxydeApp {
         self.measure_metadata_columns(_window, cx);
         self.prepare_results_fields(_window, cx);
         self.prepare_duplicate_tabs(_window, cx);
+        self.settle_question(_window, cx);
         self.clamp_scrolls();
         self.follow_active_path(cx);
         self.follow_chooser(cx);

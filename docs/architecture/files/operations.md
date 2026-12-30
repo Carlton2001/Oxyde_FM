@@ -99,6 +99,7 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 
 - One mechanism serves planning, folders, links, renames, copy workers and the removal of the sources: `file_ops/failures.rs` decides, `file_ops/questions.rs` holds the question. The interface polls `failed_item` and answers with `answer_failure` (`app/failed_items.rs`, `components/failed_item_dialog.rs`).
 - One question shows at a time, all operations included. The other workers of a Turbo copy go on meanwhile. The duration leaves the wait out, and the operation shows "Waiting for an answer".
+- That state brings its question back in front ([prompts](../interface/windows.md#modal-prompts)): its card in the main window, and in the operations window its label and the "Answer" button. It then goes before the questions of the other operations, which stay in the queue. An answer names its operation and its question, so that a late click never answers another one (`answer_failed_item`).
 - Asked only when the interface queued the transfer (`FileOperation::asking_about_failures`), its retries included. Nobody answers a Redo, a history check or a benchmark: a failure stops them.
 - [Archives](../content/archives.md#items-that-fail) and the Windows interface to [phones](#per-item-results) ask the same questions, without offering an administrator (`Asked`).
 - Never asked, the operation stops at once: a read-only target, a volume, share or device gone (`Platform::volume_answers`), a target folder that denies writes, a volume without file identities.

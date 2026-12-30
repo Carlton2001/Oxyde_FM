@@ -213,6 +213,7 @@ operations-calculating = Calcul en cours…
 operations-running = En cours
 operations-paused = En pause
 operations-waiting = Réponse attendue
+operations-answer = Répondre
 operations-cancelled = Annulée
 operations-completed = Terminée
 operations-incomplete = Incomplète

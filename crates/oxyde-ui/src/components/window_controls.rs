@@ -110,10 +110,17 @@ pub(crate) fn render(
                     WindowButton::Maximize => WindowControlArea::Max,
                     WindowButton::Close => WindowControlArea::Close,
                 })
-                .on_mouse_down(MouseButton::Left, move |_, window, cx| match button {
+                .on_mouse_down(MouseButton::Left, move |event, window, cx| match button {
                     WindowButton::Minimize => window.minimize_window(),
                     WindowButton::Maximize => window.zoom_window(),
-                    WindowButton::Close => on_close(window, cx),
+                    WindowButton::Close => {
+                        // Windows would close again at the release, and a double-click twice:
+                        // another prompt may have taken the place of the one closed.
+                        cx.stop_propagation();
+                        if event.click_count <= 1 {
+                            on_close(window, cx)
+                        }
+                    }
                 })
                 .into_any_element()
         })

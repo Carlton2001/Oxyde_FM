@@ -2838,6 +2838,11 @@ pub struct WindowOptions {
     /// Oxyde: another process's window this one opens over, modal to it (X11 and Wayland).
     pub foreign_parent: Option<ForeignWindow>,
 
+    /// Oxyde: the window a floating window or a dialog opens over, whichever holds the
+    /// keyboard then (X11 and Wayland). Without it, or once it is gone, that is the window
+    /// holding the keyboard, if any.
+    pub parent_window: Option<AnyWindowHandle>,
+
     /// Oxyde: the window is the icon of the next drag handed to the platform, which shows
     /// it under the pointer, this point of it at the pointer, for as long as that drag lasts
     /// (Wayland). Until then, and on other platforms, it shows nowhere.
@@ -2925,6 +2930,10 @@ pub struct WindowParams {
     #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     pub foreign_parent: Option<ForeignWindow>,
 
+    /// Oxyde: see [`WindowOptions::parent_window`].
+    #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+    pub parent_window: Option<AnyWindowHandle>,
+
     /// Oxyde: see [`WindowOptions::drag_icon`].
     #[cfg_attr(not(feature = "wayland"), allow(dead_code))]
     pub drag_icon: Option<Point<Pixels>>,
@@ -2994,6 +3003,7 @@ impl Default for WindowOptions {
             tabbing_identifier: None,
             use_display_p3: false,
             foreign_parent: None,
+            parent_window: None,
             drag_icon: None,
         }
     }

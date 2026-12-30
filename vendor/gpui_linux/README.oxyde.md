@@ -63,6 +63,12 @@ Local source changes, all marked `Oxyde:`:
   destroyed before the toplevel. A handle of the other protocol is ignored. Upstream has no
   way to parent a window to another process's, which the portal file chooser needs.
 
+- `WindowOptions::parent_window` and `WindowParams::parent_window` (`gpui/src/platform.rs`,
+  `gpui/src/window.rs`): the window of the application a floating window or a dialog opens over,
+  read by both backends (`gpui_linux/src/linux/{wayland,x11}/client.rs`). Upstream takes the
+  window holding the keyboard: a question an operation asked while another application had it
+  got no parent, or the operations window, and went behind the main window at the next click.
+
 Reason: GPUI repositions a popup only when it resizes, so a tooltip could not follow the
 pointer. Windows and X11 reject anchored popups and are unchanged. When updating GPUI,
 compare both copies to the new upstream.
@@ -191,6 +197,9 @@ compare both copies to the new upstream.
 - `gpui/src/window.rs`, on every platform: `Window::set_last_input_keyboard` counts the last
   input as the keyboard's. A window starts in mouse modality, so the focus ring of a prompt a
   key opened from another window stayed hidden until a key was pressed in it.
+- `gpui/src/window.rs`, on every platform: `Window::last_key_was_held` tells an action that its
+  key repeats. A field's Escape is an action, without `KeyDownEvent::is_held`: held, it
+  declined one after the other the passwords asked for several archives.
 - `gpui/src/window.rs` and `gpui/src/elements/div.rs`, on every platform: the element the
   keyboard focuses scrolls into view in the innermost scrolling container drawing it, once per
   focus change, as a browser does (`Window::reveal_focused`, fed by a stack of the containers

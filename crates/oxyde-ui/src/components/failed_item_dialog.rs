@@ -201,11 +201,18 @@ pub(crate) fn render(
     let warning = (tone == Tone::Danger).then(|| i18n.text(Message::DeleteIrreversible));
     // The rest is deleted already: only these items are kept.
     let declined = deletion.then_some(FailureAnswer::Skip);
-    let answers = |answer: Option<FailureAnswer>| {
-        let handle = handle.clone();
-        move |_: &mut Window, cx: &mut App| {
-            handle.update(cx, |app, cx| app.answer_failed_item(answer, cx))
+    // An answer goes to the question it was given to, even if another one shows since.
+    let answers_with = {
+        let (operation, number) = (prompt.operation.clone(), item.question);
+        move |answer: Option<FailureAnswer>, cx: &mut App| {
+            handle.update(cx, |app, cx| {
+                app.answer_failed_item(&operation, number, answer, cx)
+            })
         }
+    };
+    let answers = |answer: Option<FailureAnswer>| {
+        let answers_with = answers_with.clone();
+        move |_: &mut Window, cx: &mut App| answers_with(answer, cx)
     };
     let button = |id, message, variant, focus, answer| {
         dialog::button(id, i18n.text(message), variant)
@@ -273,7 +280,7 @@ pub(crate) fn render(
     }
     if item.administrator {
         order.push(prompt.administrator.clone());
-        let handle = handle.clone();
+        let answers_with = answers_with.clone();
         modal = modal.button(
             dialog::button(
                 "failed-item-administrator",
@@ -288,7 +295,7 @@ pub(crate) fn render(
             .on_press(move |window: &mut Window, cx: &mut App| {
                 let owner = crate::app::drive_format::native_owner(window);
                 let answer = Some(FailureAnswer::Administrator { owner });
-                handle.update(cx, |app, cx| app.answer_failed_item(answer, cx))
+                answers_with(answer, cx)
             }),
         );
     }

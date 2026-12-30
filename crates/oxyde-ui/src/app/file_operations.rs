@@ -302,6 +302,7 @@ impl OxydeApp {
             return;
         };
         let origin = self.reporting_window();
+        let asked = std::time::Instant::now();
         let operations = self.file_ops.clone();
         let turbo = self.config.default_turbo_mode;
         cx.spawn(move |_, cx: &mut AsyncApp| {
@@ -354,17 +355,19 @@ impl OxydeApp {
                         Ok(Ok((_, None))) => cx.notify(),
                         Ok(Ok((paths, _))) if paths.is_empty() => {}
                         Ok(Ok((paths, Some(response)))) if !response.is_empty() => {
-                            this.pending_file_operations
-                                .push_back(PendingFileOperation {
-                                    paths,
-                                    target: PendingTarget::Folder(target_dir),
-                                    is_move,
-                                    conflicts: response,
-                                    dialog: Default::default(),
-                                    runtime,
-                                    staging,
-                                    window: origin,
-                                });
+                            let pending = PendingFileOperation {
+                                paths,
+                                target: PendingTarget::Folder(target_dir),
+                                is_move,
+                                conflicts: response,
+                                dialog: Default::default(),
+                                runtime,
+                                staging,
+                                window: origin,
+                                id: 0,
+                                opens_by_itself: false,
+                            };
+                            this.ask_about_conflicts(pending, asked);
                             cx.notify();
                         }
                         Ok(Ok((paths, _))) => this.queue_file_operation(
@@ -662,6 +665,23 @@ impl OxydeApp {
         self.created_items_ended(op_id, results.created, cx);
         self.refresh_sidebars();
         self.reconcile_watchers(cx);
+    }
+
+    /// Queues the conflicts of an operation the user asked for at `asked`.
+    pub(super) fn ask_about_conflicts(
+        &mut self,
+        pending: PendingFileOperation,
+        asked: std::time::Instant,
+    ) {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let opens_by_itself =
+            asked.elapsed() > CHECK_SHOWN_AFTER || !self.pending_file_operations.is_empty();
+        self.pending_file_operations
+            .push_back(PendingFileOperation {
+                id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+                opens_by_itself,
+                ..pending
+            });
     }
 
     pub(crate) fn cancel_pending_file_operation(&mut self, cx: &mut Context<Self>) {

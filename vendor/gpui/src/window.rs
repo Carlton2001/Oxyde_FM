@@ -1299,6 +1299,7 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     pub(crate) window_profiler: profiler::WindowProfiler,
     last_input_modality: InputModality,
+    last_key_held: bool,
     touch_gestures: TouchGestureRecognizer,
     touch_prediction_enabled: bool,
     long_press_timer: Option<Task<()>>,
@@ -1678,6 +1679,7 @@ impl Window {
             #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
             use_display_p3,
             foreign_parent,
+            parent_window,
             drag_icon,
         } = options;
 
@@ -1725,6 +1727,7 @@ impl Window {
                 #[cfg(target_os = "macos")]
                 use_display_p3,
                 foreign_parent,
+                parent_window,
                 drag_icon,
             },
         )?;
@@ -2546,6 +2549,7 @@ impl Window {
             #[cfg(feature = "profiler")]
             window_profiler: profiler::WindowProfiler::new(handle.window_id())?,
             last_input_modality: InputModality::Mouse,
+            last_key_held: false,
             touch_gestures: TouchGestureRecognizer::new(
                 cx.platform
                     .gestures()
@@ -3944,6 +3948,12 @@ impl Window {
             self.last_input_modality = InputModality::Keyboard;
             self.refresh();
         }
+    }
+
+    /// Oxyde: whether the last key pressed repeats because it is held, for the actions, which
+    /// do not carry [`KeyDownEvent::is_held`].
+    pub fn last_key_was_held(&self) -> bool {
+        self.last_key_held
     }
 
     /// Oxyde: scrolls the innermost container being prepainted so that `bounds`, the
@@ -6363,6 +6373,9 @@ impl Window {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();
+        if let PlatformInput::KeyDown(event) = &event {
+            self.last_key_held = event.is_held;
+        }
         // Track input modality for focus-visible styling and hover suppression.
         // Hover is suppressed during keyboard modality so that keyboard navigation
         // doesn't show hover highlights on the item under the mouse cursor.

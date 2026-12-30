@@ -167,7 +167,6 @@ impl DialogKind {
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.resolve_settings_confirmation(false, window, cx),
             Self::Notice => app.dismiss_notice(),
-            Self::FailedItem => app.answer_failed_item(None, cx),
             Self::Administrator => app.answer_administrator(false, cx),
             // Closing it keeps Oxyde open; once cancelling, it stays until the end.
             Self::QuitConfirmation => {
@@ -185,7 +184,7 @@ impl DialogKind {
             Self::RunProgram => {
                 app.answer_run_program(crate::app::run_program::RunAnswer::Cancel, cx)
             }
-            Self::Trash | Self::Conflict => {}
+            Self::Trash | Self::Conflict | Self::FailedItem => {}
         }
         cx.notify();
         true
@@ -204,7 +203,11 @@ impl DialogKind {
             Self::TrashDelete => app.pending_trash_delete = None,
             Self::SettingsConfirmation => app.settings_confirmation = None,
             Self::Notice => app.dismiss_notice(),
-            Self::FailedItem => app.answer_failed_item(None, cx),
+            Self::FailedItem => {
+                if let Some((question, _)) = self.question(app) {
+                    app.cancel_question(&question, cx);
+                }
+            }
             Self::Administrator => app.answer_administrator(false, cx),
             Self::QuitConfirmation => app.quit_confirmation = None,
             Self::OpenMany => app.open_many = None,

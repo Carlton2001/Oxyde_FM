@@ -1,10 +1,12 @@
 //! The main window's regions, which F6 and Tab go through as Explorer's and GTK's do:
 //! the sidebar, the settings when open, then each pane's location and files, a duplicates
-//! tab's groups between them. Each region is one stop, its arrows moving within it.
+//! tab's groups between them, and the operations of this window waiting for an answer. Each
+//! region is one stop, its arrows moving within it.
 use super::OxydeApp;
 use crate::components::popup::keyboard;
 use crate::shortcuts::Command;
 use gpui::*;
+use oxyde_fs::systems::file_ops::OperationProgress;
 
 /// The keyboard's handles on the regions that are not the file list, which the root
 /// itself holds.
@@ -13,6 +15,9 @@ pub(crate) struct RegionFocus {
     pub(crate) settings: FocusHandle,
     /// The table of groups of the duplicates tab the active pane shows.
     pub(crate) groups: FocusHandle,
+    /// The notification of an operation waiting for an answer, and which one it is on.
+    pub(crate) question: FocusHandle,
+    pub(crate) question_of: Option<String>,
     /// A search found duplicates: their table takes the keyboard from the files at the
     /// next frame.
     pub(crate) groups_wanted: bool,
@@ -32,6 +37,8 @@ impl RegionFocus {
             sidebar: cx.focus_handle(),
             settings: cx.focus_handle(),
             groups: cx.focus_handle(),
+            question: cx.focus_handle(),
+            question_of: None,
             groups_wanted: false,
             sidebar_cursor: None,
             sidebar_menu: None,
@@ -49,6 +56,8 @@ enum Region {
     /// The groups of a duplicates tab, over their copies.
     Groups(String),
     Files(String),
+    /// The notification of an operation that asks something, whose question it brings back.
+    Question(String),
 }
 
 impl OxydeApp {
@@ -68,16 +77,18 @@ impl OxydeApp {
             && self.open_many.is_none()
     }
 
-    /// Whether the sidebar, the settings or the groups of duplicates hold the keyboard, no
-    /// dialog taking it.
+    /// Whether the sidebar, the settings, the groups of duplicates or a waiting operation hold
+    /// the keyboard, no dialog taking it.
     pub(super) fn region_focused(&self, window: &Window) -> bool {
         (self.regions.sidebar.is_focused(window)
             || self.regions.settings.is_focused(window)
-            || self.regions.groups.is_focused(window))
+            || self.regions.groups.is_focused(window)
+            || self.regions.question.is_focused(window))
             && self.regions_available()
     }
 
-    fn regions(&self) -> Vec<Region> {
+    /// In the order the keyboard goes through, those `waiting` for an answer last.
+    fn regions(&self, waiting: Vec<String>) -> Vec<Region> {
         let mut regions = Vec::new();
         if !self.sidebar_collapsed {
             regions.push(Region::Sidebar);
@@ -94,7 +105,44 @@ impl OxydeApp {
                 regions.push(Region::Files(pane.id.clone()));
             }
         });
+        regions.extend(waiting.into_iter().map(Region::Question));
         regions
+    }
+
+    /// The operations whose notification, in this window, waits for an answer.
+    fn questions_shown(&self) -> Vec<String> {
+        self.waiting_here(self.file_ops.list_active_progress())
+    }
+
+    fn waiting_here(&self, operations: Vec<OperationProgress>) -> Vec<String> {
+        let operations = operations.into_iter();
+        operations
+            .filter(|op| crate::components::operations::waits_for_answer(&op.status, op.asking))
+            .filter(|op| self.shows_progress_of(&op.id))
+            .map(|op| op.id)
+            .collect()
+    }
+
+    /// Whether the keyboard is on the notification of `operation`.
+    pub(crate) fn on_question(&self, operation: &str, window: &Window) -> bool {
+        self.regions.question_of.as_deref() == Some(operation)
+            && self.regions.question.is_focused(window)
+    }
+
+    /// The files take the keyboard back from a notification that waits no more.
+    pub(super) fn settle_question(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.regions.question.is_focused(window) {
+            return;
+        }
+        if self.question_left(&self.questions_shown()) {
+            window.focus(&self.focus_handle, cx);
+        }
+    }
+
+    /// Whether the notification the keyboard went to is no longer `waiting`.
+    fn question_left(&self, waiting: &[String]) -> bool {
+        let on = self.regions.question_of.as_ref();
+        !on.is_some_and(|on| waiting.contains(on))
     }
 
     fn current_region(&self, window: &Window) -> Region {
@@ -104,6 +152,8 @@ impl OxydeApp {
             Region::Settings
         } else if self.regions.groups.is_focused(window) {
             Region::Groups(self.state.active_pane_id.clone())
+        } else if self.regions.question.is_focused(window) {
+            Region::Question(self.regions.question_of.clone().unwrap_or_default())
         } else if self.breadcrumb_editing {
             Region::Location(
                 self.breadcrumb_pane_id
@@ -136,7 +186,7 @@ impl OxydeApp {
         }
         let escape = keystroke.key == "escape" && !keystroke.modifiers.modified();
         match current {
-            Region::Sidebar | Region::Settings if escape => {
+            Region::Sidebar | Region::Settings | Region::Question(_) if escape => {
                 self.enter_files(window, cx);
                 true
             }
@@ -155,6 +205,11 @@ impl OxydeApp {
                 true
             }
             Region::Groups(pane) => self.duplicate_groups_key(&pane, keystroke, window, cx),
+            // Released, they click the notification.
+            Region::Question(_) => {
+                matches!(keystroke.key.as_str(), "enter" | "space")
+                    && !keystroke.modifiers.modified()
+            }
             Region::Sidebar => self.sidebar_key(keystroke, window, cx),
             Region::Settings if self.shortcuts_key(keystroke, cx) => true,
             Region::Settings => {
@@ -183,7 +238,7 @@ impl OxydeApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let regions = self.regions();
+        let regions = self.regions(self.questions_shown());
         let count = regions.len();
         let Some(mut index) = regions.iter().position(|region| *region == current) else {
             self.enter_files(window, cx);
@@ -229,6 +284,10 @@ impl OxydeApp {
                 self.activate_pane(&pane, cx);
                 window.focus(&self.focus_handle, cx);
             }
+            Region::Question(operation) => {
+                self.regions.question_of = Some(operation);
+                window.focus(&self.regions.question, cx);
+            }
         }
         true
     }
@@ -238,3 +297,7 @@ impl OxydeApp {
         cx.notify();
     }
 }
+
+#[cfg(test)]
+#[path = "regions/tests/questions.rs"]
+mod tests;
