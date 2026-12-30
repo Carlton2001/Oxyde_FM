@@ -2,7 +2,7 @@ use super::*;
 use raw_window_handle::Win32WindowHandle;
 use std::num::NonZeroIsize;
 use windows::core::w;
-use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus};
 
 struct TestWindow(HWND);
 impl TestWindow {
@@ -37,6 +37,31 @@ impl TestWindow {
 impl Drop for TestWindow {
     fn drop(&mut self) {
         let _ = unsafe { DestroyWindow(self.0) };
+    }
+}
+
+/// The keyboard as `windows` must leave it. The active window and the focus are those of this
+/// thread alone; any other program may change the foreground meanwhile, but not to one of them.
+struct Keyboard<const N: usize> {
+    windows: [HWND; N],
+    active: HWND,
+    focus: HWND,
+}
+impl<const N: usize> Keyboard<N> {
+    fn before(windows: [&TestWindow; N]) -> Self {
+        let keyboard = Self {
+            windows: windows.map(|window| window.0),
+            active: unsafe { GetActiveWindow() },
+            focus: unsafe { GetFocus() },
+        };
+        assert!(!keyboard.windows.contains(&keyboard.active));
+        keyboard
+    }
+    fn assert_left_alone(&self) {
+        assert_eq!(unsafe { GetActiveWindow() }, self.active);
+        assert_eq!(unsafe { GetFocus() }, self.focus);
+        let foreground = unsafe { GetForegroundWindow() };
+        assert!(!self.windows.contains(&foreground), "took the foreground");
     }
 }
 
@@ -78,11 +103,11 @@ fn hover_is_passive_owned_mouse_transparent_and_not_globally_topmost() {
             SendMessageW(hover.0, WM_MOUSEACTIVATE, None, None).0,
             MA_NOACTIVATE as isize
         );
-        let foreground = GetForegroundWindow();
+        let keyboard = Keyboard::before([&owner, &hover]);
         place(hover.raw(), Some((120.0, 80.0, 0.0)), 1.0).unwrap();
         apply_pending(hover.0);
         assert!(IsWindowVisible(hover.0).as_bool());
-        assert_eq!(GetForegroundWindow(), foreground);
+        keyboard.assert_left_alone();
         let mut bounds = windows::Win32::Foundation::RECT::default();
         GetWindowRect(hover.0, &mut bounds).unwrap();
         let mut cursor = POINT::default();
@@ -456,7 +481,7 @@ fn completion_menu_receives_clicks_without_activating_or_stealing_focus() {
     super::super::windows_window_owner::set_owner(menu.0, owner.0).unwrap();
     configure_menu(menu.raw(), owner.raw(), owner.raw(), false).unwrap();
     apply_pending(menu.0);
-    let foreground = unsafe { GetForegroundWindow() };
+    let keyboard = Keyboard::before([&owner, &menu]);
     assert_ne!(
         unsafe { GetWindowLongPtrW(menu.0, GWL_EXSTYLE) } as u32 & WS_EX_NOACTIVATE.0,
         0
@@ -473,7 +498,7 @@ fn completion_menu_receives_clicks_without_activating_or_stealing_focus() {
     place(menu.raw(), Some((160.0, 100.0, 16.0)), 1.0).unwrap();
     apply_pending(menu.0);
     assert!(unsafe { IsWindowVisible(menu.0) }.as_bool());
-    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
+    keyboard.assert_left_alone();
 }
 
 fn show_test_menu(menu: &TestWindow) {
@@ -500,8 +525,7 @@ fn interactive_menus_route_queued_keys_and_text_without_changing_native_focus() 
     let menu = TestWindow::new();
     super::super::windows_window_owner::set_owner(menu.0, owner.0).unwrap();
     configure_menu(menu.raw(), owner.raw(), owner.raw(), true).unwrap();
-    let foreground = unsafe { GetForegroundWindow() };
-    let focus = unsafe { GetFocus() };
+    let keyboard = Keyboard::before([&owner, &menu]);
     // A configured but unpainted menu must not swallow the form's input.
     assert_eq!(queued_recipient(owner.0, WM_KEYDOWN, 0x28).hwnd, owner.0);
     show_test_menu(&menu);
@@ -525,14 +549,12 @@ fn interactive_menus_route_queued_keys_and_text_without_changing_native_focus() 
     // Mouse and lifecycle messages must still reach the actual form.
     assert_eq!(queued_recipient(owner.0, WM_MOUSEMOVE, 0).hwnd, owner.0);
     assert_eq!(queued_recipient(owner.0, WM_CLOSE, 0).hwnd, owner.0);
-    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
-    assert_eq!(unsafe { GetFocus() }, focus);
+    keyboard.assert_left_alone();
     assert_eq!(
         unsafe { SendMessageW(menu.0, WM_MOUSEACTIVATE, None, None) }.0,
         MA_NOACTIVATE as isize
     );
-    assert_eq!(unsafe { GetForegroundWindow() }, foreground);
-    assert_eq!(unsafe { GetFocus() }, focus);
+    keyboard.assert_left_alone();
 }
 
 #[test]
