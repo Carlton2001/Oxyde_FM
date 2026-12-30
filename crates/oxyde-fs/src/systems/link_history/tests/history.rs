@@ -188,3 +188,69 @@ fn a_link_already_deleted_does_not_keep_undo_from_removing_the_others() {
     assert!(!gone(&folder.join("left")));
     assert!(!gone(&folder.join("deleted")));
 }
+
+/// Three links in a closed folder.
+fn protected_links(closed: &std::sync::Arc<crate::closed_folder::Closed>) -> Vec<NewLink> {
+    let reach = |_: ProtectedChange<'_>| true;
+    let target = closed.root.path().join("a.txt");
+    fs::write(&target, b"x").unwrap();
+    let maker = crate::closed_folder::Side::new(closed);
+    let made = ["one", "two", "three"].map(|name| {
+        let side: Side<'_> = Some((&maker, &reach));
+        create(&target, &closed.folder(), &mut names(&[name]), side).unwrap()
+    });
+    made.into()
+}
+
+#[test]
+fn undo_stops_with_its_administrator_and_not_for_one_refusal() {
+    use crate::closed_folder::{everywhere_at_home, Closed, Side as StandIn};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    if everywhere_at_home() {
+        return;
+    }
+    let closed = Closed::new();
+    let links = protected_links(&closed);
+    let reach = |_: ProtectedChange<'_>| true;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let gone = StandIn::new(&closed).with(move |_| {
+        seen.fetch_add(1, Ordering::Relaxed);
+        Some(AdministratorError::Unavailable("no agent".into()))
+    });
+    let (left, error) = undo(&links, Some((&gone, &reach))).unwrap_err();
+    assert!(matches!(error, AdministratorError::Unavailable(_)));
+    let paths = |links: &[NewLink]| links.iter().map(|it| it.path.clone()).collect::<Vec<_>>();
+    assert_eq!(paths(&left), paths(&links));
+    assert_eq!(calls.load(Ordering::Relaxed), 1);
+
+    let refusing = StandIn::new(&closed).with(|path| {
+        let refused = || AdministratorError::Refused("a file of the system".into());
+        path.ends_with("two").then(refused)
+    });
+    let (left, _) = undo(&links, Some((&refusing, &reach))).unwrap_err();
+    assert_eq!(paths(&left), paths(&links[1..2]));
+    assert_eq!(closed.names(), ["two"]);
+}
+
+#[test]
+fn a_redo_that_loses_its_administrator_asks_nothing_more() {
+    use crate::closed_folder::{everywhere_at_home, Closed, Side as StandIn};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    if everywhere_at_home() {
+        return;
+    }
+    let closed = Closed::new();
+    let links = protected_links(&closed);
+    let reach = |_: ProtectedChange<'_>| true;
+    let side = StandIn::new(&closed);
+    assert!(undo(&links, Some((&side, &reach))).is_ok());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let gone = StandIn::new(&closed).with(move |_| {
+        let before = seen.fetch_add(1, Ordering::Relaxed);
+        (before >= 2).then(|| AdministratorError::Unavailable("no agent".into()))
+    });
+    redo(&mut details(links), Some((&gone, &reach))).unwrap_err();
+    assert_eq!(calls.load(Ordering::Relaxed), 3);
+}

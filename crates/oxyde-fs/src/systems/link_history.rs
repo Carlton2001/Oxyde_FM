@@ -168,6 +168,14 @@ fn details(links: Vec<NewLink>) -> TransactionDetails {
     }
 }
 
+/// Whether the administrator is gone, or gave up: nothing else is asked of them.
+fn ends_with(error: &AdministratorError) -> bool {
+    !matches!(
+        error,
+        AdministratorError::Failed(_) | AdministratorError::Refused(_)
+    )
+}
+
 /// Removes every link still as it was created, one already gone counting as removed. Those
 /// that stay, with the first reason, are left in the entry. An entry of which nothing is
 /// there any more says so.
@@ -178,12 +186,17 @@ pub(crate) fn undo(
     let mut left = Vec::new();
     let mut first = None;
     let mut removed = false;
-    for link in links.iter().rev() {
+    for (index, link) in links.iter().enumerate().rev() {
         match remove(link, side) {
             Ok(there) => removed |= there,
             Err(error) => {
                 left.insert(0, link.clone());
+                let over = ends_with(&error);
                 first.get_or_insert(error);
+                if over {
+                    left.splice(0..0, links[..index].iter().cloned());
+                    break;
+                }
             }
         }
     }
@@ -206,9 +219,13 @@ pub(crate) fn redo(
         match again(link, side) {
             Ok(link) => made.push(link),
             Err(error) => {
+                let mut over = ends_with(&error);
                 for link in made.iter().rev() {
-                    if let Err(kept) = remove(link, side) {
+                    if over {
+                        log::warn!("Link kept after a failed Redo: {}", link.path.display());
+                    } else if let Err(kept) = remove(link, side) {
                         log::warn!("Link kept after a failed Redo: {kept}");
+                        over = ends_with(&kept);
                     }
                 }
                 return Err(error);
