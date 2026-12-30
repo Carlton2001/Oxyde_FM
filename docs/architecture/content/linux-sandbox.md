@@ -29,7 +29,9 @@ As Nautilus delegates to external thumbnailers, Oxyde decodes in workers, so a b
 
 ### Seccomp
 
-`linux_sandbox/seccomp.rs` builds a denylist with libseccomp, as Flatpak: kernel administration, other processes' memory, mounts, namespaces, `bpf`, `io_uring`, `userfaultfd`, perf, keys, sessions and process groups, terminal ioctls, `personality`. They return `EPERM`; non-`AF_UNIX` sockets return `EAFNOSUPPORT`; a foreign architecture kills the worker. An allowlist would break with library versions.
+`linux_sandbox/seccomp.rs` builds a denylist with libseccomp, as Flatpak: kernel administration, other processes' memory, mounts, namespaces, `bpf`, `io_uring`, `userfaultfd`, perf, keys, sessions and process groups, terminal ioctls, `personality`. They return `EPERM`; non-`AF_UNIX` sockets return `EAFNOSUPPORT`; a foreign architecture kills the worker.
+
+An allowlist would break with library versions.
 
 ### Without bubblewrap
 

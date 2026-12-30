@@ -108,7 +108,9 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 - A file over 4 GiB on FAT is answered as a full disk by the system: `Platform::largest_file` tells it apart, and only that file is asked about. A name the target refuses and that no [replacement](names.md#names-windows-refuses) saves is an invalid argument for Linux: `failures.rs::refused_name` words it.
 - A folder that cannot be listed or created counts as one item, with what it holds. A selected item alone is retried or cancelled, not skipped.
 - Retry selects the item again through its held parent: a program may have saved it meanwhile by replacing the file, as Office does. A folder left out takes with it what was already left out below: Retry then takes it whole.
-- A move between volumes checks that a source can be removed before copying it (`CopiedSource::stays`). If the removal is refused later, skipping keeps the verified copy and the source. The server of a WSL distribution refuses without telling: the name is read again after each removal of a file or folder, by Undo too, once its handles are closed (`Platform::confirm_removal`). Only an answer that shows the item gone or replaced counts as a removal. Retry is not offered for a source written or replaced since its copy (`MOVED_SOURCE_CHANGED`): it would be refused each time.
+- A move between volumes checks that a source can be removed before copying it (`CopiedSource::stays`). If the removal is refused later, skipping keeps the verified copy and the source.
+- The server of a WSL distribution refuses without telling: the name is read again after each removal of a file or folder, by Undo too, once its handles are closed (`Platform::confirm_removal`). Only an answer that shows the item gone or replaced counts as a removal.
+- Retry is not offered for a source written or replaced since its copy (`MOVED_SOURCE_CHANGED`): it would be refused each time.
 - A worker finishes its batch of [flushed copies](#durability) before it asks: only the item in question waits, on both sides. A source is removed only if its copy still has its name at the destination (`Platform::leads_to`), checked after any pause; otherwise the source stays and is listed as left out.
 - On Windows, the handle kept on the copy fixes its name, except on a server: a program inside a WSL distribution can delete it. One replaced there goes unnoticed, as WSL finds what a handle holds by its name.
 - What was skipped leaves no partial file; in a move, its source and the folders holding it stay. Undo and Redo cover what was done.
@@ -117,7 +119,9 @@ A copy or a move goes on without an item that fails, as in Explorer and Nautilus
 
 Once planned and before its first effect, a transfer is compared with the free space of its volumes (`file_ops/space.rs`). When it cannot fit, the dialog of [items that fail](#items-that-fail) names the volume and tells what is needed, available and missing, with Retry, once some room is made, Continue anyway, as in Nautilus, and Cancel.
 
-**A copy that would fit is not questioned.** What is uncertain counts for nothing, and the volume that fills up on the way asks the same question, without a partial file nor Continue anyway; Retry goes on from there. One exception: a server that compresses (ZFS or Btrfs on a NAS) tells its free space, not that it compresses. Continue anyway settles it: the operation no longer compares anything (`Questions::insists`).
+**A copy that would fit is not questioned.** What is uncertain counts for nothing, and the volume that fills up on the way asks the same question, without a partial file nor Continue anyway; Retry goes on from there.
+
+One exception to the rule above: a server that compresses (ZFS or Btrfs on a NAS) tells its free space, not that it compresses. Continue anyway settles it: the operation no longer compares anything (`Questions::insists`).
 
 - Each volume counts apart, those mounted below the target included. The check runs when the operation starts, and again at each Retry.
 - What the other copies and moves under way still have to write there is deducted, and shown (`file_ops/promises.rs`). Only what is sure counts: files of 1 MiB or more not begun yet, on a volume that tells its free space. What an extraction, a compression or a phone still takes is not known to the others, nor what an operation planned at the same moment will.
@@ -125,7 +129,8 @@ Once planned and before its first effect, a transfer is compared with the free s
 - A file under 4 KiB decides nothing, as NTFS may hold it in its file table, but is part of the amount shown. A hole counts for nothing where it stays a hole (Linux); `CopyFileEx` writes it in full.
 - A replaced file gives its room back once the new one is written: both must fit for a moment. Items skipped or left out are not counted, nor are links.
 - On one volume, a move needs nothing, nor does a copy where files can share their blocks: Btrfs, XFS, ReFS, and the copies a server makes by itself.
-- Not checked: a volume or folder that compresses (such as Btrfs with `compress`, the default of Fedora, or a marked NTFS folder, through ntfs-3g too), ZFS, bcachefs, overlays, FUSE other than sshfs, GVfs and NTFS or exFAT, a server without file identities (WebDAV), one that tells 0 or contradicts itself, one silent for 5 s (`patiently`, off the operation's thread), a list that takes over 20 s to count.
+- Not checked: a volume or folder that compresses (such as Btrfs with `compress`, the default of Fedora, or a marked NTFS folder, through ntfs-3g too), ZFS, bcachefs, overlays, FUSE other than sshfs, GVfs and NTFS or exFAT.
+- Not checked either: a server without file identities (WebDAV), one that tells 0 or contradicts itself, one silent for 5 s (`patiently`, off the operation's thread), a list that takes over 20 s to count.
 - Archives: extraction of ZIP, 7z and plain TAR, creation of a plain TAR, and transfers out of an archive. What a new archive of another format takes is unknown.
 - A compressed TAR and a RAR are listed while they are written. Their sizes come from the [kept index](../content/archives.md#kept-indexes) when the user has just browsed them (`archive_index::sizes`). Otherwise the question comes once the volume is full, and Retry goes on with the member under way: those before it stay.
 - A transfer into an archive stops once the volume is full.
@@ -137,7 +142,8 @@ Once planned and before its first effect, a transfer is compared with the free s
 
 As in Explorer, the attribute protects from changes, not from the user's own decisions: a permanent deletion, a move to another volume and a replacement agreed to take read-only files without a further question. A Git repository holds hundreds.
 
-- Hard links share their attributes. `windows_file_moves::remove` therefore asks Windows to ignore the attribute (`FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`), so that the other names keep it. Where the file system does not know that request, as FAT, exFAT and some servers, the attribute is cleared on the held file just before its removal, and put back if it is refused or on the names left. Replacements do the same.
+- Hard links share their attributes. `windows_file_moves::remove` therefore asks Windows to ignore the attribute (`FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE`), so that the other names keep it.
+- Where the file system does not know that request to ignore it, as FAT, exFAT and some servers, the read-only attribute is cleared on the held file just before its removal, and put back if it is refused or on the names left. Replacements do the same.
 - An archive marked read-only is the exception: nothing is added to it nor taken from it, as in Explorer and File Roller (`check_writable`, on Linux too). A rebuilt archive would be another file, without the mark.
 - Copies keep the attribute, for Undo and Redo too. A copied folder keeps read-only, hidden, system, archive and not indexed (`restore_directory_attributes`), not its dates, as in Explorer.
 

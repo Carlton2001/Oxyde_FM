@@ -33,7 +33,8 @@ On Linux, as Nautilus, Oxyde asks GIO to mount a location through GVfs, then bro
 
 ## Windows sign-in
 
-- A tab lists first. Only a refusal that signing in may lift (`sign_in_may_help`) goes to `connect_remote` (`windows_share_login.rs`), then the tab is listed once more: wrong or missing credentials (86, 1244, 1312, 1326), account restrictions (1327 to 1331, 1385, 1793, 1907, 1909), a blocked guest (1272), access denied (5), 1219, and 1203 when a server's share list answers within 10 s. A silent or unknown server shows its error.
+- A tab lists first. Only a refusal that signing in may lift (`sign_in_may_help`) goes to `connect_remote` (`windows_share_login.rs`), then the tab is listed once more: wrong or missing credentials (86, 1244, 1312, 1326), account restrictions (1327 to 1331, 1385, 1793, 1907, 1909), a blocked guest (1272), access denied (5), 1219, and 1203 when a server's share list answers within 10 s.
+- A silent or unknown server shows its error.
 - A share that answers is never asked about: a refused folder inside it shows the refusal. A share itself denied to the session (5) asks once, as Explorer does, since another account may open it; denied again, it shows the refusal. `\\server` signs in through `IPC$`.
 - The dialog is the system's (`CredUIPromptForWindowsCredentialsW`, `windows_credential_dialog.rs`), over the tab's window, on a thread of its own. It asks again with the reason; Cancel returns to the previous place. Closing the tab or its window gives up the sign-in.
 - "Remember my credentials" writes a Windows credential of the server once it is accepted, except for WebDAV; `.\name` is kept as `server\name`, and a credential Windows refuses to keep is reported. Oxyde stores nothing.

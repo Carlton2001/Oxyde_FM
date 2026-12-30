@@ -59,7 +59,9 @@ GPUI keeps incoming events and targets.
 
 ## Archive members
 
-Dropped on another application, the selected members become real files, copy only (`app/drag/export.rs`). Nothing is written before the drop: members are then copied out of the archive, as into a folder, to a private staging folder that the receiver reads. The listing tells members from real files in a folder named like an archive, which are dragged as usual. Real files dragged with members (search results) may only be copied.
+Dropped on another application, the selected members become real files, copy only (`app/drag/export.rs`). Nothing is written before the drop: members are then copied out of the archive, as into a folder, to a private staging folder that the receiver reads.
+
+The listing tells members from real files in a folder named like an archive, which are dragged as usual. Real files dragged with members (search results) may only be copied.
 
 - The rules of an extraction apply: confined workers, limits, links left out and listed, free space, password asked at the drop. The operations window shows after a second. After a cancel or a failure the receiver gets nothing, and Oxyde says so.
 - Staging: `oxyde-drops` in the temporary folder, on Linux in the cache folder since `/tmp` is often memory. Removed at once when nothing is given. Otherwise it stays for a slow receiver, and a later drag removes it once a day old, unless a file in it was changed, added or is open (`<folder>.record` lists what was written).

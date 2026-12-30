@@ -28,7 +28,9 @@ Codecs run in workers on both systems; the parent owns the files and decides eff
 
 A file takes the date its archive gives, in every format, however it leaves the archive. A folder has the date it was extracted.
 
-On Windows, a file from a marked archive then receives the Internet mark, a stream whose writing would move that date. The mark is written through a handle told to leave the dates alone (`windows_archive_security::fill`): the date never moves, not even for a moment, and nothing is written after the mark. Where a volume refuses to keep dates, the mark goes first and the date gives way. A mark that cannot be written fails the file, as before.
+On Windows, a file from a marked archive then receives the Internet mark, a stream whose writing would move that date. The mark is written through a handle told to leave the dates alone (`windows_archive_security::fill`): the date never moves, not even for a moment, and nothing is written after the mark.
+
+Where a volume refuses to keep dates, the mark goes first and the date gives way. A mark that cannot be written fails the file, as before.
 
 ### Permissions on Linux
 

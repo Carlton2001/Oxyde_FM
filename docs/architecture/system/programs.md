@@ -37,7 +37,9 @@ The content decides, so that documents keep opening where every file has the exe
 
 ## Files dropped on a program
 
-Files and folders dropped on the name column of a list row, or on a card, are opened with that file (`app/drag/programs.rs`). Only the file the pointer is really on takes them. Oxyde's ghost names it, the row highlights, and Ctrl and Shift change nothing. The rest of the row stays the folder shown. A release starts the program named and no other: where a refresh or a scroll has put something else under the pointer, nothing is done.
+Files and folders dropped on the name column of a list row, or on a card, are opened with that file (`app/drag/programs.rs`). Only the file the pointer is really on takes them. Oxyde's ghost names it, the row highlights, and Ctrl and Shift change nothing.
+
+The rest of a row stays the folder shown. A release starts the program named and no other: where a refresh or a scroll has put something else under the pointer, nothing is done.
 
 - What a file takes is read off the UI thread as the drag passes over it, once per drag and one folder's file at a time, so that a silent mount keeps one thread waiting. Archives Oxyde writes and disk images keep their own drop; cloud placeholders, archive members, the trash and phones are not read.
 - A program takes real files only, from Oxyde or another application. Not from the trash, the secondary button, a source of streams or the file chooser. The source never loses its files.

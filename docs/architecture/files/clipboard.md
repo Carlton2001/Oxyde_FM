@@ -35,11 +35,13 @@ The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.
 Under Wayland only the focused application reads or fills the clipboard, through its own connection, here GPUI's; under X11 any client does. Oxyde keeps the selection in memory for all its windows (`linux_file_clipboard.rs`).
 
 - Copy and cut write the paths as text. Under Wayland, the patched GPUI also offers them as `text/uri-list`, `x-special/gnome-copied-files` and `application/x-kde-cutselection`.
-- Paste takes, in order: files GPUI provides from another application (copy), Oxyde's selection while the clipboard text is still its own, files read by `wl-paste` if installed (`linux_file_clipboard/wayland.rs`), then files another application offers, read through `App::clipboard_source`: `x-special/gnome-copied-files`, or `text/uri-list` with KDE's cut mark. Paste as link takes the same files. Under X11 the last step is the only way to them, and even the text is read on the worker.
+- Paste takes, in order: files GPUI provides from another application (copy), Oxyde's selection while the clipboard text is still its own, files read by `wl-paste` if installed (`linux_file_clipboard/wayland.rs`), then files another application offers, read through `App::clipboard_source`: `x-special/gnome-copied-files`, or `text/uri-list` with KDE's cut mark.
+- Paste as link takes the same files. Under X11, what another application offers is the only way to its files, and even the text is read on the worker.
 - `wl-paste` is killed after 3 s if the owner does not answer. It replaces GPUI's synchronous Wayland read, which would block the interface.
 - A cut selection pastes once.
 - After text is copied elsewhere, Paste stays active until the first paste.
-- Whether Paste has something to take comes from the announced types alone, kept by the patched GPUI and told when they change (`App::clipboard_types`, `App::on_clipboard_change`): Wayland's offer, known only while an Oxyde window has the keyboard, and on X11 the answer to one `TARGETS` request per change of owner (XFixes). A menu dims Paste only when the clipboard is known to hold nothing for it: never while the types are unknown.
+- Whether Paste has something to take comes from the announced types alone, kept by the patched GPUI and told when they change (`App::clipboard_types`, `App::on_clipboard_change`): Wayland's offer, known only while an Oxyde window has the keyboard, and on X11 the answer to one `TARGETS` request per change of owner (XFixes).
+- A menu dims Paste only when the clipboard is known to hold nothing for it: never while the types are unknown.
 
 ## Pasting an image (Linux)
 
