@@ -148,6 +148,20 @@ fn changed(failure: Failure) -> AdministratorError {
 }
 
 impl Gvfs {
+    /// Itself, for a change that also takes back what an operation cancelled since had made:
+    /// the cancellation is not about it.
+    fn taking_back(&self) -> Self {
+        let cancelled = self.cancel.load(Ordering::Acquire);
+        Self {
+            gio: self.gio,
+            cancel: if cancelled {
+                Default::default()
+            } else {
+                self.cancel.clone()
+            },
+        }
+    }
+
     fn file(&self, path: &Path) -> Result<Owned, AdministratorError> {
         file_for_uri(self.gio, &admin_uri(path))
             .map_err(|error| AdministratorError::Unavailable(error.to_string()))
@@ -539,13 +553,14 @@ impl Administrator for Gvfs {
     }
 
     fn remove_empty_folder(&self, path: &Path) -> Result<(), AdministratorError> {
-        let path = self.entry(path)?;
+        let side = self.taking_back();
+        let path = side.entry(path)?;
         // GIO removes a file or a link the same way.
         if !std::fs::symlink_metadata(&path)?.is_dir() {
             return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
         }
-        let file = self.file(&path)?;
-        self.delete(&file)
+        let file = side.file(&path)?;
+        side.delete(&file)
     }
 
     fn copy_files(
@@ -630,11 +645,12 @@ impl Administrator for Gvfs {
         path: &Path,
         each: &mut dyn FnMut(&[u8]) -> io::Result<()>,
     ) -> Result<(), AdministratorError> {
-        let file = self.file(&self.entry(path)?)?;
-        let (stream, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+        let side = self.taking_back();
+        let file = side.file(&side.entry(path)?)?;
+        let (stream, refusal) = side.call(CHANGE_PATIENCE, |cancellable, error| {
             // SAFETY: a live file. The stream is released here.
-            Owned::new(self.gio, unsafe {
-                (self.gio.g_file_read)(file.1, cancellable, error)
+            Owned::new(side.gio, unsafe {
+                (side.gio.g_file_read)(file.1, cancellable, error)
             })
         })?;
         let stream = stream.ok_or_else(|| match refusal {
@@ -643,10 +659,10 @@ impl Administrator for Gvfs {
         })?;
         let mut block = vec![0u8; BLOCK];
         loop {
-            let (read, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+            let (read, refusal) = side.call(CHANGE_PATIENCE, |cancellable, error| {
                 // SAFETY: a live stream, and a block of that size.
                 unsafe {
-                    (self.gio.g_input_stream_read)(
+                    (side.gio.g_input_stream_read)(
                         stream.1,
                         block.as_mut_ptr().cast(),
                         BLOCK,

@@ -41,6 +41,23 @@ fn a_refusal_before_the_change_is_not_one_of_root() {
 }
 
 #[test]
+fn what_a_cancelled_operation_made_is_still_taken_back() {
+    let Some(gio) = gio() else {
+        return;
+    };
+    let side = Gvfs {
+        gio,
+        cancel: Default::default(),
+    };
+    // Cancelled during the change, it is given up.
+    let during = side.taking_back();
+    side.cancel.store(true, Ordering::Release);
+    assert!(during.cancel.load(Ordering::Acquire));
+    // Asked for after that, it goes on.
+    assert!(!side.taking_back().cancel.load(Ordering::Acquire));
+}
+
+#[test]
 fn a_place_of_the_user_is_out_of_reach() {
     let home = tempfile::tempdir().unwrap();
     assert!(!reach(ProtectedChange::AddFile {
