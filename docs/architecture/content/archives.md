@@ -103,10 +103,10 @@ An extraction or a copy out asks about the member that fails: [Retry, Skip, Skip
 
 ## Repeated names
 
-A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and copies out give the last member of each name (`repeated_names.rs`), for a TAR, a 7z and a ZIP alike.
+A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and copies out give the last member of each name (`repeated_names.rs`), for a TAR, a 7z and a ZIP alike. A listing shows that one.
 
 - In a compressed TAR it is only known on the way: the extraction starts again and reads the names first (`Operation::Decode::last_names`).
-- Names that only differ by case are two files for one place on Windows: refused, and named.
+- Names that only differ by case are two files for one place on Windows: refused; a change of the archive names them.
 - Such an archive is never changed, as a rebuild would lose a member: it is named. For a rebuild, `Operation::Decode::repeats` makes the worker announce the name twice.
 
 ## Mutations

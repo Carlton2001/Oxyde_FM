@@ -430,7 +430,7 @@ fn a_cancelled_listing_keeps_nothing_and_an_archive_without_index_still_lists() 
     native(|| {
         let temp = tempfile::tempdir().unwrap();
         let archive = fixtures(temp.path()).remove(0).0;
-        // Two members of one name: an index refuses them, a folder shows the first.
+        // Two members of one name: an index refuses them, a folder shows the last.
         let twice = temp.path().join("twice.tar");
         let mut tar = tar::Builder::new(fs::File::create(&twice).unwrap());
         for size in [1u64, 2] {
@@ -470,7 +470,7 @@ fn a_cancelled_listing_keeps_nothing_and_an_archive_without_index_still_lists() 
 
         for _ in 0..2 {
             let entries = list(&twice, "").unwrap();
-            assert_eq!((entries.len(), entries[0].size), (1, 1));
+            assert_eq!((entries.len(), entries[0].size), (1, 2));
             assert!(without_workers(|| list(&twice, "")).is_err());
         }
     });

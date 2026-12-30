@@ -88,6 +88,45 @@ fn an_index_that_cannot_be_sent_leaves_the_folder_alone() {
     assert!(listed.index.is_none());
 }
 
+/// As an extraction gives them: the last member of each name.
+#[test]
+fn a_repeated_name_is_listed_as_its_last_member() {
+    let archive = Path::new(ARCHIVE);
+    let sized = |relative: &str, size| FileEntry {
+        size,
+        ..member(relative)
+    };
+    let folder = |modified| FileEntry {
+        is_dir: true,
+        modified,
+        ..member("docs/deep")
+    };
+    let linked = |relative: &str, target: &str| FileEntry {
+        archive_member: Some(Box::new(ArchiveMember::HardLink(target.into()))),
+        ..sized(relative, 0)
+    };
+    let listed = |entries: &[FileEntry]| -> Vec<(String, bool, u64, u64)> {
+        let listed = directory_entries(archive, "docs", entries).unwrap();
+        let shape = |it: &FileEntry| (it.name.clone(), it.is_dir, it.size, it.modified);
+        listed.iter().map(shape).collect()
+    };
+    let file = |name: &str, size| (name.to_owned(), false, size, 34);
+    let twice = [sized("docs/a", 1), sized("docs/b", 2), sized("docs/a", 3)];
+    assert_eq!(listed(&twice), [file("a", 3), file("b", 2)]);
+    // A file archived twice is a hard link to itself; one to another file is that file.
+    let itself = [sized("docs/a", 1), linked("docs/a", "docs/a")];
+    assert_eq!(listed(&itself), [file("a", 1)]);
+    let other = [sized("docs/a", 1), linked("docs/a", "docs/b")];
+    assert_eq!(listed(&other), [file("a", 0)]);
+    // A folder keeps what it holds within reach, and takes its last date.
+    let deep = |modified| [("deep".to_owned(), true, 0, modified)];
+    let inside = sized("docs/deep/a", 5);
+    let held = [folder(1), inside.clone(), folder(2)];
+    assert_eq!(listed(&held), deep(2));
+    assert_eq!(listed(&[folder(1), inside, sized("docs/deep", 6)]), deep(1));
+    assert_eq!(listed(&[sized("docs/deep", 6), folder(3)]), deep(3));
+}
+
 /// The worker does not check the names of the index: the folder would wait for it.
 #[test]
 fn only_the_parent_checks_the_index_beside_a_folder() {

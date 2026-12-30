@@ -836,6 +836,19 @@ pub fn an_archive_that_repeats_a_name_is_never_changed() {
     });
 }
 
+/// What is listed is what is extracted.
+pub fn a_repeated_name_is_listed_as_its_last_member() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        for extension in ["zip", "tar", "7z", "tar.gz"] {
+            let archive = temp.path().join(format!("twice.{extension}"));
+            write_repeated(&archive, &[File("a.txt", "the first")]);
+            let sizes: Vec<_> = listed(&archive, "").iter().map(|it| it.size).collect();
+            assert_eq!(sizes, ["last".len() as u64], "{archive:?}");
+        }
+    });
+}
+
 /// `\` separates names on Windows alone: elsewhere it stays in the target it belongs to,
 /// unless a disk of Windows would lead out through it.
 pub fn a_backslash_in_a_target_is_a_character_outside_windows() {

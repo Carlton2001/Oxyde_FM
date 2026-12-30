@@ -1,5 +1,5 @@
 //! Untrusted worker metadata. The parent constructs every virtual path itself.
-use super::archive_links::target_text;
+use super::archive_links::{hard_target, target_text};
 use super::archive_security::relative_archive_path;
 use crate::models::error::{
     ArchiveLimitFailure, ArchiveLimitKind, ArchiveListingFailure, ArchivePasswordFailure,
@@ -9,7 +9,7 @@ use crate::models::{
     CommandError,
 };
 use std::borrow::Borrow;
-use std::collections::HashSet;
+use std::collections::{hash_map::Entry, HashMap, HashSet};
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -130,14 +130,16 @@ fn validate_name(name: &str) -> io::Result<()> {
 }
 
 /// The direct children of `internal_prefix` in a whole index; deeper members show as folders.
+/// Of several members of one name, the last is given, as an extraction does.
 pub fn directory_entries(
     path: &Path,
     internal_prefix: &str,
     entries: impl IntoIterator<Item = impl Borrow<FileEntry>>,
 ) -> Result<Vec<FileEntry>, CommandError> {
     let relative_prefix = relative_archive_path(internal_prefix)?;
-    let mut seen = HashSet::new();
-    let mut files = Vec::new();
+    // The place of each name, unless a deeper member gave it.
+    let mut seen = HashMap::new();
+    let mut files: Vec<FileEntry> = Vec::new();
     // A folder that the archive no longer has is an error, not an empty listing.
     let mut found = relative_prefix.as_os_str().is_empty();
     for entry in entries {
@@ -156,11 +158,23 @@ pub fn directory_entries(
         };
         found = true;
         let name = first.as_os_str().to_string_lossy().into_owned();
-        if !seen.insert(name.clone()) {
-            continue;
-        }
+        let deeper = parts.next().is_some();
+        let known = match seen.entry(name.clone()) {
+            Entry::Vacant(vacant) => {
+                vacant.insert((!deeper).then_some(files.len()));
+                None
+            }
+            Entry::Occupied(known) => match known.get() {
+                Some(place)
+                    if !deeper && replaces(entry, &files[*place], &name, &relative_prefix) =>
+                {
+                    Some(*place)
+                }
+                _ => continue,
+            },
+        };
         let mut entry = entry.clone();
-        if parts.next().is_some() {
+        if deeper {
             // The folder, not what is in it.
             entry.is_dir = true;
             entry.is_symlink = false;
@@ -176,12 +190,28 @@ pub fn directory_entries(
             .to_string_lossy()
             .into_owned();
         entry.name = name;
-        files.push(entry);
+        match known {
+            Some(place) => files[place] = entry,
+            None => files.push(entry),
+        }
     }
     if !found {
         return Err(CommandError::ArchiveError(DIRECTORY_NOT_FOUND.into()));
     }
     Ok(files)
+}
+
+/// Whether `entry`, a later member called `name` in `folder`, takes the place of `known`. Not
+/// over a folder, which may hold others, nor when it is a file archived twice: a hard link to
+/// itself.
+fn replaces(entry: &FileEntry, known: &FileEntry, name: &str, folder: &Path) -> bool {
+    let itself = match entry.archive_member.as_deref() {
+        Some(ArchiveMember::HardLink(target)) => {
+            hard_target(target).is_some_and(|target| Path::new(&target) == folder.join(name))
+        }
+        _ => false,
+    };
+    !itself && (entry.is_dir || !known.is_dir)
 }
 
 pub const DIRECTORY_NOT_FOUND: &str = "Archive directory not found";
