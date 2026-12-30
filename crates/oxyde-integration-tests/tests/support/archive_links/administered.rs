@@ -156,6 +156,40 @@ fn extract_by(
     (done, destination.unwrap())
 }
 
+/// The time the user takes to answer does not count against that of the extraction.
+pub fn a_late_agreement_does_not_shorten_the_extraction() {
+    use crate::archive_questions::answering;
+    use oxyde_archive::systems::archive_operations::extract_within;
+    use oxyde_archive_protocol::utils::archive_limits::ArchiveLimits;
+    use oxyde_fs::systems::file_ops::FailureAnswer;
+    use std::time::Duration;
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("a.zip");
+        write_zip(&archive, &[File("a.txt", "a")]);
+        let closed = temp.path().join("closed");
+        fs::create_dir(&closed).unwrap();
+        let side = Arc::new(Side::default());
+        let (sources, target) = (vec![archive], closed.join("target"));
+        let kind = FileOpType::Extract;
+        let operation = FileOperation::new(kind, sources.clone(), Some(target.clone()), None)
+            .administered_once_asked(&closed, side.clone());
+        let limits = ArchiveLimits {
+            max_duration: Duration::from_secs(8),
+            ..ArchiveLimits::EXTRACTION
+        };
+        let answer = |_: &_| {
+            std::thread::sleep(Duration::from_secs(9));
+            FailureAnswer::Administrator { owner: None }
+        };
+        let work = |op: &_| extract_within(op, sources, Some(target.clone()), limits);
+        let (done, asked) = answering(operation, answer, work);
+        assert_eq!((done, asked.len()), (Ok(()), 1));
+        assert_eq!(contents(&target)["a.txt"], "a");
+        side.left_nothing();
+    });
+}
+
 /// `extracted_items_keep_the_permissions_of_the_archive`, those that close an item included.
 #[cfg(unix)]
 pub fn extracted_items_get_the_permissions_of_the_archive_as_administrator() {

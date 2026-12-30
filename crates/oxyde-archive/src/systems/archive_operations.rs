@@ -26,6 +26,8 @@ pub(in crate::systems) mod transfer;
 pub use compress::compress_with_limits_for_tests;
 #[doc(hidden)]
 pub use conflicts::{from_indexes as conflicts_from_indexes, from_views as conflicts_from_views};
+#[doc(hidden)]
+pub use extract::extract_within;
 
 #[cfg(test)]
 #[path = "archive_operations/tests/mod.rs"]

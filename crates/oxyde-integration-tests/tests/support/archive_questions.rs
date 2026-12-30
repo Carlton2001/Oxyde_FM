@@ -62,11 +62,19 @@ fn asked<T>(
     kind: FileOpType,
     sources: &[PathBuf],
     turbo: bool,
-    mut answer: impl FnMut(&FailedItem) -> FailureAnswer + Send + 'static,
+    answer: impl FnMut(&FailedItem) -> FailureAnswer + Send + 'static,
     work: impl FnOnce(&Arc<Mutex<FileOperation>>) -> T,
 ) -> (T, Vec<FailedItem>) {
     let mut op = FileOperation::new(kind, sources.to_vec(), None, None).asking_about_failures();
     op.set_turbo(turbo);
+    answering(op, answer, work)
+}
+
+pub(crate) fn answering<T>(
+    op: FileOperation,
+    mut answer: impl FnMut(&FailedItem) -> FailureAnswer + Send + 'static,
+    work: impl FnOnce(&Arc<Mutex<FileOperation>>) -> T,
+) -> (T, Vec<FailedItem>) {
     let op = Arc::new(Mutex::new(op));
     let (done, waiting) = (Arc::new(AtomicBool::new(false)), op.clone());
     let ended = done.clone();

@@ -18,10 +18,21 @@ pub(in crate::systems) fn extract(
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
+    extract_within(op, sources, destination, ArchiveLimits::EXTRACTION)
+}
+
+/// Extracts under `limits`, which tests lower.
+#[doc(hidden)]
+pub fn extract_within(
+    op: &Arc<Mutex<FileOperation>>,
+    sources: Vec<PathBuf>,
+    destination: Option<PathBuf>,
+    limits: ArchiveLimits,
+) -> Result<(), String> {
     let left = crate::systems::archive_recovery::scope(|| {
         let extracted = FileOperationManager::with_room(op, || {
             let (sources, destination) = (sources.clone(), destination.clone());
-            extract_with_limits(op, sources, destination, ArchiveLimits::EXTRACTION)
+            extract_with_limits(op, sources, destination, limits)
         })?;
         #[cfg(not(test))]
         if let Some(aside) = extracted.aside {
@@ -124,7 +135,11 @@ pub(in crate::systems) fn extract_prepared(
                 .resolved_path(&requested)
                 .map_err(|e| e.to_string())?,
         };
-        if FileOperationManager::extracts_aside(op, &place, stream.is_none())? {
+        // The time the user takes to answer is not that of the extraction.
+        let since = std::time::Instant::now();
+        let aside = FileOperationManager::extracts_aside(op, &place, stream.is_none())?;
+        budget.exclude_wait(since.elapsed());
+        if aside {
             let (place, _) = super::free_archive_path(&place, 0);
             return super::aside::decode(op, (&source, file), &place, stream, &budget).map(
                 |(aside, left)| Extracted {

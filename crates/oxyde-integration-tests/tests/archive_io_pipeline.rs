@@ -1481,6 +1481,12 @@ fn a_repeated_name_is_listed_as_its_last_member() {
 }
 
 #[test]
+fn a_late_agreement_does_not_shorten_the_extraction() {
+    let _slot = slot();
+    archive_links::administered::a_late_agreement_does_not_shorten_the_extraction();
+}
+
+#[test]
 fn a_move_out_counts_what_it_moved() {
     let _slot = slot();
     archive_questions::a_move_out_counts_what_it_moved();

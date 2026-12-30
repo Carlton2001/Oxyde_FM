@@ -272,22 +272,41 @@ mod stand_in {
     use super::*;
     use crate::systems::file_ops::FileOperation;
 
-    struct StandIn(PathBuf);
+    struct StandIn {
+        folder: PathBuf,
+        side: Arc<dyn Administrator>,
+    }
 
     impl Authority for StandIn {
         fn reach(&self, change: ProtectedChange<'_>) -> bool {
             let links = cfg!(unix) || !matches!(change, ProtectedChange::AddLink { .. });
             let folder = change.folder().and_then(|it| it.canonicalize().ok());
-            links && folder.is_some_and(|folder| folder.starts_with(&self.0))
+            links && folder.is_some_and(|folder| folder.starts_with(&self.folder))
+        }
+        fn ask(
+            &self,
+            _: &Path,
+            _: Option<u64>,
+            _: &Arc<AtomicBool>,
+        ) -> Result<Arc<dyn Administrator>, AdministratorError> {
+            Ok(self.side.clone())
         }
     }
 
     impl FileOperation {
-        pub fn administered_by(mut self, folder: &Path, side: Arc<dyn Administrator>) -> Self {
+        pub fn administered_by(self, folder: &Path, side: Arc<dyn Administrator>) -> Self {
+            let operation = self.administered_once_asked(folder, side.clone());
+            operation.agreement.state().side = Some(side);
+            operation
+        }
+        /// The user has yet to agree.
+        pub fn administered_once_asked(
+            mut self,
+            folder: &Path,
+            side: Arc<dyn Administrator>,
+        ) -> Self {
             let folder = folder.canonicalize().expect("a folder");
-            let agreement = Agreement::under(Arc::new(StandIn(folder)));
-            agreement.state().side = Some(side);
-            self.agreement = Arc::new(agreement);
+            self.agreement = Arc::new(Agreement::under(Arc::new(StandIn { folder, side })));
             self.asking_about_failures()
         }
     }
