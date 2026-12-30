@@ -283,7 +283,7 @@ mod lent {
         }
     }
 
-    /// A view that refuses its next files.
+    /// A view that refuses the file of the link, as many times as `refusals`.
     #[derive(Debug, Default)]
     struct Guard {
         refusals: Mutex<usize>,
@@ -293,9 +293,9 @@ mod lent {
         fn set_aside(&self, _: usize) -> io::Result<()> {
             Ok(())
         }
-        fn adopt_created(&self, _: &Path, _: &fs::File, _: bool) -> io::Result<()> {
+        fn adopt_created(&self, path: &Path, _: &fs::File, _: bool) -> io::Result<()> {
             let mut refusals = self.refusals.lock().unwrap();
-            if *refusals == 0 {
+            if *refusals == 0 || !path.ends_with("link") {
                 return Ok(());
             }
             *refusals -= 1;
@@ -305,13 +305,16 @@ mod lent {
             Ok(())
         }
         /// A view leaves what it did not adopt.
-        fn remove_replacement(&self, _: &Path) -> io::Result<()> {
-            Ok(())
+        fn remove_replacement(&self, path: &Path) -> io::Result<()> {
+            match fs::read(path) {
+                Ok(held) if held != STAND_IN.as_bytes() => fs::remove_file(path),
+                _ => Ok(()),
+            }
         }
     }
 
     impl Files {
-        /// Lends the view, which refuses its first files, as many as `refusals`.
+        /// Lends the view, which refuses the file of the link `refusals` times.
         fn lent(&self, sources: &[PathBuf], refusals: usize) -> FileOperation {
             let mut op = self.operation(sources, Links { relinked: None });
             let refusals = Mutex::new(refusals);
@@ -344,6 +347,22 @@ mod lent {
             assert_eq!(files.held(), expected);
             assert_eq!(result.is_ok(), answer == FailureAnswer::Retry);
         }
+    }
+
+    /// The view no longer holds the member replaced: written again, the archive would lose it.
+    #[test]
+    fn a_link_refused_once_its_place_is_made_stops_the_copy() {
+        let files = Files::new();
+        let (link, _) = files.link();
+        fs::write(files.view.join("link"), "old").unwrap();
+        fs::write(files.path("b.txt"), "b").unwrap();
+        let op = files.lent(&[files.path("b.txt"), link], 1);
+        let (result, asked) = files.copy(op, |_| FailureAnswer::Skip);
+        assert!(asked.is_empty(), "{asked:?}");
+        let error = result.unwrap_err();
+        assert!(!FilesNotGiven::reported_by(&error), "{error}");
+        assert!(error.contains("Not adopted"), "{error}");
+        assert_eq!(files.held(), held(&[("b.txt", "b")]));
     }
 
     /// It is about the archive, not about the folder being listed.

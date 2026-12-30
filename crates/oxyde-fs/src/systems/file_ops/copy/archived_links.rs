@@ -217,6 +217,7 @@ impl FileOperationManager {
                 failures.decide(failure, &|| false)
             };
             let leaves = matches!(link.source, Source::Held(_));
+            let mut replaced = false;
             loop {
                 let held = match moves.map(|_| hold(&link.source)).transpose() {
                     Ok(held) => held.flatten(),
@@ -229,7 +230,7 @@ impl FileOperationManager {
                 };
                 let cause = match refused.filter(|_| leaves) {
                     Some(cause) => cause,
-                    None => match Self::make_archived(op, tree, &link, failures) {
+                    None => match Self::make_archived(op, tree, &link, failures, &mut replaced) {
                         Ok(created) => {
                             Self::record_archived(op, &link, created.as_ref(), moves.is_none());
                             processed_files.fetch_add(1, Ordering::Relaxed);
@@ -240,6 +241,8 @@ impl FileOperationManager {
                             }
                             break;
                         }
+                        // Written again without the link, the archive would lose the member too.
+                        Err(error) if replaced => return Err(failed(error, &link)),
                         Err(error) => {
                             let place = (link.path(), link.destination.as_path());
                             if let Some(next) = Self::another_name(op, names, place, &error) {
@@ -300,11 +303,13 @@ impl FileOperationManager {
     }
 
     /// The link created on the disk, or None for the file that stands for it in a view.
+    /// `replaced` tells that a view no longer holds the member whose place it takes.
     fn make_archived(
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         link: &ArchivedLink,
         failures: &Failures,
+        replaced: &mut bool,
     ) -> io::Result<Option<File>> {
         let destination = &link.destination;
         let parents = tree.file_parents(
@@ -347,6 +352,7 @@ impl FileOperationManager {
         };
         if link.replaces {
             Self::make_way(op, &parents, &path, destination)?;
+            *replaced = true;
         }
         let mut file = File::options().write(true).create_new(true).open(&path)?;
         let filled = (|| {
