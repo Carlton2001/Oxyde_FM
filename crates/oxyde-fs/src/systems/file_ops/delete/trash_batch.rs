@@ -64,9 +64,9 @@ impl FileOperationManager {
         // Roots refused while preparing are reported alongside the batch failures.
         let mut failures = refused;
         // Windows would refuse them, each taking its batch with it.
-        let (mut held, selected): (Vec<_>, Vec<_>) = selected
-            .into_iter()
-            .partition(|item| protected.needs(item.path()));
+        let (mut held, selected): (Vec<_>, Vec<_>) = selected.into_iter().partition(|item| {
+            !control.cancel.load(Ordering::Relaxed) && protected.needs(item.path())
+        });
         // Folders refused for what they hold.
         let mut holders = std::collections::HashSet::new();
         while index < selected.len() {

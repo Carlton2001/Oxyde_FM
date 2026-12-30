@@ -465,3 +465,25 @@ mod bin {
         assert!(run.history.get_state().undo_stack.is_empty());
     }
 }
+
+/// Each item is opened to know who may delete it: seconds for thousands of them.
+#[cfg(windows)]
+#[test]
+fn a_deletion_cancelled_as_it_begins_looks_at_no_more_items() {
+    let files = Files::inside(&["a", "b", "c"]);
+    let mut system = System::new(&files.closed, []);
+    let sources = ["a", "b", "c"].map(|name| files.there(name)).into();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let looked = Arc::new(AtomicUsize::new(0));
+    let (cancelled, count) = (cancel.clone(), looked.clone());
+    Arc::get_mut(&mut system).unwrap().meanwhile = Some(Box::new(move |_| {
+        cancelled.store(true, Ordering::Relaxed);
+        count.fetch_add(1, Ordering::Relaxed);
+    }));
+    let mut operation = deletes(FileOpType::Trash, sources, &system);
+    operation.cancel_flag = cancel;
+    let run = run(operation, |_| Some(AGREES));
+    assert_eq!(run.operation.status, OpStatus::Cancelled);
+    assert_eq!(looked.load(Ordering::Relaxed), 1);
+    assert_eq!(files.closed.names(), ["a", "b", "c"]);
+}
