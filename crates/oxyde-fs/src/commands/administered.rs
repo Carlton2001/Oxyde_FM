@@ -482,15 +482,20 @@ pub(crate) fn replay_in(
     if transaction.op_type == TransactionType::NewLink {
         let side = Some((side, reach));
         match replay {
-            Replay::Undo => {
-                if let Err((left, error)) = link_history::undo(&details.new_links, side) {
+            Replay::Undo => match link_history::undo(&details.new_links, side) {
+                Ok(true) => {}
+                Ok(false) => {
+                    operation.complete_for_good();
+                    return Ok(Replayed::default());
+                }
+                Err((left, error)) => {
                     if left.len() < details.new_links.len() {
                         details.new_links = left;
                         operation.leave(details);
                     }
                     return Err(error);
                 }
-            }
+            },
             Replay::Redo => link_history::redo(&mut details, side)?,
         }
         operation.complete_with_details(details);

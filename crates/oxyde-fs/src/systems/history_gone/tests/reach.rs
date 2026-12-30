@@ -13,15 +13,19 @@ fn an_item_is_gone_only_where_its_volume_answers() {
     fs::remove_file(&path).unwrap();
     assert!(gone(&path, Some(created)));
     assert!(!gone(&path, None));
+    // Its folder answers, on a share too.
+    assert!(gone_from(&path, created.volume(), &|_| true));
     // Another volume answers in its place: that of a mount point left empty.
-    assert!(!gone_from(&path, created.volume() ^ 1));
+    assert!(!gone_from(&path, created.volume() ^ 1, &|_| false));
     // Deleted with its folders.
     fs::remove_dir_all(&folder).unwrap();
     assert!(gone(&path, Some(created)));
-    assert!(!gone_from(&path, created.volume() ^ 1));
+    assert!(!gone_from(&path, created.volume() ^ 1, &|_| false));
+    // Or with the share or the phone that GVfs showed there, in the same volume.
+    assert!(!gone_from(&path, created.volume(), &|_| true));
     // Something else has the name of its folder.
     fs::write(&folder, b"file").unwrap();
-    assert!(!gone_from(&path, created.volume() ^ 1));
+    assert!(!gone_from(&path, created.volume() ^ 1, &|_| false));
 }
 
 /// No volume at all answers for a drive that is not there.

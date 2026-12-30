@@ -180,11 +180,11 @@ fn administrator_gone(error: &AdministratorError) -> bool {
 
 /// Removes every link still as it was created, one already gone counting as removed. Those
 /// that stay, with the first reason, are left in the entry. An entry of which nothing can be
-/// reached any more says so.
+/// reached any more says so. False when all were deleted since: Redo has nothing to give back.
 pub(crate) fn undo(
     links: &[NewLink],
     side: Side<'_>,
-) -> Result<(), (Vec<NewLink>, AdministratorError)> {
+) -> Result<bool, (Vec<NewLink>, AdministratorError)> {
     let mut left = Vec::new();
     let mut first = None;
     let mut removed = false;
@@ -204,12 +204,12 @@ pub(crate) fn undo(
     }
     match first {
         Some(error) => Err((left, error)),
-        None if removed => Ok(()),
+        None if removed => Ok(true),
         None => {
             let gone = |link: &&NewLink| super::history_gone::gone(&link.path, link.identity);
             match links.iter().find(|link| !gone(link)) {
                 Some(link) => Err((links.to_vec(), failure(Issue::Missing, &link.path))),
-                None => Ok(()),
+                None => Ok(false),
             }
         }
     }

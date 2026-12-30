@@ -44,8 +44,9 @@ fn single_path(details: &TransactionDetails) -> Result<&Path, CommandError> {
     Ok(Path::new(&details.paths[0]))
 }
 
-/// Removes the folder if it is the one created, still empty. One deleted since is undone.
-pub(crate) fn undo(details: &TransactionDetails) -> Result<(), CommandError> {
+/// Removes the folder if it is the one created, still empty. False when it was deleted since:
+/// nothing is left to undo, nor to give back.
+pub(crate) fn undo(details: &TransactionDetails) -> Result<bool, CommandError> {
     match undo_with_checkpoint(details, &mut || Ok(())) {
         Err(CommandError::NewFolderHistory(failure))
             if failure.issue == Issue::Missing
@@ -54,9 +55,9 @@ pub(crate) fn undo(details: &TransactionDetails) -> Result<(), CommandError> {
                     details.new_folder_identity,
                 ) =>
         {
-            Ok(())
+            Ok(false)
         }
-        result => result,
+        result => result.map(|()| true),
     }
 }
 

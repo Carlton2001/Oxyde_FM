@@ -3,24 +3,36 @@
 use super::path_parents::HeldParents;
 use crate::models::transaction::HistoryFileIdentity;
 use crate::platform::platform;
+use std::fs::File;
 use std::io;
 use std::path::Path;
 
 /// Whether nothing is at `path` any more on the volume where the item `created` was made. An
 /// unplugged drive, a disconnected share and an unmounted folder show another volume, or none.
+/// Linux tells a volume by its device number, which another key mounted at the same place may
+/// get: the history records no UUID, that only the list of all volumes gives.
 pub(super) fn gone(path: &Path, created: Option<HistoryFileIdentity>) -> bool {
-    created.is_some_and(|created| gone_from(path, created.volume()))
+    created.is_some_and(|created| {
+        gone_from(path, created.volume(), &|folder| {
+            platform().on_network(folder)
+        })
+    })
 }
 
-fn gone_from(path: &Path, volume: u64) -> bool {
+fn gone_from(path: &Path, volume: u64, on_network: &dyn Fn(&File) -> bool) -> bool {
     // The nearest folder still there answers for those that went with the item.
-    for item in path.ancestors() {
+    for (climbed, item) in path.ancestors().enumerate() {
         let parents = match HeldParents::new(item) {
             Ok(parents) => parents,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(_) => return false,
         };
         let folder = parents.directory();
+        // GVfs shows every share and phone in one volume, where the folder of one that is
+        // disconnected goes like a deleted one.
+        if climbed > 0 && on_network(folder) {
+            return false;
+        }
         return platform()
             .file_identity(folder)
             .is_ok_and(|identity| identity.volume() == volume)

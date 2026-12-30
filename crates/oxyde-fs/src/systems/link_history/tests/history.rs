@@ -129,10 +129,10 @@ fn undo_of_a_link_deleted_since_gives_way_to_the_action_before() {
     assert!(!gone(&older.path));
     runtime.block_on(undo_last_action(&history)).unwrap();
     assert!(gone(&older.path));
-    // Its content is known: Redo makes both again.
+    // Undo took nothing away from the other: Redo has it only.
     runtime.block_on(redo_last_action(&history)).unwrap();
-    runtime.block_on(redo_last_action(&history)).unwrap();
-    assert!(!gone(&older.path) && !gone(&made.path));
+    assert!(!gone(&older.path) && gone(&made.path));
+    assert!(history.get_state().redo_stack.is_empty());
 }
 
 /// Without an identity, nothing tells that it is not on a volume out of reach.

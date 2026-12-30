@@ -295,14 +295,16 @@ fn new_folder_history_goes_past_a_folder_gone_since() {
     let runtime = runtime();
     runtime.block_on(undo_last_action(&history)).unwrap();
     assert!(displaced.is_dir() && older.is_dir());
-    // Redo makes it again, as after any Undo.
-    runtime.block_on(redo_last_action(&history)).unwrap();
-    assert!(path.is_dir());
+    history.push(created_transaction(&path));
     std::fs::remove_dir_all(&parent).unwrap();
     runtime.block_on(undo_last_action(&history)).unwrap();
     runtime.block_on(undo_last_action(&history)).unwrap();
     assert!(!older.exists() && displaced.is_dir());
     assert!(history.get_state().undo_stack.is_empty());
+    // Undo took nothing away from the others: Redo has the older only.
+    runtime.block_on(redo_last_action(&history)).unwrap();
+    assert!(older.is_dir() && !parent.exists());
+    assert!(history.get_state().redo_stack.is_empty());
 }
 
 #[test]
