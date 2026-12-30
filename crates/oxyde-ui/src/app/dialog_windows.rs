@@ -594,6 +594,12 @@ impl Render for DialogWindow {
             };
             return div().into_any_element();
         };
+        // Its first draw comes before any window is updated: the fields of the last active
+        // window would be on `OxydeApp`, and a rename prompt would close over another one.
+        if self.kind.locks_owner() {
+            let locked = self.owner_window.window_id();
+            owner.update(cx, |app, _| app.enter_window(locked));
+        }
         if !self.kind.active(owner.read(cx)) {
             {
                 crate::components::tool_window::close_transients(window, cx);
