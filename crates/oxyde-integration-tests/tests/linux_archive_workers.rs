@@ -647,6 +647,30 @@ fn a_link_never_leads_out_of_the_extracted_folder() {
 }
 
 #[test]
+fn an_archive_is_extracted_as_administrator() {
+    let _slot = slot();
+    archive_links::administered::an_archive_is_extracted_as_administrator();
+}
+
+#[test]
+fn extracted_items_get_the_permissions_of_the_archive_as_administrator() {
+    let _slot = slot();
+    archive_links::administered::extracted_items_get_the_permissions_of_the_archive_as_administrator();
+}
+
+#[test]
+fn a_compressed_file_is_extracted_as_administrator() {
+    let _slot = slot();
+    archive_links::administered::a_compressed_file_is_extracted_as_administrator();
+}
+
+#[test]
+fn items_of_an_archive_are_copied_as_administrator() {
+    let _slot = slot();
+    archive_links::administered::items_of_an_archive_are_copied_as_administrator();
+}
+
+#[test]
 fn nothing_is_written_through_a_link_nor_over_another_item() {
     let _slot = slot();
     archive_links::nothing_is_written_through_a_link_nor_over_another_item();

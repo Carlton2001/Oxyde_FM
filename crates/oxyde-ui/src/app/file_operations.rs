@@ -1,4 +1,4 @@
-use super::{Annuler, OxydeApp, PendingFileOperation, Refaire, ToastKind};
+use super::{Annuler, OxydeApp, PendingFileOperation, PendingTarget, Refaire, ToastKind};
 use crate::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_fs::commands::administered::Replay;
@@ -288,6 +288,7 @@ impl OxydeApp {
         }
         // Nothing leaves a read-only location: a move from there is a copy.
         let is_move = is_move
+            && !self.stays_in_archive(&paths, &target_dir)
             && !paths.iter().any(|path| {
                 std::path::Path::new(path)
                     .parent()
@@ -330,7 +331,7 @@ impl OxydeApp {
                             this.pending_file_operations
                                 .push_back(PendingFileOperation {
                                     paths,
-                                    target_dir,
+                                    target: PendingTarget::Folder(target_dir),
                                     is_move,
                                     conflicts: response,
                                     dialog: Default::default(),
@@ -364,7 +365,7 @@ impl OxydeApp {
         .detach();
     }
 
-    fn queue_file_operation(
+    pub(super) fn queue_file_operation(
         &mut self,
         paths: Vec<String>,
         target_dir: String,
@@ -662,15 +663,17 @@ impl OxydeApp {
             cx.notify();
             return;
         }
-        self.queue_file_operation(
-            paths,
-            pending.target_dir,
-            pending.is_move,
-            Some(resolutions),
-            pending.runtime,
-            pending.staging,
-            cx,
-        );
+        for (folder, paths) in pending.target.sorted(paths) {
+            self.queue_file_operation(
+                paths,
+                folder,
+                pending.is_move,
+                Some(resolutions.clone()),
+                pending.runtime.clone(),
+                pending.staging.clone(),
+                cx,
+            );
+        }
         cx.notify();
     }
 }

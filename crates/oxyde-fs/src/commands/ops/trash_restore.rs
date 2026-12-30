@@ -12,6 +12,8 @@ pub struct TrashRestoreReport {
     pub closed: Vec<ClosedItem>,
     /// Those restored without all the rights their folder gives.
     pub rights: Vec<String>,
+    /// Those whose place is taken, for a move.
+    pub to_move: Vec<ItemToMove>,
 }
 
 fn restore_selected(
@@ -77,6 +79,10 @@ fn restore_selected(
             {
                 report.restored.push(original.clone());
                 report.rights.push(original);
+            }
+            Err(error) if ItemToMove::taken(item, &error) => {
+                let content = std::path::Path::new(&item.id);
+                report.to_move.push(ItemToMove::new(content, item, error));
             }
             Err(error) => {
                 log::warn!(target: "oxyde::trash_restore", "stage=item_failed id={:?} destination={original:?} wall_s={:.6} error={error}", item.id, started.elapsed().as_secs_f64());

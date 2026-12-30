@@ -1510,10 +1510,12 @@ items-skipped-hint = Click Retry to try only these items again.
 failed-item-title = Operation on hold
 failed-item-copy = “{ $name }” could not be copied.
 failed-item-move = “{ $name }” could not be moved.
+failed-item-extraction = “{ $name }” could not be extracted.
 failed-item-removal = “{ $name }” was copied, but the original could not be removed.
 space-lacking = There is not enough free space on “{ $drive }”.
 space-on-volume = Space on the volume
 space-needed = Needed: { $size }
+space-promised = Needed by other operations: { $size }
 space-free = Available: { $size }
 space-missing = Missing: { $size }
 space-hint = Free up some space, then click Retry.
@@ -1652,6 +1654,10 @@ archive-left-special = { $count ->
 archive-left-no-return = { $count ->
     [one] { $number } link stays where it is, with its folder: its target is a full path or may lead out of the archive, and Oxyde could not create it again when extracting.
    *[other] { $number } links stay where they are, with their folder: their target is a full path or may lead out of the archive, and Oxyde could not create them again when extracting.
+    }
+archive-left-protected = { $count ->
+    [one] { $number } link was not created: the destination folder needs administrator rights, with which Oxyde creates no link on Windows.
+   *[other] { $number } links were not created: the destination folder needs administrator rights, with which Oxyde creates no link on Windows.
     }
 
 grouping = Group by

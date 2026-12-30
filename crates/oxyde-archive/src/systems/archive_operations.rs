@@ -14,6 +14,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+#[cfg(not(test))]
+mod aside;
 pub(in crate::systems) mod compress;
 mod conflicts;
 pub(in crate::systems) mod extract;

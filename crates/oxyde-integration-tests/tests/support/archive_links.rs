@@ -15,6 +15,8 @@ use std::{
 };
 use tar::EntryType;
 
+#[path = "archive_links/administered.rs"]
+pub mod administered;
 #[path = "archive_links/awkward.rs"]
 pub mod awkward;
 #[path = "archive_links/changes.rs"]
@@ -1092,6 +1094,11 @@ pub fn a_split_rar_gives_its_links() {
 /// The rights an archive gives, under the umask, without what lends those of an owner.
 #[cfg(unix)]
 pub fn extracted_items_keep_the_permissions_of_the_archive() {
+    check_permissions(|archive, target| extract(archive, target).unwrap());
+}
+
+#[cfg(unix)]
+fn check_permissions(extract: impl Fn(&Path, &Path) + Send + Sync) {
     use std::os::unix::fs::PermissionsExt;
     let mode = |path: PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
     let probe = tempfile::tempdir().unwrap();
@@ -1104,6 +1111,7 @@ pub fn extracted_items_keep_the_permissions_of_the_archive() {
         ("read-only", 0o444),
         ("closed", 0o000),
         ("ro/inside", 0o644),
+        ("shut/inside", 0o000),
     ];
     native(|| {
         let temp = tempfile::tempdir().unwrap();
@@ -1112,12 +1120,14 @@ pub fn extracted_items_keep_the_permissions_of_the_archive() {
         let zip_path = temp.path().join("a.zip");
         let mut zip = zip::ZipWriter::new(fs::File::create(&zip_path).unwrap());
         let options = zip::write::SimpleFileOptions::default();
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(EntryType::Directory);
-        header.set_mode(0o1555);
-        header.set_size(0);
-        // The folder comes first, closed to writing before its content.
-        tar.append_data(&mut header, "ro", &b""[..]).unwrap();
+        // The folders come first, closed to writing before their content.
+        for (name, mode) in [("ro", 0o1555), ("shut", 0)] {
+            let mut header = tar::Header::new_gnu();
+            header.set_entry_type(EntryType::Directory);
+            header.set_mode(mode);
+            header.set_size(0);
+            tar.append_data(&mut header, name, &b""[..]).unwrap();
+        }
         zip.add_directory("ro", options.unix_permissions(0o555))
             .unwrap();
         for (name, mode) in items {
@@ -1133,10 +1143,15 @@ pub fn extracted_items_keep_the_permissions_of_the_archive() {
         zip.finish().unwrap();
         for archive in [tar_path, zip_path] {
             let output = temp.path().join("output");
-            extract(&archive, &output).unwrap();
+            extract(&archive, &output);
             assert_eq!(mode(output.join("ro")), 0o555 & !umask, "{archive:?}");
-            // Opened again before looking inside and removing it.
-            fs::set_permissions(output.join("ro"), fs::Permissions::from_mode(0o755)).unwrap();
+            if archive.extension().is_some_and(|it| it == "tar") {
+                assert_eq!(mode(output.join("shut")), 0);
+            }
+            // Opened again before looking inside and removing them.
+            for name in ["ro", "shut"] {
+                fs::set_permissions(output.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            }
             for (name, given) in items {
                 // A ZIP cannot tell no permission at all from permissions left out.
                 if given == 0 && archive.extension().is_some_and(|it| it == "zip") {

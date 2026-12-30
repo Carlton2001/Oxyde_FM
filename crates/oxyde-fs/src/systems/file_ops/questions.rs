@@ -12,6 +12,8 @@ const WATCH: Duration = Duration::from_millis(50);
 pub enum FailedStep {
     Copy,
     Move,
+    /// The extraction of an archive.
+    Extraction,
     /// It was copied, and its source stays.
     Removal,
     /// Its deletion for good, once the others are gone.

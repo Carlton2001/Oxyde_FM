@@ -76,6 +76,7 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
         (MemberLeft::NoOriginal, Message::ArchiveLeftNoOriginal),
         (MemberLeft::NameTaken, Message::ArchiveLeftNameTaken),
         (MemberLeft::RightMissing, Message::ArchiveLeftRightMissing),
+        (MemberLeft::Protected, Message::ArchiveLeftProtected),
         (MemberLeft::NotHeld, Message::ArchiveLeftNotHeld),
         (MemberLeft::TooLong, Message::ArchiveLeftTooLong),
         (MemberLeft::Special, Message::ArchiveLeftSpecial),
@@ -84,12 +85,12 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
     for language in Language::ALL {
         let i18n = I18n::for_language(language);
         for count in [1, 7] {
-            let mut left = left(9 * count, String::new());
+            let mut left = left(10 * count, String::new());
             left.archived = causes.iter().map(|(cause, _)| (*cause, count)).collect();
             let (heading, cause) = files_not_given(&left, &i18n);
-            assert!(heading.contains(&(9 * count).to_string()), "{heading}");
+            assert!(heading.contains(&(10 * count).to_string()), "{heading}");
             let lines: Vec<_> = cause.lines().collect();
-            assert_eq!(lines.len(), 9);
+            assert_eq!(lines.len(), causes.len());
             for line in lines {
                 assert!(line.contains(&count.to_string()), "{line}");
                 assert!(!line.contains("{$") && !line.contains("archive-left"));
@@ -101,7 +102,7 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
             let cause = files_not_given(&left, &i18n).1;
             let denied = i18n.text(Message::SystemErrorAccessDenied);
             assert!(cause.ends_with(denied.as_ref()), "{cause}");
-            assert_eq!(cause.lines().count(), 11);
+            assert_eq!(cause.lines().count(), 12);
         }
         let held = ArchiveHoldsLinks {
             path: "docs/link".into(),

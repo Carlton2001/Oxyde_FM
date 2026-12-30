@@ -104,7 +104,7 @@ fn mount_type(table: &str, id: u64) -> Option<String> {
 
 /// FUSE servers of case-insensitive file systems: block devices (exFAT, NTFS, whose
 /// Windows names prudence treats alike) and GVfs, which serves Windows shares.
-fn caseless_fuse(kind: &str) -> bool {
+pub(super) fn caseless_fuse(kind: &str) -> bool {
     kind == "fuseblk"
         || ["gvfsd-fuse", "exfat", "ntfs", "smb", "cifs"]
             .iter()

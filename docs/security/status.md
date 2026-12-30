@@ -34,12 +34,13 @@ Both options are off by default.
 
 ## Changes as administrator
 
-In a folder the user may not write in, New folder, New file, Rename, copies, moves, deletions and their Undo can [continue as administrator](../architecture/files/administrator.md), after a question of Oxyde then the system's own.
+In a folder the user may not write in, New folder, New file, Rename, copies, moves, deletions and their Undo, and extractions can [continue as administrator](../architecture/files/administrator.md), after a question of Oxyde then the system's own.
 
 - **Protection**: Oxyde stays without rights. Windows' own file operation or GVfs' daemon acts, told the paths to create, copy, rename, recycle, restore or remove.
 - On Windows it also reads the file a new document is copied from, a template made with the user's rights. That file and its parents are held against any writing or replacement until the copy ends, and the copy is compared with it. On Linux Oxyde reads it and hands over its bytes.
 - The parents are held to the end of the change and the item's identity checked before it; the result is checked after it with the user's rights. A taken name is never replaced, and a removed folder is empty. Only the Recycle Bin takes a folder with what it holds.
 - In a copy or a move, the elevated side is given sources that Oxyde holds and could read itself, and every copy is compared with its source. A file is removed only if it is still the one held, and replaced only on the user's decision, by a verified copy.
+- An archive is decoded by its [confined worker](../architecture/content/archives.md) in a private folder, with the user's rights: only the checked result is copied as administrator.
 - A deletion removes one item at a time, each found by the user before the question and still the same. No link is followed, no mounted volume entered, and the folders the system needs are refused.
 - Windows is asked nothing for a folder the user could turn into a link in place, by its attributes or its rights. Recycling a folder from there first puts a file beside it, held against anyone, so that its parent cannot be emptied.
 - Linux names to root only a folder whose every parent the user cannot change: elsewhere another program could put a link there meanwhile. Removable media, volumes `/etc/fstab` lets anyone mount and filesystems served by a program of the user are refused for the same reason.

@@ -173,7 +173,10 @@ struct Shown<'a> {
 impl CopyObserver for Shown<'_> {
     fn start(&mut self, source: &Path) {
         self.reported = 0;
-        self.op.lock().unwrap().current_file = Some(source.to_string_lossy().into_owned());
+        let size = source.metadata().map_or(0, |found| found.len());
+        let mut locked = self.op.lock().unwrap();
+        locked.promises.begin(size);
+        locked.current_file = Some(source.to_string_lossy().into_owned());
     }
     fn progress(&mut self, copied: u64) -> io::Result<()> {
         FileOperationManager::archive_checkpoint(self.op).map_err(|_| cancelled())?;

@@ -1,9 +1,12 @@
 //! The links that enter or leave an archive: a small file stands for each in its view.
 use super::super::archives::{ArchiveViewLinks, Leaving};
+use super::super::failures::{Failure, Failures, Refusal};
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
+use super::administered;
+use super::planned::step;
 use crate::models::error::{ArchiveLinkRefusal, MemberLeft};
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
-use crate::platform::{platform, LinkTarget};
+use crate::platform::{platform, LinkTarget, ProtectedChange};
 use crate::systems::archive_move_sources::{ArchiveMoveSources, LinkSource, MovedLink};
 use crate::systems::copied_source::CopiedSource;
 use crate::systems::destination_tree::DestinationTree;
@@ -184,6 +187,7 @@ impl FileOperationManager {
         links: Vec<ArchivedLink>,
         names: &GivenNames,
         moves: Option<&Mutex<ArchiveMoveSources>>,
+        failures: &Failures,
         processed_files: &AtomicUsize,
     ) -> Result<(), String> {
         let mut refused: Option<MemberLeft> = None;
@@ -204,7 +208,7 @@ impl FileOperationManager {
                 let held = held.map_err(|error| failed(error, &link))?.flatten();
                 let cause = match refused.filter(|_| leaves) {
                     Some(cause) => cause,
-                    None => match Self::make_archived(op, tree, &link) {
+                    None => match Self::make_archived(op, tree, &link, failures) {
                         Ok(created) => {
                             Self::record_archived(op, &link, created.as_ref(), moves.is_none());
                             processed_files.fetch_add(1, Ordering::Relaxed);
@@ -221,9 +225,28 @@ impl FileOperationManager {
                                 link.destination = next;
                                 continue;
                             }
+                            let folder = link.destination.parent().unwrap_or(tree.path());
+                            let change = ProtectedChange::AddLink { folder };
+                            if leaves && failures.closed(change) {
+                                let message = failed(io::Error::from(error.kind()), &link);
+                                let failure = Failure {
+                                    step: step(op),
+                                    source: link.path(),
+                                    destination: &link.destination,
+                                    reading: false,
+                                    size: 0,
+                                    others: false,
+                                    refusal: Refusal::new(error, message),
+                                    change: Some(change),
+                                };
+                                failures.decide(failure, &|| false)?;
+                                continue;
+                            }
                             // One that enters an archive is there or refused.
-                            let cause = MemberLeft::for_link(&error).filter(|_| leaves);
-                            cause.ok_or_else(|| failed(error, &link))?
+                            let cause = Self::link_left(&error, folder, failures);
+                            cause
+                                .filter(|_| leaves)
+                                .ok_or_else(|| failed(error, &link))?
                         }
                     },
                 };
@@ -242,11 +265,24 @@ impl FileOperationManager {
         Ok(())
     }
 
+    /// Why a link stays in its archive. None when nothing explains `error`.
+    fn link_left(error: &io::Error, folder: &Path, failures: &Failures) -> Option<MemberLeft> {
+        let known = MemberLeft::for_link(error);
+        let refused = error.kind() == io::ErrorKind::PermissionDenied
+            || known == Some(MemberLeft::RightMissing);
+        if refused && failures.closed(ProtectedChange::AddFile { folder }) {
+            Some(MemberLeft::Protected)
+        } else {
+            known
+        }
+    }
+
     /// The link created on the disk, or None for the file that stands for it in a view.
     fn make_archived(
         op: &Arc<Mutex<FileOperation>>,
         tree: &DestinationTree,
         link: &ArchivedLink,
+        failures: &Failures,
     ) -> io::Result<Option<File>> {
         let destination = &link.destination;
         let parents = tree.file_parents(
@@ -260,7 +296,24 @@ impl FileOperationManager {
         };
         if let Some(target) = target {
             let (folder, replaces) = (parents.directory(), link.replaces);
-            let created = platform().create_link(folder, destination, target, replaces)?;
+            let holder = destination.parent().unwrap_or(destination);
+            let side = failures.administrator(ProtectedChange::AddLink { folder: holder });
+            let created = match side {
+                Some(side) => {
+                    let agreement = failures.agreement();
+                    administered::create_link(
+                        &*side,
+                        agreement,
+                        folder,
+                        destination,
+                        target,
+                        replaces,
+                    )
+                    // Raw, a missing right would be asked for again.
+                    .map_err(|error| agreement.refusal(error.into()))?
+                }
+                None => platform().create_link(folder, destination, target, replaces)?,
+            };
             crate::systems::archive_recovery::published(tree.path());
             return Ok(Some(created));
         }

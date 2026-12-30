@@ -2,6 +2,7 @@
 use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
+use super::out_of_trash::OutOfTrash;
 use crate::platform::ProtectedChange;
 use crate::systems::copy_stages::CopyStages;
 use crate::systems::destination_tree::DestinationTree;
@@ -37,7 +38,7 @@ impl FileOperationManager {
         names: &GivenNames,
         failures: &Failures,
         (processed_bytes, processed_files): (&AtomicU64, &AtomicUsize),
-        stages: &CopyStages,
+        (stages, bin): (&CopyStages, &OutOfTrash),
     ) -> Result<Vec<PlannedFile>, String> {
         let mut remaining = Vec::new();
         for (mut source, mut destination, replace) in files {
@@ -59,6 +60,10 @@ impl FileOperationManager {
                     &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
                 ) {
                     Ok((size, identity)) => {
+                        let moved = identity.as_ref().and_then(|identity| identity.snapshot());
+                        bin.take_rights(source.path(), &destination, tree, |item| {
+                            moved.map_or(Ok(false), |moved| moved.matches(item))
+                        });
                         let mut locked = op.lock().unwrap();
                         locked.item_done(source.path());
                         locked.current_file = Some(source.path().to_string_lossy().into_owned());

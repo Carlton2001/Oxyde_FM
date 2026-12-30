@@ -104,7 +104,7 @@ impl FileOperationManager {
         inputs: Inputs<'_>,
         files: Vec<PlannedFile>,
     ) -> Result<Vec<PlannedFile>, String> {
-        if !inputs.failures.asks() || files.is_empty() {
+        if !inputs.failures.may_administer() || files.is_empty() {
             return Ok(files);
         }
         let own: std::collections::HashSet<PathBuf> = {
@@ -289,7 +289,12 @@ impl Stage<'_> {
     /// Holds all that the copy of `job` needs, or gives it back with why it cannot.
     fn prepare(&self, job: Job) -> Result<Result<Ready, (Job, Refused)>, String> {
         let op = self.inputs.op;
-        op.lock().unwrap().item_started(job.file.path());
+        {
+            let mut locked = op.lock().unwrap();
+            locked.item_started(job.file.path());
+            locked.current_file = Some(job.file.path().to_string_lossy().into_owned());
+            locked.promises.begin(job.file.size);
+        }
         let parents = self
             .inputs
             .tree
@@ -377,6 +382,7 @@ impl Stage<'_> {
         }
         let mut files = Vec::with_capacity(batch.len());
         let mut folders = HashMap::new();
+        let modes = self.inputs.op.lock().unwrap().extracted_modes.clone();
         for ready in &batch {
             let source = match &ready.brought {
                 Some(brought) => brought.path.clone(),
@@ -387,6 +393,7 @@ impl Stage<'_> {
                 source,
                 file: Arc::new(file.map_err(|error| error.to_string())?),
                 private: self.private(&ready.job.destination),
+                mode: modes.get(ready.job.file.path()).copied(),
                 path: ready.output.clone(),
             });
             folders.insert(ready.output.clone(), ready.parents.shared_directory());
@@ -530,6 +537,16 @@ impl Stage<'_> {
                 deferred: false,
             },
         );
+        if !self
+            .inputs
+            .op
+            .lock()
+            .unwrap()
+            .archive_path_mappings
+            .is_empty()
+        {
+            crate::systems::archive_recovery::published(self.inputs.tree.path());
+        }
         let (bytes, files) = self.inputs.processed;
         bytes.fetch_add(job.file.size, Ordering::Relaxed);
         if is_move {

@@ -1,4 +1,4 @@
-use super::{recover_in, write_file, write_folder, Entry};
+use super::{recover_in, write_file, write_folder, write_private, Entry};
 use crate::platform::platform;
 use crate::systems::path_parents::HeldParents;
 use std::io::Write;
@@ -62,6 +62,33 @@ fn an_ended_process_leaves_nothing_after_the_next_start() {
     assert_eq!(recovered.removed, std::slice::from_ref(&path));
     assert!(recovered.kept.is_empty());
     assert!(!path.exists());
+    assert_eq!(noted(&notes), 0);
+}
+
+/// Such as what an archive gave on its way to a protected folder.
+#[test]
+fn a_private_folder_goes_whole_without_a_word() {
+    let root = tempfile::tempdir().unwrap();
+    let notes = root.path().join("notes");
+    let private = root.path().join("oxyde-extract-ended");
+    std::fs::create_dir_all(private.join("album/below")).unwrap();
+    std::fs::write(private.join("album/below/file"), "decoded").unwrap();
+    let running = write_private(&notes, &private).unwrap();
+    recover_in(&notes);
+    assert!(private.exists());
+    end(running);
+    let recovered = recover_in(&notes);
+    assert!(recovered.removed.is_empty() && recovered.kept.is_empty());
+    assert!(!private.exists());
+    assert_eq!(noted(&notes), 0);
+
+    // Another one that has its name stays.
+    std::fs::create_dir(&private).unwrap();
+    end(write_private(&notes, &private).unwrap());
+    std::fs::rename(&private, root.path().join("first")).unwrap();
+    std::fs::create_dir(&private).unwrap();
+    recover_in(&notes);
+    assert!(private.exists() && root.path().join("first").exists());
     assert_eq!(noted(&notes), 0);
 }
 

@@ -397,6 +397,7 @@ impl SelectedEntry {
             });
         Ok(crate::platform::DirectoryAttributes {
             metadata: directory.metadata()?,
+            mode: None,
             extended,
         })
     }

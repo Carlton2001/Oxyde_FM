@@ -468,6 +468,8 @@ pub enum MemberLeft {
     /// A link of the disk that no extraction would create again: it does not move into an
     /// archive.
     NoReturn,
+    /// Only an administrator may write there, and Windows lets none create links for Oxyde.
+    Protected,
 }
 impl MemberLeft {
     /// Why the system did not create a link. None when nothing explains `error`.
@@ -486,7 +488,7 @@ impl MemberLeft {
     }
     /// Whether every other link would be refused too.
     pub fn holds_for_all(self) -> bool {
-        matches!(self, Self::RightMissing | Self::NotHeld)
+        matches!(self, Self::RightMissing | Self::NotHeld | Self::Protected)
     }
 }
 impl FilesNotGiven {
@@ -524,19 +526,37 @@ pub struct NotEnoughSpace {
     /// None when they do not explain it: a quota, a volume that compresses.
     pub amounts: Option<SpaceAmounts>,
 }
-/// Bytes a transfer still writes on a volume, and those it has left: always fewer.
+/// Bytes a transfer still writes on a volume, and those it has left: always too few.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpaceAmounts {
     pub needed: u64,
     pub free: u64,
+    /// What other operations still write there.
+    #[serde(default)]
+    pub promised: u64,
+}
+impl SpaceAmounts {
+    pub fn missing(self) -> u64 {
+        let needed = self.needed.saturating_add(self.promised);
+        needed.saturating_sub(self.free)
+    }
 }
 impl NotEnoughSpace {
     const MARKER: &str = "Not enough space: ";
     pub fn new(folder: &std::path::Path, needed: u64, free: u64) -> Self {
+        Self::beside(folder, needed, free, 0)
+    }
+    /// Where other operations still write the bytes `promised`.
+    pub fn beside(folder: &std::path::Path, needed: u64, free: u64, promised: u64) -> Self {
+        let amounts = SpaceAmounts {
+            needed,
+            free,
+            promised,
+        };
         Self {
             folder: folder.to_string_lossy().into_owned(),
             mount: None,
-            amounts: (needed > free).then_some(SpaceAmounts { needed, free }),
+            amounts: (amounts.missing() > 0).then_some(amounts),
         }
     }
     pub fn mounted(mut self, mount: Option<&std::path::Path>) -> Self {

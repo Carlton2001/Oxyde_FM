@@ -1848,10 +1848,12 @@ items-skipped-hint = Klicken Sie auf „Erneut versuchen“, um es nur mit diese
 failed-item-title = Vorgang angehalten
 failed-item-copy = „{ $name }“ konnte nicht kopiert werden.
 failed-item-move = „{ $name }“ konnte nicht verschoben werden.
+failed-item-extraction = „{ $name }“ konnte nicht entpackt werden.
 failed-item-removal = „{ $name }“ wurde kopiert, aber das Original konnte nicht gelöscht werden.
 space-lacking = Auf „{ $drive }“ ist nicht genügend freier Speicherplatz vorhanden.
 space-on-volume = Speicherplatz auf dem Volume
 space-needed = Benötigt: { $size }
+space-promised = Von anderen Vorgängen benötigt: { $size }
 space-free = Verfügbar: { $size }
 space-missing = Es fehlen: { $size }
 space-hint = Geben Sie Speicherplatz frei und klicken Sie dann auf „Erneut versuchen“.
@@ -1990,6 +1992,10 @@ archive-left-special = { $count ->
 archive-left-no-return = { $count ->
     [one] { $number } Link bleibt mit seinem Ordner an seinem Platz: Sein Ziel ist ein vollständiger Pfad oder kann aus dem Archiv hinausführen, und Oxyde könnte ihn beim Entpacken nicht wieder erstellen.
    *[other] { $number } Links bleiben mit ihrem Ordner an ihrem Platz: Ihr Ziel ist ein vollständiger Pfad oder kann aus dem Archiv hinausführen, und Oxyde könnte sie beim Entpacken nicht wieder erstellen.
+    }
+archive-left-protected = { $count ->
+    [one] { $number } Link wurde nicht erstellt: Der Zielordner erfordert Administratorrechte, mit denen Oxyde unter Windows keine Links erstellt.
+   *[other] { $number } Links wurden nicht erstellt: Der Zielordner erfordert Administratorrechte, mit denen Oxyde unter Windows keine Links erstellt.
     }
 
 grouping = Gruppieren nach

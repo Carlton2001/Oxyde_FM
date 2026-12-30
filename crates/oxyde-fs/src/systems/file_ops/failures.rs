@@ -58,6 +58,17 @@ pub(super) enum Next {
     LeftOut,
 }
 
+/// What the user is asked about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Asked {
+    /// Each item that fails.
+    Items,
+    /// Only the rights that are missing: an archive gives all that is asked of it or nothing.
+    Rights,
+    /// Nothing: archives are written with what is transferred.
+    Nothing,
+}
+
 #[derive(Clone)]
 pub(super) struct Failures {
     operation: Arc<Mutex<FileOperation>>,
@@ -67,8 +78,10 @@ pub(super) struct Failures {
     target: PathBuf,
     /// The size no file may exceed there, answered as a full disk.
     largest: Option<u64>,
-    /// An archive takes all of a transfer or nothing.
-    whole: bool,
+    asked: Asked,
+    /// Whether a volume that fills up is waited for. What an archive gave, once decoded, is
+    /// not to be decoded again for it.
+    refills: bool,
 }
 
 impl Failures {
@@ -76,7 +89,7 @@ impl Failures {
         operation: &Arc<Mutex<FileOperation>>,
         target: &Path,
         folder: &std::fs::File,
-        whole: bool,
+        asked: Asked,
     ) -> Self {
         // The interface polls the operation: nothing is asked of the volume meanwhile.
         let largest = platform().largest_file(folder);
@@ -88,13 +101,19 @@ impl Failures {
             cancel: locked.cancel_flag.clone(),
             target: target.to_path_buf(),
             largest,
-            whole,
+            asked,
+            refills: asked == Asked::Items || locked.extracted.is_some(),
         }
     }
 
     /// Whether a failure is asked about. Without, it stops the transfer.
     pub(super) fn asks(&self) -> bool {
-        !self.whole && self.questions.attended()
+        self.asked == Asked::Items && self.questions.attended()
+    }
+
+    /// Whether the user could be asked for an administrator.
+    pub(super) fn may_administer(&self) -> bool {
+        self.asked != Asked::Nothing && self.questions.attended()
     }
 
     pub(super) fn agreement(&self) -> &Agreement {
@@ -103,7 +122,7 @@ impl Failures {
 
     /// Whether the user could be asked to make `change` as administrator.
     pub(super) fn closed(&self, change: ProtectedChange<'_>) -> bool {
-        self.asks() && self.agreement.needed(change)
+        self.may_administer() && self.agreement.needed(change)
     }
 
     /// The administrator to make `change` with, where the user agreed to one.
@@ -111,13 +130,18 @@ impl Failures {
         &self,
         change: ProtectedChange<'_>,
     ) -> Option<Arc<dyn Administrator>> {
-        (!self.whole).then(|| self.agreement.side_for(change))?
+        (self.asked != Asked::Nothing).then(|| self.agreement.side_for(change))?
+    }
+
+    /// Whether a volume that fills up is asked about.
+    fn waits_for_room(&self) -> bool {
+        self.refills && self.questions.attended()
     }
 
     /// Whether `error` would wait for the user.
     pub(super) fn will_wait(&self, error: &io::Error) -> bool {
-        let waits = self.questions.will_wait() || self.questions.attended() && space::full(error);
-        !self.whole && waits
+        let item = self.asked == Asked::Items && self.questions.will_wait();
+        item || self.waits_for_room() && space::full(error)
     }
 
     /// The user's decision about an item that failed, recorded when it is left out. An error
@@ -155,17 +179,17 @@ impl Failures {
         let out_of_room = precise.is_none() && !reading && space::full(&error);
         if out_of_room {
             let folder = destination.parent().unwrap_or(&self.target);
-            if !self.asks() {
+            if !self.waits_for_room() {
                 return Err(space::filled(&self.operation, folder).to_string());
             }
             space::refill(&self.operation, folder, (source, size), known, &stopped)?;
             return Ok(Next::Again);
         }
-        if !self.asks() {
+        let refused = error.kind() == ErrorKind::PermissionDenied || lost(&error);
+        let administered = change.filter(|change| refused && self.closed(*change));
+        if !self.asks() && administered.is_none() {
             return Err(message);
         }
-        let refused = error.kind() == ErrorKind::PermissionDenied || lost(&error);
-        let administered = change.filter(|change| refused && self.agreement.needed(*change));
         if administered.is_some() && self.agreement.granted() {
             return Ok(Next::Again);
         }
@@ -187,14 +211,17 @@ impl Failures {
         }
         log::warn!("Waiting for an answer: {message}");
         let since = std::time::Instant::now();
-        let paused = self.operation.lock().unwrap().paused_total;
+        let (paused, shown) = {
+            let operation = self.operation.lock().unwrap();
+            (operation.paused_total, operation.shown(source))
+        };
         let item = FailedItem {
             question: 0,
             step,
-            source: source.to_path_buf(),
+            source: shown,
             destination: destination.to_path_buf(),
             cause: cause(&error, &message),
-            others,
+            others: others && self.asks(),
             retry: !hopeless && !changed && administered.is_none(),
             anyway: false,
             administrator: administered.is_some(),

@@ -244,6 +244,9 @@ pub struct ProtectedCopy {
     /// Nobody else may read the copy, whatever the file itself allows: its folder kept them out.
     /// Of no effect on Windows, whose copies take the rights of their folder.
     pub private: bool,
+    /// The permissions to give the copy, where they are not those of `file`: what an archive
+    /// says of it. Of no effect on Windows.
+    pub mode: Option<u32>,
     /// Where it goes.
     pub path: PathBuf,
 }

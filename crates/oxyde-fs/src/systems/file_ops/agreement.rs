@@ -264,3 +264,31 @@ pub(super) fn lost(error: &io::Error) -> bool {
         .and_then(|inner| inner.downcast_ref::<AdministratorError>())
         .is_some_and(|error| matches!(error, AdministratorError::Lost(_)))
 }
+
+/// Stands in for the system in tests that run the real archive programs: `side` acts below
+/// `folder`, as if the user could not and had agreed.
+#[cfg(feature = "test-support")]
+mod stand_in {
+    use super::*;
+    use crate::systems::file_ops::FileOperation;
+
+    struct StandIn(PathBuf);
+
+    impl Authority for StandIn {
+        fn reach(&self, change: ProtectedChange<'_>) -> bool {
+            let links = cfg!(unix) || !matches!(change, ProtectedChange::AddLink { .. });
+            let folder = change.folder().and_then(|it| it.canonicalize().ok());
+            links && folder.is_some_and(|folder| folder.starts_with(&self.0))
+        }
+    }
+
+    impl FileOperation {
+        pub fn administered_by(mut self, folder: &Path, side: Arc<dyn Administrator>) -> Self {
+            let folder = folder.canonicalize().expect("a folder");
+            let agreement = Agreement::under(Arc::new(StandIn(folder)));
+            agreement.state().side = Some(side);
+            self.agreement = Arc::new(agreement);
+            self.asking_about_failures()
+        }
+    }
+}

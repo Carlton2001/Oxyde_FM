@@ -778,11 +778,12 @@ impl Drop for Journal {
 }
 /// Undoes a move; returns the staged outputs left behind after it completed.
 pub(crate) fn undo(details: &mut TransactionDetails) -> Result<Vec<PathBuf>, CommandError> {
-    // Refused where an administrator is needed, who is then asked for.
+    // Refused where an administrator is needed, who is then asked for. First: it takes room.
     for left in &details.undo_left {
         left.discard_as_user()?;
     }
     details.undo_left.clear();
+    super::history_room::check(details, true)?;
     let returned = returned_unread(details)?;
     let retained = undo_with(&NativeIo, details).map_err(|error| {
         match CommandError::from(error) {

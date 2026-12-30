@@ -405,6 +405,7 @@ fn copies(root: &Path, names: &[&str]) -> Vec<ProtectedCopy> {
         fs::write(&source, name.as_bytes()).unwrap();
         ProtectedCopy {
             private: false,
+            mode: None,
             file: Arc::new(fs::File::open(&source).unwrap()),
             source: super::super::windows_final_path::canonicalize(&source).unwrap(),
             path: root.join("made").join(name),

@@ -173,13 +173,10 @@ impl OxydeApp {
                 })
             })
             .await;
-            #[cfg(not(target_os = "windows"))]
-            let on_other_volumes = match &mut result {
-                Ok(Ok(Some(report))) => std::mem::take(&mut report.on_other_volumes),
+            let to_move = match &mut result {
+                Ok(Ok(Some(report))) => std::mem::take(&mut report.to_move),
                 _ => Vec::new(),
             };
-            #[cfg(target_os = "windows")]
-            let on_other_volumes: Vec<(String, String)> = Vec::new();
             let _ = this.update(cx, |this, cx| {
                 this.trash_busy = false;
                 let closed = match &mut result {
@@ -198,7 +195,7 @@ impl OxydeApp {
                 if !rights.is_empty() {
                     this.tell_rights_left(&rights, cx);
                 }
-                let count = count - on_other_volumes.len() - closed.len() - rights.len();
+                let count = count - to_move.len() - closed.len() - rights.len();
                 let error = match result {
                     Ok(Ok(Some(report))) => {
                         // What an administrator is asked for has not failed yet.
@@ -235,13 +232,8 @@ impl OxydeApp {
                     );
                 }
                 this.refresh_all_tabs(cx);
-                // A rename cannot bring these back: a move does, with its progress and conflicts.
-                let mut by_folder = std::collections::BTreeMap::<String, Vec<String>>::new();
-                for (content, folder) in on_other_volumes {
-                    by_folder.entry(folder).or_default().push(content);
-                }
-                for (folder, contents) in by_folder {
-                    this.execute_file_move(contents, folder, cx);
+                if !to_move.is_empty() {
+                    this.reporting_from(window, |this| this.move_back(to_move, cx));
                 }
                 if !closed.is_empty() {
                     let work = AdministeredWork::Restore { items: closed };

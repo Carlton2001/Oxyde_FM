@@ -26,6 +26,9 @@ pub(crate) enum ViewUse {
 pub(crate) enum LinkPolicy {
     /// An extraction: the links that stay inside its folder are created.
     Create,
+    /// As `Create`, in a private folder on the way to another one: every item stays open to its
+    /// owner, and the links are left out when their place takes none, for the cause given.
+    Aside(Option<MemberLeft>),
     /// One member read alone: told, if it is one.
     Tell,
     /// A view, where a small file stands for each link.
@@ -443,7 +446,10 @@ mod creation {
                 }
             }
             // The first refusal of the system holds for all of them.
-            let mut refused = None;
+            let mut refused = match policy {
+                LinkPolicy::Aside(cause) => cause,
+                _ => None,
+            };
             for link in symbolic {
                 let Symbolic {
                     id,
@@ -452,7 +458,7 @@ mod creation {
                     of,
                 } = link;
                 checkpoint()?;
-                if !matches!(policy, LinkPolicy::Create) {
+                if !matches!(policy, LinkPolicy::Create | LinkPolicy::Aside(_)) {
                     let directory = names.leads_to_folder(&path) || target.ends_with('/');
                     if !hold(tree, &path, &members[of], directory)? {
                         left.push((id, path, MemberLeft::NameTaken));

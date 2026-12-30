@@ -68,6 +68,14 @@ impl Platform for LinuxPlatform {
         let root = super::linux_gio::fuse_root()?;
         super::linux_file_names::on_phone(folder, name, &root)
     }
+    fn accepted_file_name(
+        &self,
+        folder: &std::path::Path,
+        name: &std::ffi::OsStr,
+    ) -> Option<std::ffi::OsString> {
+        self.replacement_file_name(folder, name)
+            .or_else(|| super::linux_refused_names::accepted(folder, name))
+    }
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<super::FileNameRules> {
         super::linux_file_names::rules(directory)
     }

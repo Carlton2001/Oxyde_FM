@@ -10,6 +10,12 @@ fn operation() -> Arc<Mutex<FileOperation>> {
     )))
 }
 
+/// Tests that fill the trash of the user take turns: listing it holds its records for a moment.
+fn the_trash() -> std::sync::MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 mod archive_preparation;
 #[cfg(target_os = "linux")]
 mod caseless_destinations;
@@ -39,6 +45,8 @@ mod native_copy;
 #[cfg(target_os = "linux")]
 mod open_file_limit;
 mod progress;
+mod promises;
+mod restored_over;
 mod scheduler;
 #[cfg(target_os = "linux")]
 mod shared_copies;
@@ -49,5 +57,7 @@ mod unread_access;
 mod whole_moves;
 #[cfg(target_os = "windows")]
 mod windows_links;
+#[cfg(target_os = "windows")]
+mod windows_out_of_trash;
 #[cfg(target_os = "windows")]
 mod windows_whole_moves;

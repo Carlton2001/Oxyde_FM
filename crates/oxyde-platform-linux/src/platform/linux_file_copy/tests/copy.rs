@@ -169,6 +169,7 @@ fn a_restored_folder_keeps_full_access_for_its_owner_even_with_an_acl() {
     let held = File::open(&source).unwrap();
     let attributes = super::super::DirectoryAttributes {
         metadata: held.metadata().unwrap(),
+        mode: None,
         extended: super::super::linux_extended_attributes::read(&held).unwrap(),
     };
     assert_eq!(attributes.metadata.mode() & 0o777, 0o550);
@@ -203,6 +204,7 @@ fn special_bits_do_not_stop_a_copy_to_fat() {
     let held = File::open(&source).unwrap();
     let attributes = super::super::DirectoryAttributes {
         metadata: held.metadata().unwrap(),
+        mode: None,
         extended: super::super::linux_extended_attributes::read(&held).unwrap(),
     };
     restore_directory(&File::open(&copy).unwrap(), &attributes).unwrap();

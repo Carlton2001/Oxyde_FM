@@ -138,6 +138,7 @@ fn gvfs_copies_replaces_links_and_removes_as_root() {
         std::fs::set_permissions(&source, std::fs::Permissions::from_mode(mode)).unwrap();
         ProtectedCopy {
             private: false,
+            mode: None,
             file: Arc::new(File::open(&source).unwrap()),
             source,
             path: folder.join(name),
@@ -158,9 +159,14 @@ fn gvfs_copies_replaces_links_and_removes_as_root() {
         ("program", 0o6755, 0o755),
         // Out of a folder others may not enter.
         ("kept", 0o644, 0o600),
+        // Out of an archive that closes it to everybody, and of one that shares it.
+        ("closed", 0o600, 0),
+        ("given", 0o600, 0o444),
     ];
     let mut files: Vec<_> = modes.iter().map(|it| copy(it.0, it.1)).collect();
     files[4].private = true;
+    files[5].mode = Some(0);
+    files[6].mode = Some(0o4464);
     let outcomes = side.copy_files(files.clone(), &control);
     for ((name, _, mode), (outcome, copy)) in modes.iter().zip(outcomes.iter().zip(&files)) {
         assert!(matches!(outcome, BatchOutcome::Done(_)), "{outcome:?}");
@@ -175,16 +181,18 @@ fn gvfs_copies_replaces_links_and_removes_as_root() {
             "{name}"
         );
     }
-    assert_eq!(begun.lock().unwrap().len(), 5);
-    let secret = folder.join("secret");
-    File::open(&secret).unwrap_err();
-    let mut read = Vec::new();
-    side.read(&secret, &mut |block| {
-        read.extend_from_slice(block);
-        Ok(())
-    })
-    .unwrap();
-    assert_eq!(read, b"secret");
+    assert_eq!(begun.lock().unwrap().len(), 7);
+    for name in ["secret", "closed"] {
+        let secret = folder.join(name);
+        File::open(&secret).unwrap_err();
+        let mut read = Vec::new();
+        side.read(&secret, &mut |block| {
+            read.extend_from_slice(block);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(read, name.as_bytes());
+    }
     // Taken: the next ones wait, and nothing is replaced.
     let outcomes = side.copy_files(vec![copy("plain", 0o644), copy("late", 0o644)], &control);
     assert!(matches!(outcomes[0], BatchOutcome::Failed(_)));
@@ -207,7 +215,10 @@ fn gvfs_copies_replaces_links_and_removes_as_root() {
     written.checked = Some((1, std::time::SystemTime::UNIX_EPOCH));
     let outcomes = side.remove_files(vec![written], &control);
     assert!(matches!(outcomes[0], BatchOutcome::Failed(_)));
-    let all = ["link", "plain", "secret", "program", "kept"].map(|name| removal(name, name));
+    let all = [
+        "link", "plain", "secret", "program", "kept", "closed", "given",
+    ];
+    let all = all.map(|name| removal(name, name));
     for outcome in side.remove_files(all.into(), &control) {
         assert!(matches!(outcome, BatchOutcome::Done(_)), "{outcome:?}");
     }
@@ -216,6 +227,7 @@ fn gvfs_copies_replaces_links_and_removes_as_root() {
     File::create(&big).unwrap().set_len(4 << 30).unwrap();
     let copy = ProtectedCopy {
         private: false,
+        mode: None,
         file: Arc::new(File::open(&big).unwrap()),
         source: big,
         path: folder.join("big"),

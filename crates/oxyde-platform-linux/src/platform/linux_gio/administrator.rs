@@ -341,7 +341,7 @@ impl Gvfs {
             .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let metadata = copy.file.metadata()?;
         let kept = if copy.private { 0o700 } else { 0o777 };
-        let mode = mode(&metadata) & kept;
+        let mode = mode(copy.mode.unwrap_or_else(|| metadata.mode())) & kept;
         // Whom the source keeps out must not read its copy meanwhile either.
         let private = mode & 0o044 != 0o044;
         let file = self.file(&folder.join(name))?;
@@ -475,8 +475,8 @@ impl Gvfs {
 
 /// The mode of a file root owns, copied from one of the user: never another's to change, nor
 /// run with root's rights.
-fn mode(source: &Metadata) -> u32 {
-    source.mode() & 0o755
+fn mode(source: u32) -> u32 {
+    source & 0o755
 }
 
 /// Read by position: others share the handle.
@@ -602,7 +602,11 @@ impl Administrator for Gvfs {
         if !std::fs::symlink_metadata(&entry)?.is_dir() {
             return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
         }
-        let mode = mode(&source.metadata) | 0o700;
+        let mode = source.mode.map_or_else(
+            || mode(source.metadata.mode()) | 0o700,
+            // Root goes into a folder closed to its owner all the same.
+            mode,
+        );
         self.dress(&self.file(&entry)?, path, Some(mode), &source.metadata);
         Ok(())
     }

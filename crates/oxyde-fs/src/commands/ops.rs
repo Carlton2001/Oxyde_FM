@@ -70,6 +70,9 @@ pub fn stream_trash_entries(
     Ok(())
 }
 
+mod trash_moves;
+pub use trash_moves::ItemToMove;
+
 #[cfg(target_os = "windows")]
 mod trash_listing;
 #[cfg(target_os = "windows")]
@@ -283,7 +286,10 @@ pub use trash_restore::{restore_items_report, TrashRestoreReport};
 #[cfg(target_os = "windows")]
 pub async fn restore_items(paths: Vec<String>) -> Result<Vec<String>, CommandError> {
     let report = restore_items_report(paths).await?;
-    if let Some((_, error)) = report.failures.into_iter().next() {
+    let failures = report.failures.into_iter().map(|(_, error)| error);
+    // Undo asks nothing: a place taken since is a failure.
+    let mut failures = failures.chain(report.to_move.into_iter().map(|item| item.error));
+    if let Some(error) = failures.next() {
         return Err(CommandError::TrashError(error));
     }
     Ok(report.restored)

@@ -307,6 +307,9 @@ impl OxydeApp {
                     operation.set_turbo(this.config.default_turbo_mode);
                     operation.archive_context =
                         oxyde_archive::utils::archive_password::context(password);
+                    if !this.offers_administrator() {
+                        operation = operation.with_the_users_rights();
+                    }
                     let id =
                         this.file_ops
                             .queue_operation_on(&runtime, this.history.clone(), operation);

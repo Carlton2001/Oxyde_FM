@@ -1,5 +1,6 @@
 //! Freedesktop trash commands. Entries are identified by their content path in
 //! `$trash/files`, compared exactly; mutations go through the item's `.trashinfo` record.
+use super::ItemToMove;
 use crate::models::error::{TrashRestoreFailure, TrashRestoreIssue};
 use crate::models::{CommandError, TrashEntry};
 use crate::platform::platform;
@@ -233,8 +234,8 @@ pub struct TrashRestoreReport {
     pub closed: Vec<crate::commands::administered::ClosedItem>,
     /// Always empty: a rename keeps the rights an item had.
     pub rights: Vec<String>,
-    /// Content and original folder of the items a rename cannot bring back, for a move.
-    pub on_other_volumes: Vec<(String, String)>,
+    /// Those whose place is taken or on another volume, for a move.
+    pub to_move: Vec<ItemToMove>,
 }
 
 /// Whether the item's content and its original folder lie on different file systems.
@@ -268,17 +269,23 @@ pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreRepo
     };
     for item in selected {
         let original = encode(&item.original_path());
-        if on_other_volume(&item) {
-            if let Some(content) = platform().trash_content_path(&item) {
-                report
-                    .on_other_volumes
-                    .push((encode(&content), encode(&item.original_parent)));
-                continue;
-            }
+        let content = platform().trash_content_path(&item);
+        if let Some(content) = content.as_ref().filter(|_| on_other_volume(&item)) {
+            let error = TrashRestoreFailure {
+                issue: TrashRestoreIssue::Unavailable,
+                path: encode(&item.original_parent),
+                detail: "The trash and the original folder are on different file systems".into(),
+            };
+            let item = ItemToMove::new(content, &item, error.to_string());
+            report.to_move.push(item);
+            continue;
         }
-        match platform().restore_trash_items(vec![item]) {
-            Ok(()) => report.restored.push(original),
-            Err(error) => {
+        match (platform().restore_trash_items(vec![item.clone()]), content) {
+            (Ok(()), _) => report.restored.push(original),
+            (Err(error), Some(content)) if ItemToMove::taken(&item, &error) => {
+                report.to_move.push(ItemToMove::new(&content, &item, error));
+            }
+            (Err(error), _) => {
                 log::warn!(target: "oxyde::trash_restore", "stage=item_failed destination={original:?} error={error}");
                 report.failures.push((original, error));
             }
@@ -291,19 +298,12 @@ pub async fn restore_items_report(paths: Vec<String>) -> Result<TrashRestoreRepo
 
 pub async fn restore_items(paths: Vec<String>) -> Result<Vec<String>, CommandError> {
     let report = restore_items_report(paths).await?;
-    if let Some((_, error)) = report.failures.into_iter().next() {
+    let failures = report.failures.into_iter().map(|(_, error)| error);
+    // Undo asks nothing, and has no operation to show a transfer's progress: the trash view
+    // offers both.
+    let mut failures = failures.chain(report.to_move.into_iter().map(|item| item.error));
+    if let Some(error) = failures.next() {
         return Err(CommandError::TrashError(error));
-    }
-    // Undo has no operation to show a transfer's progress: the trash view offers it.
-    if let Some((_, parent)) = report.on_other_volumes.into_iter().next() {
-        return Err(CommandError::TrashError(
-            TrashRestoreFailure {
-                issue: TrashRestoreIssue::Unavailable,
-                path: parent,
-                detail: "The trash and the original folder are on different file systems".into(),
-            }
-            .to_string(),
-        ));
     }
     Ok(report.restored)
 }

@@ -53,7 +53,7 @@ The supervisor wakes on receipt or write completion, with capacity-one queues an
 
 - The size is only known by decoding: listing decodes under its budget, and extraction decodes twice (size and hash, then checked content).
 - The parent passes the member name (`Operation::Decode::stream_name`); the worker never sees the path.
-- Extraction goes through a hidden private folder, then renames without replacing (`notes (1).txt` on conflict).
+- Extraction goes through a hidden private folder ([another one](../files/administrator.md#extractions) where only an administrator can write), then renames without replacing (`notes (1).txt` on conflict).
 - Concatenated members are accepted; LZMA/xz memory and zstd windows are capped at 1 GiB.
 
 ### Disk images on Windows

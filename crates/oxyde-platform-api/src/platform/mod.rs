@@ -57,6 +57,9 @@ pub struct ExtendedAttributes(pub Vec<(std::ffi::OsString, Vec<u8>)>);
 #[derive(Debug, Clone)]
 pub struct DirectoryAttributes {
     pub metadata: std::fs::Metadata,
+    /// The permissions to give, where they are not those of `metadata`: what an archive says of
+    /// a folder that has to stay open meanwhile. Of no effect on Windows.
+    pub mode: Option<u32>,
     pub extended: ExtendedAttributes,
 }
 
@@ -686,6 +689,15 @@ pub trait Platform: Send + Sync {
         _name: &std::ffi::OsStr,
     ) -> Option<std::ffi::OsString> {
         None
+    }
+    /// The name a transfer gives an item called `name` in `folder`, when its device or its
+    /// volume refuses that one. Background only: it may try the volume.
+    fn accepted_file_name(
+        &self,
+        folder: &std::path::Path,
+        name: &std::ffi::OsStr,
+    ) -> Option<std::ffi::OsString> {
+        self.replacement_file_name(folder, name)
     }
     /// Name comparison of an existing directory; newly created children inherit it.
     fn file_name_rules(&self, directory: &std::fs::File) -> std::io::Result<FileNameRules>;
@@ -1535,6 +1547,15 @@ pub trait Platform: Send + Sync {
         &self,
         paths: &[std::path::PathBuf],
     ) -> Result<Vec<TrashTransferEntry>, String>;
+    /// Has `item`, renamed out of the trash into the folder of `parents`, take the rights that
+    /// folder gives, in place of those of the trash. Nothing to do where the trash gives none.
+    fn inherit_rights(
+        &self,
+        _item: std::fs::File,
+        _parents: &crate::systems::path_parents::HeldParents,
+    ) -> std::io::Result<()> {
+        Ok(())
+    }
     /// Retain metadata for Undo only when the entire payload has left the trash.
     fn detach_trash_metadata(
         &self,

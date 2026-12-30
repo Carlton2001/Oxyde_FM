@@ -1,6 +1,18 @@
 use crate::i18n::Message;
 use oxyde_core::models::CommandError;
 
+/// `error` as `format::error_detail` words it: a report without room starts with its mark.
+fn plain(error: &CommandError) -> String {
+    match error {
+        CommandError::IoError(detail)
+            if oxyde_core::models::error::NotEnoughSpace::from_message(detail).is_some() =>
+        {
+            detail.clone()
+        }
+        _ => error.to_string(),
+    }
+}
+
 pub fn undo_failure(error: &CommandError) -> (Message, String) {
     if let CommandError::HistoryRename(failure) = error {
         let message = match failure.issue {
@@ -60,7 +72,7 @@ pub fn undo_failure(error: &CommandError) -> (Message, String) {
         };
         (message, failure.path.clone())
     } else {
-        (Message::UndoFailed, error.to_string())
+        (Message::UndoFailed, plain(error))
     }
 }
 
@@ -114,7 +126,7 @@ pub fn redo_failure(error: &CommandError) -> (Message, String) {
         };
         (message, failure.path.clone())
     } else {
-        (Message::RedoFailed, error.to_string())
+        (Message::RedoFailed, plain(error))
     }
 }
 

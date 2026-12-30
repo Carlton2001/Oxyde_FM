@@ -304,6 +304,11 @@ impl Administrator for Side {
                 }
                 let count = bytes.len() as u64;
                 fs::write(&path, bytes)?;
+                #[cfg(unix)]
+                if let Some(mode) = copy.mode {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+                }
                 control.bytes.fetch_add(count, Ordering::Relaxed);
                 Ok(path)
             })
@@ -363,11 +368,29 @@ impl Administrator for Side {
         source: &crate::platform::DirectoryAttributes,
     ) -> Result<(), AdministratorError> {
         use std::os::unix::fs::PermissionsExt;
+        if let Some(mode) = source.mode {
+            let given = fs::Permissions::from_mode(mode);
+            return self.change(path, || fs::set_permissions(path, given));
+        }
         if source.metadata.permissions().mode() & 1 == 1 {
             return Ok(());
         }
         let closed = fs::Permissions::from_mode(0);
         self.change(path, || fs::set_permissions(path, closed))
+    }
+    /// Whatever its permissions, as its owner.
+    #[cfg(unix)]
+    fn read(
+        &self,
+        path: &Path,
+        each: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+    ) -> Result<(), AdministratorError> {
+        use std::os::unix::fs::PermissionsExt;
+        let given = fs::metadata(path)?.permissions();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+        let bytes = fs::read(path);
+        fs::set_permissions(path, given)?;
+        Ok(each(&bytes?)?)
     }
     #[cfg(not(unix))]
     fn create_link(&self, _: &Path, _: &LinkTarget) -> Result<(), AdministratorError> {

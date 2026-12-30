@@ -44,6 +44,28 @@ fn a_copy_is_undone_without_a_redo() {
     assert!(left.undo_stack.is_empty() && left.redo_stack.is_empty());
 }
 
+/// Its view is gone, and nothing is asked of the archive.
+#[test]
+fn a_copy_out_of_an_archive_is_undone() {
+    let files = Files::new(&[]);
+    fs::create_dir(files.mine("folder")).unwrap();
+    fs::write(files.mine("folder/b"), "b").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("b", files.mine("folder/link")).unwrap();
+    let history = done(&files, FileOpType::Copy, &["folder"]);
+    fs::remove_dir_all(files.mine("folder")).unwrap();
+    let mut entry = history.get_state().undo_stack.pop().unwrap();
+    // As the history keeps such a copy.
+    entry.details.copied_files = Some(Vec::new());
+    for link in entry.details.created_links.iter_mut().flatten() {
+        link.source = PathBuf::new();
+    }
+    let history = HistoryManager::new();
+    history.push(entry);
+    undo(&files, &history, &Side::new(&files.closed)).unwrap();
+    assert!(files.closed.names().is_empty());
+}
+
 #[test]
 fn a_move_into_the_folder_is_undone() {
     let files = Files::new(&["a"]);

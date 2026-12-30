@@ -88,20 +88,34 @@ impl Run {
 }
 
 /// Runs `operation`, `answer` standing for the user. None cancels.
-fn run(
-    operation: FileOperation,
-    mut answer: impl FnMut(&FailedItem) -> Option<FailureAnswer>,
-) -> Run {
+fn run(operation: FileOperation, answer: impl FnMut(&FailedItem) -> Option<FailureAnswer>) -> Run {
     let history = Arc::new(HistoryManager::new());
     let operation = Arc::new(Mutex::new(operation.asking_about_failures()));
-    let questions = operation.lock().unwrap().questions.clone();
-    let mut asked = Vec::new();
-    std::thread::scope(|scope| {
-        let work = scope.spawn(|| {
+    let work =
+        || {
             tokio::runtime::Runtime::new().unwrap().block_on(
                 FileOperationManager::execute_operation(history.clone(), operation.clone()),
             );
-        });
+        };
+    let ((), asked) = answering(&operation, work, answer);
+    let operation = operation.lock().unwrap().clone();
+    Run {
+        operation,
+        asked,
+        history,
+    }
+}
+
+/// Does `work` for `operation`, `answer` standing for the user.
+fn answering<T: Send>(
+    operation: &Arc<Mutex<FileOperation>>,
+    work: impl FnOnce() -> T + Send,
+    mut answer: impl FnMut(&FailedItem) -> Option<FailureAnswer>,
+) -> (T, Vec<FailedItem>) {
+    let questions = operation.lock().unwrap().questions.clone();
+    std::thread::scope(|scope| {
+        let mut asked = Vec::new();
+        let work = scope.spawn(work);
         while !work.is_finished() {
             let known = asked.last().map_or(0, |item: &FailedItem| item.question);
             if let Some(item) = questions.shown().filter(|item| item.question != known) {
@@ -117,13 +131,8 @@ fn run(
             }
             std::thread::sleep(Duration::from_millis(1));
         }
-    });
-    let operation = operation.lock().unwrap().clone();
-    Run {
-        operation,
-        asked,
-        history,
-    }
+        (work.join().unwrap(), asked)
+    })
 }
 
 /// Every file below `root` with its content, folders with none.
@@ -621,7 +630,7 @@ fn a_target_that_went_away_ends_the_transfer() {
     let folder = fs::File::open(album.root.path());
     // Windows opens no folder this way, and asks nothing of it here.
     let Ok(folder) = folder else { return };
-    let failures = Failures::new(&operation, album.target.path(), &folder, false);
+    let failures = Failures::new(&operation, album.target.path(), &folder, Asked::Items);
     let bad_sector = || io::Error::from_raw_os_error(5);
     let source = album.path("4.jpg");
     assert!(!failures.concerns_all(&bad_sector(), &source, true));

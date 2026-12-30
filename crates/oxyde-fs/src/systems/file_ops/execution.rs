@@ -1,8 +1,9 @@
 use super::archives::archive_operations;
 use super::{FileOpType, FileOperation, FileOperationManager, OpStatus, RestoreNormalPriority};
-use crate::models::transaction::HistoryReach;
+use crate::models::transaction::{HistoryLink, HistoryReach};
 use crate::models::{HistoryManager, Transaction, TransactionDetails, TransactionType};
 use crate::platform::{follow_turbo_priority, ThreadPriority};
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -125,7 +126,7 @@ impl FileOperationManager {
             // sources were a temporary view of the archive. History reverses no other
             // transfer touching an archive: its entry only keeps Undo from going further.
             let reach = match (from_archive, into_archive, &locked.op_type) {
-                (false, false, _) if closed => HistoryReach::ClosedBarrier,
+                (_, false, _) if closed => HistoryReach::ClosedBarrier,
                 // Redo has no administrator to ask for.
                 (false, false, _) if agreement.used() => HistoryReach::UndoOnly,
                 (false, false, _) => portable_reach(&locked),
@@ -176,150 +177,7 @@ impl FileOperationManager {
                     _ => true,
                 };
             if let Some(t_type) = tx_type.filter(|_| has_undoable_effects) {
-                let sources_str: Vec<String> = locked
-                    .sources
-                    .iter()
-                    .map(|p| p.to_string_lossy().to_string())
-                    .collect();
-                let sources_str = if matches!(locked.op_type, FileOpType::Trash) {
-                    locked
-                        .deleted_items
-                        .iter()
-                        .map(|entry| entry.path.clone())
-                        .collect()
-                } else {
-                    sources_str
-                };
-                let target_str = locked
-                    .destination
-                    .as_ref()
-                    .map(|p| p.to_string_lossy().to_string());
-
-                let details = TransactionDetails {
-                    deleted_items: Some(locked.deleted_items.clone()),
-                    created_links: Some(locked.created_links.clone()),
-                    moved_links: Some(locked.moved_links.clone()),
-                    directory_attributes: Some(locked.directory_attributes.clone()),
-                    renamed_dirs: Some(locked.renamed_dirs.clone()),
-                    renamed_item_identity: None,
-                    moved_directory_identities: Some(
-                        locked
-                            .moved_directory_identities
-                            .iter()
-                            .map(|(path, identity)| {
-                                (path.to_string_lossy().into_owned(), identity.clone())
-                            })
-                            .collect(),
-                    ),
-                    new_folder_identity: None,
-                    new_links: Vec::new(),
-                    pasted_file: None,
-                    undo_left: Vec::new(),
-                    moved_file_identities: Some(
-                        locked
-                            .moved_file_identities
-                            .iter()
-                            .map(|(path, identity)| {
-                                (path.to_string_lossy().into_owned(), identity.clone())
-                            })
-                            .collect(),
-                    ),
-                    copied_directory_identities: Some(
-                        locked
-                            .copied_directory_identities
-                            .iter()
-                            .map(|(path, identity)| {
-                                (path.to_string_lossy().into_owned(), identity.clone())
-                            })
-                            .collect(),
-                    ),
-                    paths: sources_str,
-                    target_dir: target_str,
-                    old_path: None,
-                    new_path: None,
-                    created_files: Some(
-                        locked
-                            .created_files
-                            .iter()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .collect(),
-                    ),
-                    created_dirs: Some(
-                        locked
-                            .created_dirs
-                            .iter()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .collect(),
-                    ),
-                    overwritten_files: Some(
-                        locked
-                            .overwritten_files
-                            .iter()
-                            .map(|p| p.to_string_lossy().into_owned())
-                            .collect(),
-                    ),
-                    moved_files: Some(
-                        locked
-                            .moved_files
-                            .iter()
-                            .map(|(s, d)| {
-                                (
-                                    s.to_string_lossy().into_owned(),
-                                    d.to_string_lossy().into_owned(),
-                                )
-                            })
-                            .collect(),
-                    ),
-                    trash_metadata_backups: Some(
-                        locked
-                            .trash_metadata_backups
-                            .iter()
-                            .map(|path| path.to_string_lossy().into_owned())
-                            .collect(),
-                    ),
-                    moved_dirs: Some(
-                        locked
-                            .moved_dirs
-                            .iter()
-                            .map(|(s, d)| {
-                                (
-                                    s.to_string_lossy().into_owned(),
-                                    d.to_string_lossy().into_owned(),
-                                )
-                            })
-                            .collect(),
-                    ),
-                    copied_files: Some(
-                        locked
-                            .copied_files
-                            .iter()
-                            .map(|(s, d)| {
-                                (
-                                    s.to_string_lossy().into_owned(),
-                                    d.to_string_lossy().into_owned(),
-                                )
-                            })
-                            .collect(),
-                    ),
-                    copied_file_hashes: Some(
-                        locked
-                            .copied_file_hashes
-                            .iter()
-                            .map(|(path, hash)| (path.to_string_lossy().into_owned(), hash.clone()))
-                            .collect(),
-                    ),
-                    shared_copies: Some(locked.shared_copies.clone()),
-                    copied_file_identities: Some(
-                        locked
-                            .copied_file_identities
-                            .iter()
-                            .map(|(path, identity)| {
-                                (path.to_string_lossy().into_owned(), *identity)
-                            })
-                            .collect(),
-                    ),
-                };
-
+                let details = locked.effects();
                 let tx = match reach {
                     HistoryReach::Barrier
                     | HistoryReach::PortableBarrier
@@ -327,13 +185,21 @@ impl FileOperationManager {
                         Transaction::new(t_type, TransactionDetails::default())
                     }
                     // Nothing to redo from: the view of the archive is gone.
-                    HistoryReach::UndoOnly if !agreement.used() => Transaction::new(
-                        t_type,
-                        TransactionDetails {
+                    HistoryReach::UndoOnly if from_archive || !agreement.used() => {
+                        let links = details.created_links.map(|links| {
+                            let unsourced = |link| HistoryLink {
+                                source: PathBuf::new(),
+                                ..link
+                            };
+                            links.into_iter().map(unsourced).collect()
+                        });
+                        let details = TransactionDetails {
                             copied_files: Some(Vec::new()),
+                            created_links: links,
                             ..details
-                        },
-                    ),
+                        };
+                        Transaction::new(t_type, details)
+                    }
                     HistoryReach::UndoOnly | HistoryReach::UndoAndRedo => {
                         Transaction::new(t_type, details)
                     }

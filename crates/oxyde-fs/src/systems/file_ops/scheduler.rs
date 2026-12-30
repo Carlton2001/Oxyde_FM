@@ -189,6 +189,9 @@ impl FileOperationManager {
                 }
             }
 
+            let mut queued = op_arc.lock().unwrap();
+            queued.promises.queued_in(&self.operations);
+            drop(queued);
             ops.insert(op_id.clone(), op_arc.clone());
         }
 

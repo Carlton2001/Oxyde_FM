@@ -14,7 +14,7 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 | Phone or camera that takes no file | `WriteProtection`; Delete stays where the device allows it |
 | Network listing or network place | `paths::is_network_listing`, `is_network_place` |
 
-- Where only the user's rights are missing, New, Rename, Cut, Delete, Paste and drops stay: they [ask for an administrator](../files/administrator.md) (`refuses_changes`, `TabState::administrator_reach`). Not for items of an archive or a phone (`only_for_the_user`), nor in a file chooser.
+- Where only the user's rights are missing, New, Rename, Cut, Delete, Paste, Extract here and drops stay: they [ask for an administrator](../files/administrator.md) (`refuses_changes`, `TabState::administrator_reach`). Not for items of a phone (`only_for_the_user`), nor in a file chooser. Items of an archive are copied there, never moved.
 - There, Delete says from the start that it is permanent when it will be (`administrator_deletes_for_good`). It disappears, with Cut and Rename, for the [folders the system needs](../files/administrator.md#deletions).
 - A drag out of such a folder copies, and moves with Shift.
 - A folder that cannot be listed says why: protected, or refused by its server (`TabLoadStatus::at`).

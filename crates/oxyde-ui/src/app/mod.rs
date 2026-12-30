@@ -263,9 +263,16 @@ pub struct ContextMenuInstance {
 }
 
 #[derive(Clone)]
+enum PendingTarget {
+    Folder(String),
+    /// The folder of each path: what leaves the trash goes back to its own.
+    Folders(std::collections::HashMap<String, String>),
+}
+
+#[derive(Clone)]
 pub(crate) struct PendingFileOperation {
     pub(crate) paths: Vec<String>,
-    target_dir: String,
+    target: PendingTarget,
     pub(crate) is_move: bool,
     pub(crate) conflicts: Vec<oxyde_platform_api::models::ConflictEntry>,
     pub(crate) dialog: crate::components::conflict_dialog::ConflictDialogState,

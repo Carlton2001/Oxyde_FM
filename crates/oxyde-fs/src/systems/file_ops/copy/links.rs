@@ -3,6 +3,7 @@ use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::left_out;
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager, FILE_OPS_LOG_TARGET};
+use super::out_of_trash::OutOfTrash;
 use super::planned::step;
 use crate::models::error::LINKS_NOT_HELD;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
@@ -57,7 +58,7 @@ impl FileOperationManager {
         names: &GivenNames,
         failures: &Failures,
         processed_files: &AtomicUsize,
-        is_move: bool,
+        (is_move, bin): (bool, &OutOfTrash),
     ) -> Result<(), String> {
         let sources = op.lock().unwrap().sources.clone();
         for (mut link, mut destination, replace) in links {
@@ -72,6 +73,11 @@ impl FileOperationManager {
                     failures,
                 ) {
                     Ok(published) => {
+                        bin.take_rights(link.path(), &destination, tree, |item| {
+                            let platform = platform();
+                            Ok(platform.file_identity(item)?
+                                == platform.file_identity(&published)?)
+                        });
                         let transferred = if is_move { Kept::Moved } else { Kept::Copied };
                         Self::record_link(
                             op,

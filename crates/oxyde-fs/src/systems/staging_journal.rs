@@ -11,6 +11,8 @@
 //! Notes of the staging folders earlier versions wrote are still recovered: a folder
 //! goes only when it is still the one created (same identity, same `.pin` marker),
 //! and only its `output` and marker.
+//! A private folder of Oxyde (`private_folder`) goes with all it holds, without a word: nothing
+//! in it was ever the user's.
 use crate::platform::{platform, FileIdentity};
 use std::fs::File;
 use std::io::{self, Read, Seek, Write};
@@ -107,6 +109,13 @@ enum Record {
         directory: FileIdentity,
         pin: FileIdentity,
     },
+    /// A private folder and all it holds.
+    Private {
+        private: PathBuf,
+        identity: FileIdentity,
+        /// Absent where the file system keeps none: its name is Oxyde's alone.
+        created: Option<SystemTime>,
+    },
 }
 
 impl Record {
@@ -114,6 +123,7 @@ impl Record {
         match self {
             Self::File { file, .. } => file,
             Self::Folder { path, .. } => path,
+            Self::Private { private, .. } => private,
         }
     }
 }
@@ -188,12 +198,21 @@ pub(crate) fn record_file(
     identity: FileIdentity,
     created: Option<SystemTime>,
 ) -> Option<Entry> {
+    noted(path, |folder| write_file(folder, path, identity, created))
+}
+
+/// As `record_file`, for the private folder just created at `path`.
+pub(crate) fn record_private(path: &Path) -> Option<Entry> {
+    noted(path, |folder| write_private(folder, path))
+}
+
+fn noted(path: &Path, write: impl FnOnce(&Path) -> io::Result<Entry>) -> Option<Entry> {
     if !ENABLED.load(Ordering::Relaxed) {
         return None;
     }
     let result = folder()
         .ok_or_else(|| io::Error::other("No configuration folder"))
-        .and_then(|folder| write_file(&folder, path, identity, created));
+        .and_then(|folder| write(&folder));
     match result {
         Ok(entry) => Some(entry),
         Err(error) => {
@@ -201,6 +220,25 @@ pub(crate) fn record_file(
             None
         }
     }
+}
+
+fn write_private(folder: &Path, path: &Path) -> io::Result<Entry> {
+    let (_, identity, created) = private_at(path)?;
+    let record = Record::Private {
+        private: path.to_path_buf(),
+        identity,
+        created,
+    };
+    write(folder, &format!("folder-{}", uuid::Uuid::new_v4()), &record)
+}
+
+/// The folder at `path`, not a link to one, with what proves it.
+fn private_at(path: &Path) -> io::Result<(PathBuf, FileIdentity, Option<SystemTime>)> {
+    let parents = super::path_parents::HeldParents::new(path)?;
+    let resolved = parents.resolved_path(path)?;
+    let directory = platform().track_operation_directory(parents.directory(), &resolved)?;
+    let created = directory.metadata()?.created().ok();
+    Ok((resolved, platform().file_identity(&directory)?, created))
 }
 
 fn write_file(
@@ -351,6 +389,17 @@ fn settle(mut record: Record, lock: &mut File, note: &Path, recovered: &mut Reco
             directory,
             pin,
         } => clean_folder(path, *directory, *pin),
+        Record::Private {
+            private,
+            identity,
+            created,
+        } => {
+            let left = clean_private(private, *identity, *created);
+            if let Err(error) = &left {
+                log::warn!("Private folder left at {}: {error}", private.display());
+            }
+            return left.is_err() && !expired(note);
+        }
     };
     match cleaned {
         Ok(Cleaned::Removed) => recovered.removed.push(target),
@@ -460,6 +509,24 @@ fn clean_file(
     }
     platform().remove_copied_file(&file, &resolved)?;
     Ok(Cleaned::Removed)
+}
+
+/// Removes the noted private folder with all it holds, if it is still the one created.
+fn clean_private(
+    path: &Path,
+    identity: FileIdentity,
+    created: Option<SystemTime>,
+) -> io::Result<()> {
+    let found = match private_at(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        found => found?,
+    };
+    if (found.1, found.2) != (identity, created) {
+        log::warn!("{} is another folder: it stays", path.display());
+        return Ok(());
+    }
+    // Links go, not what they lead to.
+    std::fs::remove_dir_all(found.0)
 }
 
 /// Removes the noted staging folder if it is still the one created.

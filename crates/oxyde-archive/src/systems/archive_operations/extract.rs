@@ -19,10 +19,15 @@ pub(in crate::systems) fn extract(
     destination: Option<PathBuf>,
 ) -> Result<(), String> {
     let left = crate::systems::archive_recovery::scope(|| {
-        let left = FileOperationManager::with_room(op, || {
+        let extracted = FileOperationManager::with_room(op, || {
             let (sources, destination) = (sources.clone(), destination.clone());
             extract_with_limits(op, sources, destination, ArchiveLimits::EXTRACTION)
         })?;
+        #[cfg(not(test))]
+        if let Some(aside) = extracted.aside {
+            aside.bring(op, extracted.left.len())?;
+        }
+        let left = extracted.left;
         FileOperationManager::archive_publication_finished(op);
         Ok::<_, String>(left)
     })?;
@@ -37,8 +42,16 @@ pub(in crate::systems) fn extract_with_limits(
     sources: Vec<PathBuf>,
     destination: Option<PathBuf>,
     limits: ArchiveLimits,
-) -> Result<Vec<Left>, String> {
+) -> Result<Extracted, String> {
     extract_prepared(op, sources, destination, limits, &mut || Ok(()))
+}
+
+/// What an extraction made.
+pub(in crate::systems) struct Extracted {
+    pub(in crate::systems) left: Vec<Left>,
+    /// It is not at its place yet.
+    #[cfg(not(test))]
+    aside: Option<super::aside::Aside>,
 }
 
 /// Move the decoded member out of its private folder without replacing anything.
@@ -72,7 +85,7 @@ pub(in crate::systems) fn extract_prepared(
     destination: Option<PathBuf>,
     limits: ArchiveLimits,
     before_extract: &mut dyn FnMut() -> std::io::Result<()>,
-) -> Result<Vec<Left>, String> {
+) -> Result<Extracted, String> {
     let budget = ArchiveBudget::new(limits);
     let checkpoint = || FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other);
     let source = sources.first().ok_or("Missing archive")?;
@@ -104,14 +117,27 @@ pub(in crate::systems) fn extract_prepared(
             ),
             _ => None,
         };
+        let place = match &stream {
+            Some(name) => target_parents.resolved_directory().join(name),
+            None => target_parents
+                .resolved_path(&requested)
+                .map_err(|e| e.to_string())?,
+        };
+        if FileOperationManager::extracts_aside(op, &place, stream.is_none())? {
+            let (place, _) = super::free_archive_path(&place, 0);
+            return super::aside::decode(op, (&source, file), &place, stream, &budget).map(
+                |(aside, left)| Extracted {
+                    left,
+                    aside: Some(aside),
+                },
+            );
+        }
         let base = if stream.is_some() {
             target_parents
                 .resolved_directory()
                 .join(format!(".oxyde-extract-{}", uuid::Uuid::new_v4()))
         } else {
-            target_parents
-                .resolved_path(&requested)
-                .map_err(|e| e.to_string())?
+            place
         };
         let (mut target, mut index) = super::free_archive_path(&base, 0);
         let tracking = loop {
@@ -175,10 +201,16 @@ pub(in crate::systems) fn extract_prepared(
                 .map_err(|e| e.to_string())?;
             op.lock().unwrap().destination = Some(published);
             // Dropping the tree removes the now empty private folder.
-            return Ok(Vec::new());
+            return Ok(Extracted {
+                left: Vec::new(),
+                aside: None,
+            });
         }
         tree.keep();
-        Ok(decoded.left)
+        Ok(Extracted {
+            left: decoded.left,
+            aside: None,
+        })
     }
     #[cfg(test)]
     {
@@ -310,6 +342,6 @@ pub(in crate::systems) fn extract_prepared(
             locked.processed_files = 1;
         }
         guard.0 = PathBuf::new();
-        Ok(Vec::new())
+        Ok(Extracted { left: Vec::new() })
     }
 }

@@ -565,7 +565,8 @@ impl OxydeApp {
             .first()
             .and_then(|path| std::path::Path::new(path).parent())
             .map(|parent| parent.to_string_lossy());
-        let source_read_only = source.as_deref().is_some_and(|it| self.refuses_writes(it));
+        let source_read_only = source.as_deref().is_some_and(|it| self.refuses_writes(it))
+            || self.stays_in_archive(paths, target);
         let default_copy = paths
             .first()
             .is_some_and(|path| drives_differ(path, target))

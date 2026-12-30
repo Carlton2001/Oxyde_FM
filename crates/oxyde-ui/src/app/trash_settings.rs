@@ -8,6 +8,7 @@ mod confirmation;
 mod deletion_policy;
 #[cfg(not(target_os = "windows"))]
 mod linux;
+mod moves_back;
 #[cfg(target_os = "windows")]
 mod render;
 #[cfg(target_os = "windows")]

@@ -122,7 +122,7 @@ fn a_drag_out_of_a_protected_folder_moves_only_when_asked_to() {
 }
 
 #[::core::prelude::v1::test]
-fn a_protected_folder_takes_nothing_from_an_archive() {
+fn what_goes_from_an_archive_to_a_protected_folder_is_copied() {
     with_app(|app, cx| {
         show(app, true, cx);
         let [closed, sub, _, mine] = PLACES;
@@ -135,10 +135,17 @@ fn a_protected_folder_takes_nothing_from_an_archive() {
         let pane = app.state.active_pane_id.clone();
         app.state.find_pane_mut(&pane).unwrap().tabs.push(tab);
         let member = inside(&archive.to_string_lossy());
-        assert!(app.note_drag_target(&member, sub, cx));
-        assert!(app.note_drag_target(&member, closed, cx));
-        assert!(!app.note_drag_target(&member, mine, cx));
+        // Even with Shift: an administrator takes nothing out of the archive.
+        app.drag_modifier_copy = Some(false);
+        for (target, copied) in [(sub, true), (closed, true), (mine, false)] {
+            assert!(!app.note_drag_target(&member, target, cx));
+            app.update_drag_copy_mode(cx);
+            assert_eq!(app.drag_copy_mode, copied, "{target}");
+            assert_eq!(app.stays_in_archive(&member, target), copied);
+        }
         // The archive itself is a file.
-        assert!(!app.note_drag_target(&[archive.to_string_lossy().into_owned()], sub, cx));
+        let archive = [archive.to_string_lossy().into_owned()];
+        assert!(!app.note_drag_target(&archive, sub, cx));
+        assert!(!app.stays_in_archive(&archive, sub));
     });
 }

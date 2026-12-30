@@ -3,7 +3,9 @@ mod archived_links;
 mod concurrency;
 mod destinations;
 mod directories;
+mod extracted;
 mod links;
+mod out_of_trash;
 mod places;
 mod planned;
 mod renames;
@@ -14,10 +16,11 @@ pub use concurrency::with_copy_workers_for_benchmark;
 pub(super) use destinations::Destinations;
 
 use self::archived_links::{Archived, ViewLinks};
+use self::out_of_trash::OutOfTrash;
 use self::places::{Batch, Folder, Places};
 use super::archives::archive_operations;
 use super::decisions::Decisions;
-use super::failures::{Failure, Failures, Next, Refusal};
+use super::failures::{Asked, Failure, Failures, Next, Refusal};
 use super::{space, FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
 use crate::models::error::FilesNotGiven;
 use crate::models::ConflictAction;
@@ -318,10 +321,15 @@ impl FileOperationManager {
         let failures = {
             let locked = op.lock().unwrap();
             let whole = locked.item_tracking_atomic
-                || deferred_moves.is_some()
+                || locked.extracted.is_some()
                 || !locked.archive_path_mappings.is_empty();
             drop(locked);
-            Failures::new(op, &target_dir, destination_tree.directory(), whole)
+            let asked = match deferred_moves {
+                Some(_) => Asked::Nothing,
+                None if whole => Asked::Rights,
+                None => Asked::Items,
+            };
+            Failures::new(op, &target_dir, destination_tree.directory(), asked)
         };
         let left_before = op.lock().unwrap().left_out.files.len();
         #[cfg(all(target_os = "windows", not(test)))]
@@ -455,6 +463,7 @@ impl FileOperationManager {
 
         let view_links = ViewLinks::new(op, &target_dir, deferred_moves.is_some());
         let drag_out = op.lock().unwrap().for_drag;
+        let modes = op.lock().unwrap().extracted_modes.clone();
         let traversal_started = std::time::Instant::now();
         for (selected, canonical_src) in selected_sources.iter().zip(&canonical_sources) {
             let first_planned = planned.len();
@@ -505,7 +514,7 @@ impl FileOperationManager {
                 }
             }
             let named = names.gave(&dest_root);
-            let mut places = Places::new(&batch, src, dest_root, named);
+            let mut places = Places::new(&batch, src, source_name(src)?, dest_root, named);
             // As Explorer and Nautilus, a folder is renamed whole when its name is free on
             // the same volume; a merge, another volume, the trash or an archive keep the
             // item-by-item path.
@@ -669,7 +678,8 @@ impl FileOperationManager {
                         continue;
                     }
                     match entry.directory_attributes() {
-                        Ok(attributes) => {
+                        Ok(mut attributes) => {
+                            attributes.mode = modes.get(entry.path()).copied();
                             directory_sources.insert(dest_path.clone(), attributes);
                         }
                         Err(error) => log::warn!(
@@ -903,6 +913,7 @@ impl FileOperationManager {
         if archive_destination {
             op.lock().unwrap().view_folders = planned.directories.clone();
         }
+        let bin = OutOfTrash::new(if is_move { trash_entries } else { &[] });
         Self::transfer_links(
             op,
             &destination_tree,
@@ -910,7 +921,7 @@ impl FileOperationManager {
             &names,
             &failures,
             &processed_files_atomic,
-            is_move,
+            (is_move, &bin),
         )?;
         // Only what a move finds on another volume is copied.
         let files_to_process = if is_move {
@@ -921,7 +932,7 @@ impl FileOperationManager {
                 &names,
                 &failures,
                 (&processed_bytes_atomic, &processed_files_atomic),
-                &copy_stages,
+                (&copy_stages, &bin),
             )?
         } else {
             planned.files
@@ -1106,6 +1117,7 @@ impl FileOperationManager {
             planned.archived,
             &names,
             deferred_moves.as_deref(),
+            &failures,
             &processed_files_atomic,
         )?;
         Self::transfer_links(
@@ -1115,7 +1127,7 @@ impl FileOperationManager {
             &names,
             &failures,
             &processed_files_atomic,
-            is_move,
+            (is_move, &bin),
         )?;
         Self::restore_created_directories(op, &destination_tree, &directory_sources, &failures);
         {

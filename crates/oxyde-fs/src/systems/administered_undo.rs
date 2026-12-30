@@ -38,6 +38,7 @@ const FILES: usize = 64;
 /// A file the operation wrote, with where it came from.
 struct Written {
     path: PathBuf,
+    /// Empty when it came out of an archive: nothing there tells.
     source: PathBuf,
     identity: HistoryFileIdentity,
     proof: Content,
@@ -137,9 +138,10 @@ impl Undo {
                 .get(copy.as_str())
                 .ok_or_else(|| move_identity_failure(&path, false))?;
             still(&path, **identity)?;
-            let source = sources
-                .get(copy.as_str())
-                .ok_or_else(|| move_identity_failure(&path, false))?;
+            let source = match sources.get(copy.as_str()) {
+                None if !is_move && sources.is_empty() => "",
+                source => source.ok_or_else(|| move_identity_failure(&path, false))?,
+            };
             only_copy(Path::new(source), &path)?;
             copies.push(Written {
                 path,
@@ -243,6 +245,9 @@ impl Undo {
             }
             details.undo_left.pop();
         }
+        // Only now: what was left takes room.
+        super::history_room::check(details, true)
+            .map_err(|error| io::Error::other(error.to_string()))?;
         // These need nobody.
         let renamed = super::history_renamed_dirs::apply(details, false).map(drop);
         renamed?;
@@ -358,7 +363,7 @@ fn conflict(path: &Path) -> io::Error {
 
 /// A copy is kept when its source is gone: it would be the last one.
 fn only_copy(source: &Path, copy: &Path) -> io::Result<()> {
-    if !missing(source)? {
+    if source.as_os_str().is_empty() || !missing(source)? {
         return Ok(());
     }
     Err(last_copy(copy))
@@ -435,7 +440,9 @@ fn read(side: &dyn Administrator, file: &Written) -> Result<Checked, Administrat
         Content::Shared(shared) => {
             let stamp = opened.as_ref().map(FileStamp::of).transpose()?.flatten();
             stamp == Some(shared.copy)
-                || !missing(&file.source)? && super::history_move::hash_file(&file.source)? == hash
+                || !file.source.as_os_str().is_empty()
+                    && !missing(&file.source)?
+                    && super::history_move::hash_file(&file.source)? == hash
         }
     };
     let now = found.metadata()?;
@@ -607,6 +614,7 @@ impl Work<'_> {
                 source,
                 file: Arc::new(held),
                 private: false,
+                mode: None,
                 path: path.clone(),
             });
             folders.insert(path.clone(), place.shared_directory());

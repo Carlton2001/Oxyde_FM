@@ -183,6 +183,7 @@ const ADMINISTERED_ACTIONS: &[Message] = &[
     Message::NewItem,
     Message::NewFolder,
     Message::NewFile,
+    Message::OpExtractHere,
     Message::Rename,
     Message::Delete,
     Message::TrashDeletePermanent,

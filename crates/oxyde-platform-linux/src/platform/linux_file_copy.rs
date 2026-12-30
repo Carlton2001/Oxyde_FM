@@ -392,7 +392,11 @@ pub(super) fn restore_directory(
 ) -> io::Result<()> {
     let extended = super::linux_extended_attributes::write(directory, &source.extended);
     let metadata = &source.metadata;
-    set_mode(directory, mode(metadata, &directory.metadata()?) | 0o700)?;
+    let mode = match source.mode {
+        Some(mode) => mode,
+        None => mode(metadata, &directory.metadata()?) | 0o700,
+    };
+    set_mode(directory, mode)?;
     set_dates(directory, metadata)?;
     extended
 }

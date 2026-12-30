@@ -1,6 +1,7 @@
 //! Where the items of a transfer go: under their name, over the item that has it, or under a
 //! free one when the user keeps both or when another item of the transfer has their name. A
-//! folder with a free name takes all it holds there, where nothing is taken.
+//! folder with a free name takes all it holds there, where nothing is taken. Folders of one name
+//! merge, not those that only get one where their names are refused.
 use super::super::decisions::{Decisions, Taken};
 use super::super::{FileOperation, FileOperationManager};
 use super::destinations::Destinations;
@@ -8,6 +9,7 @@ use crate::systems::given_names::{on_disk, GivenNames, Reason};
 use crate::systems::transfer_naming::target_in;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -23,6 +25,8 @@ pub(super) struct Batch<'a> {
     roots: Vec<(PathBuf, PathBuf)>,
     /// The folders whose incoming names are known.
     listed: RefCell<HashSet<PathBuf>>,
+    /// The name that the folder first led to each place has at its source.
+    named: RefCell<HashMap<PathBuf, OsString>>,
 }
 
 impl<'a> Batch<'a> {
@@ -44,6 +48,7 @@ impl<'a> Batch<'a> {
             taken: RefCell::new(places),
             roots,
             listed: RefCell::default(),
+            named: RefCell::default(),
         }
     }
 
@@ -59,6 +64,18 @@ impl<'a> Batch<'a> {
         let mut places = self.taken.borrow_mut();
         let taken = places.take(place, is_directory, checkpoint);
         taken.map_err(|error| error.to_string())
+    }
+
+    /// Takes `place` for a folder called `name` at its source. False also when a folder of
+    /// another name has it: `a:b` and `a?b` are two, where both would be `a_b`.
+    fn take_folder(&self, place: &Path, name: &OsStr) -> Result<bool, String> {
+        if !self.take(place, true)? {
+            return Ok(false);
+        }
+        let key = |name: &OsStr| self.names.folder(Path::new(name)).into_os_string();
+        let mut named = self.named.borrow_mut();
+        let first = named.entry(self.names.folder(place));
+        Ok(*first.or_insert_with(|| key(name)) == key(name))
     }
 
     /// Takes a free name beside `place` for `source`.
@@ -115,6 +132,8 @@ pub(super) enum Folder {
 pub(super) struct Places<'a, 'b> {
     batch: &'a Batch<'b>,
     source: &'a Path,
+    /// What the source is called, in the trash too.
+    name: OsString,
     destination: PathBuf,
     /// Its name is its own: nothing is taken below.
     fresh: bool,
@@ -126,12 +145,14 @@ impl<'a, 'b> Places<'a, 'b> {
     pub(super) fn new(
         batch: &'a Batch<'b>,
         source: &'a Path,
+        name: OsString,
         destination: PathBuf,
         fresh: bool,
     ) -> Self {
         Self {
             batch,
             source,
+            name,
             destination,
             fresh,
             renamed: HashMap::new(),
@@ -193,7 +214,15 @@ impl<'a, 'b> Places<'a, 'b> {
         both: bool,
     ) -> Result<PathBuf, String> {
         if !both {
-            if self.batch.take(&place, is_directory)? {
+            let taken = if !is_directory {
+                self.batch.take(&place, false)?
+            } else if path == self.source {
+                self.batch.take_folder(&place, &self.name)?
+            } else {
+                let name = path.file_name().unwrap_or_default();
+                self.batch.take_folder(&place, name)?
+            };
+            if taken {
                 return Ok(place);
             }
             self.batch.op.lock().unwrap().numbered(path);

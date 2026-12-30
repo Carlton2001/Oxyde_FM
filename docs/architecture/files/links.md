@@ -79,7 +79,7 @@ The rule and the resolution are text only, in [`archive_links.rs`](../../../crat
 | --- | --- |
 | Browse | Shown as a link, to a folder, a file or nothing, with its target in Properties. Followed inside the archive only (`Tree::resolve`, 40 hops); a folder link lists its folder, under the folder's own path |
 | Open | The file it leads to, under the link's name, whose extension chooses the program as on a disk. A 7z or an encrypted ZIP lacks targets in its index: `archive_follow.rs` reads them on their own, within the time limit of one read |
-| Extract | Created if confined, else left out and told |
+| Extract | Created if confined, else left out and told, as in a [protected folder](administrator.md#extractions) of Windows |
 | Copy, drag or move out | Created if confined, the destination folder being the root; else left out and told, and a move leaves it in the archive |
 | Change the archive | Every link stays as it was, those no extraction would create included |
 | Compress or copy in | Stored as a link, never followed |
@@ -98,6 +98,7 @@ The rule and the resolution are text only, in [`archive_links.rs`](../../../crat
 - Another name of a symbolic link is that link, under the rule where the name stands.
 - Pipes, sockets and devices are never created.
 - What is left out is not a failure: the rest stays, and the operation ends as `FilesNotGiven` with its causes counted (`MemberLeft`). On Windows, the first refusal for lack of right (`RightMissing`) or on a volume without links (`NotHeld`) holds for the links after it. A target too long for the volume (`TooLong`) concerns its link only.
+- In a folder that only an administrator can write, Windows makes no link for them (`Protected`).
 - A link that leads nowhere is made as a file link on Windows, unless its target ends with a separator.
 
 ### Views of archives

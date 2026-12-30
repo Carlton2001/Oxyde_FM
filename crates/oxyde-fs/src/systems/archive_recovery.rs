@@ -54,6 +54,10 @@ pub(crate) fn with_context<T>(context: Option<Context>, run: impl FnOnce() -> T)
     let _reset = Reset(CONTEXT.with(|current| current.replace(context)));
     run()
 }
+/// Does `run`, whose files are in a private folder of Oxyde: where they are is told to nobody.
+pub fn untold<T>(run: impl FnOnce() -> T) -> T {
+    with_context(None, run)
+}
 pub fn retained(path: &Path) {
     if let Some(context) = context() {
         if let Ok(mut report) = context.lock() {

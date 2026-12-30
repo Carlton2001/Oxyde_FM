@@ -16,12 +16,14 @@ mod copy;
 mod decisions;
 mod delete;
 mod device_conversion;
+mod effects;
 mod execution;
 mod failures;
 mod format;
 mod idle_workers;
 mod new_folder;
 pub(crate) mod portable;
+mod promises;
 mod questions;
 mod scheduler;
 mod space;
@@ -29,6 +31,7 @@ mod summaries;
 pub use crate::systems::copy_stages::CopyStage;
 pub use copy::with_copy_workers_for_benchmark;
 pub use questions::{FailedItem, FailedStep, FailureAnswer};
+pub(crate) use space::room_to_move;
 pub use space::Announced;
 pub use summaries::{OperationDetail, OperationProgress, OperationSummary, Verification};
 pub(crate) mod history_redo;
@@ -121,6 +124,12 @@ pub struct FileOperation {
     pub archive_context: archives::ArchiveContext,
     pub copy_name_suffix: String,
     archive_path_mappings: Vec<(PathBuf, PathBuf)>,
+    /// What an archive gave in a private folder, and this archive.
+    extracted: Option<(PathBuf, PathBuf)>,
+    /// The permissions this archive gives, for the copies of the items that have others there.
+    extracted_modes: Arc<HashMap<PathBuf, u32>>,
+    /// Where what goes in a private folder is then copied.
+    brought_into: Option<PathBuf>,
     archive_publication_finished: bool,
     /// The links that the views of a transfer hold.
     archive_links: Option<Arc<dyn archives::ArchiveViewLinks>>,
@@ -186,6 +195,7 @@ pub struct FileOperation {
     redo_copy: Option<history_redo::RedoCopy>,
     /// What a format writes, for `FileOpType::Format`.
     volume_format: Option<Arc<crate::commands::volume_format::FormatRequest>>,
+    promises: promises::Promises,
 }
 
 impl FileOperation {
@@ -197,19 +207,18 @@ impl FileOperation {
     }
 
     fn display_current_file(&self) -> Option<String> {
-        self.current_file.as_ref().map(|path| {
-            let path = Path::new(path);
-            self.archive_path_mappings
-                .iter()
-                .find_map(|(root, archive)| {
-                    path.strip_prefix(root)
-                        .ok()
-                        .map(|relative| archive.join(relative))
-                })
-                .unwrap_or_else(|| path.to_path_buf())
-                .to_string_lossy()
-                .into_owned()
-        })
+        let path = self.current_file.as_ref()?;
+        Some(self.shown(Path::new(path)).to_string_lossy().into_owned())
+    }
+
+    /// `path` as the user knows it: in its archive, when it is in a private folder of Oxyde.
+    fn shown(&self, path: &Path) -> PathBuf {
+        let mappings = self.archive_path_mappings.iter().chain(&self.extracted);
+        let mut inside = mappings.filter_map(|(root, archive)| {
+            let relative = path.strip_prefix(root).ok()?;
+            Some(archive.iter().chain(relative).collect())
+        });
+        inside.next().unwrap_or_else(|| path.to_path_buf())
     }
     fn snapshot(&self) -> Self {
         Self {
@@ -248,6 +257,9 @@ impl FileOperation {
             archive_context: self.archive_context.clone(),
             copy_name_suffix: self.copy_name_suffix.clone(),
             archive_path_mappings: self.archive_path_mappings.clone(),
+            extracted: self.extracted.clone(),
+            extracted_modes: Default::default(),
+            brought_into: None,
             archive_publication_finished: self.archive_publication_finished,
             archive_links: None,
             view_folders: Vec::new(),
@@ -291,6 +303,7 @@ impl FileOperation {
             unrecorded: self.unrecorded,
             redo_copy: None,
             volume_format: self.volume_format.clone(),
+            promises: Default::default(),
         }
     }
 
@@ -340,6 +353,9 @@ impl FileOperation {
             archive_context: Default::default(),
             copy_name_suffix: "Copie".into(),
             archive_path_mappings: Vec::new(),
+            extracted: None,
+            extracted_modes: Default::default(),
+            brought_into: None,
             archive_publication_finished: false,
             archive_links: None,
             view_folders: Vec::new(),
@@ -383,6 +399,7 @@ impl FileOperation {
             unrecorded: false,
             redo_copy: None,
             volume_format: None,
+            promises: Default::default(),
         }
     }
 

@@ -9,6 +9,8 @@ use std::sync::atomic::AtomicUsize;
 
 #[path = "administered/deletion.rs"]
 mod deletion;
+#[path = "administered/extraction.rs"]
+mod extraction;
 #[path = "administered/undo.rs"]
 mod undo;
 

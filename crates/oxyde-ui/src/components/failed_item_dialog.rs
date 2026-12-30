@@ -41,6 +41,7 @@ fn failed(item: &FailedItem, theme: OxydeTheme, cx: &App) -> (SharedString, Vec<
         match item.step {
             FailedStep::Copy => Message::FailedItemCopy,
             FailedStep::Move => Message::FailedItemMove,
+            FailedStep::Extraction => Message::FailedItemExtraction,
             FailedStep::Removal | FailedStep::Deletion | FailedStep::Recycling => {
                 Message::FailedItemRemoval
             }
@@ -150,11 +151,12 @@ fn out_of_room(
         folder(Message::OpsTo, &item.destination, theme, cx),
     ];
     if let Some(amounts) = missing.amounts {
-        let [needed, free, lacking] = space_amounts(amounts, i18n);
+        let lines = space_amounts(amounts, i18n);
         let panel = confirmation::panel(theme, theme.error, i18n.text(Message::SpaceOnVolume))
-            .child(needed)
-            .child(free)
-            .child(div().text_color(theme.error).child(lacking));
+            .child(lines.needed)
+            .children(lines.promised)
+            .child(lines.free)
+            .child(div().text_color(theme.error).child(lines.missing));
         details.push(panel.into_any_element());
     }
     let hint = confirmation::detail(i18n.text(Message::SpaceHint), theme);

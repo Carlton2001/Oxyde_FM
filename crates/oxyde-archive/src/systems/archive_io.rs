@@ -21,7 +21,7 @@ use std::{
     collections::HashMap,
     fs::File,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{atomic::Ordering, Arc, Mutex},
 };
 
@@ -105,6 +105,8 @@ pub(crate) struct Decoded {
     pub selected: Option<Content>,
     /// What a view needs besides its files.
     pub records: Records,
+    /// The permissions the archive gives to items decoded aside, where they were not set.
+    pub modes: HashMap<PathBuf, u32>,
 }
 
 /// One member decoded alone, for an action that no operation follows.
@@ -509,7 +511,8 @@ pub(crate) fn decode(
     target.check_controlled(&mut || checkpoint())?;
     // Last, with nothing left that could fail: a folder closed to its owner could not be
     // emptied. The deepest first, as closing a folder closes the way to those it holds.
-    if let (Some(modes), LinkPolicy::Create) = (modes, &policy) {
+    let mut aside = HashMap::new();
+    if let (Some(modes), LinkPolicy::Create | LinkPolicy::Aside(_)) = (modes, &policy) {
         let mut last = Vec::new();
         for entry in state.entries() {
             let path = target.path().join(relative_archive_path(&entry.name)?);
@@ -520,8 +523,13 @@ pub(crate) fn decode(
         last.extend(copied);
         last.sort_by_key(|(path, _)| std::cmp::Reverse(path.components().count()));
         for (path, entry) in last {
-            if let Some(mode) = modes.last(entry) {
+            let Some(mode) = modes.last(entry) else {
+                continue;
+            };
+            if matches!(policy, LinkPolicy::Create) {
                 unless_refused(&path, target.set_mode(&path, mode));
+            } else {
+                aside.insert(path, mode);
             }
         }
     }
@@ -546,6 +554,7 @@ pub(crate) fn decode(
         left,
         selected: None,
         records,
+        modes: aside,
     })
 }
 

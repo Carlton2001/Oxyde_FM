@@ -500,6 +500,7 @@ impl FileOperationManager {
                 } else {
                     Compare::Copy
                 };
+                operation.lock().unwrap().promises.begin(selected.size);
                 let output = crate::systems::file_copy::copy_with_parents_observed(
                     &resolved_source,
                     dest,

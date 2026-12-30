@@ -2,6 +2,7 @@
 //! before its first effect. A copy that would have fitted is never stopped: what is uncertain
 //! counts for nothing here, and a volume that fills up on the way asks the same question
 //! (`failures`).
+use super::promises::Promises;
 use super::questions::{FailedItem, FailedStep};
 use super::{FileOpType, FileOperation, FileOperationManager};
 use crate::models::error::NotEnoughSpace;
@@ -20,6 +21,10 @@ const WATCH: Duration = Duration::from_millis(50);
 const COUNTING: Duration = Duration::from_secs(20);
 /// A smaller file may fit beside its name, as in the file table of NTFS.
 const SMALL: u64 = 4096;
+/// A smaller file is not worth telling the other operations.
+const PROMISED: u64 = 1 << 20;
+/// How long what they are told may take to count: the rest is left out.
+const PROMISING: Duration = Duration::from_millis(300);
 
 /// A file that a transfer is about to write.
 pub(super) struct Incoming<'a> {
@@ -67,6 +72,8 @@ struct Receiving {
     volume: u64,
     folder: PathBuf,
     free: u64,
+    /// What other operations still write there.
+    promised: u64,
     /// What the files take for sure, which decides, and as far as is known, which is told.
     least: Filling,
     likely: Filling,
@@ -86,7 +93,65 @@ impl Target<'_> {
             let waiting = Waiting::expected(known);
             ask(self.op, missing, source, self.folder, waiting, &|| false)?;
         }
+        let promises = {
+            let locked = self.op.lock().unwrap();
+            // What the user goes on with anyway may take less than it seems.
+            total >= PROMISED && !locked.questions.insists() && locked.promises.matter()
+        };
+        if promises {
+            let volumes = self.promised(files());
+            self.op.lock().unwrap().promises.make(volumes);
+        }
         Ok(())
+    }
+
+    /// The bytes that `files` take for sure on each volume.
+    fn promised<'f>(&self, files: impl Iterator<Item = Incoming<'f>>) -> HashMap<u64, u64> {
+        let started = Instant::now();
+        let mut known = Known::default();
+        let mut volumes = HashMap::<u64, i128>::new();
+        for file in files.filter(|file| file.size >= PROMISED) {
+            if started.elapsed() > PROMISING {
+                break;
+            }
+            if let Some(weight) = self.weigh(&file, &mut known) {
+                let promised = volumes.entry(weight.space.volume).or_default();
+                *promised += i128::from(weight.written) - i128::from(weight.freed);
+            }
+        }
+        let volumes = volumes.into_iter();
+        volumes
+            .filter_map(|(volume, bytes)| Some((volume, u64::try_from(bytes).ok()?)))
+            .collect()
+    }
+
+    /// What `file` takes in its volume. None when the volume tells nothing sure.
+    fn weigh(&self, file: &Incoming, known: &mut Known) -> Option<Weight> {
+        let folder = file.destination.parent()?;
+        let space = self.place(folder, &mut known.places);
+        let space = space.filter(|space| !space.compresses)?;
+        let volume = match file.volume {
+            Some(named) => *known
+                .origins
+                .entry(named)
+                .or_insert_with(|| origin(&file.source).or(Some(named))),
+            None => origin(&file.source),
+        };
+        let same = volume == Some(space.volume);
+        Some(Weight {
+            written: if same && (self.is_move || space.shares_blocks) {
+                0
+            } else {
+                content(&space, &file.source, file.size)
+            },
+            freed: if file.replaces {
+                given_back(file.destination)
+            } else {
+                0
+            },
+            renamed: self.is_move && same,
+            space,
+        })
     }
 
     /// What the first volume without enough room lacks.
@@ -102,14 +167,16 @@ impl Target<'_> {
         let mounted = self.mounted.iter().map(PathBuf::as_path);
         for folder in std::iter::once(self.folder).chain(mounted) {
             FileOperationManager::archive_checkpoint(self.op)?;
-            lacks |= asked(self.op, folder, space).is_some_and(|space| short(space, total));
+            lacks |= asked(self.op, folder, space).is_some_and(|space| {
+                let promised = Promises::of_others(self.op, space.volume);
+                short(space, total.saturating_add(promised))
+            });
         }
         if !lacks {
             return Ok(None);
         }
         let started = Instant::now();
-        let mut places = HashMap::new();
-        let mut origins = HashMap::new();
+        let mut counted = Known::default();
         let mut volumes: Vec<Receiving> = Vec::new();
         // A move renames first, which only gives room back.
         for renaming in [true, false].into_iter().skip(usize::from(!self.is_move)) {
@@ -119,52 +186,35 @@ impl Target<'_> {
                     log::info!("Too many files to compare with the free space: copying");
                     return Ok(None);
                 }
-                let Some(folder) = file.destination.parent() else {
+                let weight = self.weigh(&file, &mut counted);
+                let Some(weight) = weight.filter(|weight| weight.renamed == renaming) else {
                     continue;
                 };
-                let space = self.place(folder, &mut places);
-                let Some(space) = space.filter(|space| !space.compresses) else {
-                    continue;
-                };
-                let volume = match file.volume {
-                    Some(named) => *origins
-                        .entry(named)
-                        .or_insert_with(|| origin(&file.source).or(Some(named))),
-                    None => origin(&file.source),
-                };
-                let same = volume == Some(space.volume);
-                if renaming != (self.is_move && same) {
-                    continue;
-                }
-                let size = if same && (self.is_move || space.shares_blocks) {
-                    0
-                } else {
-                    content(&space, &file.source, file.size)
-                };
-                let replaced = if file.replaces {
-                    given_back(file.destination)
-                } else {
-                    0
-                };
+                let (space, size) = (weight.space, weight.written);
                 let known = volumes.iter().position(|it| it.volume == space.volume);
                 let known = known.unwrap_or_else(|| {
                     volumes.push(Receiving {
                         volume: space.volume,
-                        folder: folder.to_path_buf(),
+                        folder: file.destination.parent().unwrap_or(self.folder).into(),
                         free: space.free,
+                        promised: Promises::of_others(self.op, space.volume),
                         least: Filling::default(),
                         likely: Filling::default(),
                     });
                     volumes.len() - 1
                 });
                 let volume = &mut volumes[known];
-                volume.likely.write(size, replaced);
+                volume.likely.write(size, weight.freed);
                 let sure = if size < SMALL { 0 } else { size };
-                volume.least.write(sure, replaced);
+                volume.least.write(sure, weight.freed);
             }
         }
-        let full = volumes.iter().find(|it| it.least.most() > it.free);
-        Ok(full.map(|it| lacking(self.op, &it.folder, it.likely.most(), it.free)))
+        let mut volumes = volumes.iter();
+        let full = volumes.find(|it| it.least.most().saturating_add(it.promised) > it.free);
+        Ok(full.map(|it| {
+            let room = (it.free, it.promised);
+            lacking(self.op, &it.folder, it.likely.most(), room)
+        }))
     }
 
     /// The room in `folder`, which may still have to be created in the one holding it.
@@ -183,6 +233,75 @@ impl Target<'_> {
         };
         places.insert(folder.to_path_buf(), space);
         space
+    }
+}
+
+/// What is known of the volumes met so far.
+#[derive(Default)]
+struct Known {
+    places: HashMap<PathBuf, Option<VolumeSpace>>,
+    origins: HashMap<u64, Option<u64>>,
+}
+
+struct Weight {
+    space: VolumeSpace,
+    written: u64,
+    /// By the file it replaces, once written.
+    freed: u64,
+    renamed: bool,
+}
+
+/// Refuses the moves of the history, each file with where it goes back to or goes again, when
+/// their volume surely lacks the room. `from` and `to` are the folders holding them all.
+pub(crate) fn room_to_move(
+    files: &[(&Path, &Path)],
+    from: &[&Path],
+    to: &[&Path],
+) -> Result<(), NotEnoughSpace> {
+    let op = FileOperation::new(FileOpType::Move, Vec::new(), None, None);
+    let op = Arc::new(Mutex::new(op));
+    let volume = |folder: &&Path| asked(&op, folder, space).map(|space| space.volume);
+    let origins: Vec<_> = from.iter().map(volume).collect();
+    let mut volumes = origins.iter().copied().chain(to.iter().map(volume));
+    let first = volumes.next().flatten();
+    // Inside one volume, all is renamed.
+    if first.is_none() || volumes.all(|volume| volume == first) {
+        return Ok(());
+    }
+    let started = Instant::now();
+    let mut sizes = Vec::with_capacity(files.len());
+    for (source, _) in files {
+        if started.elapsed() > COUNTING {
+            return Ok(());
+        }
+        sizes.push(source.symlink_metadata().map_or(0, |found| found.len()));
+    }
+    let (Some(folder), others) = (to.first(), to.iter().skip(1)) else {
+        return Ok(());
+    };
+    let target = Target {
+        op: &op,
+        folder,
+        mounted: others.map(|folder| folder.to_path_buf()).collect(),
+        is_move: true,
+    };
+    let origin = |source: &Path| {
+        let mut holding = from.iter().zip(&origins);
+        holding.find_map(|(folder, volume)| source.starts_with(folder).then_some(*volume)?)
+    };
+    let missing = target.missing(sizes.iter().sum(), || {
+        let files = files.iter().zip(&sizes);
+        files.map(|((source, destination), size)| Incoming {
+            source: source.to_path_buf(),
+            volume: origin(source),
+            size: *size,
+            destination,
+            replaces: false,
+        })
+    });
+    match missing {
+        Ok(Some(missing)) => Err(missing),
+        _ => Ok(()),
     }
 }
 
@@ -218,13 +337,30 @@ impl Announced {
         op: &Arc<Mutex<FileOperation>>,
         folder: &Path,
     ) -> Result<(), NotEnoughSpace> {
-        if self.least == 0 || self.begun || op.lock().unwrap().questions.insists() {
-            return Ok(());
+        let then = {
+            let locked = op.lock().unwrap();
+            if self.least == 0 || self.begun || locked.questions.insists() {
+                return Ok(());
+            }
+            locked.brought_into.clone()
+        };
+        let first = asked(op, folder, space);
+        let then = then.and_then(|folder| Some((asked(op, &folder, space)?, folder)));
+        // Copied from there on the same volume, all of it is written twice.
+        let twice = matches!((&first, &then), (Some(first), Some((then, _)))
+            if first.volume == then.volume && !first.shares_blocks);
+        let times = if twice { 2 } else { 1 };
+        let first = first.map(|space| (space, folder.to_path_buf(), times));
+        let then = then.map(|(space, folder)| (space, folder, 1));
+        for (space, folder, times) in first.into_iter().chain(then) {
+            let promised = Promises::of_others(op, space.volume);
+            let least = self.least.saturating_mul(times);
+            if short(space, least.saturating_add(promised)) {
+                let likely = self.likely.saturating_mul(times);
+                return Err(lacking(op, &folder, likely, (space.free, promised)));
+            }
         }
-        match asked(op, folder, space).filter(|space| short(*space, self.least)) {
-            Some(space) => Err(lacking(op, folder, self.likely, space.free)),
-            None => Ok(()),
-        }
+        Ok(())
     }
 }
 
@@ -237,7 +373,7 @@ impl FileOperationManager {
         error: &std::io::Error,
     ) -> String {
         if full(error) {
-            lacking(op, folder, 0, 0).to_string()
+            lacking(op, folder, 0, (0, 0)).to_string()
         } else {
             error.to_string()
         }
@@ -322,19 +458,26 @@ pub(super) fn filled(op: &Arc<Mutex<FileOperation>>, folder: &Path) -> NotEnough
         locked.total_bytes.saturating_sub(locked.processed_bytes)
     };
     match asked(op, folder, space).filter(|space| !space.compresses) {
-        Some(space) => lacking(op, folder, left, space.free),
-        None => lacking(op, folder, 0, 0),
+        Some(space) => lacking(op, folder, left, (space.free, 0)),
+        None => lacking(op, folder, 0, (0, 0)),
     }
 }
 
-/// The report about the volume of `folder`, which names it.
-fn lacking(op: &Mutex<FileOperation>, folder: &Path, needed: u64, free: u64) -> NotEnoughSpace {
+/// The report about the volume of `folder`, which names it, with the bytes it has free and
+/// those promised to other operations.
+fn lacking(
+    op: &Mutex<FileOperation>,
+    folder: &Path,
+    needed: u64,
+    (free, promised): (u64, u64),
+) -> NotEnoughSpace {
     let mount = asked(op, folder, |folder| {
         // It may still have to be created.
         let mut above = folder.ancestors();
         above.find_map(|folder| platform().volumes().mounted_at(folder))
     });
-    NotEnoughSpace::new(folder, needed, free).mounted(mount.as_deref())
+    let missing = NotEnoughSpace::beside(folder, needed, free, promised);
+    missing.mounted(mount.as_deref())
 }
 
 /// What a question about a volume without enough room depends on.
@@ -380,8 +523,10 @@ pub(super) fn ask(
         let locked = op.lock().unwrap();
         let step = match locked.op_type {
             FileOpType::Move => FailedStep::Move,
+            FileOpType::Extract => FailedStep::Extraction,
             _ => FailedStep::Copy,
         };
+        let source = source.map(|source| locked.shown(&source));
         // The private view of an archive says nothing to the user.
         let viewed = !locked.archive_path_mappings.is_empty();
         let source = source.filter(|_| !viewed);

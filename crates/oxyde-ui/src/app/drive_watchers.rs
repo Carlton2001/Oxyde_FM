@@ -194,14 +194,17 @@ impl OxydeApp {
         }
     }
 
-    /// Whether an administrator cannot write `paths`: what a phone or an archive holds is not
-    /// copied as files are.
+    /// Whether an administrator cannot write `paths`: what a phone holds is not copied as
+    /// files are.
     pub(crate) fn only_for_the_user(&self, paths: &[String]) -> bool {
         let platform = crate::platform::platform();
-        if paths.iter().any(|path| platform.is_portable_path(path)) {
-            return true;
-        }
-        self.any_in_archive(paths)
+        paths.iter().any(|path| platform.is_portable_path(path))
+    }
+
+    /// Whether `paths` stay in their archive when moved to `target`: an administrator only
+    /// copies what it holds.
+    pub(crate) fn stays_in_archive(&self, paths: &[String], target: &str) -> bool {
+        self.needs_administrator(target) && self.any_in_archive(paths)
     }
 
     /// Whether an archive open in a tab holds one of `paths`.

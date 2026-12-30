@@ -896,6 +896,7 @@ fn members_left(
                 MemberLeft::TooLong => Message::ArchiveLeftTooLong,
                 MemberLeft::Special => Message::ArchiveLeftSpecial,
                 MemberLeft::NoReturn => Message::ArchiveLeftNoReturn,
+                MemberLeft::Protected => Message::ArchiveLeftProtected,
             };
             counted(message, *count).to_string()
         })
@@ -950,19 +951,28 @@ pub fn files_not_given(
 pub fn space_amounts(
     amounts: oxyde_core::models::error::SpaceAmounts,
     i18n: &crate::i18n::I18n,
-) -> [gpui::SharedString; 3] {
+) -> SpaceLines {
     use crate::i18n::{FluentArgs, Message};
-    let missing = amounts.needed.saturating_sub(amounts.free);
-    [
-        (Message::SpaceNeeded, amounts.needed),
-        (Message::SpaceFree, amounts.free),
-        (Message::SpaceMissing, missing),
-    ]
-    .map(|(message, bytes)| {
+    let line = |message, bytes| {
         let mut args = FluentArgs::new();
         args.set("size", format_size(bytes, false, true, i18n.language()));
         i18n.text_with_args(message, &args)
-    })
+    };
+    let promised = (amounts.promised > 0).then_some(amounts.promised);
+    SpaceLines {
+        needed: line(Message::SpaceNeeded, amounts.needed),
+        promised: promised.map(|bytes| line(Message::SpacePromised, bytes)),
+        free: line(Message::SpaceFree, amounts.free),
+        missing: line(Message::SpaceMissing, amounts.missing()),
+    }
+}
+
+pub struct SpaceLines {
+    pub needed: gpui::SharedString,
+    /// Told only when other operations write there.
+    pub promised: Option<gpui::SharedString>,
+    pub free: gpui::SharedString,
+    pub missing: gpui::SharedString,
 }
 
 pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
@@ -970,11 +980,11 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
     if let Some(missing) = oxyde_core::models::error::NotEnoughSpace::from_message(detail) {
         let mut text = i18n.text(Message::SystemErrorDiskFull).to_string();
-        for line in missing
-            .amounts
-            .iter()
-            .flat_map(|it| space_amounts(*it, i18n))
-        {
+        let lines = missing.amounts.map(|it| space_amounts(it, i18n));
+        for line in lines.into_iter().flat_map(|it| {
+            let needed = std::iter::once(it.needed).chain(it.promised);
+            needed.chain([it.free, it.missing])
+        }) {
             text.push('\n');
             text.push_str(&line);
         }

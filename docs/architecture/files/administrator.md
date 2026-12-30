@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-In a folder the user's rights do not reach: New folder, New file, a [pasted image](clipboard.md#pasting-an-image-linux), Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves) and [deletions](#deletions), with their Undo. Extraction, batch rename, and transfers from an archive or a phone do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
+In a folder the user's rights do not reach: New folder, New file, a [pasted image](clipboard.md#pasting-an-image-linux), Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves), those out of an archive included, and [deletions](#deletions), with their Undo, and [extractions](#extractions). Batch rename, transfers from a phone and changes of an archive do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 
@@ -46,6 +46,19 @@ Undo ([`administered_undo.rs`](../../../crates/oxyde-fs/src/systems/administered
 - Stopped midway, it keeps what is left to undo, and the next one first removes the incomplete file an elevated side left (`TransactionDetails::undo_left`). It cannot be cancelled and shows no progress.
 - No Undo after a transfer that put a private folder there on Linux: the user can no longer check what is in it. The button says so (`HistoryReach::ClosedBarrier`).
 - There is no Redo: the transfer is done again by hand (`HistoryReach::UndoOnly`). Files put back in a protected folder are new ones, which an older entry of the history no longer recognizes.
+
+## Extractions
+
+An archive extracted into a protected folder asks first, as nothing is written there with the user's rights (`copy/extracted.rs`), then goes in two steps ([`aside.rs`](../../../crates/oxyde-archive/src/systems/archive_operations/aside.rs)).
+
+- Oxyde decodes it with the user's rights in a private folder of its own temporary files (`oxyde-extract-…`), under the [same limits](../content/archives.md) as elsewhere: the elevated side never reads an archive. Only the user looks into it, and it goes at the end, whatever happens: a crash leaves it to the next start ([`private_folder.rs`](../../../crates/oxyde-fs/src/systems/private_folder.rs)).
+- What it holds is then copied as administrator, with the verification, the dates and the rights of [any other copy](#copies-and-moves), under a free name if its own is taken. No item can be skipped: a failure or a cancellation takes back all that was brought. A volume that fills up on the way is asked about, with Retry: what was decoded is kept.
+- On Linux, the permissions the archive gives go to the copies alone (`extracted_modes`): in the private folder, a file closed to all would be closed to Oxyde too.
+- The [free space](operations.md#free-space) is checked on both volumes, twice over when they are one. Progress counts each step.
+- Links that the [rule](links.md#links-in-archives) accepts are created on Linux. On Windows, only those the user may create there are: the others are left out and told (`MemberLeft::Protected`), as Windows' file operation makes none. Hard links become separate files.
+- There is no Undo, as for any extraction.
+
+Items dragged, copied or cut out of an archive come from its [view](../content/archives.md#mutations), as ordinary copies with their Undo. The archive keeps them: a move there is a copy (`stays_in_archive`).
 
 ## Deletions
 
@@ -93,4 +106,5 @@ It only creates, copies, renames, recycles, restores and removes (`Administrator
 
 - `administered/tests/replay.rs`, `file_ops/tests/failures/administered.rs` and its `deletion.rs`: a folder closed to the user, opened by a stand-in administrator (`tests/closed_folder.rs`).
 - Windows: the same `IFileOperation`, not elevated. The real prompt needs Windows Sandbox or a virtual machine.
+- Extractions: `failures/administered/extraction.rs`, and `support/archive_links/administered.rs` with the real workers.
 - Linux: `gvfs_creates_renames_and_removes_as_root` is ignored; it needs a root folder in `OXYDE_ADMIN_TEST_FOLDER` and a polkit rule that agrees.

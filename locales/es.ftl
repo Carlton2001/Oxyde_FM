@@ -1848,10 +1848,12 @@ items-skipped-hint = Haga clic en Reintentar para volver a intentarlo solo con e
 failed-item-title = Operación en espera
 failed-item-copy = No se ha podido copiar «{ $name }».
 failed-item-move = No se ha podido mover «{ $name }».
+failed-item-extraction = No se ha podido extraer «{ $name }».
 failed-item-removal = «{ $name }» se ha copiado, pero no se ha podido eliminar el original.
 space-lacking = No hay suficiente espacio libre en «{ $drive }».
 space-on-volume = Espacio en el volumen
 space-needed = Necesario: { $size }
+space-promised = Necesario para otras operaciones: { $size }
 space-free = Disponible: { $size }
 space-missing = Falta: { $size }
 space-hint = Libere espacio y haga clic en Reintentar.
@@ -1990,6 +1992,10 @@ archive-left-special = { $count ->
 archive-left-no-return = { $count ->
     [one] { $number } enlace se queda en su sitio, con su carpeta: su destino es una ruta completa o puede llevar fuera del archivo comprimido, y Oxyde no podría volver a crearlo al extraer.
    *[other] { $number } enlaces se quedan en su sitio, con su carpeta: su destino es una ruta completa o puede llevar fuera del archivo comprimido, y Oxyde no podría volver a crearlos al extraer.
+    }
+archive-left-protected = { $count ->
+    [one] No se ha creado { $number } enlace: la carpeta de destino requiere permisos de administrador, con los que Oxyde no crea enlaces en Windows.
+   *[other] No se han creado { $number } enlaces: la carpeta de destino requiere permisos de administrador, con los que Oxyde no crea enlaces en Windows.
     }
 
 grouping = Agrupar por

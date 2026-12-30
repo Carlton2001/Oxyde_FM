@@ -1516,10 +1516,12 @@ items-skipped-hint = Cliquez sur Réessayer pour reprendre uniquement ces élém
 failed-item-title = Opération en attente
 failed-item-copy = « { $name } » n’a pas pu être copié.
 failed-item-move = « { $name } » n’a pas pu être déplacé.
+failed-item-extraction = « { $name } » n’a pas pu être extrait.
 failed-item-removal = « { $name } » a été copié, mais l’original n’a pas pu être supprimé.
 space-lacking = L’espace libre est insuffisant sur « { $drive } ».
 space-on-volume = Espace sur le volume
 space-needed = Nécessaire : { $size }
+space-promised = Nécessaire aux autres opérations : { $size }
 space-free = Disponible : { $size }
 space-missing = Manquant : { $size }
 space-hint = Libérez de la place, puis cliquez sur Réessayer.
@@ -1658,6 +1660,10 @@ archive-left-special = { $count ->
 archive-left-no-return = { $count ->
     [one] { $number } lien reste à sa place, avec son dossier : sa cible est un chemin complet ou peut mener hors de l’archive, et Oxyde ne pourrait pas le recréer à l’extraction.
    *[other] { $number } liens restent à leur place, avec leur dossier : leur cible est un chemin complet ou peut mener hors de l’archive, et Oxyde ne pourrait pas les recréer à l’extraction.
+    }
+archive-left-protected = { $count ->
+    [one] { $number } lien n’a pas été créé : le dossier de destination demande les droits d’administrateur, avec lesquels Oxyde ne crée pas de liens sous Windows.
+   *[other] { $number } liens n’ont pas été créés : le dossier de destination demande les droits d’administrateur, avec lesquels Oxyde ne crée pas de liens sous Windows.
     }
 
 grouping = Grouper par

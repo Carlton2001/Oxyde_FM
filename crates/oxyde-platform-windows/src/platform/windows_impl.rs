@@ -843,6 +843,13 @@ impl Platform for WindowsPlatform {
     ) -> Result<Vec<super::TrashTransferEntry>, String> {
         super::windows_trash::transfer_entries(paths)
     }
+    fn inherit_rights(
+        &self,
+        item: std::fs::File,
+        parents: &oxyde_platform_api::systems::path_parents::HeldParents,
+    ) -> std::io::Result<()> {
+        super::windows_inherited_rights::inherit(item, parents)
+    }
     fn detach_trash_metadata(
         &self,
         entry: &super::TrashTransferEntry,

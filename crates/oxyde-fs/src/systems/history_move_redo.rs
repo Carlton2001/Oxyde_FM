@@ -351,6 +351,7 @@ fn remember(details: &mut TransactionDetails, redone: RedoneCopies) {
 }
 
 pub(crate) fn redo(details: &mut TransactionDetails) -> Result<(), CommandError> {
+    super::history_room::check(details, false)?;
     let redone = super::history_renamed_dirs::apply(details, true)
         .and_then(|renamed| redo_with(details, &mut Native).map_err(|error| renamed.revert(error)))
         .map_err(|error| match CommandError::from(error) {

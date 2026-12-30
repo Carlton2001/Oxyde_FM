@@ -49,6 +49,7 @@ mod linux_preview_quota;
 mod linux_process;
 mod linux_programs;
 mod linux_quick_access;
+mod linux_refused_names;
 mod linux_rename;
 mod linux_sandbox;
 mod linux_settings;
