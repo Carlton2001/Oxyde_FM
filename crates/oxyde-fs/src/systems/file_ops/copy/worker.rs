@@ -54,6 +54,8 @@ struct Turn {
     file: Option<SelectedFile>,
     /// Another name, when another program took the one it was given.
     destination: Option<PathBuf>,
+    /// The room promised for it is no longer counted.
+    begun: bool,
 }
 
 /// What a copy recorded was for.
@@ -302,6 +304,7 @@ impl FileOperationManager {
                     index: i,
                     file: reselected,
                     destination: renamed,
+                    begun,
                 } = again.take().unwrap_or_else(|| Turn {
                     index: idx.fetch_add(1, Ordering::Relaxed),
                     ..Turn::default()
@@ -317,6 +320,7 @@ impl FileOperationManager {
                     }
                 }
 
+                let begun = std::cell::Cell::new(begun);
                 let (planned, dest, replace_existing) = &files[i];
                 let dest = renamed.as_ref().unwrap_or(dest);
                 let selected = reselected.as_ref().unwrap_or(planned);
@@ -331,6 +335,7 @@ impl FileOperationManager {
                         index: i,
                         file: Some(current),
                         destination: renamed.clone(),
+                        begun: begun.get(),
                     })
                 };
                 operation.lock().unwrap().item_started(src);
@@ -382,7 +387,7 @@ impl FileOperationManager {
                               change: Option<ProtectedChange<'_>>| {
                     // Left out before it was begun: its room is promised no more.
                     let left_out = |next: Next| {
-                        if next == Next::LeftOut && received.is_none() {
+                        if next == Next::LeftOut && !begun.get() {
                             operation.lock().unwrap().promises.begin(selected.size);
                         }
                         next
@@ -512,7 +517,9 @@ impl FileOperationManager {
                 } else {
                     Compare::Copy
                 };
-                operation.lock().unwrap().promises.begin(selected.size);
+                if !begun.replace(true) {
+                    operation.lock().unwrap().promises.begin(selected.size);
+                }
                 let output = crate::systems::file_copy::copy_with_parents_observed(
                     &resolved_source,
                     dest,
@@ -582,6 +589,7 @@ impl FileOperationManager {
                                 index: i,
                                 file: reselected,
                                 destination: Some(next),
+                                begun: true,
                             });
                             continue;
                         }

@@ -58,6 +58,8 @@ struct Job {
     file: SelectedFile,
     destination: PathBuf,
     replaces: bool,
+    /// The room promised for it is no longer counted.
+    begun: bool,
 }
 
 /// A file ready to be copied, all held.
@@ -124,6 +126,7 @@ impl FileOperationManager {
                     file,
                     destination,
                     replaces,
+                    begun: false,
                 });
             } else {
                 open.push((file, destination, replaces));
@@ -287,13 +290,15 @@ impl Stage<'_> {
     }
 
     /// Holds all that the copy of `job` needs, or gives it back with why it cannot.
-    fn prepare(&self, job: Job) -> Result<Result<Ready, (Job, Refused)>, String> {
+    fn prepare(&self, mut job: Job) -> Result<Result<Ready, (Job, Refused)>, String> {
         let op = self.inputs.op;
         {
             let mut locked = op.lock().unwrap();
             locked.item_started(job.file.path());
             locked.current_file = Some(job.file.path().to_string_lossy().into_owned());
-            locked.promises.begin(job.file.size);
+            if !std::mem::replace(&mut job.begun, true) {
+                locked.promises.begin(job.file.size);
+            }
         }
         let parents = self
             .inputs

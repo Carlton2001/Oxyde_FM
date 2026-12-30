@@ -318,6 +318,44 @@ fn what_is_left_out_before_it_is_begun_takes_no_room() {
     assert_eq!(Promises::of_others(&other, 6_011), 0);
 }
 
+/// Tried again, then left out as it cannot be opened any more.
+#[test]
+fn a_file_begun_twice_frees_its_room_once() {
+    use super::super::space::pretended;
+    if reads_all() {
+        return;
+    }
+    let album = Album::here();
+    for (folder, volume) in [(&album.root, 6_022), (&album.target, 6_021)] {
+        let space = crate::platform::VolumeSpace {
+            free: 1 << 20,
+            volume,
+            compresses: false,
+            shares_blocks: false,
+            keeps_holes: false,
+        };
+        pretended::tell(folder.path(), Some(space));
+    }
+    fs::write(album.path("4.jpg"), [4; 6000]).unwrap();
+    pretended::fill(album.target.path(), 5000);
+    let manager = FileOperationManager::new();
+    let mut operation = album.operation(FileOpType::Copy);
+    operation.promises.queued_in(&manager.operations);
+    let mut refused = None;
+    let run = run(operation, |_| {
+        if refused.is_some() {
+            return Some(FailureAnswer::Skip);
+        }
+        refused = Some(Refused::file(&album.path("4.jpg")));
+        Some(FailureAnswer::Retry)
+    });
+    drop(refused);
+    assert_eq!(run.names(), ["4.jpg", "4.jpg"]);
+    // Nine photos of 5000 bytes, the one left out, and two of one byte.
+    let promises = format!("{:?}", run.operation.promises);
+    assert!(promises.contains("begun: 51002"), "{promises}");
+}
+
 /// Something that is neither a file, a folder nor a link.
 #[cfg(unix)]
 fn special_item(path: &Path) {

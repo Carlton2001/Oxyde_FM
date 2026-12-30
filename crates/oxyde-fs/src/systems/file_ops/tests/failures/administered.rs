@@ -391,6 +391,9 @@ fn a_file_refused_even_so_leaves_the_others_go() {
     assert_eq!(system.asked(), 1);
     assert_eq!(files.inside_now(), same(&["a", "c"]));
     assert_eq!(files.mine_now(), ["b"]);
+    // Each file of one byte frees its room once.
+    let promises = format!("{:?}", run.operation.promises);
+    assert!(promises.contains("begun: 3,"), "{promises}");
 }
 
 /// A junction of Windows whose name is taken stays in the folder that may not go: an
