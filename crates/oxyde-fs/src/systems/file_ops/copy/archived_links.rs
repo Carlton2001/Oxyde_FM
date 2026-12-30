@@ -340,18 +340,32 @@ impl FileOperationManager {
             return Ok(Some(created));
         }
         let path = parents.resolved_path(destination)?;
+        // Before anything is replaced, as the link may have changed.
+        let modified = match &link.source {
+            Source::Disk(source) => source.proof()?.metadata()?.modified().ok(),
+            Source::Held(_) => None,
+        };
         if link.replaces {
             Self::make_way(op, &parents, &path, destination)?;
         }
         let mut file = File::options().write(true).create_new(true).open(&path)?;
-        file.write_all(content)?;
-        if let Source::Disk(source) = &link.source {
-            if let Ok(modified) = source.proof()?.metadata()?.modified() {
+        let filled = (|| {
+            file.write_all(content)?;
+            if let Some(modified) = modified {
                 file.set_modified(modified)?;
             }
+            #[cfg(all(target_os = "windows", not(test)))]
+            Self::capture_archive_creation(op, destination, &file, false)?;
+            Ok(())
+        })();
+        if let Err(error) = filled {
+            // The archive would hold it as an ordinary file, and another try needs its name.
+            drop(file);
+            #[cfg(all(target_os = "windows", not(test)))]
+            let _ = Self::remove_archive_replacement(op, destination);
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
         }
-        #[cfg(all(target_os = "windows", not(test)))]
-        Self::capture_archive_creation(op, destination, &file, false)?;
         Ok(None)
     }
 

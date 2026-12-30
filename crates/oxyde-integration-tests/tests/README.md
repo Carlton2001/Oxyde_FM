@@ -45,6 +45,7 @@ For a single scenario, put its name after the test target and before `--`. Check
 | `archive_io_worker.rs` | Windows | Decode/Encode worker protocol, transport and hostile processes |
 | `archive_listing_worker.rs` | Windows | Listing worker |
 | `archive_path_resolution.rs` | Windows | Resolution of paths inside archives |
+| `archive_views.rs` | All | Copies into a stand-in for the view of an archive: its limits, its refusals |
 | `linux_archive_workers.rs` | Linux | Production archive path: confined workers, effects in the parent |
 | `preview_worker.rs` | Windows | Preview worker transport |
 | `search_content_memory.rs` | All | Text search memory; separate binary so allocator counters exclude other suites |

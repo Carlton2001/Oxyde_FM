@@ -22,7 +22,7 @@ use super::archives::archive_operations;
 use super::decisions::Decisions;
 use super::failures::{Asked, Failure, Failures, Next, Refusal};
 use super::{space, FileOperation, FileOperationManager, OpStatus, FILE_OPS_LOG_TARGET};
-use crate::models::error::FilesNotGiven;
+use crate::models::error::{ArchiveLimitFailure, FilesNotGiven};
 use crate::models::ConflictAction;
 use crate::platform::{follow_turbo_priority, platform, ProtectedChange, ThreadPriority};
 use crate::systems::given_names::{on_disk, GivenNames, Reason};
@@ -333,7 +333,7 @@ impl FileOperationManager {
         };
         let left_before = op.lock().unwrap().left_out.files.len();
         #[cfg(all(target_os = "windows", not(test)))]
-        let mut archive_budget =
+        let archive_budget =
             (!op.lock().unwrap().archive_owned_roots.is_empty()).then(|| archives.view_budget());
         #[cfg(all(target_os = "windows", not(test)))]
         if let Some(budget) = &archive_budget {
@@ -341,6 +341,17 @@ impl FileOperationManager {
                 .check_entry_count(sources.len())
                 .map_err(|e| e.to_string())?;
         }
+        // The time the user takes to answer is not that of the views.
+        let decide = |failure: Failure<'_>| {
+            #[cfg(all(target_os = "windows", not(test)))]
+            let since = std::time::Instant::now();
+            let next = failures.decide(failure, &|| false);
+            #[cfg(all(target_os = "windows", not(test)))]
+            if let Some(budget) = &archive_budget {
+                budget.exclude_wait(since.elapsed());
+            }
+            next
+        };
         let mut selected_sources = Vec::with_capacity(sources.len());
         let mut canonical_sources = Vec::with_capacity(sources.len());
         let mut source_paths = crate::systems::source_path_set::SourcePathSet::default();
@@ -375,7 +386,7 @@ impl FileOperationManager {
                     refusal: Refusal::new(error, message),
                     change: None,
                 };
-                if failures.decide(failure, &|| false)? == Next::LeftOut {
+                if decide(failure)? == Next::LeftOut {
                     break None;
                 }
             };
@@ -582,7 +593,10 @@ impl FileOperationManager {
                     Ok(Some(entry)) => entry,
                     Ok(None) => break,
                     Err(error) => {
-                        let Some((path, listed)) = walker.unread() else {
+                        // A limit of the archive is not about the folder being listed.
+                        let limit = ArchiveLimitFailure::from_message(&error.to_string());
+                        let unread = walker.unread().filter(|_| limit.is_none());
+                        let Some((path, listed)) = unread else {
                             return Err(format!("Cannot enumerate source {:?}: {error}", src));
                         };
                         let message = format!("Cannot enumerate source {path:?}: {error}");
@@ -597,7 +611,7 @@ impl FileOperationManager {
                             refusal: Refusal::new(error, message),
                             change: None,
                         };
-                        if failures.decide(failure, &|| false)? == Next::Again {
+                        if decide(failure)? == Next::Again {
                             walker.again();
                             continue;
                         }
@@ -622,7 +636,7 @@ impl FileOperationManager {
                         .map_err(|e| e.to_string())?;
                 }
                 #[cfg(all(target_os = "windows", not(test)))]
-                if let Some(budget) = &mut archive_budget {
+                if let Some(budget) = &archive_budget {
                     let name = places
                         .of(entry.path())?
                         .strip_prefix(&target_dir)
@@ -668,7 +682,7 @@ impl FileOperationManager {
                             refusal: Refusal::new(error, message),
                             change: None,
                         };
-                        if failures.decide(failure, &|| false)? == Next::LeftOut {
+                        if decide(failure)? == Next::LeftOut {
                             break;
                         }
                     }

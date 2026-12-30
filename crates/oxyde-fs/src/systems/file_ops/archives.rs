@@ -151,8 +151,10 @@ pub trait ArchiveViewBudget {
         &self,
         checkpoint: &mut dyn FnMut() -> std::io::Result<()>,
     ) -> std::io::Result<()>;
+    /// Leaves out the time the user took to answer.
+    fn exclude_wait(&self, wait: std::time::Duration);
     /// Charges an entry of `size` bytes, named `name` in the archive.
-    fn entry(&mut self, name: &str, size: u64) -> Result<(), String>;
+    fn entry(&self, name: &str, size: u64) -> Result<(), String>;
 }
 
 /// For programs that run the engine on ordinary files only, such as the copy and deletion

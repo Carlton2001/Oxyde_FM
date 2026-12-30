@@ -10,6 +10,7 @@ use crate::systems::file_ops::archives::{ArchiveOperations, ArchiveViewBudget};
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
 use crate::systems::output_durability::Durability;
 use crate::utils::archive_limits::{ArchiveBudget, ArchiveLimits};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -110,8 +111,8 @@ impl ArchiveOperations for Archives {
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget> {
         Box::new(ViewBudget {
             budget: ArchiveBudget::new(ArchiveLimits::WORKSPACE),
-            entries: 0,
-            name_bytes: 0,
+            entries: Cell::new(0),
+            name_bytes: Cell::new(0),
         })
     }
 }
@@ -119,8 +120,8 @@ impl ArchiveOperations for Archives {
 /// A workspace's limits, and the names a copy into it gave its entries.
 struct ViewBudget {
     budget: ArchiveBudget,
-    entries: usize,
-    name_bytes: usize,
+    entries: Cell<usize>,
+    name_bytes: Cell<usize>,
 }
 
 impl ArchiveViewBudget for ViewBudget {
@@ -130,7 +131,7 @@ impl ArchiveViewBudget for ViewBudget {
 
     fn remaining_entries(&self) -> (usize, usize) {
         let limit = self.budget.limits().max_entries;
-        (limit.saturating_sub(self.entries), limit)
+        (limit.saturating_sub(self.entries.get()), limit)
     }
 
     fn checkpoint(
@@ -140,18 +141,21 @@ impl ArchiveViewBudget for ViewBudget {
         self.budget.checkpoint_mut(checkpoint)
     }
 
-    fn entry(&mut self, name: &str, size: u64) -> Result<(), String> {
+    fn exclude_wait(&self, wait: std::time::Duration) {
+        self.budget.exclude_wait(wait);
+    }
+
+    fn entry(&self, name: &str, size: u64) -> Result<(), String> {
         self.budget.entry(name, size).map_err(|e| e.to_string())?;
-        self.name_bytes = self
-            .name_bytes
-            .checked_add(name.len())
-            .ok_or("Archive transfer names exceeded")?;
+        let name_bytes = self.name_bytes.get().checked_add(name.len());
+        self.name_bytes
+            .set(name_bytes.ok_or("Archive transfer names exceeded")?);
         if name.len() > crate::utils::archive_io_protocol::MAX_NAME
-            || self.name_bytes > 64 * 1024 * 1024
+            || self.name_bytes.get() > 64 * 1024 * 1024
         {
             return Err("Archive transfer names exceeded".into());
         }
-        self.entries += 1;
+        self.entries.set(self.entries.get() + 1);
         Ok(())
     }
 }
