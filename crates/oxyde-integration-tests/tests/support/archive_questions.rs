@@ -1014,7 +1014,6 @@ pub fn a_member_moved_between_archives_replaces_the_one_there() {
     });
 }
 
-/// Gives `file` another date, which Windows allows while a program reads it.
 /// Those of the archive, written again, are not those of the move.
 pub fn a_move_out_counts_what_it_moved() {
     native(|| {
@@ -1052,6 +1051,7 @@ pub fn a_move_out_counts_what_it_moved() {
     });
 }
 
+/// Gives `file` another date, which Windows allows while a program reads it.
 fn dated(file: &Path, date: std::time::SystemTime) {
     let mut options = fs::OpenOptions::new();
     #[cfg(windows)]

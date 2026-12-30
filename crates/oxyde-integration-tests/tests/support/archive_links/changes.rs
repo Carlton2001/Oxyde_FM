@@ -520,22 +520,32 @@ pub fn a_link_that_could_not_come_back_is_not_moved_into_an_archive() {
 
 /// Emptied by a move, an archive is written again whatever stays in another.
 pub fn an_archive_emptied_by_a_move_is_written_again() {
+    use oxyde_archive::utils::archive_password::{forget, remember, ArchiveSecret};
     native(|| {
         let temp = tempfile::tempdir().unwrap();
-        for extension in ["zip", "tar", "7z"] {
-            let emptied = temp.path().join(format!("emptied.{extension}"));
+        for name in ["a.zip", "a.tar", "a.tar.gz", "a.7z", "locked.7z"] {
+            let emptied = temp.path().join(name);
             let items = [File("a.txt", "a")];
-            match extension {
-                "zip" => write_zip(&emptied, &items),
-                "tar" => write_tar(&emptied, &items),
-                _ => write_seven(&emptied, &items, false, false),
+            match name {
+                "a.zip" => write_zip(&emptied, &items),
+                "a.tar" => write_tar(&emptied, &items),
+                "a.tar.gz" => write_tar_gz(&emptied, &items),
+                "a.7z" => write_seven(&emptied, &items, false, false),
+                _ => {
+                    let source = temp.path().join("source");
+                    fs::create_dir(&source).unwrap();
+                    fs::write(source.join("a.txt"), "a").unwrap();
+                    let password = "secret".into();
+                    sevenz_rust2::compress_to_path_encrypted(&source, &emptied, password).unwrap();
+                    remember(&emptied, ArchiveSecret::new("secret".into()).unwrap());
+                }
             }
             let other = temp.path().join("other.tar");
             write_tar(
                 &other,
                 &[File("b.txt", "b"), link("out", "../../elsewhere")],
             );
-            let folder = temp.path().join(extension);
+            let folder = temp.path().join(format!("from-{name}"));
             fs::create_dir(&folder).unwrap();
             let sources = [
                 emptied.join("a.txt"),
@@ -546,12 +556,10 @@ pub fn an_archive_emptied_by_a_move_is_written_again() {
             assert_eq!(causes, BTreeMap::from([(MemberLeft::Outside, 1)]));
             let found = contents(&folder);
             assert_eq!((&*found["a.txt"], &*found["b.txt"]), ("a", "b"));
-            assert!(
-                !members(&emptied).contains_key("a.txt"),
-                "still in {emptied:?}"
-            );
+            assert!(listed(&emptied, "").is_empty(), "still in {emptied:?}");
             let kept = members(&other);
             assert!(!kept.contains_key("b.txt") && kept.contains_key("out"));
+            forget(&emptied);
         }
     });
 }
