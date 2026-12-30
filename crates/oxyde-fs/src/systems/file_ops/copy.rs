@@ -721,6 +721,11 @@ impl FileOperationManager {
                     }
                 }
                 if view_links.concern(&entry) {
+                    // Asked about its name, the user left it: nothing is told of it.
+                    if decisions.skips(entry.path()) {
+                        skipped = true;
+                        continue;
+                    }
                     let place = places.of(entry.path())?;
                     let place = place.strip_prefix(links_within).unwrap_or(&place);
                     match view_links

@@ -847,6 +847,12 @@ fn an_archive_emptied_by_a_move_is_written_again() {
 }
 
 #[test]
+fn a_skipped_link_is_not_told_as_left() {
+    let _slot = slot();
+    archive_links::changes::a_skipped_link_is_not_told_as_left();
+}
+
+#[test]
 fn a_repeated_name_is_listed_as_its_last_member() {
     let _slot = slot();
     archive_links::a_repeated_name_is_listed_as_its_last_member();

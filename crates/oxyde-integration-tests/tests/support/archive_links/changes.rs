@@ -556,6 +556,40 @@ pub fn an_archive_emptied_by_a_move_is_written_again() {
     });
 }
 
+/// The user chose to skip it when asked about its name: nothing is told.
+pub fn a_skipped_link_is_not_told_as_left() {
+    use oxyde_core::models::file_entry::ConflictAction;
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let archive = temp.path().join("a.zip");
+        write_zip(&archive, &[File("pkg", "there"), File("b.txt", "old")]);
+        let folder = temp.path().join("folder");
+        fs::create_dir_all(folder.join("store")).unwrap();
+        fs::write(folder.join("b.txt"), "new").unwrap();
+        full_link(&folder.join("store"), &folder.join("pkg"));
+        let sources = ["pkg", "b.txt"].map(|name| folder.join(name)).to_vec();
+        let answers = [ConflictAction::Skip, ConflictAction::Replace];
+        let answers = sources
+            .iter()
+            .map(|path| path.to_str().unwrap().to_owned())
+            .zip(answers)
+            .collect();
+        let op = operation(FileOpType::Move);
+        op.lock().unwrap().sources = sources.clone();
+        let target = Some(archive.clone());
+        let done = FileOperationManager::perform_copy(&op, sources, target, true, Some(answers));
+        assert_eq!(left(done), BTreeMap::new());
+        let found = members(&archive);
+        assert_eq!(
+            (&*found["pkg"].data, &*found["b.txt"].data),
+            ("there", "new")
+        );
+        assert!(fs::symlink_metadata(folder.join("pkg")).is_ok());
+        assert!(!folder.join("b.txt").exists());
+        remove_full_link(&folder.join("pkg"));
+    });
+}
+
 /// A link to a full path, which needs no right: a junction on Windows.
 fn full_link(target: &Path, path: &Path) {
     #[cfg(unix)]
