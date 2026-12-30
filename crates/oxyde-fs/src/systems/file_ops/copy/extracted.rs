@@ -14,6 +14,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+/// What bringing an extracted item into `folder` asks of it.
+fn addition(folder: &Path, is_directory: bool) -> ProtectedChange<'_> {
+    if is_directory {
+        ProtectedChange::AddFolder { folder }
+    } else {
+        ProtectedChange::AddFile { folder }
+    }
+}
+
 impl FileOperationManager {
     /// Whether the extraction to `place`, a folder or a file, has to go through a private
     /// folder and `bring_extracted`. The user is asked for the administrator now, rather than
@@ -26,11 +35,7 @@ impl FileOperationManager {
         let parents = HeldParents::new(place).map_err(|error| error.to_string())?;
         let folder = place.parent().unwrap_or(place);
         let failures = Failures::new(op, folder, Some(parents.directory()), Asked::All);
-        let change = if is_directory {
-            ProtectedChange::AddFolder { folder }
-        } else {
-            ProtectedChange::AddFile { folder }
-        };
+        let change = addition(folder, is_directory);
         if !failures.closed(change) {
             return Ok(false);
         }
@@ -89,7 +94,8 @@ impl FileOperationManager {
             place.ok_or_else(|| "Nothing was extracted".to_string())
         });
         if brought.is_err() {
-            Self::take_back(op, folder);
+            let is_directory = item.symlink_metadata().is_ok_and(|item| item.is_dir());
+            Self::take_back(op, addition(folder, is_directory));
         }
         let mut locked = op.lock().unwrap();
         locked.left_out_of_views();
@@ -97,8 +103,9 @@ impl FileOperationManager {
         brought
     }
 
-    /// Removes what was brought into `folder` before a stop, each item still as it was made.
-    fn take_back(op: &Arc<Mutex<FileOperation>>, folder: &Path) {
+    /// Removes what was brought before a stop, each item still as it was made, with the
+    /// administrator agreed to for `change`.
+    fn take_back(op: &Arc<Mutex<FileOperation>>, change: ProtectedChange<'_>) {
         let (mut effects, agreement) = {
             let locked = op.lock().unwrap();
             let effects = locked.effects();
@@ -113,7 +120,6 @@ impl FileOperationManager {
         else {
             return;
         };
-        let change = ProtectedChange::AddFile { folder };
         let removed = match agreement.side_for(change) {
             None => Err(AdministratorError::Lost("No longer there".into())),
             Some(side) => Undo::plan(TransactionType::Copy, &effects)

@@ -150,6 +150,73 @@ fn an_extraction_stopped_midway_leaves_nothing() {
     }
 }
 
+/// The user may add one kind of item to the closed folder, not the other.
+struct Refuses {
+    folders: bool,
+    system: Arc<System>,
+}
+
+impl Authority for Refuses {
+    fn reach(&self, change: ProtectedChange<'_>) -> bool {
+        let own = |folder: &Path| folder.ends_with("closed");
+        let allowed = match change {
+            ProtectedChange::AddFile { folder } => own(folder) && self.folders,
+            ProtectedChange::AddFolder { folder } => own(folder) && !self.folders,
+            _ => false,
+        };
+        !allowed && self.system.reach(change)
+    }
+
+    fn ask(
+        &self,
+        folder: &Path,
+        owner: Option<u64>,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Arc<dyn crate::platform::Administrator>, AdministratorError> {
+        self.system.ask(folder, owner, cancel)
+    }
+}
+
+#[test]
+fn a_stop_takes_back_where_only_one_kind_is_refused() {
+    for (name, folders) in [("album", true), ("report.txt", false)] {
+        let files = album();
+        fs::write(files.mine("report.txt"), "report").unwrap();
+        let system = System::new(&files.closed, []);
+        let place = files.there(name);
+        let archive = vec![files.closed.root.path().join(ARCHIVE)];
+        let mut operation = files.operation(FileOpType::Extract, archive, place.clone(), &system);
+        operation.agreement = Arc::new(Agreement::under(Arc::new(Refuses {
+            folders,
+            system: system.clone(),
+        })));
+        // Cancelled as the last copy is made.
+        let cancel = operation.cancel_flag.clone();
+        let side = Side::new(&files.closed).with(move |path| {
+            if path.ends_with("second") || path.ends_with("report.txt") {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            None
+        });
+        system.answers.lock().unwrap().push_back(Ok(Arc::new(side)));
+        let operation = Arc::new(Mutex::new(operation.asking_about_failures()));
+        let work = || {
+            FileOperationManager::extracts_aside(&operation, &place, folders)?;
+            let (item, folder) = (files.mine(name), files.closed.folder());
+            FileOperationManager::bring_extracted(&operation, &item, &folder, Default::default())
+        };
+        let (brought, _) = answering(&operation, work, |item| {
+            item.administrator.then_some(AGREES)
+        });
+        brought.unwrap_err();
+        assert!(
+            files.closed.names().is_empty(),
+            "{:?}",
+            files.closed.names()
+        );
+    }
+}
+
 /// A file that cannot be brought is left out, named as its archive does.
 #[test]
 fn a_file_that_cannot_be_brought_is_left_out() {
