@@ -2197,8 +2197,8 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn activate(&self) {
-        // Oxyde: a drag holds the pointer and the keyboard, and a menu being closed takes its
-        // click with it, so no interaction is left to reference: the window activates once
+        // Oxyde: a drag holds the pointer and the keyboard, and a menu or a prompt being closed
+        // takes its press with it, so no interaction is left to reference: the window activates once
         // the keyboard comes back.
         let client = self.borrow().client.clone();
         if client.defer_activation(&self.0) {

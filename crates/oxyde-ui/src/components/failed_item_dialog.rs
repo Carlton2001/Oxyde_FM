@@ -176,7 +176,7 @@ pub(crate) fn render(
     let theme = *cx.theme();
     let i18n = cx.i18n();
     let item = &prompt.item;
-    let deletion = matches!(item.step, FailedStep::Deletion | FailedStep::Recycling);
+    let deletion = prompt.deletes();
     let (question, details) = match NotEnoughSpace::from_message(&item.cause) {
         _ if deletion => refused(item, theme, cx),
         Some(missing) => out_of_room(app, item, &missing, theme, cx),
@@ -199,8 +199,7 @@ pub(crate) fn render(
         _ => (Message::FailedItemTitle, ICON, ICON, Tone::Neutral),
     };
     let warning = (tone == Tone::Danger).then(|| i18n.text(Message::DeleteIrreversible));
-    // The rest is deleted already: only these items are kept.
-    let declined = deletion.then_some(FailureAnswer::Skip);
+    let declined = prompt.closed();
     // An answer goes to the question it was given to, even if another one shows since.
     let answers_with = {
         let (operation, number) = (prompt.operation.clone(), item.question);

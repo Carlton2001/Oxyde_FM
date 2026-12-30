@@ -90,6 +90,7 @@ fn case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames() {
                 new_folder_identity: None,
                 new_links: Vec::new(),
                 pasted_file: None,
+                left_links: Vec::new(),
                 undo_left: Vec::new(),
                 created_files: None,
                 created_dirs: None,

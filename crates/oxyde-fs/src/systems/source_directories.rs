@@ -3,6 +3,7 @@ use super::given_names::follow;
 use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use super::source_selection::FoundLink;
+use crate::models::error::SourceSelectionFailure;
 use crate::platform::{platform, FileIdentity};
 use std::{
     collections::{HashMap, HashSet},
@@ -15,6 +16,8 @@ use std::{
 type BeforeRemove<'a> = dyn FnMut(&Path, &mut dyn FnMut() -> io::Result<()>) -> io::Result<()> + 'a;
 type Refused<'a> =
     dyn FnMut(&Path, &Path, io::Error, &dyn Fn() -> io::Result<()>) -> io::Result<Settled> + 'a;
+
+type Removed<'a> = dyn FnMut(&Path, &Path, FileIdentity, &[FoundLink]) -> io::Result<()> + 'a;
 
 /// What became of a folder that could not be removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,19 +37,20 @@ struct Entry {
     identity: FileIdentity,
 }
 
-/// Removes a folder that holds nothing, or only `links`, which then leave with it.
-fn remove_folder(
+/// Removes a folder that holds nothing, or only `links`, which then leave with it. Returns
+/// those that did.
+pub(super) fn remove_folder(
     parent: &File,
     path: &Path,
     identity: FileIdentity,
     links: &[FoundLink],
-) -> io::Result<()> {
+) -> io::Result<Vec<FoundLink>> {
     let remove = || platform().remove_empty_operation_directory(parent, path, identity);
     let error = match remove() {
         Err(error) if error.kind() == io::ErrorKind::DirectoryNotEmpty && !links.is_empty() => {
             error
         }
-        result => return result,
+        result => return result.map(|()| Vec::new()),
     };
     let folder = platform().open_source_directory(parent, path)?;
     if platform().file_identity(&folder)? != identity {
@@ -62,25 +66,46 @@ fn remove_folder(
     if others {
         return Err(error);
     }
-    for (index, link) in links.iter().enumerate() {
+    let mut gone = Vec::new();
+    for link in links {
         match link.remove_from(&folder) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => {
-                put_back(&links[..index], &folder);
-                return Err(error);
+            Ok(()) => gone.push(link.clone()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(refused) => {
+                put_back(&gone, &folder);
+                // Another item has its name since.
+                return Err(match is_selection_failure(&refused) {
+                    true => error,
+                    false => refused,
+                });
             }
-            _ => {}
         }
     }
     // It would keep the folder from being removed.
     drop(folder);
-    remove().inspect_err(|_| match platform().open_source_directory(parent, path) {
-        Ok(folder) => put_back(links, &folder),
-        Err(error) => log::warn!("Links of {path:?} not put back: {error}"),
-    })
+    match remove() {
+        Ok(()) => {
+            gone.iter().for_each(FoundLink::left);
+            Ok(gone)
+        }
+        Err(error) => {
+            match platform().open_source_directory(parent, path) {
+                Ok(folder) => put_back(&gone, &folder),
+                Err(error) => log::warn!("Links of {path:?} not put back: {error}"),
+            }
+            Err(error)
+        }
+    }
 }
 
-/// The folder stays after all, and so do its links.
-fn put_back(links: &[FoundLink], folder: &File) {
+fn is_selection_failure(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<SourceSelectionFailure>())
+}
+
+/// The folder stays after all, or is there again, and so are its links.
+pub(super) fn put_back(links: &[FoundLink], folder: &File) {
     for link in links {
         if let Err(error) = link.put_back(folder) {
             log::warn!("Link {:?} not put back: {error}", link.path());
@@ -210,27 +235,27 @@ impl SourceDirectories {
             &HashSet::new(),
             checkpoint,
             &mut |_, _, error, _| Err(error),
-            removed,
+            &mut |source, destination, _| removed(source, destination),
         )
     }
 
     /// As `remove_empty`, leaving the folders `kept`, which still hold something. `refused` is
     /// told of one that cannot go, with its place in the destination, and can check that its
-    /// name still leads to it.
+    /// name still leads to it. `removed` is told of the links that left with a folder.
     pub fn remove_empty_but(
         mut self,
         kept: &HashSet<PathBuf>,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
         refused: &mut Refused<'_>,
-        removed: &mut dyn FnMut(&Path, &Path),
+        removed: &mut dyn FnMut(&Path, &Path, &[FoundLink]),
     ) -> io::Result<()> {
         self.remove_entries(
             &|folder| !kept.contains(folder),
             checkpoint,
             &mut |_, _| Ok(()),
             refused,
-            &mut |source, destination, _| {
-                removed(source, destination);
+            &mut |source, destination, _, links| {
+                removed(source, destination, links);
                 Ok(())
             },
         )
@@ -266,7 +291,7 @@ impl SourceDirectories {
             checkpoint,
             before_remove,
             &mut |_, _, error, _| Err(error),
-            removed,
+            &mut |source, destination, identity, _| removed(source, destination, identity),
         )
     }
     fn remove_entries(
@@ -275,7 +300,7 @@ impl SourceDirectories {
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
         before_remove: &mut BeforeRemove<'_>,
         refused: &mut Refused<'_>,
-        removed: &mut dyn FnMut(&Path, &Path, FileIdentity) -> io::Result<()>,
+        removed: &mut Removed<'_>,
     ) -> io::Result<()> {
         self.entries
             .sort_by_key(|entry| std::cmp::Reverse(entry.path.components().count()));
@@ -307,14 +332,16 @@ impl SourceDirectories {
             let links = self.links.remove(&entry.path).unwrap_or_default();
             // Dropped before the removal is confirmed: a server only removes what nobody holds.
             let mut directory = Some(entry.directory);
+            let mut gone = Vec::new();
             loop {
-                let gone = remove_folder(&entry.parent, &entry.path, entry.identity, &links)
-                    .and_then(|()| {
+                let outcome = remove_folder(&entry.parent, &entry.path, entry.identity, &links)
+                    .and_then(|links| {
+                        gone.extend(links);
                         directory = None;
                         platform().confirm_removal(&entry.parent, &entry.path, entry.identity)
                     });
-                match gone {
-                    Ok(()) => removed(&entry.path, &entry.destination, entry.identity)?,
+                match outcome {
+                    Ok(()) => removed(&entry.path, &entry.destination, entry.identity, &gone)?,
                     Err(error)
                         if matches!(
                             error.kind(),
@@ -340,7 +367,7 @@ impl SourceDirectories {
                             Settled::Again => continue,
                             Settled::Left => left.push(entry.path.clone()),
                             Settled::Removed => {
-                                removed(&entry.path, &entry.destination, entry.identity)?;
+                                removed(&entry.path, &entry.destination, entry.identity, &gone)?;
                             }
                         }
                     }
@@ -552,6 +579,33 @@ mod tests {
             let kept = |link: &PathBuf| link.symlink_metadata().is_ok();
             assert!(links.iter().all(|link| kept(link) == arrives));
         }
+    }
+
+    #[test]
+    fn only_the_links_that_left_with_their_folder_are_returned() {
+        use crate::systems::source_selection::SelectedEntry;
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("folder");
+        std::fs::create_dir(&folder).unwrap();
+        let links = ["first", "second"].map(|name| folder.join(name));
+        let found = links.each_ref().map(|link| {
+            junction(link, root.path());
+            let entry = SelectedEntry::select(link).unwrap();
+            entry.link().unwrap().clone().found()
+        });
+        std::fs::remove_dir(&links[0]).unwrap();
+        let parents = HeldParents::new(&folder).unwrap();
+        let parent = parents.directory();
+        let identity = {
+            let held = platform()
+                .track_operation_directory(parent, &folder)
+                .unwrap();
+            platform().file_identity(&held).unwrap()
+        };
+        let gone = remove_folder(parent, &folder, identity, &found).unwrap();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].path(), links[1]);
+        assert!(!folder.exists());
     }
 
     #[test]

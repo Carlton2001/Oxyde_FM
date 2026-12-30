@@ -127,6 +127,40 @@ fn a_new_link_keeps_its_date_and_the_attributes_that_hide_it() {
     assert_eq!(copied, plain);
 }
 
+/// Those of Windows are closed to listing, as some lead back to the folder that holds them.
+#[test]
+fn a_link_kept_for_old_programs_stays_closed_to_listing() {
+    let root = tempfile::tempdir().unwrap();
+    let parent = hold(root.path());
+    junction(&root.path().join("junction"), root.path());
+    let plain = read(&parent, &root.path().join("junction"));
+    let link = root.path().join("link");
+    let hidden = LinkTarget::new(plain.data().to_vec(), DIRECTORY | 0x2 | 0x4);
+    create(&parent, &link, &hidden, false).unwrap();
+    assert_eq!(read(&parent, &link).rights(), None);
+    let rights = |path: &Path| {
+        let mut icacls = std::process::Command::new("icacls");
+        let shown = icacls.arg(path).arg("/L").output().unwrap().stdout;
+        let shown = String::from_utf8_lossy(&shown).into_owned();
+        shown.replace(&path.to_string_lossy().into_owned(), "")
+    };
+    let open = rights(&link);
+    let mut icacls = std::process::Command::new("icacls");
+    icacls.arg(&link).args(["/deny", "*S-1-1-0:(RD)", "/L"]);
+    assert!(icacls.output().unwrap().status.success());
+    let closed = read(&parent, &link);
+    assert!(closed.rights().is_some());
+    let copy = root.path().join("copy");
+    create(&parent, &copy, &closed, false).unwrap();
+    assert_eq!(read(&parent, &copy).rights(), closed.rights());
+    assert_eq!(rights(&copy), rights(&link));
+    assert_ne!(rights(&copy), open);
+    let refused = fs::read_dir(&copy).unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::PermissionDenied);
+    // It does not keep Oxyde from removing it.
+    remove(&parent, &copy, &mut |_| Ok(())).unwrap();
+}
+
 #[test]
 fn a_link_takes_the_place_of_a_file_or_a_link_and_never_of_a_folder() {
     let root = tempfile::tempdir().unwrap();

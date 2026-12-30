@@ -88,6 +88,10 @@ fn a_large_copy_with_an_alternate_stream_and_readonly_is_verified() {
         b"[ZoneTransfer]\r\nZoneId=3\r\n",
     )
     .unwrap();
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_234_567_890);
+    let dated = fs::File::options().write(true).open(&source).unwrap();
+    dated.set_modified(old).unwrap();
+    drop(dated);
     let mut permissions = fs::metadata(&source).unwrap().permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&source, permissions.clone()).unwrap();
@@ -112,7 +116,10 @@ fn a_large_copy_with_an_alternate_stream_and_readonly_is_verified() {
         fs::read(root.path().join("destination:Zone.Identifier")).unwrap(),
         b"[ZoneTransfer]\r\nZoneId=3\r\n"
     );
-    assert!(fs::metadata(&destination).unwrap().permissions().readonly());
+    let written = fs::metadata(&destination).unwrap();
+    assert!(written.permissions().readonly());
+    // The stream, written after the content, leaves the date.
+    assert_eq!(written.modified().unwrap(), old);
     #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
     fs::set_permissions(&source, permissions.clone()).unwrap();

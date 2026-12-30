@@ -13,11 +13,11 @@ use windows::Win32::Security::{
     GetSecurityDescriptorGroup, GetSecurityDescriptorLength, GetSecurityDescriptorOwner,
     InitializeAcl, InitializeSecurityDescriptor, SetKernelObjectSecurity,
     SetSecurityDescriptorControl, SetSecurityDescriptorDacl, SetSecurityDescriptorGroup,
-    SetSecurityDescriptorOwner, ACE_HEADER, ACE_REVISION, ACL, DACL_SECURITY_INFORMATION,
-    GENERIC_MAPPING, GROUP_SECURITY_INFORMATION, INHERITED_ACE, OWNER_SECURITY_INFORMATION,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR, SEF_AVOID_OWNER_CHECK,
-    SEF_AVOID_PRIVILEGE_CHECK, SEF_DACL_AUTO_INHERIT, SE_DACL_AUTO_INHERITED,
-    SE_DACL_AUTO_INHERIT_REQ, SE_DACL_PROTECTED,
+    SetSecurityDescriptorOwner, ACCESS_DENIED_ACE, ACE_HEADER, ACE_REVISION, ACL,
+    DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GROUP_SECURITY_INFORMATION, INHERITED_ACE,
+    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR,
+    SEF_AVOID_OWNER_CHECK, SEF_AVOID_PRIVILEGE_CHECK, SEF_DACL_AUTO_INHERIT,
+    SE_DACL_AUTO_INHERITED, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_PROTECTED,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ALL_ACCESS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -25,6 +25,7 @@ use windows::Win32::Storage::FileSystem::{
     FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ,
     FILE_SHARE_WRITE, READ_CONTROL, WRITE_DAC,
 };
+use windows::Win32::System::SystemServices::ACCESS_DENIED_ACE_TYPE;
 
 const SHARED: u32 = FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0;
 /// None of them conflicts with a program using the item.
@@ -66,6 +67,67 @@ pub(super) fn inherit(item: File, parents: &HeldParents) -> io::Result<()> {
         }
     }
     failure.map_or(Ok(()), Err)
+}
+
+/// The access entries of its own that only keep `item` from being listed, as Windows gives the
+/// links it keeps for old programs; one after the other, None without any.
+pub(super) fn closing_entries(item: &File) -> io::Result<Option<std::sync::Arc<[u8]>>> {
+    let item = super::windows_no_reparse::reopen(item, READ_CONTROL.0, SHARED)?;
+    let rights = Descriptor::of(&item)?;
+    let Some(access) = rights.access()? else {
+        return Ok(None);
+    };
+    let mut closing = Vec::new();
+    for entry in Descriptor::entries(access)? {
+        // SAFETY: an entry that denies has its mask after its header.
+        let closes = unsafe {
+            u32::from((*entry.cast::<ACE_HEADER>()).AceType) == ACCESS_DENIED_ACE_TYPE
+                && (*entry.cast::<ACCESS_DENIED_ACE>()).Mask == FILE_LIST_DIRECTORY.0
+        };
+        if closes && !inherited(entry) {
+            closing.extend_from_slice(unsafe { entry_bytes(entry) });
+        }
+    }
+    Ok((!closing.is_empty()).then(|| closing.into()))
+}
+
+/// Puts `entries`, from `closing_entries`, before those of `item` alone.
+pub(super) fn add_entries(item: &File, entries: &[u8]) -> io::Result<()> {
+    let item = super::windows_no_reparse::reopen(item, RIGHTS, SHARED)?;
+    let current = Descriptor::of(&item)?;
+    let Some(access) = current.access()? else {
+        return Err(io::Error::other("Nothing restricts the access to the item"));
+    };
+    let revision = unsafe { ACE_REVISION((*access).AclRevision.into()) };
+    let size = usize::from(unsafe { (*access).AclSize }) + entries.len();
+    let mut both = vec![0u32; size.div_ceil(4)];
+    let list: *mut ACL = both.as_mut_ptr().cast();
+    let mut rights = SECURITY_DESCRIPTOR::default();
+    let rights = PSECURITY_DESCRIPTOR((&raw mut rights).cast());
+    // SAFETY: `both`, `entries` and `current` outlive the calls that point into them.
+    unsafe {
+        InitializeAcl(list, (both.len() * 4) as u32, revision)?;
+        let length = entries.len() as u32;
+        AddAce(list, revision, u32::MAX, entries.as_ptr().cast(), length)?;
+        for entry in Descriptor::entries(access)? {
+            let bytes = entry_bytes(entry);
+            AddAce(list, revision, u32::MAX, entry, bytes.len() as u32)?;
+        }
+        // SECURITY_DESCRIPTOR_REVISION.
+        InitializeSecurityDescriptor(rights, 1)?;
+        SetSecurityDescriptorDacl(rights, true, Some(list), false)?;
+        if current.control()? & SE_DACL_AUTO_INHERITED.0 != 0 {
+            let inherited = SE_DACL_AUTO_INHERIT_REQ | SE_DACL_AUTO_INHERITED;
+            SetSecurityDescriptorControl(rights, inherited, inherited)?;
+        }
+        // It sets the item alone: what a link leads to is never reached.
+        SetKernelObjectSecurity(
+            HANDLE(item.as_raw_handle()),
+            DACL_SECURITY_INFORMATION,
+            rights,
+        )?;
+    }
+    Ok(())
 }
 
 /// `take` for the item that `open` opens with the access asked, if it has to change.
@@ -241,9 +303,7 @@ impl Descriptor {
         unsafe { InitializeAcl(list, (own.len() * 4) as u32, revision) }?;
         for entry in Self::entries(access)? {
             let bytes = unsafe { entry_bytes(entry) };
-            let inherited =
-                unsafe { (*entry.cast::<ACE_HEADER>()).AceFlags } & INHERITED_ACE.0 as u8;
-            if inherited == 0 {
+            if !inherited(entry) {
                 unsafe { AddAce(list, revision, u32::MAX, entry, bytes.len() as u32) }?;
             }
         }
@@ -304,6 +364,12 @@ impl Drop for Made {
             let _ = unsafe { DestroyPrivateObjectSecurity(&self.0) };
         }
     }
+}
+
+/// Whether an entry of a valid access list comes from the folder.
+fn inherited(entry: *const c_void) -> bool {
+    let flags = unsafe { (*entry.cast::<ACE_HEADER>()).AceFlags };
+    flags & INHERITED_ACE.0 as u8 != 0
 }
 
 /// # Safety

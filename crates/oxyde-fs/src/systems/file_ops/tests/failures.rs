@@ -57,6 +57,23 @@ fn set_mode(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
 }
 
+/// A junction as Windows keeps for old programs.
+#[cfg(windows)]
+fn hidden_junction(link: &Path, leads: &Path) {
+    crate::platform::windows_reparse_tests::junction(link, leads);
+    oxyde_platform_windows::platform::platform()
+        .set_fixture_file_attributes(link, 0x2 | 0x4)
+        .unwrap();
+}
+
+/// Changes the rights of an item, a link itself.
+#[cfg(windows)]
+fn rights(path: &Path, change: &[&str]) {
+    let mut icacls = std::process::Command::new("icacls");
+    icacls.arg(path).args(change).arg("/L");
+    assert!(icacls.output().unwrap().status.success());
+}
+
 /// Root reads everything.
 fn reads_all() -> bool {
     #[cfg(unix)]

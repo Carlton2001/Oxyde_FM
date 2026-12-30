@@ -85,6 +85,7 @@ struct Plan {
     discard: Vec<(PathBuf, Proof)>,
     links: Vec<HistoryLink>,
     moved_links: Vec<HistoryLink>,
+    left_links: Vec<HistoryLink>,
     source_dirs: Vec<PathBuf>,
     remove_dirs: Vec<PathBuf>,
     source_attributes: super::history_directory_attributes::RecordedDirectories,
@@ -202,6 +203,7 @@ impl Plan {
             discard: verified_outputs(created, &hashes, details, &HashSet::new())?,
             links,
             moved_links: vec![],
+            left_links: vec![],
             remove_dirs: sorted_directories(created_dirs),
             source_attributes: Default::default(),
         })
@@ -405,6 +407,7 @@ impl Plan {
             discard,
             links,
             moved_links,
+            left_links: details.left_links.clone(),
             source_dirs,
             remove_dirs,
             source_attributes: super::history_directory_attributes::RecordedDirectories::sources(
@@ -941,6 +944,10 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
         for directory in plan.remove_dirs {
             journal.remove_dir(ops, &directory)?;
         }
+        // Nothing fails any more, and the folders are given their attributes last.
+        super::history_links::put_back(&plan.left_links, &mut |link| {
+            journal.directories.file_parents(link)
+        });
         let recreated: Vec<_> = journal
             .effects
             .iter()

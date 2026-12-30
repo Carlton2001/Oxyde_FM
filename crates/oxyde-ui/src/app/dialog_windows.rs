@@ -25,6 +25,7 @@ fn menu_position(
 mod menu_position_tests;
 
 mod fixed;
+mod keyboard;
 mod shown;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,6 +136,8 @@ pub(super) struct DialogWindow {
     shown: shown::Shown,
     simple_size: Option<Size<Pixels>>,
     restoring_simple_width: Option<Pixels>,
+    /// It has the keyboard, or had it as it closed.
+    active: bool,
     context_menus: Vec<super::ContextMenuInstance>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -298,6 +301,7 @@ impl OxydeApp {
             let request = kind.request(main.read(cx));
             let initial_focus = kind.initial_focus(main.read(cx), cx);
             let restore_focus = main.read(cx).focus_handle.clone();
+            let before = cx.active_window();
             let fixed_size = size(px(rem * kind.fixed_width()), px(rem * 10.0));
             let options = if kind.is_fixed() {
                 // The native lock owns placement; start centered to avoid a jump.
@@ -487,7 +491,8 @@ impl OxydeApp {
                         crate::components::backdrop::attach(dialog_id, owner_window.window_id());
                         subscriptions.push(cx.observe_window_activation(
                             window,
-                            move |_, window, cx| {
+                            move |view: &mut DialogWindow, window, cx| {
+                                view.active = window.is_window_active();
                                 crate::components::backdrop::dialog_activation(window);
                                 let _ = owner_window.update(cx, |_, window, _| window.refresh());
                             },
@@ -497,7 +502,8 @@ impl OxydeApp {
                     }
                     let cleanup = owner.clone();
                     let dialog_focus = initial_focus.clone();
-                    cx.on_release(move |_, cx| {
+                    cx.on_release(move |view, cx| {
+                        let gives_back = kind.locks_owner() && view.active;
                         if let Some(main) = cleanup.upgrade() {
                             main.update(cx, |app, cx| {
                                 app.dialog_windows_open.remove(&slot);
@@ -516,6 +522,9 @@ impl OxydeApp {
                                         window.focus(&restore_focus, cx);
                                     }
                                 });
+                                if gives_back {
+                                    keyboard::give_back(kind, owner_window.window_id(), before, cx);
+                                }
                             });
                         }
                     })
@@ -546,6 +555,7 @@ impl OxydeApp {
                         shown: Default::default(),
                         simple_size: None,
                         restoring_simple_width: None,
+                        active: false,
                         context_menus: Vec::new(),
                         focus,
                         _subscriptions: subscriptions,

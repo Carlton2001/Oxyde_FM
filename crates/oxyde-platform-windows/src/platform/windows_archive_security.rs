@@ -5,7 +5,8 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
-    GetVolumeInformationByHandleW, FILE_ATTRIBUTE_DIRECTORY, FILE_FLAG_BACKUP_SEMANTICS,
+    FileBasicInfo, GetVolumeInformationByHandleW, SetFileInformationByHandle,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
     FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
@@ -162,13 +163,45 @@ pub(super) fn write_provenance(path: &Path, data: &[u8]) -> io::Result<()> {
         log::info!("Internet mark dropped on a volume without alternate streams");
         return Ok(());
     }
-    let mut stream = OpenOptions::new()
+    let stream = OpenOptions::new()
         .write(true)
         .create(true)
-        .truncate(true)
+        // Emptied by `fill`, once the dates are kept.
+        .truncate(false)
         .open(provenance_path(path))?;
+    fill(stream, data)
+}
+
+/// Writes the mark in its open stream. The file keeps its dates, which writing to any of
+/// its streams moves: a member has the date its archive gives. The mark protects, the date
+/// informs: a volume that refuses to keep dates gets the mark all the same.
+fn fill(mut stream: File, data: &[u8]) -> io::Result<()> {
+    if let Err(error) = keep_dates(&stream) {
+        log::warn!("Date moved by the Internet mark: {error}");
+    }
+    stream.set_len(0)?;
     stream.write_all(data)?;
     stream.sync_all()
+}
+
+/// What is written through `file` from now on leaves the dates of its item alone.
+fn keep_dates(file: &File) -> io::Result<()> {
+    // Not a date: tells the file system to stop updating it for this handle.
+    const LEFT_ALONE: i64 = -1;
+    let dates = FILE_BASIC_INFO {
+        LastAccessTime: LEFT_ALONE,
+        LastWriteTime: LEFT_ALONE,
+        ..Default::default()
+    };
+    unsafe {
+        SetFileInformationByHandle(
+            HANDLE(file.as_raw_handle()),
+            FileBasicInfo,
+            std::ptr::from_ref(&dates).cast(),
+            size_of::<FILE_BASIC_INFO>() as u32,
+        )
+    }
+    .map_err(io::Error::from)
 }
 
 pub(super) fn write_output_provenance(
@@ -205,7 +238,7 @@ pub(super) fn write_output_provenance(
         log::info!("Internet mark dropped on a volume without alternate streams");
         return Ok(());
     }
-    let mut stream =
+    let stream =
         super::windows_no_reparse::open_provenance_stream(parent, leaf).map_err(|error| {
             io::Error::new(
                 error.kind(),
@@ -223,8 +256,7 @@ pub(super) fn write_output_provenance(
             "Archive provenance stream belongs to another object",
         ));
     }
-    stream.write_all(data)?;
-    stream.sync_all()
+    fill(stream, data)
 }
 
 pub(super) fn read_output_provenance(

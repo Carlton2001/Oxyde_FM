@@ -393,6 +393,37 @@ fn a_file_refused_even_so_leaves_the_others_go() {
     assert_eq!(files.mine_now(), ["b"]);
 }
 
+/// A junction of Windows whose name is taken stays in the folder that may not go: an
+/// administrator only removes an empty one.
+#[cfg(windows)]
+#[test]
+fn a_folder_kept_by_a_hidden_link_is_asked_about() {
+    let files = Files::new(&[]);
+    let made = files.mine("made");
+    for folder in [&made, &files.mine("folder")] {
+        fs::create_dir(folder).unwrap();
+        hidden_junction(&folder.join("My Music"), files.mine.path());
+    }
+    fs::write(made.join("b"), "b").unwrap();
+    rights(&made, &["/deny", "*S-1-1-0:(DE)"]);
+    files
+        .closed
+        .opened(|| fs::rename(&made, files.there("folder")).unwrap());
+    let link = files.there("folder/My Music");
+    let system = System::new(&files.closed, [Ok(Arc::new(Side::new(&files.closed)))]);
+    let mut operation = files.takes(&["folder"], &system);
+    let folder = files.there("folder").to_string_lossy().into_owned();
+    operation.resolutions = Some([(folder, ConflictAction::Replace)].into());
+    let run = run(operation, |item| match item.administrator {
+        true => Some(AGREES),
+        false => Some(FailureAnswer::Skip),
+    });
+    assert_eq!(run.left().names, ["folder"], "{:?}", run.names());
+    assert!(!run.asked.last().unwrap().administrator);
+    assert!(link.symlink_metadata().is_ok());
+    assert_eq!(fs::read(files.mine("folder/b")).unwrap(), b"b");
+}
+
 #[test]
 fn a_cancellation_in_a_batch_keeps_only_what_was_checked() {
     let names = ["a", "b", "c"];

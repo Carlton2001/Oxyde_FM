@@ -42,6 +42,44 @@ impl Files {
     }
 }
 
+/// A folder holding `b` and a junction of Windows that nobody may remove, moved where a folder
+/// of that name is, with a junction of that name too or not.
+#[cfg(windows)]
+#[test]
+fn a_hidden_link_that_may_not_leave_is_asked_about() {
+    for taken in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (folder, target) = (root.path().join("folder"), root.path().join("target"));
+        fs::create_dir(&folder).unwrap();
+        fs::create_dir_all(target.join("folder")).unwrap();
+        fs::write(folder.join("b"), "b").unwrap();
+        let links = [folder.join("My Music"), target.join("folder/My Music")];
+        for link in &links[..1 + usize::from(taken)] {
+            hidden_junction(link, root.path());
+        }
+        rights(&links[0], &["/deny", "*S-1-1-0:(DE)"]);
+        rights(&folder, &["/deny", "*S-1-1-0:(DC)"]);
+        let answers = HashMap::from([(
+            folder.to_string_lossy().into_owned(),
+            crate::models::ConflictAction::Replace,
+        )]);
+        let operation = FileOperation::new(
+            FileOpType::Move,
+            vec![folder.clone()],
+            Some(target.clone()),
+            Some(answers),
+        );
+        let run = run(operation, |_| Some(FailureAnswer::Skip));
+        rights(&links[0], &["/remove:d", "*S-1-1-0"]);
+        rights(&folder, &["/remove:d", "*S-1-1-0"]);
+        assert_eq!(run.asked.len(), 1);
+        assert_eq!(run.left().names, [r"folder\My Music"]);
+        assert!(links[0].symlink_metadata().is_ok());
+        assert_eq!(fs::read(target.join("folder/b")).unwrap(), b"b");
+        assert_eq!(links[1].symlink_metadata().is_ok(), taken);
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use super::*;

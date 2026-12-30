@@ -31,6 +31,8 @@ mod cache_crash_recovery;
 mod grouped_publication;
 #[path = "support/iso.rs"]
 mod iso;
+#[path = "support/member_dates.rs"]
+mod member_dates;
 #[path = "support/output_durability.rs"]
 mod output_durability;
 #[path = "support/provenance_mutation.rs"]
@@ -95,8 +97,9 @@ fn assert_no_cache_entries(base: &Path) {
 }
 fn zip(path: &Path, name: &str, bytes: &[u8], unsafe_tail: bool) {
     let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
-    zip.start_file(name, zip::write::SimpleFileOptions::default())
-        .unwrap();
+    let date = zip::DateTime::from_date_and_time(2009, 2, 13, 23, 31, 30).unwrap();
+    let options = zip::write::SimpleFileOptions::default().last_modified_time(date);
+    zip.start_file(name, options).unwrap();
     zip.write_all(bytes).unwrap();
     if unsafe_tail {
         zip.start_file("../outside", zip::write::SimpleFileOptions::default())
@@ -139,11 +142,11 @@ fn fixtures(root: &Path) -> Vec<(PathBuf, &'static str, &'static [u8])> {
     }
     let path = root.join("source.7z");
     let mut writer = sevenz_rust2::ArchiveWriter::create(&path).unwrap();
+    let mut entry = sevenz_rust2::ArchiveEntry::new_file("docs/école.txt");
+    entry.has_last_modified_date = true;
+    entry.last_modified_date = member_dates::of_seven_zip().try_into().unwrap();
     writer
-        .push_archive_entry(
-            sevenz_rust2::ArchiveEntry::new_file("docs/école.txt"),
-            Some(std::io::Cursor::new(b"safe")),
-        )
+        .push_archive_entry(entry, Some(std::io::Cursor::new(b"safe")))
         .unwrap();
     writer.finish().unwrap();
     fixtures.push((path, "docs/école.txt", b"safe"));

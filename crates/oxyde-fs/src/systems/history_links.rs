@@ -3,7 +3,7 @@
 use super::path_parents::HeldParents;
 use crate::models::{error::SourceSelectionFailure, transaction::HistoryLink};
 use crate::platform::platform;
-use std::io;
+use std::{io, path::Path};
 
 fn verify_source(link: &HistoryLink) -> io::Result<()> {
     let parents = HeldParents::new(&link.source)?;
@@ -59,6 +59,36 @@ pub(crate) fn redo(links: &[HistoryLink]) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Makes the links a move removed with their folder again, below folders the history holds.
+/// Nothing depends on them: one that cannot be is left without an identity, and told.
+pub(crate) fn put_back(
+    links: &[HistoryLink],
+    folder_of: &mut dyn FnMut(&Path) -> io::Result<HeldParents>,
+) {
+    for link in links {
+        link.identity.refresh(None);
+        let made = folder_of(&link.path).and_then(|parents| {
+            let path = parents.resolved_path(&link.path)?;
+            let folder = parents.directory();
+            let there = match platform().create_link(folder, &path, &link.target, false) {
+                // Still there, or made again by Windows.
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    let there = platform().track_source_item(folder, &path)?;
+                    match platform().source_link_target(&there, &there.metadata()?) {
+                        Some(Ok(target)) if target == link.target => there,
+                        _ => return Err(error),
+                    }
+                }
+                made => made?,
+            };
+            link.identity.refresh_from_file(&there)
+        });
+        if let Err(error) = made {
+            log::warn!("Link {} not put back: {error}", link.path.display());
+        }
+    }
 }
 
 fn remove_created(

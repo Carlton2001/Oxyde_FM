@@ -34,6 +34,16 @@ impl FailedItemPrompt {
             (_, false, false) => &self.cancel,
         }
     }
+
+    /// What closing the question answers: a deletion has already removed the rest, only these
+    /// items are kept. None cancels the operation.
+    pub(crate) fn closed(&self) -> Option<FailureAnswer> {
+        self.deletes().then_some(FailureAnswer::Skip)
+    }
+
+    pub(crate) fn deletes(&self) -> bool {
+        matches!(self.item.step, FailedStep::Deletion | FailedStep::Recycling)
+    }
 }
 
 impl OxydeApp {

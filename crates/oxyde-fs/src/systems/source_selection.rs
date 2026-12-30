@@ -1,8 +1,12 @@
 //! Capture sources before traversal and bind every child to its opened parent.
 use super::kept_handles::{HandleRoom, KeptFile};
+use super::link_moves::NotMoved;
 use super::path_parents::HeldParents;
 use crate::{
-    models::{error::SourceSelectionFailure, transaction::HistoryFileIdentity},
+    models::{
+        error::SourceSelectionFailure,
+        transaction::{HistoryFileIdentity, HistoryLink, HistoryLinkIdentity},
+    },
     platform::{platform, LinkTarget},
 };
 use std::{
@@ -119,11 +123,11 @@ pub(super) struct SelectedLink {
 }
 
 /// A link as it was found, without its folder: its own identity and what it leads to, captured
-/// without following it.
+/// without following it. Its clones and its record in the history follow it once made again.
 #[derive(Clone, Debug)]
 pub(super) struct FoundLink {
     path: PathBuf,
-    identity: HistoryFileIdentity,
+    identity: HistoryLinkIdentity,
     target: LinkTarget,
 }
 impl SelectedLink {
@@ -174,8 +178,13 @@ impl SelectedLink {
         Ok(current)
     }
     /// Move this same link into the held destination parent and return it.
-    pub fn move_to(&self, parent: &File, destination: &Path, replace: bool) -> io::Result<File> {
-        super::link_moves::move_link(
+    pub fn move_to(
+        &self,
+        parent: &File,
+        destination: &Path,
+        replace: bool,
+    ) -> Result<File, NotMoved> {
+        super::link_moves::try_move_link(
             &self.parent.file,
             self.path(),
             parent,
@@ -184,11 +193,11 @@ impl SelectedLink {
             replace,
             &mut |current| self.link.matches(current),
         )
-        .map_err(|error| match error.kind() {
-            io::ErrorKind::NotFound if !super::link_moves::source_kept(&error) => {
-                SourceSelectionFailure::changed(self.path())
+        .map_err(|refused| match refused.error.kind() {
+            io::ErrorKind::NotFound if !super::link_moves::source_kept(&refused.error) => {
+                SourceSelectionFailure::changed(self.path()).into()
             }
-            _ => error,
+            _ => refused,
         })
     }
 }
@@ -203,14 +212,37 @@ impl FoundLink {
     }
     /// Make it again in its held folder.
     pub fn put_back(&self, folder: &File) -> io::Result<()> {
-        platform()
-            .create_link(folder, &self.path, &self.target, false)
-            .map(|_| ())
+        self.identity.refresh(None);
+        let created = platform().create_link(folder, &self.path, &self.target, false)?;
+        self.identity.refresh_from_file(&created)
+    }
+    /// It left with its folder.
+    pub fn left(&self) {
+        self.identity.refresh(None);
+    }
+    /// As the history keeps one that is where it was, or is to be again.
+    pub fn record(&self) -> HistoryLink {
+        HistoryLink {
+            source: self.path.clone(),
+            path: self.path.clone(),
+            target: self.target.clone(),
+            identity: self.identity.clone(),
+        }
+    }
+    pub fn recorded(link: &HistoryLink) -> Self {
+        Self {
+            path: link.path.clone(),
+            identity: link.identity.clone(),
+            target: link.target.clone(),
+        }
     }
     fn matches(&self, current: &File) -> io::Result<()> {
         let metadata = current.metadata()?;
         let target = platform().source_link_target(current, &metadata);
-        match (self.identity.matches(current), target) {
+        let Some(identity) = self.identity.snapshot() else {
+            return Err(SourceSelectionFailure::unverified(&self.path));
+        };
+        match (identity.matches(current), target) {
             (Ok(true), Some(Ok(target))) if target == self.target => Ok(()),
             (Ok(_), Some(Ok(_)) | None) => Err(SourceSelectionFailure::changed(&self.path)),
             _ => Err(SourceSelectionFailure::unverified(&self.path)),
@@ -283,7 +315,7 @@ impl SelectedEntry {
                 parent: Arc::clone(&parent),
                 link: FoundLink {
                     path: path.clone(),
-                    identity: HistoryFileIdentity::from_file(&captured)
+                    identity: HistoryLinkIdentity::from_file(&captured)
                         .map_err(|_| SourceSelectionFailure::unverified(&path))?,
                     target: target?,
                 },

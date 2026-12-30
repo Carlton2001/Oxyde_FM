@@ -23,9 +23,29 @@ pub(crate) fn source_kept(error: &io::Error) -> bool {
         .is_some_and(|inner| inner.is::<SourceKept>())
 }
 
-/// Rename the link on one volume; across volumes, recreate it then remove the
-/// source. `verify` accepts only the expected source link, before and after. Fails with
-/// `SourceKept` when both stay.
+/// Why a link did not move.
+#[derive(Debug)]
+pub(crate) struct NotMoved {
+    pub error: io::Error,
+    /// The destination refused it. Otherwise its source did, or it is not known.
+    pub by_destination: bool,
+}
+impl From<io::Error> for NotMoved {
+    fn from(error: io::Error) -> Self {
+        Self {
+            error,
+            by_destination: false,
+        }
+    }
+}
+fn by_destination(error: io::Error) -> NotMoved {
+    NotMoved {
+        error,
+        by_destination: true,
+    }
+}
+
+/// `try_move_link`, for those who treat both sides alike.
 pub(crate) fn move_link(
     source_parent: &File,
     source: &Path,
@@ -35,6 +55,30 @@ pub(crate) fn move_link(
     replace: bool,
     verify: &mut dyn FnMut(&File) -> io::Result<()>,
 ) -> io::Result<File> {
+    try_move_link(
+        source_parent,
+        source,
+        destination_parent,
+        destination,
+        target,
+        replace,
+        verify,
+    )
+    .map_err(|refused| refused.error)
+}
+
+/// Rename the link on one volume; across volumes, recreate it then remove the
+/// source. `verify` accepts only the expected source link, before and after. Fails with
+/// `SourceKept` when both stay.
+pub(crate) fn try_move_link(
+    source_parent: &File,
+    source: &Path,
+    destination_parent: &File,
+    destination: &Path,
+    target: &LinkTarget,
+    replace: bool,
+    verify: &mut dyn FnMut(&File) -> io::Result<()>,
+) -> Result<File, NotMoved> {
     verify(&platform().track_source_item(source_parent, source)?)?;
     match platform().rename_link(
         source_parent,
@@ -56,15 +100,17 @@ pub(crate) fn move_link(
                     return Err(io::Error::new(
                         error.kind(),
                         format!("{error}; link left at {}: {restore}", destination.display()),
-                    ));
+                    )
+                    .into());
                 }
-                return Err(error);
+                return Err(error.into());
             }
             Ok(moved)
         }
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            let created =
-                platform().create_link(destination_parent, destination, target, replace)?;
+            let created = platform()
+                .create_link(destination_parent, destination, target, replace)
+                .map_err(by_destination)?;
             if let Err(error) = platform().remove_link(source_parent, source, verify) {
                 // Undo the new link unless it already replaced the destination.
                 let undone = if replace {
@@ -88,7 +134,7 @@ pub(crate) fn move_link(
                     )
                 };
                 return Err(match undone {
-                    Ok(()) => error,
+                    Ok(()) => error.into(),
                     Err(kept) => {
                         let detail = format!("copy kept at {}: {kept}", destination.display());
                         io::Error::new(
@@ -99,11 +145,20 @@ pub(crate) fn move_link(
                                 detail,
                             },
                         )
+                        .into()
                     }
                 });
             }
             Ok(created)
         }
-        Err(error) => Err(error),
+        // The source may be moved: the destination refused. Linux opens any item, but its
+        // links are all asked about, whichever side it was.
+        Err(error)
+            if error.kind() == io::ErrorKind::PermissionDenied
+                && platform().open_rename_item(source_parent, source).is_ok() =>
+        {
+            Err(by_destination(error))
+        }
+        Err(error) => Err(error.into()),
     }
 }

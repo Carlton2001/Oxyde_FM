@@ -58,8 +58,7 @@ pub(crate) enum RenameConsent {
 enum Done {
     Renamed,
     Created(super::new_item::Created),
-    /// What came back without all the rights its folder gives.
-    Replayed(Vec<PathBuf>),
+    Replayed(administered::Replayed),
     /// How many are back, then what stays in the bin and why.
     Restored(usize, Vec<(PathBuf, AdministratorError)>),
     Linked(Linked),
@@ -419,11 +418,18 @@ impl OxydeApp {
                     Replay::Undo => Message::ToastUndo,
                     Replay::Redo => Message::ToastRedo,
                 };
-                match done {
-                    Done::Replayed(rights) if !rights.is_empty() => {
-                        self.tell_rights_left(&rights, cx)
-                    }
-                    _ => self.toast(ToastKind::Success, message, String::new(), 0, cx),
+                let left = match done {
+                    Done::Replayed(left) => left,
+                    _ => administered::Replayed::default(),
+                };
+                if !left.rights_left.is_empty() {
+                    self.tell_rights_left(&left.rights_left, cx);
+                }
+                if !left.links_left.is_empty() {
+                    self.tell_links_left(&left.links_left, cx);
+                }
+                if left.rights_left.is_empty() && left.links_left.is_empty() {
+                    self.toast(ToastKind::Success, message, String::new(), 0, cx);
                 }
                 self.refresh_all_tabs(cx);
             }

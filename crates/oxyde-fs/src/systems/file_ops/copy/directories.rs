@@ -9,6 +9,7 @@ use crate::platform::{AdministratorError, DirectoryAttributes, ProtectedChange};
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::given_names::{follow, GivenNames};
 use crate::systems::source_directories::{Settled, SourceDirectories};
+use crate::systems::source_selection::FoundLink;
 use std::{
     collections::{HashMap, HashSet},
     io,
@@ -121,15 +122,16 @@ impl FileOperationManager {
         mut source_directories: SourceDirectories,
         failures: &Failures,
     ) -> Result<(), String> {
-        let (cancel, kept) = {
+        let (cancel, kept, links) = {
             let operation = op.lock().unwrap();
             let left = operation.left_out.files.iter();
             let kept: HashSet<PathBuf> = left
                 .flat_map(|(source, _)| source.ancestors())
                 .map(Path::to_path_buf)
                 .collect();
-            source_directories.leave_with(operation.left_out.links.clone());
-            (operation.cancel_flag.clone(), kept)
+            let links = operation.left_out.links.clone();
+            source_directories.leave_with(links.clone());
+            (operation.cancel_flag.clone(), kept, links)
         };
         source_directories
             .remove_empty_but(
@@ -158,7 +160,15 @@ impl FileOperationManager {
                         Some(Err(AdministratorError::Failed(left)))
                             if left.kind() == io::ErrorKind::DirectoryNotEmpty =>
                         {
-                            return Ok(Settled::Left);
+                            // Their own refusal is told: they were to leave with it.
+                            let mut links = links.iter().map(FoundLink::path);
+                            if !links.any(|link| {
+                                link.parent() == Some(directory) && link.symlink_metadata().is_ok()
+                            }) {
+                                return Ok(Settled::Left);
+                            }
+                            administered = Some(());
+                            error
                         }
                         Some(Err(error)) => {
                             let error = failures.agreement().refusal(error);
@@ -194,8 +204,11 @@ impl FileOperationManager {
                         Err(message) => Err(io::Error::other(message)),
                     }
                 },
-                &mut |directory, destination| {
+                &mut |directory, destination, links| {
                     let mut journal = op.lock().unwrap();
+                    journal
+                        .left_links
+                        .extend(links.iter().map(FoundLink::record));
                     journal.item_directory_removed(directory);
                     journal
                         .moved_dirs

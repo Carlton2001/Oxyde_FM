@@ -19,7 +19,9 @@ pub(in crate::app) struct Question {
 #[derive(Default)]
 pub(super) struct Shown {
     question: Option<Question>,
-    /// When it opened by itself, or the last key it ignored since.
+    /// As last drawn: whether it opened by itself.
+    by_itself: bool,
+    /// When it opened by itself or was given the keyboard, or the last key it ignored since.
     ignoring_since: Option<Instant>,
 }
 
@@ -48,12 +50,18 @@ impl DialogKind {
 }
 
 impl OxydeApp {
-    /// The window showing `question` was closed: its operation stops. Another question may
-    /// have come first since, and this one may have ended.
+    /// The window showing `question` was closed: its operation stops, or goes on as its close
+    /// button says. Another question may have come first since, and this one may have ended.
     pub(in crate::app) fn cancel_question(&mut self, question: &Question, cx: &mut Context<Self>) {
         let Question { operation, number } = question;
         if !operation.is_empty() {
-            self.answer_failed_item(operation, *number, None, cx);
+            let asked = self
+                .failed_items
+                .iter()
+                .find(|prompt| prompt.operation == *operation && prompt.item.question == *number);
+            if let Some(answer) = asked.map(|prompt| prompt.closed()) {
+                self.answer_failed_item(operation, *number, answer, cx);
+            }
             return;
         }
         let first = self.pending_file_operations.front();
@@ -71,9 +79,16 @@ impl Shown {
         if self.question != question {
             self.question = question;
             self.ignoring_since = by_itself.then_some(now);
-        } else if !by_itself {
+        } else if self.by_itself && !by_itself {
+            // The user has just brought it back.
             self.ignoring_since = None;
         }
+        self.by_itself = by_itself;
+    }
+
+    /// It is given a keyboard it did not have: as if it opened by itself.
+    pub(super) fn takes_keyboard(&mut self, now: Instant) {
+        self.ignoring_since = Some(now);
     }
 
     pub(super) fn question(&self) -> Option<&Question> {

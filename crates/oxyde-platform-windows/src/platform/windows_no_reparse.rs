@@ -355,9 +355,9 @@ pub(super) fn open_provenance_stream(parent: &File, leaf: &OsStr) -> io::Result<
         Some(false),
         windows::Win32::Foundation::GENERIC_READ.0 | windows::Win32::Foundation::GENERIC_WRITE.0,
         7,
-        5,
+        3,
         true,
-    ) // all sharing; FILE_OVERWRITE_IF, confined to this stream.
+    ) // all sharing; FILE_OPEN_IF: overwriting here would already move the file's date.
 }
 pub(super) fn read_provenance_stream(parent: &File, leaf: &OsStr) -> io::Result<File> {
     let mut name = leaf_name(leaf)?;

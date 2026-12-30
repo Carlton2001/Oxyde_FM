@@ -10,7 +10,7 @@ Ctrl+Z undoes the last recorded operation; Ctrl+Y or Ctrl+Shift+Z redoes it. The
 | --- | --- | --- |
 | Copy | `systems/file_ops/execution.rs` (`oxyde-fs`) | Removes what the copy created, each file checked against its [proof](#proof-of-a-copy) and identity |
 | Copy out of an archive into a folder | same | As a copy, then the entry goes with no Redo: its sources were a temporary view |
-| Move | same | Moves items back, folders and links included |
+| Move | same | Moves items back, folders and links included, and makes again the [junctions](links.md#windows) that left with their folder |
 | Move to the trash | same, and `history_delete.rs` on Windows | [Restores](trash.md#restoring) the items |
 | Rename | `app/rename.rs`, `commands::io::record_captured_rename` | Restores the old name, checked against the identity captured on its handle |
 | [Batch rename](batch-rename.md) | `app/batch_rename/publish.rs` | Restores every name in reverse order, one entry per batch |

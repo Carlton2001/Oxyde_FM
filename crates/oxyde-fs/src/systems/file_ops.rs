@@ -175,6 +175,7 @@ pub struct FileOperation {
     )>,
     created_links: Vec<crate::models::transaction::HistoryLink>,
     moved_links: Vec<crate::models::transaction::HistoryLink>,
+    left_links: Vec<crate::models::transaction::HistoryLink>,
     directory_attributes: Vec<(PathBuf, crate::platform::DirectoryAttributes)>,
     renamed_dirs: Vec<crate::models::transaction::HistoryRenamedDirectory>,
     // Internal execution state.
@@ -296,6 +297,7 @@ impl FileOperation {
             copied_directory_identities: Vec::new(),
             created_links: Vec::new(),
             moved_links: Vec::new(),
+            left_links: Vec::new(),
             directory_attributes: Vec::new(),
             renamed_dirs: Vec::new(),
             cancel_flag: self.cancel_flag.clone(),
@@ -401,6 +403,7 @@ impl FileOperation {
             copied_directory_identities: Vec::new(),
             created_links: Vec::new(),
             moved_links: Vec::new(),
+            left_links: Vec::new(),
             directory_attributes: Vec::new(),
             renamed_dirs: Vec::new(),
             cancel_flag: Arc::new(AtomicBool::new(false)),

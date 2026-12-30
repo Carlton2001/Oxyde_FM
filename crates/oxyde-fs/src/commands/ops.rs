@@ -342,6 +342,8 @@ pub struct UndoReport {
     pub left_in_trash: Vec<PathBuf>,
     /// Back without all the rights their folder gives.
     pub rights_left: Vec<PathBuf>,
+    /// The links Windows keeps for old programs that could not be made again.
+    pub links_left: Vec<PathBuf>,
 }
 
 pub async fn undo_last_action(
@@ -365,9 +367,11 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             retained,
             left_in_trash,
             rights_left,
+            links_left: Vec::new(),
         });
     };
     let mut transaction = Some(operation.transaction().clone());
+    let mut links_left = Vec::new();
 
     if let Some(ref mut tx) = transaction {
         info!("Undoing transaction: {:?}", tx.op_type);
@@ -400,6 +404,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
             }
             TransactionType::Move => {
                 retained = crate::systems::history_file_undo::undo(&mut tx.details)?;
+                links_left = tx.details.links_left();
             }
             TransactionType::Delete => {
                 #[cfg(target_os = "windows")]
@@ -467,6 +472,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
         retained,
         left_in_trash,
         rights_left,
+        links_left,
     })
 }
 

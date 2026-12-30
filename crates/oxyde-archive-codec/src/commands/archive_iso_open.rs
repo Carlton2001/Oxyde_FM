@@ -1,6 +1,7 @@
 //! Bounded ISO indexing shared by navigation, search and extraction.
 use crate::models::{file_entry::FileEntry, CommandError};
-use oxyde_archive_protocol::utils::archive_io_protocol::Special;
+use chrono::{FixedOffset, TimeZone};
+use oxyde_archive_protocol::utils::archive_io_protocol::{Special, Timestamp};
 use oxyde_archive_protocol::utils::archive_limits::{ArchiveBudget, ArchiveLimits, BudgetReader};
 use oxyde_archive_protocol::utils::archive_links::{self, target_text};
 use oxyde_archive_protocol::utils::archive_security::relative_archive_path;
@@ -56,6 +57,7 @@ struct Extent {
 struct Record {
     raw_name: Vec<u8>,
     extent: Extent,
+    modified: Option<Timestamp>,
     directory: bool,
     final_extent: bool,
     /// After the identifier and its padding: Rock Ridge's entries.
@@ -65,6 +67,7 @@ struct Record {
 struct Entry {
     path: PathBuf,
     directory: bool,
+    modified: Option<Timestamp>,
     extents: Vec<Extent>,
     /// A link and its target, or a device.
     special: Option<(Special, Vec<u8>)>,
@@ -110,6 +113,11 @@ impl Entry {
             path: archive.join(&self.path).to_string_lossy().into_owned(),
             is_dir: self.directory,
             size: self.size()?,
+            modified: self
+                .modified
+                .and_then(|time| u64::try_from(time.seconds).ok())
+                .map(|seconds| seconds * 1000)
+                .unwrap_or_default(),
             archive_member: self
                 .special
                 .as_ref()
@@ -125,6 +133,21 @@ fn both_u32(bytes: &[u8]) -> io::Result<u32> {
         return Err(invalid("Inconsistent ISO extent metadata"));
     }
     Ok(little)
+}
+
+/// The date of a record: years since 1900, then the local time and how many quarters of an
+/// hour it is ahead of UTC. None when it holds no valid one.
+fn recorded(date: &[u8]) -> Option<Timestamp> {
+    let [year, month, day, hour, minute, second] =
+        std::array::from_fn(|index| u32::from(date[index]));
+    let ahead = FixedOffset::east_opt(i32::from(date[6] as i8) * 15 * 60)?;
+    let time = ahead
+        .with_ymd_and_hms(1900 + year as i32, month, day, hour, minute, second)
+        .single()?;
+    Some(Timestamp {
+        seconds: time.timestamp(),
+        nanos: 0,
+    })
 }
 
 fn record(bytes: &[u8], block_size: u64) -> io::Result<Record> {
@@ -151,6 +174,7 @@ fn record(bytes: &[u8], block_size: u64) -> io::Result<Record> {
     Ok(Record {
         raw_name: bytes[33..33 + name_length].to_vec(),
         extent: Extent { offset, length },
+        modified: recorded(&bytes[18..25]),
         directory: bytes[25] & 2 != 0,
         final_extent: bytes[25] & 128 == 0,
         system_use: bytes.get(system_use..).unwrap_or_default().to_vec(),
@@ -438,6 +462,7 @@ fn index<R: Read + Seek>(image: &mut Image<'_, R>) -> Result<Vec<Entry>, Command
                 entries.push(Entry {
                     path,
                     directory: entry.directory,
+                    modified: entry.modified,
                     extents: if entry.directory {
                         Vec::new()
                     } else {
@@ -601,7 +626,7 @@ fn iso_meta(
             .replace('\\', "/"),
         directory: entry.directory,
         size: entry.size()?,
-        modified: None,
+        modified: entry.modified,
         created: None,
         accessed: None,
         special: entry.special.as_ref().map(|(kind, _)| *kind),
@@ -657,3 +682,7 @@ pub(super) fn safe_iso_component(name: &str) -> Result<&str, CommandError> {
     }
     Ok(name)
 }
+
+#[cfg(test)]
+#[path = "archive_iso_open/tests/dates.rs"]
+mod dates_tests;

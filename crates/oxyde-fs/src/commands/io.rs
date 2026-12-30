@@ -299,6 +299,7 @@ pub fn record_captured_rename(
             new_folder_identity: None,
             new_links: Vec::new(),
             pasted_file: None,
+            left_links: Vec::new(),
             undo_left: Vec::new(),
         },
     ));

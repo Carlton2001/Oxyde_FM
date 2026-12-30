@@ -1379,6 +1379,7 @@ redo-move-incomplete = The move stopped and some items could not return to their
 undo-recovery-incomplete = Undo stopped and some items could not return to their original locations. Files or folders have been kept for recovery. Check these locations before retrying: { $detail }.
 undo-staged-output-retained = Operation undone, but some copies could not be removed (another program may be using them). Delete them yourself: { $detail }
 undo-left-in-trash = Operation undone, but some items stay in the { -trash }: nothing proves the items found there are the ones deleted. Restore them yourself from the { -trash }: { $detail }
+undo-links-left = Move undone: all the files are back. Only hidden shortcuts that Windows keeps for old programs could not be made again: { $detail }
 restore-rights-left = Restored, but the access rights given by the folder could not be put back everywhere: other accounts may lack access, or programs may be able to write there. Check the rights of: { $detail }
 preview-unavailable = This preview could not be loaded. Try opening the file directly.
 preview-image-limit = This image exceeds the preview limits. The file remains accessible.

@@ -74,6 +74,8 @@ pub(crate) struct Undo {
     copies: Vec<Written>,
     moved_links: Vec<HistoryLink>,
     created_links: Vec<HistoryLink>,
+    /// Those of Windows, put back with their folders.
+    left_links: Vec<HistoryLink>,
     source_folders: Vec<(PathBuf, HistoryDirectoryIdentity)>,
     created_folders: Vec<(PathBuf, HistoryDirectoryIdentity)>,
 }
@@ -187,6 +189,7 @@ impl Undo {
             copies,
             moved_links,
             created_links,
+            left_links: details.left_links.clone(),
             source_folders,
             created_folders: proved(sorted_directories(created_dirs), &proofs)?,
         })
@@ -274,6 +277,8 @@ impl Undo {
         for (folder, proof) in &self.created_folders {
             work.remove_folder(folder, proof)?;
         }
+        // Only the user removes some, and only in folders of the user.
+        super::history_links::put_back(&self.left_links, &mut HeldParents::new);
         work.dress(&self.source_folders, details);
         Ok(())
     }

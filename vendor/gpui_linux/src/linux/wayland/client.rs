@@ -416,7 +416,8 @@ pub(crate) struct WaylandClientState {
     /// Oxyde: drags of files to be written, dropped on other applications, until those
     /// are done with them.
     dropped_drags: Vec<ExternalDrag>,
-    /// Oxyde: the window to activate once the keyboard comes back after a drag.
+    /// Oxyde: the window to activate once the keyboard comes back, after a drag or from a
+    /// menu or a window that closes.
     pending_activation: Option<WaylandWindowStatePtr>,
     /// Oxyde: a release of this client's drag over its windows copies, keys aside.
     drag_prefers_copy: bool,
@@ -756,7 +757,8 @@ impl WaylandClientStatePtr {
     /// Oxyde: during a drag of this client's, Mutter takes the keyboard and the pointer,
     /// so a token references no interaction and only marks the window as demanding
     /// attention. The same goes for a click in a menu, whose surface is destroyed before
-    /// the token is used. `window` then activates at the keyboard's return, with its entry.
+    /// the token is used, and for a prompt that closed with the keyboard. `window` then
+    /// activates at the keyboard's return, with its entry.
     pub fn defer_activation(&self, window: &WaylandWindowStatePtr) -> bool {
         let Some(client) = self.0.upgrade() else {
             return false;
@@ -766,7 +768,10 @@ impl WaylandClientStatePtr {
             Some(focused) => popup_owner(focused).is_some(),
             None => state.keyboard_return_window.is_some(),
         };
-        if state.external_drag.is_none() && !in_popup {
+        let closing = state
+            .serial_tracker
+            .keyboard_surface_closed(Instant::now());
+        if state.external_drag.is_none() && !in_popup && !closing {
             return false;
         }
         state.pending_activation = Some(window.clone());
@@ -1008,6 +1013,7 @@ impl WaylandClientStatePtr {
             } else {
                 // Oxyde: the keyboard returns to the popup's window, at its Enter.
                 state.keyboard_return_window = popup_owner(&closed_window);
+                state.serial_tracker.close_keyboard_surface(Instant::now());
             }
         }
         if state
@@ -2390,8 +2396,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandClientStatePtr {
                     .collect();
                 state.serial_tracker.keep_keys(&down);
                 state.keyboard_focused_window = get_window(&mut state, &surface.id());
-                // Oxyde: the keyboard is back after a drag or a menu: the window it asked for
-                // activates. The Enter of a menu's parent, closing too, is not yet that.
+                // Oxyde: the keyboard is back after a drag, a menu or a closed prompt: the window
+                // it asked for activates. The Enter of a menu's parent, closing too, is not yet that.
                 if state
                     .keyboard_focused_window
                     .as_ref()

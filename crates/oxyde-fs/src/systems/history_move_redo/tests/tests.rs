@@ -33,6 +33,7 @@ fn details(source: &Path, destination: &Path) -> TransactionDetails {
         new_folder_identity: None,
         new_links: Vec::new(),
         pasted_file: None,
+        left_links: Vec::new(),
         undo_left: Vec::new(),
         moved_file_identities: Some(vec![(
             destination.to_string_lossy().into_owned(),
@@ -113,6 +114,65 @@ fn redo_move_rechecks_identity_after_plan_before_publication() {
     assert!(!destination.exists());
 }
 
+/// Those Windows keeps for old programs, which Undo made again.
+#[test]
+fn redo_move_rollback_gives_back_the_links_that_left_with_their_folder() {
+    use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
+    use crate::platform::LinkTarget;
+    use crate::systems::path_parents::HeldParents;
+    let root = tempfile::tempdir().unwrap();
+    let outer = root.path().join("outer");
+    let inner = outer.join("inner");
+    fs::create_dir_all(&inner).unwrap();
+    fs::write(inner.join("file"), b"moving file").unwrap();
+    let link = inner.join("My Music");
+    junction(&link, root.path());
+    let read = || {
+        let parents = HeldParents::new(&link).unwrap();
+        let file = platform().track_source_item(parents.directory(), &link);
+        let file = file.unwrap();
+        let target = platform().source_link_target(&file, &file.metadata().unwrap());
+        (file, target.unwrap().unwrap())
+    };
+    let (file, target) = read();
+    let target = LinkTarget::new(target.data().to_vec(), target.attributes());
+    let destination = root.path().join("moved");
+    let mut tx = details(&inner.join("file"), &destination.join("inner/file"));
+    let text = |path: &Path| path.to_string_lossy().into_owned();
+    tx.created_dirs = Some(vec![text(&destination), text(&destination.join("inner"))]);
+    tx.moved_dirs = Some(vec![
+        (text(&inner), text(&destination.join("inner"))),
+        (text(&outer), text(&destination)),
+    ]);
+    tx.left_links = vec![HistoryLink {
+        source: link.clone(),
+        path: link.clone(),
+        target: target.clone(),
+        identity: HistoryLinkIdentity::from_file(&file).unwrap(),
+    }];
+    drop(file);
+    directory_proofs(&mut tx);
+    let error = redo_with(
+        &tx,
+        &mut Hook(|phase, path: &Path| match phase {
+            Phase::Remove if path == outer => {
+                assert!(!inner.exists());
+                Err(io::Error::other("stopped"))
+            }
+            _ => Ok(()),
+        }),
+    )
+    .unwrap_err();
+    assert_eq!(error.to_string(), "stopped");
+    assert_eq!(read().1, target);
+    assert_eq!(fs::read(inner.join("file")).unwrap(), b"moving file");
+    assert!(!destination.exists());
+    // It is still the one to remove.
+    redo_with(&tx, &mut Native).unwrap();
+    assert!(!outer.exists());
+    assert_eq!(tx.links_left(), [link]);
+}
+
 #[test]
 fn redo_move_cleanup_preserves_a_substituted_empty_directory() {
     let root = tempfile::tempdir().unwrap();
@@ -122,6 +182,7 @@ fn redo_move_cleanup_preserves_a_substituted_empty_directory() {
     let mut journal = Journal {
         directory_identities: HashMap::new(),
         directories,
+        links: HashMap::new(),
         effects: vec![],
         finished: false,
     };
@@ -376,6 +437,7 @@ fn redo_move_recreates_nested_directories_below_a_canonical_root() {
     let mut journal = Journal {
         directory_identities: HashMap::new(),
         directories,
+        links: HashMap::new(),
         effects: vec![],
         finished: false,
     };

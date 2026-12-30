@@ -1,5 +1,6 @@
 //! Move Redo directory effects remain bound through success, rollback and unwinding.
 use super::history_directories::{Directories, Removal};
+use super::source_selection::FoundLink;
 use crate::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
 use crate::models::{content::CopiedContent, CommandError, TransactionDetails};
 use crate::platform::platform;
@@ -73,6 +74,8 @@ enum Effect {
         path: PathBuf,
         permissions: fs::Permissions,
         hidden: bool,
+        /// Those that left with it.
+        links: Vec<FoundLink>,
     },
     /// The link moved again from `source` to `path`.
     MovedLink(crate::models::transaction::HistoryLink),
@@ -116,6 +119,8 @@ fn move_journal_link(
 struct Journal {
     directory_identities: HashMap<PathBuf, crate::models::transaction::HistoryDirectoryIdentity>,
     directories: Directories,
+    /// What Undo made again in each folder.
+    links: HashMap<PathBuf, Vec<FoundLink>>,
     effects: Vec<Effect>,
     finished: bool,
 }
@@ -184,14 +189,20 @@ impl Journal {
         if let Some(expected) = self.directory_identities.get(path) {
             self.directories.verify_history_identity(path, expected)?;
         }
-        if let (Some(metadata), Removal::Deleted) = (metadata, self.directories.remove(path)?) {
+        let links = self.links.get(path).map(Vec::as_slice).unwrap_or_default();
+        let mut gone = Vec::new();
+        let removal = self.directories.remove_with(path, links, &mut gone);
+        // Told even when the removal is not confirmed.
+        let deleted = matches!(removal, Ok(Removal::Deleted)) || !gone.is_empty();
+        if let Some(metadata) = metadata.filter(|_| deleted) {
             self.effects.push(Effect::Removed {
                 path: path.to_path_buf(),
                 permissions: metadata.permissions(),
                 hidden: platform().file_attributes(&metadata, "").0,
+                links: gone,
             });
         }
-        Ok(())
+        removal.map(drop)
     }
     fn rollback(&mut self) -> Vec<String> {
         let mut errors = Vec::new();
@@ -244,6 +255,7 @@ impl Journal {
                     path,
                     permissions,
                     hidden,
+                    links,
                 } => {
                     let result = (|| {
                         if blocked_parents
@@ -258,6 +270,7 @@ impl Journal {
                         if let Some(expected) = self.directory_identities.get(&path) {
                             expected.refresh_from_file(directory)?;
                         }
+                        super::source_directories::put_back(&links, directory);
                         platform().restore_journal_directory(directory, &path, permissions, hidden)
                     })();
                     if result.is_err() {
@@ -476,9 +489,22 @@ fn redo_with(
     }
     let directories = Directories::prepare(&paths, &removed)?;
     let attributes = super::history_directory_attributes::RecordedDirectories::created(details);
+    let mut left_links: HashMap<PathBuf, Vec<FoundLink>> = HashMap::new();
+    for link in &details.left_links {
+        // One that Undo could not make again is not Oxyde's to remove.
+        let folder = link
+            .path
+            .parent()
+            .filter(|_| link.identity.snapshot().is_some());
+        if let Some(folder) = folder {
+            let links = left_links.entry(folder.to_path_buf()).or_default();
+            links.push(FoundLink::recorded(link));
+        }
+    }
     let mut journal = Journal {
         directory_identities,
         directories,
+        links: left_links,
         effects: Vec::new(),
         finished: false,
     };

@@ -39,6 +39,7 @@ impl Fixture {
                 new_folder_identity: None,
                 new_links: Vec::new(),
                 pasted_file: None,
+                left_links: Vec::new(),
                 undo_left: Vec::new(),
                 moved_file_identities: None,
                 copied_directory_identities: None,

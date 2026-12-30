@@ -1,5 +1,9 @@
 use collections::HashMap;
+use std::time::{Duration, Instant};
 use wayland_client::{Proxy, protocol::wl_surface};
+
+/// Oxyde: how long a compositor has to give the keyboard of a closed window to another.
+const KEYBOARD_RETURN: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Hash, PartialEq, Eq)]
 pub(crate) enum SerialKind {
@@ -48,6 +52,8 @@ pub(crate) struct SerialTracker {
     latest_press: Option<Press>,
     /// Oxyde: the keyboard's entry into the surface holding it.
     keyboard_enter: Option<Press>,
+    /// Oxyde: when the surface holding the keyboard was destroyed, until its next Enter or Leave.
+    keyboard_closed: Option<Instant>,
     /// Oxyde: the keys held, by keycode, with the serial of their press, oldest first.
     held_keys: Vec<(u32, Serial)>,
 }
@@ -58,6 +64,7 @@ impl SerialTracker {
             serials: HashMap::default(),
             latest_press: None,
             keyboard_enter: None,
+            keyboard_closed: None,
             held_keys: Vec::new(),
         }
     }
@@ -125,10 +132,25 @@ impl SerialTracker {
 
     /// Oxyde: the keyboard entered `surface`, or left it with `None`.
     pub fn set_keyboard_enter(&mut self, enter: Option<(u32, wl_surface::WlSurface)>) {
+        self.keyboard_closed = None;
         self.keyboard_enter = enter.map(|(serial, surface)| Press {
             serial: Serial(serial),
             focused_surface: Some(surface),
         });
+    }
+
+    /// Oxyde: the surface holding the keyboard is destroyed.
+    pub fn close_keyboard_surface(&mut self, now: Instant) {
+        self.keyboard_enter = None;
+        self.keyboard_closed = Some(now);
+    }
+
+    /// Oxyde: the surface holding the keyboard was just destroyed, and the compositor has yet
+    /// to give it to another. Some never tell a destroyed surface that it lost the keyboard,
+    /// and no other may get it: past a moment, nothing is waited for.
+    pub fn keyboard_surface_closed(&self, now: Instant) -> bool {
+        self.keyboard_closed
+            .is_some_and(|closed| now.saturating_duration_since(closed) < KEYBOARD_RETURN)
     }
 
     /// Oxyde: the keyboard's entry into the surface still holding it, an interaction
@@ -228,6 +250,20 @@ mod tests {
         serial_tracker.set_key(42, Some(14));
         serial_tracker.keep_keys(&[]);
         assert_eq!(serial_tracker.popup_key_serial().as_raw(), 12);
+    }
+
+    #[test]
+    fn a_closed_keyboard_surface_is_waited_for_a_moment() {
+        let mut serial_tracker = SerialTracker::new();
+        let now = Instant::now();
+        assert!(!serial_tracker.keyboard_surface_closed(now));
+
+        serial_tracker.close_keyboard_surface(now);
+        assert!(serial_tracker.keyboard_surface_closed(now));
+        assert!(!serial_tracker.keyboard_surface_closed(now + KEYBOARD_RETURN));
+
+        serial_tracker.set_keyboard_enter(None);
+        assert!(!serial_tracker.keyboard_surface_closed(now));
     }
 
     #[test]

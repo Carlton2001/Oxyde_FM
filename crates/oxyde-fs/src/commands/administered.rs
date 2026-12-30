@@ -375,14 +375,22 @@ fn undone(details: &TransactionDetails) -> [usize; 5] {
     ]
 }
 
-/// Replays the entry `id`, if it is still the next one. Returns what came back without all
-/// the rights its folder gives.
+/// What a replay could not do, beside what the user asked for.
+#[derive(Debug, Default)]
+pub struct Replayed {
+    /// Back without all the rights their folder gives.
+    pub rights_left: Vec<PathBuf>,
+    /// The links Windows keeps for old programs that could not be made again.
+    pub links_left: Vec<PathBuf>,
+}
+
+/// Replays the entry `id`, if it is still the next one.
 pub fn replay(
     history: &HistoryManager,
     id: &str,
     replay: Replay,
     side: &dyn Administrator,
-) -> Result<Vec<PathBuf>, AdministratorError> {
+) -> Result<Replayed, AdministratorError> {
     replay_in(history, id, replay, side, &in_reach)
 }
 
@@ -392,7 +400,7 @@ pub(crate) fn replay_in(
     replay: Replay,
     side: &dyn Administrator,
     reach: Reach,
-) -> Result<Vec<PathBuf>, AdministratorError> {
+) -> Result<Replayed, AdministratorError> {
     let operation = replay
         .begin(history)
         .map_err(|error| io::Error::other(error.to_string()))?
@@ -404,7 +412,10 @@ pub(crate) fn replay_in(
         return match undo.run(&mut details, side, reach) {
             Ok(()) => {
                 operation.complete_for_good();
-                Ok(Vec::new())
+                Ok(Replayed {
+                    links_left: details.links_left(),
+                    ..Default::default()
+                })
             }
             Err(error) => {
                 if advanced(&transaction.details, &details) {
@@ -419,7 +430,10 @@ pub(crate) fn replay_in(
         // Each item tells the history once it is back: stopped midway, the rest waits there.
         let undone = history_delete::undo_administered(details, side, reach)?;
         operation.complete_for_good();
-        return Ok(undone.rights);
+        return Ok(Replayed {
+            rights_left: undone.rights,
+            ..Default::default()
+        });
     }
     if transaction.op_type == TransactionType::NewLink {
         let side = Some((side, reach));
@@ -436,7 +450,7 @@ pub(crate) fn replay_in(
             Replay::Redo => link_history::redo(&mut details, side)?,
         }
         operation.complete_with_details(details);
-        return Ok(Vec::new());
+        return Ok(Replayed::default());
     }
     if transaction.op_type == TransactionType::PastedImage {
         let side = Some((side, reach));
@@ -445,7 +459,7 @@ pub(crate) fn replay_in(
             Replay::Redo => pasted_file::redo(&mut details, side)?,
         }
         operation.complete_with_details(details);
-        return Ok(Vec::new());
+        return Ok(Replayed::default());
     }
     match Step::of(transaction.op_type, &details, replay) {
         Some(Step::RemoveFolder(path)) => {
@@ -494,7 +508,7 @@ pub(crate) fn replay_in(
         None => return Err(io::Error::from(io::ErrorKind::Unsupported).into()),
     }
     operation.complete_with_details(details);
-    Ok(Vec::new())
+    Ok(Replayed::default())
 }
 
 /// The bound folder, both names in it, and whether they are one entry spelled otherwise.

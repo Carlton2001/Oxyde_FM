@@ -20,6 +20,12 @@ use windows::{
 use crate::*;
 use gpui::*;
 
+// Oxyde: Alt+F4, from the message of a key press.
+fn closes_window(wparam: WPARAM, lparam: LPARAM) -> bool {
+    const ALT_DOWN: isize = 1 << 29;
+    VIRTUAL_KEY(wparam.loword()) == VK_F4 && lparam.0 & ALT_DOWN != 0
+}
+
 // Oxyde
 fn modal_key_down_message() -> u32 {
     static MESSAGE: std::sync::LazyLock<u32> = std::sync::LazyLock::new(|| unsafe {
@@ -501,6 +507,11 @@ impl WindowsWindowInner {
     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        // Oxyde: held, it would close the window behind the one it closed.
+        let closes = closes_window(wparam, lparam);
+        if closes && lparam.0 & (0x1 << 30) > 0 {
+            return Some(0);
+        }
         let Some(input) = handle_key_event(
             wparam,
             lparam,
@@ -520,7 +531,8 @@ impl WindowsWindowInner {
             return Some(1);
         };
 
-        let handled = !func(input).propagate;
+        // Oxyde: whatever stopped the key, Windows asks the window to close.
+        let handled = !func(input).propagate && !closes;
 
         self.state.callbacks.input.set(Some(func));
 

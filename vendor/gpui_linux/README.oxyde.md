@@ -193,7 +193,9 @@ compare both copies to the new upstream.
   marks the window as demanding attention ("is ready"). A new press drops the request.
   A window asked to activate from a menu waits the same way: the token named the menu's
   surface, destroyed before Mutter looks at it, so a tool window already open stayed behind.
-  Once the press's surface is gone, the keyboard's entry replaces it.
+  Once the press's surface is gone, the keyboard's entry replaces it. A window asked to
+  activate as another closes with the keyboard waits too, if asked within a second, since
+  some compositors never send the Leave: a notice gives it back to the question under it.
 - `gpui/src/window.rs`, on every platform: `Window::set_last_input_keyboard` counts the last
   input as the keyboard's. A window starts in mouse modality, so the focus ring of a prompt a
   key opened from another window stayed hidden until a key was pressed in it.

@@ -87,6 +87,9 @@ impl OxydeApp {
                         if !report.rights_left.is_empty() {
                             this.tell_rights_left(&report.rights_left, cx);
                         }
+                        if !report.links_left.is_empty() {
+                            this.tell_links_left(&report.links_left, cx);
+                        }
                         if !report.retained.is_empty() {
                             let locations = report.retained.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("
 ");
@@ -94,7 +97,7 @@ impl OxydeApp {
                         } else if !report.left_in_trash.is_empty() {
                             let locations = report.left_in_trash.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n");
                             this.toast(ToastKind::Error, Message::UndoLeftInTrash, locations, 0, cx);
-                        } else if report.transaction.is_some() && report.rights_left.is_empty() {
+                        } else if report.transaction.is_some() && report.rights_left.is_empty() && report.links_left.is_empty() {
                             this.toast(ToastKind::Success, Message::ToastUndo, String::new(), 0, cx);
                         }
                     }
@@ -106,6 +109,17 @@ impl OxydeApp {
             }
         })
         .detach();
+    }
+
+    /// Undone, without some of the links Windows keeps for old programs.
+    pub(in crate::app) fn tell_links_left(
+        &mut self,
+        links: &[std::path::PathBuf],
+        cx: &mut Context<Self>,
+    ) {
+        let paths: Vec<_> = links.iter().map(|path| path.to_string_lossy()).collect();
+        let paths = paths.join("\n");
+        self.toast(ToastKind::Error, Message::UndoLinksLeft, paths, 0, cx);
     }
 
     pub fn execute_redo(&mut self, cx: &mut Context<Self>) {

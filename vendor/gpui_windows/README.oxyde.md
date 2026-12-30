@@ -104,3 +104,8 @@ registered message, `Oxyde.GpuiModalKeyDown`, gives a `WM_KEYDOWN` to the window
 `translate_accelerator` does in GPUI's own loop, and answers 1 when it was taken. Without it,
 Enter, Escape, Backspace or the arrows were dead while Oxyde wrote the files of a drag inside
 its own loop (`windows_file_drag/promised.rs`).
+
+Alt+F4 (`src/events.rs`, `closes_window`, marked `Oxyde:`): the handlers see the key, then
+Windows always gets it and asks the window to close (`on_window_should_close`), as its close
+button does. A prompt that stops every key, so that none reaches what is behind, also stopped
+this one. Repeats of a held Alt+F4 are dropped: they would close the window behind.

@@ -10,6 +10,8 @@ pub struct LinkTarget {
     attributes: u32,
     /// The date a new link takes, when it stands for one that has a date.
     modified: Option<std::time::SystemTime>,
+    /// The Windows access entries that close a new link to listing.
+    rights: Option<std::sync::Arc<[u8]>>,
 }
 
 const HIDDEN: u32 = 0x2;
@@ -22,6 +24,7 @@ impl LinkTarget {
             data,
             attributes,
             modified: None,
+            rights: None,
         }
     }
     /// Gives the links created from it this date, where their volume takes one.
@@ -30,6 +33,15 @@ impl LinkTarget {
     }
     pub fn modified(&self) -> Option<std::time::SystemTime> {
         self.modified
+    }
+    /// Closes the links created from it to listing by these entries, where their volume keeps
+    /// some. Windows does so for those it keeps for old programs: some lead back to the folder
+    /// that holds them.
+    pub fn with_rights(self, rights: Option<std::sync::Arc<[u8]>>) -> Self {
+        Self { rights, ..self }
+    }
+    pub fn rights(&self) -> Option<&[u8]> {
+        self.rights.as_deref()
     }
     pub fn data(&self) -> &[u8] {
         &self.data
@@ -50,7 +62,8 @@ impl LinkTarget {
     }
 }
 
-/// The same kind of link to the same place. The other attributes and the date may change.
+/// The same kind of link to the same place. The other attributes, the date and
+/// the rights may change.
 impl PartialEq for LinkTarget {
     fn eq(&self, other: &Self) -> bool {
         self.data == other.data && self.is_directory() == other.is_directory()

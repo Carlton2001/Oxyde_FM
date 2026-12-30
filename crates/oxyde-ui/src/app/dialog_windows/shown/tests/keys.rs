@@ -65,6 +65,31 @@ fn the_next_question_waits_too_but_not_one_drawn_again() {
     assert!(shown.ignores("enter", false, after(start, 620)));
 }
 
+/// The keys meant for the window behind a notice, once it closes.
+#[test]
+fn a_question_given_the_keyboard_waits_again() {
+    let start = Instant::now();
+    for by_itself in [true, false] {
+        let mut shown = Shown::default();
+        shown.show(question("a", by_itself), start);
+        assert!(!shown.ignores_keys(after(start, 9_000)));
+        shown.takes_keyboard(after(start, 9_000));
+        // Drawn again, as it becomes active.
+        shown.show(question("a", by_itself), after(start, 9_010));
+        for key in ANSWERS {
+            assert!(shown.ignores(key, false, after(start, 9_100)), "{key}");
+        }
+        assert!(shown.ignores_keys(after(start, 9_599)));
+        assert!(!shown.ignores("enter", false, after(start, 9_600)));
+    }
+    // The user goes to it before the end of the wait.
+    let mut shown = Shown::default();
+    shown.show(question("a", true), start);
+    shown.takes_keyboard(after(start, 9_000));
+    shown.show(question("a", false), after(start, 9_010));
+    assert!(!shown.ignores("enter", false, after(start, 9_020)));
+}
+
 #[test]
 fn a_key_still_held_answers_nothing() {
     let now = Instant::now();

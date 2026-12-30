@@ -1385,6 +1385,7 @@ redo-move-incomplete = Le déplacement a été interrompu et certains éléments
 undo-recovery-incomplete = L’annulation a été interrompue et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers ont été conservés pour récupération. Vérifiez ces emplacements avant de réessayer : { $detail }.
 undo-staged-output-retained = Opération annulée, mais certaines copies n’ont pas pu être supprimées (un autre programme les utilise peut-être). Supprimez-les vous-même : { $detail }
 undo-left-in-trash = Opération annulée, mais certains éléments restent dans la { -trash } : rien ne prouve que ceux qui s’y trouvent sont ceux qui ont été supprimés. Restaurez-les vous-même depuis la { -trash } : { $detail }
+undo-links-left = Déplacement annulé : tous les fichiers sont revenus. Seuls des raccourcis cachés que Windows garde pour les anciens programmes n’ont pas pu être recréés : { $detail }
 restore-rights-left = Restauré, mais les droits d’accès donnés par le dossier n’ont pas pu être remis partout : d’autres comptes peuvent ne plus y avoir accès, ou des programmes pouvoir y écrire. Vérifiez les droits de : { $detail }
 preview-unavailable = Impossible de charger cet aperçu. Essayez d’ouvrir le fichier directement.
 preview-image-limit = Cette image dépasse les limites de l’aperçu. Le fichier reste accessible.

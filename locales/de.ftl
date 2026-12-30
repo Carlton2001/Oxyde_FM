@@ -1717,6 +1717,7 @@ redo-move-incomplete = Das Verschieben wurde angehalten und einige Elemente konn
 undo-recovery-incomplete = Das Rückgängigmachen wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten. Prüfen Sie diese Orte vor einem erneuten Versuch: { $detail }.
 undo-staged-output-retained = Vorgang rückgängig gemacht, aber einige Kopien konnten nicht entfernt werden (möglicherweise werden sie von einem anderen Programm verwendet). Löschen Sie sie selbst: { $detail }
 undo-left-in-trash = Vorgang rückgängig gemacht, aber einige Elemente bleiben im Papierkorb: Nichts belegt, dass die dort gefundenen Elemente die gelöschten sind. Stellen Sie sie selbst aus dem Papierkorb wieder her: { $detail }
+undo-links-left = Verschieben rückgängig gemacht: Alle Dateien sind zurück. Nur versteckte Verknüpfungen, die Windows für alte Programme behält, konnten nicht neu erstellt werden: { $detail }
 restore-rights-left = Wiederhergestellt, aber die vom Ordner vergebenen Zugriffsrechte konnten nicht überall wiederhergestellt werden: Andere Konten haben womöglich keinen Zugriff mehr, oder Programme können dort schreiben. Prüfen Sie die Rechte von: { $detail }
 preview-unavailable = Diese Vorschau konnte nicht geladen werden. Versuchen Sie, die Datei direkt zu öffnen.
 preview-image-limit = Dieses Bild überschreitet die Vorschaugrenzen. Die Datei bleibt zugänglich.

@@ -105,9 +105,15 @@ pub(super) fn target(link: &File, metadata: &Metadata) -> Option<io::Result<Link
         Ok(()) => {
             data.truncate(length as usize);
             let tag = data.first_chunk().map(|tag| u32::from_le_bytes(*tag));
-            LINKS
-                .contains(&tag?)
-                .then(|| Ok(LinkTarget::new(data, attributes).dated(metadata.modified().ok())))
+            LINKS.contains(&tag?).then(|| {
+                let target = LinkTarget::new(data, attributes).dated(metadata.modified().ok());
+                if !target.is_compatibility() {
+                    return Ok(target);
+                }
+                let rights = super::windows_inherited_rights::closing_entries(link)
+                    .inspect_err(|error| log::debug!("Rights of a link not read: {error}"));
+                Ok(target.with_rights(rights.unwrap_or_default()))
+            })
         }
         // A server that does not tell what it is.
         Err(error) if matches!(error.raw_os_error(), Some(1 | 50 | 87)) => None,
@@ -217,6 +223,11 @@ fn write(parent: &File, name: &OsStr, target: &LinkTarget) -> io::Result<File> {
             let times = std::fs::FileTimes::new().set_modified(modified);
             if let Err(error) = link.set_times(times) {
                 log::debug!("Date of the link {} not kept: {error}", name.display());
+            }
+        }
+        if let Some(entries) = target.rights() {
+            if let Err(error) = super::windows_inherited_rights::add_entries(&link, entries) {
+                log::warn!("Rights of the link {} not kept: {error}", name.display());
             }
         }
         return Ok(link);

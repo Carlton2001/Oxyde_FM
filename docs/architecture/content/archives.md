@@ -24,6 +24,12 @@ Codecs run in workers on both systems; the parent owns the files and decides eff
 - The implementation is installed once before dispatch. It copies through the engine's `perform_copy_real`, so progress, pause, cancel and outcomes go through the same `FileOperation`, which follows the items in the views until everything is published (`follow_in_views`, `views_published`). An `ArchiveContext` carries its state through rebuilds and retries.
 - `cfg(test)` local variants do not prove the production path; `archive_io_pipeline` and `linux_archive_workers` in [`oxyde-integration-tests`](../../../crates/oxyde-integration-tests/tests/README.md) do.
 
+### Dates
+
+A file takes the date its archive gives, in every format, however it leaves the archive. A folder has the date it was extracted.
+
+On Windows, a file from a marked archive then receives the Internet mark, a stream whose writing would move that date. The mark is written through a handle told to leave the dates alone (`windows_archive_security::fill`): the date never moves, not even for a moment, and nothing is written after the mark. Where a volume refuses to keep dates, the mark goes first and the date gives way. A mark that cannot be written fails the file, as before.
+
 ### Permissions on Linux
 
 An extraction gives the permissions of the archive (tar, zip and 7z made on Unix, RAR; an ISO with Rock Ridge, whose owner always keeps the right to write), under the umask and without setuid, setgid or sticky, as `tar` and Nautilus do without root.

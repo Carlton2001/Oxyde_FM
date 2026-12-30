@@ -434,6 +434,7 @@ impl Fixture {
             new_folder_identity: None,
             new_links: Vec::new(),
             pasted_file: None,
+            left_links: Vec::new(),
             undo_left: Vec::new(),
             moved_file_identities: Some(vec![(
                 name(&destination),
@@ -967,6 +968,7 @@ fn undo_directory_creation_stays_in_the_initial_junction_parent() {
             discard: vec![],
             links: vec![],
             moved_links: vec![],
+            left_links: vec![],
             source_dirs: vec![link.join("created")],
             remove_dirs: vec![],
             source_attributes: Default::default(),
@@ -1010,6 +1012,7 @@ fn undo_directory_removal_stays_in_the_initial_junction_parent() {
             discard: vec![],
             links: vec![],
             moved_links: vec![],
+            left_links: vec![],
             source_dirs: vec![],
             remove_dirs: vec![link.join("empty")],
             source_attributes: Default::default(),

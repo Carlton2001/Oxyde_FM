@@ -40,6 +40,18 @@ fn compatibility_link(link: &Path, junction: &Path) {
     write(link, &LinkTarget::new(data, DIRECTORY | HIDDEN_SYSTEM));
 }
 
+/// Keeps everybody from listing it, as Windows does.
+fn close(link: &Path) {
+    let mut icacls = std::process::Command::new("icacls");
+    icacls.arg(link).args(["/deny", "*S-1-1-0:(RD)", "/L"]);
+    assert!(icacls.output().unwrap().status.success());
+    assert!(closed(link));
+}
+
+fn closed(link: &Path) -> bool {
+    fs::read_dir(link).is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 /// `folder`, which holds a file, each kind of link this account can create, one to the folder
 /// itself and a compatibility one; and `outside`, where they lead.
 struct Fixture {
@@ -68,6 +80,7 @@ impl Fixture {
             names.extend(["to-file", "to-folder", "broken"]);
         }
         compatibility_link(&folder.join("My Music"), &folder.join("junction"));
+        close(&folder.join("My Music"));
         let links = names
             .into_iter()
             .map(|name| (name, read(&folder.join(name))))
@@ -93,7 +106,7 @@ impl Fixture {
         let music = folder.join("My Music");
         assert_eq!(music.symlink_metadata().is_ok(), compatibility);
         if compatibility {
-            assert!(read(&music).is_compatibility());
+            assert!(read(&music).is_compatibility() && closed(&music));
         }
         self.outside_is_untouched();
     }

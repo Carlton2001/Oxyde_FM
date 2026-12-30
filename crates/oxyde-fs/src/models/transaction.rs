@@ -35,6 +35,10 @@ pub struct TransactionDetails {
     pub copied_directory_identities: Option<Vec<(String, HistoryDirectoryIdentity)>>,
     pub created_links: Option<Vec<HistoryLink>>,
     pub moved_links: Option<Vec<HistoryLink>>,
+    /// The links Windows keeps for old programs that a move removed with their folder, as they
+    /// had no place in the destination: `source` and `path` are both where they were. Undo
+    /// makes them again; those without an identity are not there.
+    pub left_links: Vec<HistoryLink>,
     /// Attributes each folder the transfer created took from its source, for the
     /// folders Undo and Redo recreate. Windows ignores them.
     pub directory_attributes:
@@ -125,6 +129,16 @@ pub enum UndoBlock {
     Archive,
     Portable,
     Closed,
+}
+
+impl TransactionDetails {
+    /// The links that Undo could not make again.
+    pub fn links_left(&self) -> Vec<std::path::PathBuf> {
+        let left = self.left_links.iter();
+        left.filter(|link| link.identity.snapshot().is_none())
+            .map(|link| link.path.clone())
+            .collect()
+    }
 }
 
 impl Transaction {

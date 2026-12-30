@@ -1717,6 +1717,7 @@ redo-move-incomplete = Lo spostamento è stato interrotto e alcuni elementi non 
 undo-recovery-incomplete = L’annullamento è stato interrotto e alcuni elementi non sono tornati nella posizione originale. File o cartelle sono stati conservati per il recupero. Controlla queste posizioni prima di riprovare: { $detail }.
 undo-staged-output-retained = Operazione annullata, ma alcune copie non sono state rimosse (potrebbero essere in uso da un altro programma). Eliminale manualmente: { $detail }
 undo-left-in-trash = Operazione annullata, ma alcuni elementi restano nel { -trash }: nulla prova che quelli presenti siano gli elementi eliminati. Ripristinali manualmente dal { -trash }: { $detail }
+undo-links-left = Spostamento annullato: tutti i file sono tornati. Mancano solo alcuni collegamenti nascosti che Windows conserva per i vecchi programmi e che non è stato possibile ricreare: { $detail }
 restore-rights-left = Ripristinato, ma i diritti di accesso dati dalla cartella non sono stati rimessi ovunque: altri account potrebbero non avere più accesso, o dei programmi potervi scrivere. Controlla i diritti di: { $detail }
 preview-unavailable = Impossibile caricare questa anteprima. Prova ad aprire il file direttamente.
 preview-image-limit = Questa immagine supera i limiti dell’anteprima. Il file rimane accessibile.

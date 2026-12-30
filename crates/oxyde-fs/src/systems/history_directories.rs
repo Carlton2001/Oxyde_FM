@@ -1,5 +1,7 @@
 //! Directory identities for one undo transaction, including its rollback.
 use super::path_parents::HeldParents;
+use super::source_directories::remove_folder;
+use super::source_selection::FoundLink;
 use crate::platform::{platform, FileIdentity};
 use std::{
     collections::HashMap,
@@ -294,6 +296,17 @@ impl Directories {
     }
 
     pub fn remove(&mut self, path: &Path) -> io::Result<Removal> {
+        self.remove_with(path, &[], &mut Vec::new())
+    }
+
+    /// As `remove`, for a folder that may still hold `links`: `gone` takes those that left with
+    /// it.
+    pub(super) fn remove_with(
+        &mut self,
+        path: &Path,
+        links: &[FoundLink],
+        gone: &mut Vec<FoundLink>,
+    ) -> io::Result<Removal> {
         // Missing during capture must not make a later new directory removable.
         let Some(node) = self.nodes.get(path) else {
             return Ok(Removal::Missing);
@@ -302,8 +315,9 @@ impl Directories {
         let parent = path
             .parent()
             .ok_or_else(|| io::Error::other("Directory has no parent"))?;
-        match platform().remove_empty_operation_directory(self.directory(parent)?, path, identity) {
-            Ok(()) => {
+        match remove_folder(self.directory(parent)?, path, identity, links) {
+            Ok(links) => {
+                *gone = links;
                 // Close this object before deleting its containing directory.
                 self.nodes.remove(path);
                 platform().confirm_removal(self.directory(parent)?, path, identity)?;

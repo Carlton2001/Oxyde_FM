@@ -59,6 +59,21 @@ fn closing_a_window_answers_the_question_it_shows() {
     });
 }
 
+/// As its close button: the rest is deleted already, the operation ends without these items.
+#[::core::prelude::v1::test]
+fn closing_the_question_of_a_deletion_keeps_its_items() {
+    with_app(|_, cx| {
+        for (step, answer) in [
+            (FailedStep::Deletion, Some(FailureAnswer::Skip)),
+            (FailedStep::Recycling, Some(FailureAnswer::Skip)),
+            (FailedStep::Copy, None),
+            (FailedStep::Removal, None),
+        ] {
+            assert_eq!(prompt("a", step, cx).closed(), answer, "{step:?}");
+        }
+    });
+}
+
 /// Asked for, a question hears the keyboard at once; come back behind another one, it opens
 /// by itself again.
 #[::core::prelude::v1::test]

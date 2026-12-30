@@ -178,6 +178,24 @@ mod tests {
     }
 
     #[test]
+    fn a_listing_shows_the_date_of_each_file() {
+        let (_folder, archive) = fixture();
+        let mut bytes = fs::read(&archive).unwrap();
+        let record = entries(&bytes, 20)[3];
+        bytes[record + 18..record + 25].copy_from_slice(&[109, 2, 14, 0, 31, 30, 4]);
+        fs::write(&archive, bytes).unwrap();
+        let listed = list_iso(&archive, "").unwrap();
+        let dates: Vec<_> = listed
+            .iter()
+            .map(|entry| (entry.name.as_str(), entry.modified))
+            .collect();
+        assert!(
+            dates.contains(&("ROOT.TXT", 1_234_567_890_000)),
+            "{dates:?}"
+        );
+    }
+
+    #[test]
     fn retrying_iso_header_read_does_not_swallow_a_checkpoint_cancellation() {
         let (_folder, archive) = fixture();
         let target = tempfile::tempdir().unwrap();

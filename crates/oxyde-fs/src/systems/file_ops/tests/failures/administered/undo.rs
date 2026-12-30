@@ -79,6 +79,44 @@ fn a_move_into_the_folder_is_undone() {
     assert!(files.closed.names().is_empty());
 }
 
+/// Those Windows keeps for old programs ask nothing where they may not be made, and come back
+/// with their folder.
+#[cfg(windows)]
+#[test]
+fn a_move_is_undone_with_the_hidden_links_it_left() {
+    let files = Files::new(&["a"]);
+    fs::create_dir(files.mine("folder")).unwrap();
+    fs::write(files.mine("folder/b"), "b").unwrap();
+    let link = files.mine("folder/My Music");
+    hidden_junction(&link, files.mine.path());
+    let leads = fs::read_link(&link).unwrap();
+    // It takes files only.
+    let there = files.mine("there");
+    fs::create_dir(&there).unwrap();
+    rights(&there, &["/deny", "*S-1-1-0:(AD)"]);
+    files
+        .closed
+        .opened(|| fs::rename(&there, files.there("folder")).unwrap());
+    let system = System::new(&files.closed, [Ok(Arc::new(Side::new(&files.closed)))]);
+    let mut operation = files.brings(FileOpType::Move, &["a", "folder"], &system);
+    let folder = files.mine("folder").to_string_lossy().into_owned();
+    operation.resolutions = Some([(folder, ConflictAction::Replace)].into());
+    let moved = run(operation, |item| item.administrator.then_some(AGREES));
+    assert_eq!(moved.operation.status, OpStatus::Completed);
+    assert_eq!(moved.asked.len(), 1);
+    assert!(files.mine_now().is_empty());
+    let entry = moved.history.next_undo().unwrap();
+    let reach = System::new(&files.closed, []);
+    let side = Side::new(&files.closed);
+    let undone = replay_in(&moved.history, &entry, Replay::Undo, &side, &|change| {
+        reach.reach(change)
+    });
+    assert!(undone.unwrap().links_left.is_empty());
+    assert_eq!(fs::read(files.mine("folder/b")).unwrap(), b"b");
+    assert_eq!(fs::read_link(&link).unwrap(), leads);
+    assert_eq!(files.closed.names(), ["folder"]);
+}
+
 #[test]
 fn a_move_out_of_the_folder_is_undone() {
     let files = Files::inside(&["a", "b"]);

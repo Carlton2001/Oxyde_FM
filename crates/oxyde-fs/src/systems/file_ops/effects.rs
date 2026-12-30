@@ -21,6 +21,7 @@ impl FileOperation {
             deleted_items: Some(self.deleted_items.clone()),
             created_links: Some(self.created_links.clone()),
             moved_links: Some(self.moved_links.clone()),
+            left_links: self.left_links.clone(),
             directory_attributes: Some(self.directory_attributes.clone()),
             renamed_dirs: Some(self.renamed_dirs.clone()),
             renamed_item_identity: None,

@@ -9,7 +9,9 @@ use crate::models::error::LINKS_NOT_HELD;
 use crate::models::transaction::{HistoryLink, HistoryLinkIdentity};
 use crate::platform::{platform, ProtectedChange, ProtectedRemoval};
 use crate::systems::{
-    destination_tree::DestinationTree, given_names::GivenNames, link_moves::SourceKept,
+    destination_tree::DestinationTree,
+    given_names::GivenNames,
+    link_moves::{NotMoved, SourceKept},
     source_selection::SelectedLink,
 };
 use std::fs::File;
@@ -31,16 +33,32 @@ enum Kept {
 
 /// Why a link did not go.
 enum Refused {
-    /// Nothing changed.
-    Whole(Refusal),
+    /// Nothing changed. The destination has no place for it, or something else failed.
+    Whole(Refusal, Place),
     /// It is at its destination, and its source could not be removed.
     Source(File, io::Error),
 }
 
-/// Whether the destination has no place for a link: its volume holds none, or the name is
-/// taken.
-fn nowhere(error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::AlreadyExists || error.to_string().contains(LINKS_NOT_HELD)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    None,
+    Unknown,
+}
+
+impl Place {
+    /// None where the volume holds no link, the name is taken, or the destination, not the
+    /// source, is closed to the user.
+    fn of(error: &io::Error, by_destination: bool) -> Self {
+        let none = match error.kind() {
+            io::ErrorKind::AlreadyExists => true,
+            io::ErrorKind::PermissionDenied => by_destination,
+            _ => error.to_string().contains(LINKS_NOT_HELD),
+        };
+        match none {
+            true => Self::None,
+            false => Self::Unknown,
+        }
+    }
 }
 
 /// What an administrator would have to do for `link` to leave. Not one Windows takes for a
@@ -89,9 +107,7 @@ impl FileOperationManager {
                         );
                         processed_files.fetch_add(1, Ordering::Relaxed);
                     }
-                    Err(Refused::Whole(refusal))
-                        if link.goes_quietly(&sources) && nowhere(&refusal.error) =>
-                    {
+                    Err(Refused::Whole(_, Place::None)) if link.goes_quietly(&sources) => {
                         let mut journal = op.lock().unwrap();
                         journal.item_done(link.path());
                         journal.left_out.links.push(link.found());
@@ -114,7 +130,7 @@ impl FileOperationManager {
                             processed_files.fetch_add(1, Ordering::Relaxed);
                         }
                     }
-                    Err(Refused::Whole(refusal)) => {
+                    Err(Refused::Whole(refusal, _)) => {
                         let place = (link.path(), destination.as_path());
                         if let Some(next) = Self::another_name(op, names, place, &refusal.error) {
                             destination = next;
@@ -238,14 +254,16 @@ impl FileOperationManager {
                     false => error,
                 };
                 let message = format!("Cannot hold destination {destination:?}: {error}");
-                Refused::Whole(Refusal::new(error, message))
+                let place = Place::of(&error, true);
+                Refused::Whole(Refusal::new(error, message), place)
             })?;
-        let transferred = |verb: &str, error: std::io::Error| {
+        let transferred = |verb: &str, error: std::io::Error, by_destination: bool| {
+            let place = Place::of(&error, by_destination);
             let message = match error.kind() {
                 std::io::ErrorKind::PermissionDenied => "error_access_denied".to_string(),
                 _ => format!("Cannot {verb} {source:?} to {destination:?}: {error}"),
             };
-            Refused::Whole(Refusal::new(error, message))
+            Refused::Whole(Refusal::new(error, message), place)
         };
         let holder = destination.parent().unwrap_or(destination);
         let adds = failures.administrator(ProtectedChange::AddLink { folder: holder });
@@ -253,8 +271,9 @@ impl FileOperationManager {
             .filter(|_| is_move)
             .and_then(|change| failures.administrator(change));
         if adds.is_some() || removes.is_some() {
-            link.verify()
-                .map_err(|error| transferred("hold", failures.agreement().refusal(error.into())))?;
+            link.verify().map_err(|error| {
+                transferred("hold", failures.agreement().refusal(error.into()), false)
+            })?;
             let created = match adds {
                 Some(side) => super::administered::create_link(
                     &*side,
@@ -271,8 +290,9 @@ impl FileOperationManager {
                     replace_existing,
                 ),
             };
-            let created = created
-                .map_err(|error| transferred("copy", failures.agreement().refusal(error.into())))?;
+            let created = created.map_err(|error| {
+                transferred("copy", failures.agreement().refusal(error.into()), true)
+            })?;
             if !is_move {
                 return Ok(created);
             }
@@ -288,14 +308,21 @@ impl FileOperationManager {
         }
         if is_move {
             link.move_to(parents.directory(), destination, replace_existing)
-                .map_err(|error| match error.downcast::<SourceKept>() {
-                    Ok(kept) => Refused::Source(kept.created, kept.error),
-                    Err(error) => transferred("move", error),
-                })
+                .map_err(
+                    |NotMoved {
+                         error,
+                         by_destination,
+                     }| {
+                        match error.downcast::<SourceKept>() {
+                            Ok(kept) => Refused::Source(kept.created, kept.error),
+                            Err(error) => transferred("move", error, by_destination),
+                        }
+                    },
+                )
         } else {
             link.verify().map_err(|error| {
                 let message = format!("Cannot hold copy source {source:?}: {error}");
-                Refused::Whole(Refusal::new(error, message))
+                Refused::Whole(Refusal::new(error, message), Place::Unknown)
             })?;
             platform()
                 .create_link(
@@ -304,7 +331,7 @@ impl FileOperationManager {
                     link.target(),
                     replace_existing,
                 )
-                .map_err(|error| transferred("copy", error))
+                .map_err(|error| transferred("copy", error, true))
         }
     }
 
