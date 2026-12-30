@@ -447,12 +447,17 @@ impl OxydeApp {
                     }
                     result.map(|_| ()).map_err(|error| {
                         if !crate::errors::rights_refused(&error) {
-                            return (error, false);
+                            return (error, None);
                         }
                         let path = oxyde_core::utils::path_text::decode;
-                        match administered::renamable(&path(&old_path), &path(&new_path)) {
-                            Ok(reach) => (error, reach),
-                            Err(refused) => (refused, false),
+                        let old = path(&old_path);
+                        match administered::renamable(&old, &path(&new_path)) {
+                            Ok(true) => {
+                                let folder = old.parent().map(administered::Place::new);
+                                (error, folder.and_then(Result::ok))
+                            }
+                            Ok(false) => (error, None),
+                            Err(refused) => (refused, None),
                         }
                     })
                 })
@@ -472,15 +477,19 @@ impl OxydeApp {
                     if !current_attempt {
                         return;
                     }
-                    if matches!(&result, Ok(Err((_, true)))) && this.offers_administrator() {
-                        let work = super::administered::AdministeredWork::Rename {
-                            old: path_for_check,
-                            new: renamed_path,
-                            generation,
-                        };
-                        this.ask_administrator(work, origin, cx);
-                        return;
-                    }
+                    let result = match result {
+                        Ok(Err((_, Some(place)))) if this.offers_administrator() => {
+                            let work = super::administered::AdministeredWork::Rename {
+                                old: path_for_check,
+                                new: renamed_path,
+                                place,
+                                generation,
+                            };
+                            this.ask_administrator(work, origin, cx);
+                            return;
+                        }
+                        result => result,
+                    };
                     this.rename_pending = false;
                     match result {
                         Ok(Ok(())) => this.end_rename(cx),

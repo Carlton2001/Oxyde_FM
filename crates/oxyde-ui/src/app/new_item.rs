@@ -350,10 +350,12 @@ impl OxydeApp {
                     move || {
                         item.create(&folder, &I18n::for_language(language))
                             .map_err(|error| {
+                                let folder = Path::new(&folder);
                                 let reach = error.kind() == std::io::ErrorKind::PermissionDenied
                                     && crate::platform::platform()
-                                        .administrator_reach(item.change(Path::new(&folder)));
-                                (error, reach)
+                                        .administrator_reach(item.change(folder));
+                                let place = reach.then(|| administered::Place::new(folder).ok());
+                                (error, place.flatten())
                             })
                     }
                 })
@@ -363,10 +365,11 @@ impl OxydeApp {
                     Ok(Ok(Some(created))) => {
                         this.show_created_item(tab_id, folder, item.is_dir(), created, cx);
                     }
-                    Ok(Err((_, true))) if this.offers_administrator() => {
+                    Ok(Err((_, Some(place)))) if this.offers_administrator() => {
                         let work = super::administered::AdministeredWork::Create {
                             tab_id,
                             folder,
+                            place,
                             item,
                         };
                         this.ask_administrator(work, origin, cx);

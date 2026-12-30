@@ -201,6 +201,7 @@ fn links_refused_in_several_folders_name_none_in_the_question() {
         target: std::env::temp_dir().join("a"),
         folder: folder.into(),
         label: None,
+        place: None,
     };
     let place = |folders: &[&str]| {
         AdministeredWork::Link {

@@ -18,10 +18,43 @@ use crate::systems::link_history;
 use crate::systems::pasted_file;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::path_text;
+use std::collections::HashSet;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// A folder as an administrator is asked about it: the links on its way may lead elsewhere
+/// once the user has answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    folder: PathBuf,
+    resolved: PathBuf,
+}
+
+impl Place {
+    pub fn new(folder: &Path) -> io::Result<Self> {
+        Ok(Self {
+            folder: folder.to_path_buf(),
+            resolved: platform().canonical_path(folder)?,
+        })
+    }
+
+    pub fn is_that_of(&self, other: &Self) -> bool {
+        self.resolved == other.resolved
+    }
+
+    /// Holds the folder its path led to. NotFound if it leads to another one now.
+    pub fn held(&self) -> io::Result<HeldParents> {
+        let parents = HeldParents::new(&self.folder.join("item"))?;
+        if parents.resolved_directory() == self.resolved {
+            Ok(parents)
+        } else {
+            // ERROR_FILE_NOT_FOUND and ENOENT.
+            Err(io::Error::from_raw_os_error(2))
+        }
+    }
+}
 
 /// Creates a folder in `folder` under the first of `names` that is free.
 pub fn create_folder(
@@ -188,6 +221,29 @@ pub struct AdministeredEntry {
     pub kind: TransactionType,
     /// The item to change, or the folder to create again.
     pub item: PathBuf,
+    /// Where a Redo creates.
+    pub places: Vec<Place>,
+}
+
+impl AdministeredEntry {
+    /// Whether what is to be created would go where it was to when this was asked.
+    pub fn check_places(&self) -> io::Result<()> {
+        self.places.iter().try_for_each(|it| it.held().map(drop))
+    }
+}
+
+/// The folders a Redo creates in. The proofs of the items tell all the others.
+fn places(transaction: &Transaction, replay: Replay) -> Vec<Place> {
+    if replay == Replay::Undo {
+        return Vec::new();
+    }
+    let mut seen = HashSet::new();
+    let paths = transaction.details.paths.iter();
+    paths
+        .filter_map(|path| Some(path_text::decode(path).parent()?.to_path_buf()))
+        .filter(|folder| seen.insert(folder.clone()))
+        .filter_map(|folder| Place::new(&folder).ok())
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -271,39 +327,29 @@ pub fn replayable(
     if transaction.batch_rename.is_some() {
         return Ok(None);
     }
+    let entry = |item| AdministeredEntry {
+        id: transaction.id.clone(),
+        kind: transaction.op_type,
+        item,
+        places: places(transaction, replay),
+    };
     if let Some(undo) = files(transaction, replay)? {
-        return Ok(undo.closed(&in_reach).map(|item| AdministeredEntry {
-            id: transaction.id.clone(),
-            kind: transaction.op_type,
-            item,
-        }));
+        return Ok(undo.closed(&in_reach).map(entry));
     }
     #[cfg(target_os = "windows")]
     if let Some(details) = recycled(transaction, replay) {
         let item = history_delete::closed(details, &in_reach)?;
-        return Ok(item.map(|item| AdministeredEntry {
-            id: transaction.id.clone(),
-            kind: transaction.op_type,
-            item,
-        }));
+        return Ok(item.map(entry));
     }
     if transaction.op_type == TransactionType::NewLink {
         let links = &transaction.details.new_links;
         let item = link_history::administered(links, replay == Replay::Undo, &in_reach);
-        return Ok(item.map(|item| AdministeredEntry {
-            id: transaction.id.clone(),
-            kind: transaction.op_type,
-            item,
-        }));
+        return Ok(item.map(entry));
     }
     if transaction.op_type == TransactionType::PastedImage {
         let undoing = replay == Replay::Undo;
         let item = pasted_file::administered(&transaction.details, undoing, &in_reach);
-        return Ok(item.map(|item| AdministeredEntry {
-            id: transaction.id.clone(),
-            kind: transaction.op_type,
-            item,
-        }));
+        return Ok(item.map(entry));
     }
     let Some(step) = Step::of(transaction.op_type, &transaction.details, replay) else {
         return Ok(None);
@@ -325,11 +371,7 @@ pub fn replayable(
             checked_rename(from, to, Some(rename_proof(&transaction.details, from)?))?;
         }
     }
-    Ok(Some(AdministeredEntry {
-        id: transaction.id.clone(),
-        kind: transaction.op_type,
-        item: step.item().to_path_buf(),
-    }))
+    Ok(Some(entry(step.item().to_path_buf())))
 }
 
 /// The Undo of a copy or a move. Their Redo keeps the user's rights: it would be another

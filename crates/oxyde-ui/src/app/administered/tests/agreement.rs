@@ -32,13 +32,16 @@ impl Administrator for Side {
 fn agreement(wait: Duration, cx: &App) -> (NamingAgreement, Weak<Side>) {
     let side = Arc::new(Side);
     let alive = Arc::downgrade(&side);
-    (NamingAgreement::new("made".into(), side, wait, cx), alive)
+    let place = Place::new(&std::env::temp_dir()).unwrap();
+    let agreement = NamingAgreement::new("made".into(), place, side, wait, cx);
+    (agreement, alive)
 }
 
 fn rename() -> AdministeredWork {
     AdministeredWork::Rename {
         old: "made".into(),
         new: "named".into(),
+        place: Place::new(&std::env::temp_dir()).unwrap(),
         generation: 0,
     }
 }
@@ -53,6 +56,90 @@ fn the_first_name_uses_the_agreement_of_the_creation_once() {
         app.ask_administrator(rename(), Some(window), cx);
         assert_eq!(app.administrator_prompts.len(), 1);
     });
+}
+
+/// What its path goes through leads elsewhere since the creation.
+#[::core::prelude::v1::test]
+fn the_first_name_is_asked_about_in_another_folder() {
+    with_app(|app, cx| {
+        let window = main_window(app, 1, cx);
+        app.created_as_administrator = Some(agreement(NAMING, cx).0);
+        let elsewhere = tempfile::tempdir().unwrap();
+        let mut work = rename();
+        if let AdministeredWork::Rename { place, .. } = &mut work {
+            *place = Place::new(elsewhere.path()).unwrap();
+        }
+        app.ask_administrator(work, Some(window), cx);
+        assert_eq!(app.administrator_prompts.len(), 1);
+    });
+}
+
+/// `Side` fails the test if it is asked for anything.
+#[::core::prelude::v1::test]
+fn nothing_is_done_in_another_folder_than_the_one_asked_about() {
+    let root = tempfile::tempdir().unwrap();
+    let [first, second, way] = ["first", "second", "way"].map(|name| root.path().join(name));
+    let lead = |leads: &Path| {
+        #[cfg(windows)]
+        {
+            let _ = std::fs::remove_dir(&way);
+            crate::platform::windows_reparse_tests::junction(&way, leads);
+        }
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_file(&way);
+            std::os::unix::fs::symlink(leads, &way).unwrap();
+        }
+    };
+    for folder in [&first, &second] {
+        std::fs::create_dir(folder).unwrap();
+        std::fs::write(folder.join("a"), "a").unwrap();
+    }
+    lead(&first);
+    let place = Place::new(&way).unwrap();
+    let text = |path: PathBuf| path.to_string_lossy().into_owned();
+    let request = LinkRequest {
+        target: first.join("a"),
+        folder: way.clone(),
+        label: None,
+        place: Some(place.clone()),
+    };
+    let entry = AdministeredEntry {
+        id: "entry".into(),
+        kind: oxyde_fs::models::transaction::TransactionType::NewFolder,
+        item: way.join("again"),
+        places: vec![place.clone()],
+    };
+    lead(&second);
+    let history = oxyde_fs::models::HistoryManager::new();
+    for work in [
+        AdministeredWork::Rename {
+            old: text(way.join("a")),
+            new: text(way.join("b")),
+            place: place.clone(),
+            generation: 0,
+        },
+        AdministeredWork::Create {
+            tab_id: String::new(),
+            folder: text(way.clone()),
+            place,
+            item: NewItem::Folder,
+        },
+        AdministeredWork::Replay {
+            entry,
+            replay: Replay::Redo,
+        },
+    ] {
+        let done = work.perform(&Side, &history, Language::English);
+        assert!(matches!(
+            done.err(),
+            Some(AdministratorError::Failed(error))
+                if error.kind() == std::io::ErrorKind::NotFound
+        ));
+    }
+    let links = super::super::new_link::make(&[request], Language::English, Some(&Side));
+    let links = links.ok().unwrap();
+    assert!(links.made.is_empty() && links.failure.is_some());
 }
 
 #[::core::prelude::v1::test]
@@ -137,6 +224,7 @@ fn an_undo_that_got_no_answer_frees_the_history_and_says_so() {
                 id: "entry".into(),
                 kind: oxyde_fs::models::transaction::TransactionType::Rename,
                 item: "named".into(),
+                places: Vec::new(),
             },
             replay: Replay::Undo,
         };

@@ -7,7 +7,7 @@ use super::*;
 use crate::i18n::Language;
 use crate::platform::{Administrator, AdministratorError};
 use oxyde_core::models::CommandError;
-use oxyde_fs::commands::administered::{self, AdministeredEntry, ClosedItem, Replay};
+use oxyde_fs::commands::administered::{self, AdministeredEntry, ClosedItem, Place, Replay};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,11 +18,13 @@ pub(crate) enum AdministeredWork {
     Rename {
         old: String,
         new: String,
+        place: Place,
         generation: u64,
     },
     Create {
         tab_id: String,
         folder: String,
+        place: Place,
         item: NewItem,
     },
     Replay {
@@ -118,7 +120,10 @@ impl AdministeredWork {
         language: Language,
     ) -> Result<Done, AdministratorError> {
         match self {
-            Self::Rename { old, new, .. } => {
+            Self::Rename {
+                old, new, place, ..
+            } => {
+                let _held = place.held()?;
                 // The names the refused attempt had checked, read the same way.
                 let path = |text: &str| {
                     oxyde_core::utils::path_security::validate_path(text)
@@ -131,10 +136,18 @@ impl AdministeredWork {
                 }
                 Ok(Done::Renamed)
             }
-            Self::Create { folder, item, .. } => item
-                .create_as_administrator(Path::new(folder), language, side)
-                .map(Done::Created),
+            Self::Create {
+                folder,
+                place,
+                item,
+                ..
+            } => {
+                let _held = place.held()?;
+                item.create_as_administrator(Path::new(folder), language, side)
+                    .map(Done::Created)
+            }
             Self::Replay { entry, replay } => {
+                entry.check_places()?;
                 administered::replay(history, &entry.id, *replay, side).map(Done::Replayed)
             }
             Self::Restore { items } => {
@@ -166,18 +179,26 @@ const NAMING: Duration = Duration::from_secs(2 * 60);
 /// agreement. Kept by the window the name is typed in, and let go after a while.
 pub(crate) struct NamingAgreement {
     path: String,
+    place: Place,
     side: Arc<Mutex<Option<Arc<dyn Administrator>>>>,
     until: Instant,
     _expiry: Task<()>,
 }
 
 impl NamingAgreement {
-    fn new(path: String, side: Arc<dyn Administrator>, wait: Duration, cx: &App) -> Self {
+    fn new(
+        path: String,
+        place: Place,
+        side: Arc<dyn Administrator>,
+        wait: Duration,
+        cx: &App,
+    ) -> Self {
         let side = Arc::new(Mutex::new(Some(side)));
         let expiry = cx.background_executor().timer(wait);
         let expired = side.clone();
         Self {
             path,
+            place,
             side,
             until: Instant::now() + wait,
             _expiry: cx.background_spawn(async move {
@@ -233,11 +254,13 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         match &work {
-            AdministeredWork::Rename { old, .. } => {
+            AdministeredWork::Rename { old, place, .. } => {
                 self.rename_consent = RenameConsent::Asked;
                 let agreed = self
                     .created_as_administrator
-                    .take_if(|agreement| agreement.path == *old)
+                    .take_if(|agreement| {
+                        agreement.path == *old && agreement.place.is_that_of(place)
+                    })
                     .and_then(NamingAgreement::take);
                 if let Some(side) = agreed {
                     self.run_as_administrator(work, window, Some(side), cx);
@@ -394,6 +417,7 @@ impl OxydeApp {
                 AdministeredWork::Create {
                     tab_id,
                     folder,
+                    place,
                     item,
                 },
                 Done::Created(created),
@@ -410,7 +434,7 @@ impl OxydeApp {
                     .created_item_rename
                     .as_ref()
                     .is_some_and(|(_, named, _)| *named == path)
-                    .then(|| NamingAgreement::new(path, side, NAMING, cx));
+                    .then(|| NamingAgreement::new(path, place.clone(), side, NAMING, cx));
             }
             (AdministeredWork::Replay { replay, .. }, done) => {
                 self.history_operation_in_progress = false;

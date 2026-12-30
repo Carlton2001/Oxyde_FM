@@ -7,6 +7,7 @@ use crate::i18n::{FluentArgs, I18n, I18nContext, Language, Message};
 use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
 use gpui::*;
 use oxyde_core::utils::path_text;
+use oxyde_fs::commands::administered::Place;
 use oxyde_fs::models::transaction::NewLink;
 use oxyde_fs::systems::link_history;
 use std::ffi::{OsStr, OsString};
@@ -19,6 +20,8 @@ pub(crate) struct LinkRequest {
     pub folder: PathBuf,
     /// The name of a drive, which its path does not give.
     pub label: Option<String>,
+    /// The folder an administrator is asked about.
+    pub place: Option<Place>,
 }
 
 /// What became of the links asked for.
@@ -223,14 +226,22 @@ pub(super) fn make(
             }
         });
         let administrator = side.map(|side| (side, &reach as &dyn Fn(ProtectedChange<'_>) -> bool));
-        match link_history::create(&request.target, &request.folder, &mut names, administrator) {
+        let place = request.place.as_ref().map(Place::held).transpose();
+        let made = place.map_err(AdministratorError::from).and_then(|_held| {
+            let (target, folder) = (&request.target, &request.folder);
+            link_history::create(target, folder, &mut names, administrator)
+        });
+        match made {
             Ok(link) => linked.made.push(link),
             Err(AdministratorError::Failed(error))
                 if side.is_none()
                     && error.kind() == std::io::ErrorKind::PermissionDenied
                     && reach(addition(&request.folder)) =>
             {
-                linked.refused.push(request.clone());
+                linked.refused.push(LinkRequest {
+                    place: Place::new(&request.folder).ok(),
+                    ..request.clone()
+                });
                 linked.failure.get_or_insert(error.to_string());
             }
             Err(AdministratorError::Failed(error)) => {
@@ -277,6 +288,7 @@ impl OxydeApp {
             label: self.drive_label_of(&target, cx),
             target,
             folder,
+            place: None,
         })
     }
 

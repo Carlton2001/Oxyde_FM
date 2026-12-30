@@ -9,6 +9,7 @@ In a folder the user's rights do not reach: New folder, New file, a [pasted imag
 3. Oxyde asks in the window of the action (`components/administrator_dialog.rs`, `app/administered.rs`), then the system asks in its own way (`Platform::administrator`).
 4. The change is made, its result checked with the user's rights, and the history records it ([`administered.rs`](../../../crates/oxyde-fs/src/commands/administered.rs)).
 
+- What the path of the folder goes through may lead elsewhere while the user answers: nothing is created or renamed then (`Place`).
 - Declined, nothing was done: a name being typed stays in its field. Clicking elsewhere then abandons it instead of asking again.
 - The first name of an item just created uses the agreement of its creation (`NamingAgreement`): in the same window, within two minutes. Any other change asks again.
 - One question shows at a time, each over its own window. A question about Undo or Redo holds the history until it is answered.

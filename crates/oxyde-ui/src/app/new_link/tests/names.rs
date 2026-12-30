@@ -86,6 +86,7 @@ fn a_drive_and_a_share_take_names_a_file_can_have() {
         target: target.into(),
         folder: "/".into(),
         label: label.map(str::to_owned),
+        place: None,
     };
     assert_eq!(
         target_name(&request("D:\\", Some("Work/Data (D:)"))),

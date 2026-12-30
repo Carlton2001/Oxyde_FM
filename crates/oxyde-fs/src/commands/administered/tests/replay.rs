@@ -287,3 +287,65 @@ fn nothing_is_asked_for_a_name_in_an_archive() {
     let renamed = renamable(&archive.join("old"), &archive.join("new"));
     assert!(!renamed.unwrap());
 }
+
+/// The user's folder `way` leads to `leads`, instead of where it led.
+fn lead(way: &Path, leads: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = fs::remove_dir(way);
+        crate::platform::windows_reparse_tests::junction(way, leads);
+    }
+    #[cfg(unix)]
+    {
+        let _ = fs::remove_file(way);
+        std::os::unix::fs::symlink(leads, way).unwrap();
+    }
+}
+
+#[test]
+fn a_place_is_the_folder_its_path_led_to() {
+    let root = tempfile::tempdir().unwrap();
+    let [first, second, way] = ["first", "second", "way"].map(|name| root.path().join(name));
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+    lead(&way, &first);
+    let place = Place::new(&way).unwrap();
+    assert!(place.is_that_of(&Place::new(&first).unwrap()));
+    // Held, it takes changes all the same.
+    let held = place.held().unwrap();
+    fs::write(way.join("made"), "").unwrap();
+    fs::rename(way.join("made"), way.join("named")).unwrap();
+    drop(held);
+    lead(&way, &second);
+    assert!(!place.is_that_of(&Place::new(&way).unwrap()));
+    let error = place.held().err().unwrap();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+}
+
+/// What an Undo takes away is known by its proof, not by where it is.
+#[test]
+fn a_redo_goes_where_it_was_asked_about() {
+    let root = tempfile::tempdir().unwrap();
+    let [first, second, way] = ["first", "second", "way"].map(|name| root.path().join(name));
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+    lead(&way, &first);
+    let details = TransactionDetails {
+        paths: ["a", "b"]
+            .map(|name| path_text::encode(&way.join(name)))
+            .into(),
+        ..Default::default()
+    };
+    let transaction = Transaction::new(TransactionType::NewLink, details);
+    assert!(places(&transaction, Replay::Undo).is_empty());
+    let entry = AdministeredEntry {
+        id: transaction.id.clone(),
+        kind: transaction.op_type,
+        item: way.join("a"),
+        places: places(&transaction, Replay::Redo),
+    };
+    assert_eq!(entry.places.len(), 1);
+    entry.check_places().unwrap();
+    lead(&way, &second);
+    entry.check_places().unwrap_err();
+}
