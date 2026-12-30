@@ -841,6 +841,12 @@ fn too_many_targets_are_refused_by_their_limit() {
 }
 
 #[test]
+fn an_archive_emptied_by_a_move_is_written_again() {
+    let _slot = slot();
+    archive_links::changes::an_archive_emptied_by_a_move_is_written_again();
+}
+
+#[test]
 fn an_archive_that_repeats_a_name_is_never_changed() {
     let _slot = slot();
     archive_links::an_archive_that_repeats_a_name_is_never_changed();

@@ -184,7 +184,7 @@ fn compress_impl(
         FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
     })
     .map_err(|error| error.to_string())?;
-    if entries.is_empty() {
+    if entries.is_empty() && rebuilt.is_none() {
         // The user skipped all of it: there is no archive to write.
         op.lock().unwrap().without_left_out()?;
     }

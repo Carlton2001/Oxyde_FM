@@ -518,6 +518,44 @@ pub fn a_link_that_could_not_come_back_is_not_moved_into_an_archive() {
     });
 }
 
+/// Emptied by a move, an archive is written again whatever stays in another.
+pub fn an_archive_emptied_by_a_move_is_written_again() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        for extension in ["zip", "tar", "7z"] {
+            let emptied = temp.path().join(format!("emptied.{extension}"));
+            let items = [File("a.txt", "a")];
+            match extension {
+                "zip" => write_zip(&emptied, &items),
+                "tar" => write_tar(&emptied, &items),
+                _ => write_seven(&emptied, &items, false, false),
+            }
+            let other = temp.path().join("other.tar");
+            write_tar(
+                &other,
+                &[File("b.txt", "b"), link("out", "../../elsewhere")],
+            );
+            let folder = temp.path().join(extension);
+            fs::create_dir(&folder).unwrap();
+            let sources = [
+                emptied.join("a.txt"),
+                other.join("b.txt"),
+                other.join("out"),
+            ];
+            let causes = left(transfer(&sources, &folder, true));
+            assert_eq!(causes, BTreeMap::from([(MemberLeft::Outside, 1)]));
+            let found = contents(&folder);
+            assert_eq!((&*found["a.txt"], &*found["b.txt"]), ("a", "b"));
+            assert!(
+                !members(&emptied).contains_key("a.txt"),
+                "still in {emptied:?}"
+            );
+            let kept = members(&other);
+            assert!(!kept.contains_key("b.txt") && kept.contains_key("out"));
+        }
+    });
+}
+
 /// A link to a full path, which needs no right: a junction on Windows.
 fn full_link(target: &Path, path: &Path) {
     #[cfg(unix)]
