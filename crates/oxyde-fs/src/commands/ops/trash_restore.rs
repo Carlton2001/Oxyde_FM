@@ -89,7 +89,7 @@ fn restore_selected(
                 report.failures.push((original, error));
             }
         }
-        let processed = report.restored.len() + report.failures.len();
+        let processed = report.restored.len() + report.failures.len() + report.to_move.len();
         if processed % 256 == 0 {
             info!(target: "oxyde::trash_restore", "stage=progress processed={processed} restored={} failed={}", report.restored.len(), report.failures.len());
         }
