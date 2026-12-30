@@ -1,14 +1,23 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+struct Probe {
+    directory: tempfile::TempDir,
+    path: PathBuf,
+}
+impl Drop for Probe {
+    fn drop(&mut self) {
+        super::release_runtimes_from(self.directory.path());
+    }
+}
 thread_local! {
-    static PROBE: std::cell::RefCell<Option<(tempfile::TempDir, PathBuf)>> = const { std::cell::RefCell::new(None) };
+    static PROBE: std::cell::RefCell<Option<Probe>> = const { std::cell::RefCell::new(None) };
 }
 // Each test thread owns its fixture and removes it after the last child exits.
 pub fn executable() -> PathBuf {
     PROBE.with(|probe| {
         let mut probe = probe.borrow_mut();
-        let (_, path) = probe.get_or_insert_with(|| {
+        let probe = probe.get_or_insert_with(|| {
             let directory = tempfile::tempdir().unwrap();
             let path = directory.path().join("sandbox-probe.exe");
             // Both the native library and the public suite compile this module.
@@ -28,9 +37,9 @@ pub fn executable() -> PathBuf {
                 status.success(),
                 "native sandbox fixture compilation failed"
             );
-            (directory, path)
+            Probe { directory, path }
         });
-        path.clone()
+        probe.path.clone()
     })
 }
 pub fn command(mode: &str) -> Command {

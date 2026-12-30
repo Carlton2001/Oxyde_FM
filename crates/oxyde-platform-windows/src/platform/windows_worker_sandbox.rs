@@ -35,6 +35,8 @@ mod identities;
 mod profiles;
 mod shared;
 pub(super) use shared::release as release_shared_runtimes;
+#[cfg(any(test, feature = "test-support"))]
+pub(super) use shared::release_from as release_runtimes_from;
 
 static RESERVE: identities::Reserve = identities::Reserve::new();
 

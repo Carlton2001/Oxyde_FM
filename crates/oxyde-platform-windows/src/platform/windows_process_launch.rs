@@ -118,6 +118,8 @@ mod tests;
 mod explorer_argument_tests;
 
 #[cfg(test)]
+use super::windows_worker_sandbox::release_runtimes_from;
+#[cfg(test)]
 #[path = "../../../oxyde-integration-tests/tests/support/native_probe.rs"]
 #[allow(dead_code)]
 pub(super) mod native_probe;

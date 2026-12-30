@@ -77,6 +77,17 @@ pub(in crate::platform) fn release() {
     SLOTS.lock().unwrap_or_else(PoisonError::into_inner).take();
 }
 
+/// As `release`, for the executables of a test's `folder`: their copies keep it from being
+/// removed.
+#[cfg(any(test, feature = "test-support"))]
+pub(in crate::platform) fn release_from(folder: &Path) {
+    let folder = crate::app_paths::real_path(folder);
+    let mut slots = SLOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(slots) = slots.as_mut() {
+        slots.retain(|source, _| !source.starts_with(&folder));
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/shared.rs"]
 mod tests;

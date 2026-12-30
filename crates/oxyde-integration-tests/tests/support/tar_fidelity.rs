@@ -67,6 +67,7 @@ fn protocol_valid_forged_tar_encode_and_decode_are_refused_before_publication() 
     );
     assert_eq!(fs::read(&source).unwrap(), before);
     assert_eq!(fs::read_dir(destination).unwrap().count(), 0);
+    oxyde_platform_windows::platform::worker_test_support::release_runtimes_from(root.path());
 }
 
 #[test]

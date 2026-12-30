@@ -11,6 +11,11 @@ pub fn spawn(command: Command) -> io::Result<Child> {
     super::windows_process_launch::spawn(command)
 }
 
+/// Lets go of the worker copies made from the programs of `folder`, which keep it.
+pub fn release_runtimes_from(folder: &std::path::Path) {
+    super::windows_worker_sandbox::release_runtimes_from(folder);
+}
+
 pub mod preview {
     use super::super::windows_preview_worker as native;
     use std::{fs::File, io, path::Path, process::Command, time::Duration};

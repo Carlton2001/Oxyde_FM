@@ -1,6 +1,24 @@
 use super::super::super::windows_process_launch::native_probe;
 use super::*;
 
+struct Folder(tempfile::TempDir);
+
+impl Folder {
+    fn new() -> Self {
+        Self(tempfile::tempdir().unwrap())
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        release_from(self.path());
+    }
+}
+
 /// A private copy of the probe, so that no other test shares its slot.
 fn source(folder: &Path) -> PathBuf {
     let source = folder.join("probe.exe");
@@ -10,7 +28,7 @@ fn source(folder: &Path) -> PathBuf {
 
 #[test]
 fn workers_share_one_copy_until_their_executable_changes() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Folder::new();
     let source = source(folder.path());
     let first = runtime(&source, &|| Ok(())).unwrap();
     let second = runtime(&source, &|| Ok(())).unwrap();
@@ -34,7 +52,7 @@ fn workers_share_one_copy_until_their_executable_changes() {
 
 #[test]
 fn a_shared_copy_cannot_be_written_or_removed_while_it_is_kept() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Folder::new();
     let kept = runtime(&source(folder.path()), &|| Ok(())).unwrap();
     let binary = kept.root.join("worker.exe");
     drop(kept);
@@ -45,7 +63,7 @@ fn a_shared_copy_cannot_be_written_or_removed_while_it_is_kept() {
 
 #[test]
 fn a_worker_waiting_for_a_copy_can_be_cancelled() {
-    let folder = tempfile::tempdir().unwrap();
+    let folder = Folder::new();
     let source = source(folder.path());
     runtime(&source, &|| Ok(())).unwrap();
     let slot =
