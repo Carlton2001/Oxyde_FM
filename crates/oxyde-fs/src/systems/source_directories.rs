@@ -241,7 +241,8 @@ impl SourceDirectories {
 
     /// As `remove_empty`, leaving the folders `kept`, which still hold something. `refused` is
     /// told of one that cannot go, with its place in the destination, and can check that its
-    /// name still leads to it: NotFound when it is gone, else its resolved path, held. `removed` is told of the links that left with a folder.
+    /// name still leads to it: NotFound when it is gone, else its resolved path, held.
+    /// `removed` is told of the links that left with a folder.
     pub fn remove_empty_but(
         mut self,
         kept: &HashSet<PathBuf>,
