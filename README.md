@@ -31,7 +31,7 @@ The guarantees and their limits: [file operations](docs/architecture/files/opera
 - **System integration**: default file manager and Open and Save dialogs, both optional (experimental dialogs on Windows).
 - **Keyboard**: the keys of Explorer and Nautilus, listed in Preferences › Keyboard shortcuts (F1).
 - **Confinement**: decoders and archive codecs run in confined worker processes.
-- **Personalization**: thirteen themes plus your own, a color vision setting, interface scale and five languages.
+- **Personalization**: fourteen themes plus your own, following the system's light and dark modes, a color vision setting, interface scale and five languages.
 
 ## Installation
 

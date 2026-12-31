@@ -99,6 +99,7 @@ pub(crate) mod search;
 pub(crate) mod selection;
 mod system_menus;
 pub(crate) mod theme_window;
+mod themes;
 pub(crate) mod volume_password;
 
 use crate::components::input::TextInput;
@@ -639,7 +640,9 @@ pub struct OxydeApp {
     pub(crate) archive_format_bounds: Option<Bounds<Pixels>>,
     pub(crate) settings_picker: Option<crate::components::settings::SettingsPicker>,
     pub(crate) settings_confirmation: Option<SettingsDataConfirmation>,
-    pub(crate) theme_choice: crate::theme::ThemeChoice,
+    pub(crate) theme_selection: crate::theme::ThemeSelection,
+    /// A theme being edited is drawn instead of the one chosen.
+    pub(crate) theme_previewed: bool,
     pub(crate) language: crate::i18n::Language,
     pub(crate) settings_error: Option<Message>,
     /// Quick previewers found installed, suggested for Space once its row unfolds.
@@ -1021,10 +1024,8 @@ impl OxydeApp {
             show_media_previews: config.show_previews,
             show_grid_thumbnails: config.show_grid_thumbnails,
             settings_confirmation: None,
-            theme_choice: crate::theme::ThemeChoice::from_config(
-                &config.theme,
-                &config.custom_themes,
-            ),
+            theme_selection: crate::theme::ThemeSelection::from_config(&config, None),
+            theme_previewed: false,
             language: crate::i18n::Language::from_id(&config.language),
             settings_error: load_failed.then_some(Message::SettingsLoadError),
             installed_viewer_applications: Vec::new(),

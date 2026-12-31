@@ -57,6 +57,9 @@ impl Platform for LinuxPlatform {
             libc::malloc_trim(0);
         }
     }
+    fn prefers_dark(&self) -> Option<bool> {
+        super::linux_appearance::prefers_dark()
+    }
     fn window_control_style(&self) -> super::WindowControlStyle {
         super::linux_window_controls::style()
     }

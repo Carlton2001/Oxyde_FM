@@ -1,8 +1,9 @@
 //! Read-only registry helpers.
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, KEY_ENUMERATE_SUB_KEYS,
-    KEY_QUERY_VALUE, REG_SZ, REG_VALUE_TYPE,
+    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, RegQueryValueExW, HKEY,
+    HKEY_CURRENT_USER, KEY_ENUMERATE_SUB_KEYS, KEY_QUERY_VALUE, REG_SZ, REG_VALUE_TYPE,
+    RRF_RT_REG_DWORD,
 };
 
 pub(super) struct Key(pub(super) HKEY);
@@ -79,6 +80,24 @@ pub(super) fn string(key: HKEY, name: PCWSTR) -> Option<String> {
     let value = String::from_utf16(&data[..bytes as usize / 2]).ok()?;
     let value = value.trim_end_matches('\0');
     (!value.is_empty()).then(|| value.to_owned())
+}
+/// The mode chosen for applications in the Windows colors settings, which writes no value
+/// until it is changed.
+pub(super) fn prefers_dark() -> Option<bool> {
+    let mut light = 0u32;
+    let mut bytes = size_of_val(&light) as u32;
+    let result = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            windows::core::w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            windows::core::w!("AppsUseLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&raw mut light).cast()),
+            Some(&mut bytes),
+        )
+    };
+    (result.0 == 0).then_some(light == 0)
 }
 /// The Windows build number; Windows 11 starts at 22000.
 pub(super) fn windows_build() -> Option<u32> {

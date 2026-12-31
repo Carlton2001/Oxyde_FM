@@ -116,6 +116,7 @@ fn open(app: &Entity<OxydeApp>, operation: Option<String>, cx: &mut App) {
         return;
     };
     let closing = app.downgrade();
+    let appearance = app.downgrade();
     let title = cx.i18n().text(Message::OpsShowPanel);
     if let Err(error) = cx.open_window(
         WindowOptions {
@@ -148,6 +149,10 @@ fn open(app: &Entity<OxydeApp>, operation: Option<String>, cx: &mut App) {
                 allowed
             });
             view.update(cx, |view, cx| view.attach(operation, window, cx));
+            // It may outlive the main windows, which follow the system's mode themselves.
+            let _ = appearance.update(cx, |app, cx| {
+                app.observe_system_mode(window, cx).detach();
+            });
             view
         },
     ) {

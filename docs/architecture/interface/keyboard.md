@@ -47,7 +47,7 @@ GPUI already clicks a focused element when Space or Enter is released. A window 
 | Properties | Ctrl+Tab, Ctrl+Page Up/Down or arrows change tab; Permissions stops in reading order |
 | Duplicates locations | One stop: arrows move, Left and Right between drives and folders, Enter or Space checks, Delete removes a folder |
 | Operations | Up, Down, Home, End choose the operation |
-| Theme window | Themes and color vision are one stop each |
+| Theme window | The light themes, the dark ones and color vision are one stop each; the arrows follow the grid; Menu or Shift+F10 opens the menu of the theme reached |
 | Conflicts | Filters are one stop (Left, Right); Up, Down move the list |
 
 ## Shell shortcuts

@@ -39,7 +39,7 @@ fn selection_round_trips_and_missing_themes_fall_back() {
         [0; 6],
     )];
     for choice in [
-        ThemeChoice::Builtin(ThemeId::Monokai),
+        ThemeChoice::Builtin(ThemeId::MonokaiDark),
         ThemeChoice::Custom("theme-2".into()),
     ] {
         assert_eq!(

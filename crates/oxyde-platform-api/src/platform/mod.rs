@@ -815,6 +815,11 @@ pub trait Platform: Send + Sync {
     fn window_control_style(&self) -> WindowControlStyle {
         WindowControlStyle::Windows
     }
+    /// Whether the system asks applications for a dark interface, `None` when it does not
+    /// say. Blocking, for the first window's colors; GPUI reports the changes that follow.
+    fn prefers_dark(&self) -> Option<bool> {
+        None
+    }
     /// HTTPS GET into memory, bounded by `limit` bytes.
     fn download(&self, _url: &str, _limit: usize) -> std::io::Result<Vec<u8>> {
         Err(std::io::Error::from(std::io::ErrorKind::Unsupported))

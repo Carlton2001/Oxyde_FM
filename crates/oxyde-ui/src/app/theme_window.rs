@@ -1,9 +1,12 @@
-//! Theme window: built-in and user themes applied on selection, and the editor of a user theme.
+//! Theme window: a gallery of built-in and user themes applied on selection, and the editor
+//! of a user theme, which takes its place.
 //! The selection and saved themes stay in `OxydeApp`; this window owns only the draft.
 
 mod draft;
 mod editor;
-mod list;
+mod gallery;
+mod menu;
+mod miniature;
 mod prompt;
 mod render;
 
@@ -14,6 +17,8 @@ use draft::ThemeDraft;
 use gpui::*;
 
 const ICON: &str = "icons/palette.svg";
+/// The built-in themes show without scrolling, on a screen that has the room.
+const HEIGHT: Pixels = px(860.0);
 
 pub(crate) fn close_theme_windows(cx: &mut App) -> bool {
     let mut closed = false;
@@ -21,8 +26,8 @@ pub(crate) fn close_theme_windows(cx: &mut App) -> bool {
         if let Some(handle) = handle.downcast::<ThemeWindow>() {
             closed |= handle
                 .update(cx, |this, window, cx| {
-                    // The draft's preview goes with it, or the main window would keep it.
-                    this.discard_draft(cx);
+                    // Its previews go with it, or the main window would keep them.
+                    this.end_previews(cx);
                     crate::components::tool_window::close_transients(window, cx);
                     window.remove_window()
                 })
@@ -41,9 +46,13 @@ enum PickerPart {
 
 /// Keyboard stops of the window besides the draft's fields.
 struct Stops {
-    /// The theme list, one stop whose arrows choose the theme.
-    list: FocusHandle,
-    create: FocusHandle,
+    /// The switch following the system's mode.
+    follow: FocusHandle,
+    /// The light themes, one stop whose arrows choose the theme, then the dark ones.
+    light: FocusHandle,
+    dark: FocusHandle,
+    /// Creates a theme from the one chosen, or edits it.
+    edit: FocusHandle,
     delete: FocusHandle,
     cancel: FocusHandle,
     save: FocusHandle,
@@ -61,6 +70,8 @@ pub struct ThemeWindow {
     draft: Option<ThemeDraft>,
     /// A question covering the window, answered before anything else.
     prompt: Option<prompt::ThemePrompt>,
+    /// The menu of a theme of the gallery.
+    menu: Option<menu::ThemeMenu>,
     focus: FocusHandle,
     stops: Stops,
     field_bounds: MeasuredBounds,
@@ -69,13 +80,17 @@ pub struct ThemeWindow {
     /// Colors waiting for their preview, and whether one is being derived.
     preview_wanted: Option<[u32; 6]>,
     previewing: bool,
-    /// The keyboard chose another theme: its row scrolls into view once drawn.
-    reveal_choice: bool,
+    /// Scrolls the choice among the light (`true`) or dark themes into view once drawn.
+    reveal: Option<bool>,
+    /// The card the keyboard is on among the dark, then the light themes, for its menu.
+    cursor_bounds: [MeasuredBounds; 2],
+    /// Cards per row, as last drawn.
+    columns: usize,
     _subscriptions: Vec<Subscription>,
 }
 
 impl OxydeApp {
-    pub(crate) fn open_theme_window(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_theme_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
         self.close_settings_list();
         cx.notify();
@@ -91,6 +106,9 @@ impl OxydeApp {
         }
         let owner = cx.entity().downgrade();
         let title = cx.i18n().text(Message::ThemeWindowTitle);
+        let height = HEIGHT.min(crate::components::tool_window::content_height_limit(
+            window, cx,
+        ));
         // A new window draws synchronously; defer until the owner update ends.
         cx.defer(move |cx| {
             if owner.upgrade().is_none() {
@@ -102,7 +120,7 @@ impl OxydeApp {
                     window_decorations: crate::window_decorations(),
                     window_bounds: Some(crate::app::tool_geometry::restore(
                         ICON,
-                        Bounds::new(point(px(180.0), px(120.0)), size(px(900.0), px(600.0))),
+                        Bounds::new(point(px(180.0), px(120.0)), size(px(900.0), height)),
                         cx,
                     )),
                     is_resizable: false,
@@ -129,25 +147,19 @@ impl ThemeWindow {
         window.focus(&focus, cx);
         let closing = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            let _ = closing.update(cx, |this, cx| this.discard_draft(cx));
+            let _ = closing.update(cx, |this, cx| this.end_previews(cx));
             crate::components::tool_window::close_transients(window, cx);
             true
         });
         crate::components::tool_window::install_icon(ICON, window);
-        // A selected user theme opens in its editor, as when chosen in the list.
-        cx.defer_in(window, |this: &mut Self, window, cx| {
-            let custom = this.owner.upgrade().is_some_and(|owner| {
-                matches!(
-                    owner.read(cx).theme_choice,
-                    crate::theme::ThemeChoice::Custom(_)
-                )
-            });
-            if custom {
-                this.start_draft(true, window, cx);
-            }
-        });
         let mut subscriptions = Vec::new();
+        let mut reveal = None;
         if let Some(main) = owner.upgrade() {
+            let app = main.read(cx);
+            reveal = Some(crate::theme::is_light_choice(
+                app.theme_selection.shown(),
+                app.custom_themes(),
+            ));
             subscriptions.push(cx.observe_release_in(&main, window, |_, _, window, cx| {
                 crate::components::tool_window::close_transients(window, cx);
                 window.remove_window()
@@ -157,10 +169,13 @@ impl ThemeWindow {
             owner,
             draft: None,
             prompt: None,
+            menu: None,
             focus,
             stops: Stops {
-                list: cx.focus_handle(),
-                create: cx.focus_handle(),
+                follow: cx.focus_handle(),
+                light: cx.focus_handle(),
+                dark: cx.focus_handle(),
+                edit: cx.focus_handle(),
                 delete: cx.focus_handle(),
                 cancel: cx.focus_handle(),
                 save: cx.focus_handle(),
@@ -176,14 +191,16 @@ impl ThemeWindow {
             drag: None,
             preview_wanted: None,
             previewing: false,
-            reveal_choice: false,
+            reveal,
+            cursor_bounds: Default::default(),
+            columns: 1,
             _subscriptions: subscriptions,
         }
     }
 
-    /// Closing drops an unsaved draft and shows the saved theme again.
+    /// Closing drops an unsaved draft and shows the theme of the system's mode again.
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.discard_draft(cx);
+        self.end_previews(cx);
         crate::components::tool_window::close_transients(window, cx);
         window.remove_window();
     }

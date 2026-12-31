@@ -1449,6 +1449,10 @@ impl Platform for WindowsPlatform {
         ))
     }
 
+    fn prefers_dark(&self) -> Option<bool> {
+        super::windows_registry::prefers_dark()
+    }
+
     fn interface_locale(&self) -> Option<String> {
         use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
         let mut buffer = [0u16; 85];

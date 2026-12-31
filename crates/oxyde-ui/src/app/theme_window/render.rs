@@ -1,25 +1,87 @@
-//! Window frame: theme list beside the overview or editor, their actions, and Close.
+//! Window frame: the settings of every theme above the gallery, or the editor, and their
+//! actions in the footer.
 
-use super::draft::builtin_label;
+use super::draft::theme_name;
+use super::gallery;
 use super::{ThemeWindow, ICON};
 use crate::components::dialog::{self, DialogButton};
-use crate::components::tool_window::{action_button, footer, header, pointer_drag};
+use crate::components::tool_window::{footer, header, pointer_drag};
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::elements::button::ButtonVariant;
+use crate::elements::focus_ring::{focus_ring, keyboard_focused};
 use crate::elements::segmented::{segment, segmented, SegmentPlace};
-use crate::i18n::{I18nContext, Message};
-use crate::theme::{ColorVision, ThemeChoice, ThemeContext, ThemeSeed};
+use crate::elements::toggle::toggle;
+use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::shortcuts::Command;
+use crate::theme::{ColorVision, OxydeTheme, ThemeChoice, ThemeContext, ThemeSelection};
 use gpui::prelude::*;
 use gpui::*;
 
 type Action = fn(&mut ThemeWindow, &mut Window, &mut Context<ThemeWindow>);
+
+/// Side margin of the window's content.
+const MARGIN: f32 = 1.25;
+/// Room kept for the gallery's scrollbar.
+const SCROLLBAR: f32 = 1.0;
+/// Characters of a theme's name shown in the footer's action.
+const NAME_LIMIT: usize = 28;
+/// Opacity of a setting that cannot be changed; its hint, which tells why, stays readable.
+const DISABLED: f32 = 0.5;
+
+/// A setting of every theme: its icon, its name with a hint, and its control.
+fn setting(
+    id: &'static str,
+    icon: &'static str,
+    label: AnyElement,
+    hint: Option<SharedString>,
+    enabled: bool,
+    theme: OxydeTheme,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .min_h(crate::style::MENU_ITEM_HEIGHT)
+        .px(rems(0.5))
+        .flex()
+        .items_center()
+        .gap(rems(0.625))
+        .rounded(rems(0.3125))
+        .child(
+            svg()
+                .path(icon)
+                .size(rems(1.0))
+                .flex_none()
+                .text_color(theme.text)
+                .when(!enabled, |icon| icon.opacity(DISABLED)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .when(hint.is_some(), |column| column.py(rems(0.375)))
+                .child(
+                    div()
+                        .when(!enabled, |label| label.opacity(DISABLED))
+                        .child(label),
+                )
+                .when_some(hint, |column, hint| {
+                    column.child(
+                        div()
+                            .text_size(rems(0.75))
+                            .text_color(theme.text_muted)
+                            .child(hint),
+                    )
+                }),
+        )
+}
 
 impl ThemeWindow {
     /// A disabled button keeps its place and its focus stop, and does nothing.
     fn button(
         &self,
         id: &'static str,
-        message: Message,
+        label: SharedString,
         variant: ButtonVariant,
         enabled: bool,
         focus: &FocusHandle,
@@ -27,7 +89,7 @@ impl ThemeWindow {
         cx: &mut Context<Self>,
     ) -> DialogButton {
         let handle = cx.entity().downgrade();
-        dialog::button(id, cx.i18n().text(message), variant)
+        dialog::button(id, label, variant)
             .focus(focus)
             .enabled(enabled)
             .on_press(move |window, cx| {
@@ -35,36 +97,44 @@ impl ThemeWindow {
             })
     }
 
-    /// Tab order: the list, then the editor's name, actions, six codes and picker (or
-    /// Create), then the color vision and Close.
+    /// Tab goes through the window as it reads: the settings, the light then the dark
+    /// themes and the footer, or the editor's fields and picker, then its actions.
     fn tab_order(&self, cx: &App) -> Vec<FocusHandle> {
-        let mut order = vec![self.stops.list.clone()];
+        let stops = &self.stops;
         let Some(draft) = &self.draft else {
-            order.extend([
-                self.stops.create.clone(),
-                self.stops.vision.clone(),
-                self.stops.close.clone(),
-            ]);
-            return order;
+            return [
+                &stops.follow,
+                &stops.vision,
+                &stops.light,
+                &stops.dark,
+                &stops.edit,
+                &stops.close,
+            ]
+            .map(FocusHandle::clone)
+            .to_vec();
         };
-        order.push(draft.name_input.read(cx).focus_handle.clone());
-        if draft.id.is_some() {
-            order.push(self.stops.delete.clone());
-        }
-        order.extend([self.stops.cancel.clone(), self.stops.save.clone()]);
+        let mut order = vec![draft.name_input.read(cx).focus_handle.clone()];
         order.extend(
             draft
                 .hex_inputs
                 .iter()
                 .map(|input| input.read(cx).focus_handle.clone()),
         );
-        order.extend([
-            self.stops.field.clone(),
-            self.stops.hue.clone(),
-            self.stops.vision.clone(),
-            self.stops.close.clone(),
-        ]);
+        order.extend([stops.field.clone(), stops.hue.clone()]);
+        if draft.id.is_some() {
+            order.push(stops.delete.clone());
+        }
+        order.extend([stops.cancel.clone(), stops.save.clone()]);
         order
+    }
+
+    fn toggle_follow(&mut self, cx: &mut Context<Self>) {
+        let _ = self.owner.update(cx, |app, cx| {
+            if app.theme_selection.can_follow_system() {
+                app.set_theme_follows_system(!app.theme_selection.follows_system(), cx)
+            }
+        });
+        cx.notify();
     }
 
     /// Left and Right on the color vision choices take the previous or next one.
@@ -81,8 +151,6 @@ impl ThemeWindow {
         let index = ORDER.iter().position(|v| *v == current).unwrap_or(0);
         let next = ORDER[(index + if forward { 1 } else { ORDER.len() - 1 }) % ORDER.len()];
         owner.update(cx, |app, cx| app.set_color_vision(next, cx));
-        // A draft keeps showing its own colors under the new vision.
-        self.preview(cx);
         cx.notify();
     }
 
@@ -92,15 +160,101 @@ impl ThemeWindow {
         cx.notify();
     }
 
-    /// Applies to every theme, so it sits with the window rather than with one theme.
+    /// The choices that apply whatever the theme.
+    fn render_settings(
+        &self,
+        selection: &ThemeSelection,
+        vision: ColorVision,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let theme = *cx.theme();
+        let i18n = cx.i18n();
+        let follows = selection.follows_system();
+        let available = selection.can_follow_system();
+        let hint = match (follows, selection.system_dark()) {
+            (_, None) => Message::ThemeSystemUnknown,
+            (false, _) => Message::ThemeFollowSystemHint,
+            (true, Some(true)) if selection.previews_other_mode() => Message::ThemePreviewLight,
+            (true, Some(false)) if selection.previews_other_mode() => Message::ThemePreviewDark,
+            (true, Some(false)) => Message::ThemeSystemLight,
+            (true, Some(true)) => Message::ThemeSystemDark,
+        };
+        let follow = setting(
+            "theme-follow-system",
+            "icons/monitor.svg",
+            div()
+                .child(i18n.text(Message::ThemeFollowSystem))
+                .into_any_element(),
+            Some(i18n.text(hint)),
+            available,
+            theme,
+        )
+        .track_focus(&self.stops.follow)
+        .when(available, |row| row.hover(|row| row.bg(theme.hover)))
+        .child(focus_ring(
+            div()
+                .when(!available, |switch| switch.opacity(DISABLED))
+                .child(toggle("theme-follow-switch", follows, theme)),
+            keyboard_focused(&self.stops.follow, window),
+            false,
+            theme,
+        ))
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, cx| this.toggle_follow(cx)),
+        );
+        // First line as the title, one line per mode below it.
+        let text = i18n.text(Message::ThemeColorVisionDescription);
+        let (title, modes) = text.split_once('\n').unwrap_or((&text, ""));
+        let tooltip = Tooltip::with_meta(title.to_string(), modes.to_string());
+        let label = div()
+            .id("theme-color-vision-label")
+            .flex()
+            .items_center()
+            .gap(rems(0.375))
+            .child(i18n.text(Message::ThemeColorVision))
+            .child(
+                svg()
+                    .path("icons/info.svg")
+                    .size(rems(0.875))
+                    .flex_none()
+                    .text_color(theme.text_muted),
+            )
+            .fixed_tooltip(tooltip);
+        // As wide as its text, so the tooltip opens under it.
+        let label = div().flex().child(label).into_any_element();
+        let vision = setting(
+            "theme-color-vision-row",
+            "icons/eye.svg",
+            label,
+            None,
+            true,
+            theme,
+        )
+        .child(self.render_color_vision(vision, window, cx));
+        div()
+            .flex_none()
+            .px(rems(MARGIN - 0.5))
+            .py(rems(0.5))
+            .flex()
+            .flex_col()
+            .gap(rems(0.125))
+            .bg(theme.sidebar)
+            .border_b(rems(0.0625))
+            .border_color(theme.border)
+            .child(follow)
+            .child(vision)
+    }
+
     fn render_color_vision(
         &self,
         current: ColorVision,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> Stateful<Div> {
         let theme = *cx.theme();
-        let keyboard = crate::elements::focus_ring::keyboard_focused(&self.stops.vision, window);
+        let keyboard = keyboard_focused(&self.stops.vision, window);
         let mut group = segmented(
             "theme-color-vision",
             keyboard.then_some(theme.accent),
@@ -116,7 +270,6 @@ impl ThemeWindow {
         .enumerate()
         {
             let owner = self.owner.clone();
-            let handle = cx.entity().downgrade();
             group = group.child(
                 segment(
                     SharedString::from(format!("color-vision-{}", vision.as_str())),
@@ -128,91 +281,119 @@ impl ThemeWindow {
                 .child(cx.i18n().text(message))
                 .on_click(move |_, _, cx| {
                     let _ = owner.update(cx, |app, cx| app.set_color_vision(vision, cx));
-                    // A draft keeps showing its own colors under the new vision.
-                    let _ = handle.update(cx, |this, cx| this.preview(cx));
                 }),
             );
         }
-        div()
-            .flex()
-            .items_center()
-            .gap(rems(0.5))
-            .min_w_0()
-            .child(
-                div()
-                    .id("theme-color-vision-label")
-                    .flex()
-                    .items_center()
-                    .gap(rems(0.375))
-                    .text_color(theme.text_muted)
-                    .whitespace_nowrap()
-                    .child(
-                        svg()
-                            .path("icons/info.svg")
-                            .size(rems(0.875))
-                            .flex_none()
-                            .text_color(theme.text_muted),
-                    )
-                    .fixed_tooltip({
-                        // First line as the title, one line per mode below it.
-                        let text = cx.i18n().text(Message::ThemeColorVisionDescription);
-                        let (title, modes) = text.split_once('\n').unwrap_or((&text, ""));
-                        Tooltip::with_meta(title.to_string(), modes.to_string())
-                    })
-                    .child(cx.i18n().text(Message::ThemeColorVision)),
-            )
-            .child(group)
+        group
     }
 
-    /// Actions on the theme shown on the right: create from it, or manage the user theme.
-    pub(super) fn render_actions(&self, cx: &mut Context<Self>) -> Div {
-        let row = div().flex().flex_none().items_center().gap(rems(0.5));
-        let Some(draft) = &self.draft else {
-            return row.child(self.button(
-                "theme-create",
-                Message::ThemeCreate,
-                ButtonVariant::Primary,
-                true,
-                &self.stops.create,
-                |this, window, cx| this.start_draft(false, window, cx),
-                cx,
-            ));
+    /// Creates a theme from the one chosen, or edits it when it is the user's.
+    fn render_gallery_footer(
+        &self,
+        target: &ThemeChoice,
+        name: SharedString,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let message = match target {
+            ThemeChoice::Builtin(_) => Message::ThemeCreate,
+            ThemeChoice::Custom(_) => Message::ThemeEdit,
         };
-        let modified = draft.is_modified();
-        // The arrows go from one action to the next, as in a footer.
-        let buttons = draft
-            .id
-            .is_some()
+        let icon = match target {
+            ThemeChoice::Builtin(_) => "icons/plus.svg",
+            ThemeChoice::Custom(_) => "icons/pencil.svg",
+        };
+        let name = name.replace(['\u{2068}', '\u{2069}'], "");
+        let mut shown: String = name.chars().take(NAME_LIMIT).collect();
+        if shown.len() < name.len() {
+            shown.push('…');
+        }
+        let mut args = FluentArgs::new();
+        args.set("name", shown);
+        let label = cx.i18n().text_with_args(message, &args);
+        let close = cx.i18n().text(Message::Close);
+        dialog::button_row(
+            footer(cx),
+            vec![self.stops.edit.clone(), self.stops.close.clone()],
+        )
+        .child(
+            self.button(
+                "theme-edit",
+                label,
+                ButtonVariant::Secondary,
+                true,
+                &self.stops.edit,
+                |this, window, cx| {
+                    if let Some(owner) = this.owner.upgrade() {
+                        let choice = owner.read(cx).theme_selection.in_view().clone();
+                        this.start_draft(choice, false, window, cx);
+                    }
+                },
+                cx,
+            )
+            .icon(icon),
+        )
+        .child(div().flex_1())
+        .child(self.button(
+            "theme-close",
+            close,
+            ButtonVariant::Secondary,
+            true,
+            &self.stops.close,
+            |this, window, cx| this.close(window, cx),
+            cx,
+        ))
+    }
+
+    /// Delete stands apart from Cancel and Save.
+    fn render_editor_footer(&self, own: bool, can_save: bool, cx: &mut Context<Self>) -> Div {
+        let text = |message| cx.i18n().text(message);
+        let (delete, cancel, save) = (
+            text(Message::ThemeDelete),
+            text(Message::Cancel),
+            text(Message::ThemeSave),
+        );
+        // The arrows go from one action to the next.
+        let buttons = own
             .then(|| self.stops.delete.clone())
             .into_iter()
             .chain([self.stops.cancel.clone(), self.stops.save.clone()])
             .collect();
-        dialog::button_row(row, buttons)
-            .when(draft.id.is_some(), |row| {
-                row.child(self.button(
-                    "theme-delete",
-                    Message::ThemeDelete,
-                    ButtonVariant::Secondary,
-                    true,
-                    &self.stops.delete,
-                    |this, window, cx| this.ask_delete(window, cx),
-                    cx,
-                ))
+        dialog::button_row(footer(cx), buttons)
+            .when(own, |row| {
+                row.child(
+                    self.button(
+                        "theme-delete",
+                        delete,
+                        ButtonVariant::Secondary,
+                        true,
+                        &self.stops.delete,
+                        |this, window, cx| {
+                            let draft = this.draft.as_ref();
+                            let theme = draft.and_then(|d| Some((d.id.clone()?, d.name.clone())));
+                            if let Some((id, name)) = theme {
+                                this.ask_delete(id, name, window, cx);
+                            }
+                        },
+                        cx,
+                    )
+                    .icon("icons/trash.svg"),
+                )
             })
+            .child(div().flex_1())
             .child(self.button(
                 "theme-cancel",
-                Message::Cancel,
+                cancel,
                 ButtonVariant::Secondary,
-                modified,
+                true,
                 &self.stops.cancel,
-                |this, window, cx| this.revert_draft(window, cx),
+                |this, _, cx| this.discard_draft(cx),
                 cx,
             ))
             .child(self.button(
                 "theme-save",
-                Message::ThemeSave,
+                save,
                 ButtonVariant::Primary,
-                modified,
+                can_save,
                 &self.stops.save,
                 |this, _, cx| this.save_draft(cx),
                 cx,
@@ -230,82 +411,83 @@ impl Render for ThemeWindow {
         };
         let app = owner.read(cx);
         window.set_rem_size(px(app.ui_rem_size() as f32));
-        let choice = app.theme_choice.clone();
+        let selection = app.theme_selection.clone();
         let vision = app.color_vision();
         let custom = app.custom_themes().to_vec();
-        // A dropped draft takes its focused field with it, and the picker's stops leave
-        // with the editor; keep Escape working.
-        let picker_left = self.draft.is_none()
-            && [
-                &self.stops.field,
-                &self.stops.hue,
-                &self.stops.delete,
-                &self.stops.cancel,
-                &self.stops.save,
+        // The gallery and the editor take their focus stops with them; keep Escape working.
+        let stops = &self.stops;
+        let left_behind = if self.draft.is_none() {
+            vec![
+                &stops.field,
+                &stops.hue,
+                &stops.delete,
+                &stops.cancel,
+                &stops.save,
             ]
-            .iter()
-            .any(|stop| stop.is_focused(window));
+        } else {
+            vec![
+                &stops.follow,
+                &stops.vision,
+                &stops.light,
+                &stops.dark,
+                &stops.edit,
+                &stops.close,
+            ]
+        }
+        .iter()
+        .any(|stop| stop.is_focused(window));
         if self.prompt.is_some() {
             if !self.stops.prompt_cancel.is_focused(window)
                 && !self.stops.prompt_confirm.is_focused(window)
             {
                 window.focus(&self.stops.prompt_cancel, cx);
             }
-        } else if picker_left || window.focused(cx).is_none() {
+        } else if left_behind || window.focused(cx).is_none() {
             window.focus(&self.focus, cx);
         }
-        let (name, colors) = match &choice {
-            ThemeChoice::Builtin(id) => (builtin_label(*id, cx), ThemeSeed::for_id(*id).colors()),
-            ThemeChoice::Custom(id) => custom
-                .iter()
-                .find(|saved| &saved.id == id)
-                .map(|saved| {
-                    (
-                        saved.name.clone().into(),
-                        saved.colors(ThemeSeed::for_id(saved.base()).colors()),
-                    )
-                })
-                .unwrap_or_else(|| (SharedString::default(), [0; 6])),
-        };
-        let detail = if self.draft.is_some() {
-            self.render_editor(window, cx)
+        let width = crate::components::client_decorations::content_bounds(window)
+            .size
+            .width
+            / window.rem_size();
+        let width = width - 2.0 * MARGIN - SCROLLBAR;
+        self.columns = gallery::columns(width);
+        let editing = self
+            .draft
+            .as_ref()
+            .map(|draft| (draft.id.is_some(), draft.can_save()));
+        // One scroll position each: the editor opens at its top.
+        let (scroll, content) = if editing.is_some() {
+            ("theme-editor-state", self.render_editor(width, window, cx))
         } else {
-            self.render_overview(name, colors, cx)
+            (
+                "theme-gallery-state",
+                self.render_gallery(&custom, &selection, window, cx),
+            )
         };
-        let reveal = std::mem::take(&mut self.reveal_choice)
-            .then(|| crate::components::scroll_area::handle("theme-list-scroll-state", window, cx));
-        let list = self.render_list(&custom, &choice, reveal, window, cx);
-        let list = crate::components::scroll_area::scroll_area(
-            "theme-list-scroll-state",
+        let content = crate::components::scroll_area::scroll_area(
+            scroll,
+            div().flex_1().min_h_0().w_full(),
             div()
-                .w(rems(18.5))
-                .flex_none()
-                .h_full()
-                .border_r(rems(0.0625))
-                .border_color(theme.border)
-                .bg(theme.sidebar),
-            div()
-                .id("theme-list-scroll")
+                .id("theme-content-scroll")
                 .size_full()
-                .px(rems(0.625))
-                .py(rems(0.5))
-                .child(list),
+                .px(rems(MARGIN))
+                .py(rems(0.875))
+                .child(content),
             false,
             window,
             cx,
         );
-        let detail = crate::components::scroll_area::scroll_area(
-            "theme-detail-scroll-state",
-            div().flex_1().min_w_0().h_full(),
-            div()
-                .id("theme-detail-scroll")
-                .size_full()
-                .p(rems(1.25))
-                .child(detail),
-            false,
-            window,
-            cx,
-        );
+        let settings = editing
+            .is_none()
+            .then(|| self.render_settings(&selection, vision, window, cx));
+        let actions = match editing {
+            Some((own, can_save)) => self.render_editor_footer(own, can_save, cx),
+            None => {
+                let target = selection.in_view().clone();
+                let name = theme_name(&target, &custom, cx);
+                self.render_gallery_footer(&target, name, cx)
+            }
+        };
         let close = cx.entity().downgrade();
         let keys = cx.entity().downgrade();
         let frame = div()
@@ -321,6 +503,9 @@ impl Render for ThemeWindow {
             .track_focus(&self.focus)
             .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let modifiers = event.keystroke.modifiers;
+                if this.menu.is_some() {
+                    return;
+                }
                 if event.keystroke.key == "tab"
                     && !(modifiers.control || modifiers.alt || modifiers.platform)
                 {
@@ -336,20 +521,35 @@ impl Render for ThemeWindow {
             }))
             .on_key_down(move |event, window, cx| {
                 let key = event.keystroke.key.as_str();
+                if Command::find(&event.keystroke) == Some(Command::ContextMenu) {
+                    let opened = keys.update(cx, |this, cx| this.open_keyboard_menu(window, cx));
+                    if opened.unwrap_or(false) {
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 if !event.keystroke.modifiers.modified()
-                    && matches!(key, "up" | "down" | "left" | "right" | "home" | "end")
+                    && matches!(
+                        key,
+                        "up" | "down" | "left" | "right" | "home" | "end" | "enter" | "space"
+                    )
                 {
                     let taken = keys
                         .update(cx, |this, cx| {
-                            if this.stops.list.is_focused(window) {
-                                this.step_theme(key, window, cx)
-                            } else if this.stops.vision.is_focused(window)
-                                && matches!(key, "left" | "right")
-                            {
-                                this.step_color_vision(key == "right", cx);
-                                true
+                            if this.stops.follow.is_focused(window) {
+                                let presses = matches!(key, "enter" | "space");
+                                if presses && !event.is_held {
+                                    this.toggle_follow(cx);
+                                }
+                                presses
+                            } else if this.stops.vision.is_focused(window) {
+                                let steps = matches!(key, "left" | "right");
+                                if steps {
+                                    this.step_color_vision(key == "right", cx);
+                                }
+                                steps
                             } else {
-                                false
+                                this.step_theme(key, window, cx)
                             }
                         })
                         .unwrap_or(false);
@@ -360,15 +560,17 @@ impl Render for ThemeWindow {
                 }
                 if event.keystroke.key == "escape" {
                     cx.stop_propagation();
-                    // One press, one step: the prompt, the draft, then the window.
+                    // One press, one step: the menu, the prompt, the draft, then the window.
                     if event.is_held {
                         return;
                     }
                     let _ = keys.update(cx, |this, cx| {
-                        if this.prompt.is_some() {
+                        if this.menu.is_some() {
+                            this.close_menu(cx)
+                        } else if this.prompt.is_some() {
                             this.answer_prompt(false, window, cx)
-                        } else if this.draft.as_ref().is_some_and(|draft| draft.id.is_none()) {
-                            this.discard_draft(cx)
+                        } else if this.draft.is_some() {
+                            this.leave_draft(window, cx)
                         } else {
                             this.close(window, cx)
                         }
@@ -378,26 +580,13 @@ impl Render for ThemeWindow {
             .child(header(ICON, title, window, false, cx, move |window, cx| {
                 let _ = close.update(cx, |this, cx| this.close(window, cx));
             }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .flex()
-                    .child(list)
-                    .child(detail),
-            )
-            .child(
-                footer(cx)
-                    .child(self.render_color_vision(vision, window, cx))
-                    .child(div().flex_1())
-                    .child(
-                        action_button("theme-close", cx.i18n().text(Message::Close), false, cx)
-                            .track_focus(&self.stops.close)
-                            .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
-                    ),
-            )
-            .when_some(self.render_prompt(cx), |frame, prompt| frame.child(prompt))
+            .children(settings)
+            .child(content)
+            .child(actions)
+            .children(self.render_menu(window, cx))
+            .when_some(self.render_prompt(window, cx), |frame, prompt| {
+                frame.child(prompt)
+            })
             .when(self.drag.is_some(), |frame| {
                 frame.child(pointer_drag(
                     cx.entity(),

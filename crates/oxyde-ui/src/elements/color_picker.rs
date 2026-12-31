@@ -77,7 +77,7 @@ const HUE_HEIGHT: f32 = 0.75;
 /// Arrow step, as a fraction of the axis; Shift takes ten.
 const STEP: f32 = 0.01;
 
-fn measure(target: MeasuredBounds) -> impl IntoElement {
+pub(crate) fn measure(target: MeasuredBounds) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, _, _| target.set(Some(bounds)),

@@ -4,7 +4,7 @@ use super::{PickerPart, ThemeWindow};
 use crate::components::input::{TextInput, TextInputOptions};
 use crate::elements::color_picker::{self, Hsv};
 use crate::i18n::{FluentArgs, I18nContext, Message};
-use crate::theme::{CustomTheme, OxydeTheme, ThemeChoice, ThemeId, ThemeSeed};
+use crate::theme::{choice_colors, CustomTheme, OxydeTheme, ThemeChoice, ThemeId};
 use gpui::*;
 use oxyde_config::models::custom_theme::{format_hex_color, parse_hex_color};
 
@@ -21,26 +21,38 @@ pub(super) struct ThemeDraft {
     pub(super) active: usize,
     /// Kept apart from `colors` so the hue survives grays and black.
     pub(super) hsv: Hsv,
-    /// Name and colors as last saved; `None` for a new theme.
-    saved: Option<(String, [u32; 6])>,
+    /// Name and colors as the editor opened on them.
+    opened: (String, [u32; 6]),
     /// Entering a code field selects its seed; leaving it rewrites it from its color.
     _settle: Vec<Subscription>,
 }
 
 impl ThemeDraft {
-    /// A new theme always counts as modified: Cancel abandons it, Save creates it.
+    /// Whether leaving the editor would lose something.
     pub(super) fn is_modified(&self) -> bool {
-        self.saved
-            .as_ref()
-            .is_none_or(|(name, colors)| *name != self.name || *colors != self.colors)
+        self.opened.0 != self.name || self.opened.1 != self.colors
+    }
+
+    /// A new theme can be saved as it opened.
+    pub(super) fn can_save(&self) -> bool {
+        self.id.is_none() || self.is_modified()
     }
 }
 
-/// Label of a built-in theme, as the list shows it.
-pub(super) fn builtin_label(id: ThemeId, cx: &App) -> SharedString {
-    if id == ThemeId::Monokai {
-        return id.name().into();
+/// What the gallery calls `choice`.
+pub(super) fn theme_name(choice: &ThemeChoice, custom: &[CustomTheme], cx: &App) -> SharedString {
+    match choice {
+        ThemeChoice::Builtin(id) => builtin_label(*id, cx),
+        ThemeChoice::Custom(id) => custom
+            .iter()
+            .find(|theme| &theme.id == id)
+            .map(|theme| theme.name.clone().into())
+            .unwrap_or_default(),
     }
+}
+
+/// Label of a built-in theme, as the gallery shows it.
+pub(super) fn builtin_label(id: ThemeId, cx: &App) -> SharedString {
     let mut args = FluentArgs::new();
     args.set("name", id.name());
     cx.i18n().text_with_args(
@@ -54,31 +66,33 @@ pub(super) fn builtin_label(id: ThemeId, cx: &App) -> SharedString {
 }
 
 impl ThemeWindow {
-    /// Edit the selected user theme, or start a new one from the selected theme.
-    pub(super) fn start_draft(&mut self, edit: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Edits `choice` when it is the user's, or starts a new theme from it: from a built-in
+    /// one, and for a copy (`as_new`).
+    pub(super) fn start_draft(
+        &mut self,
+        choice: ThemeChoice,
+        as_new: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(owner) = self.owner.upgrade() else {
             return;
         };
         let app = owner.read(cx);
-        let (id, base, name, colors) = match &app.theme_choice {
+        let custom = app.custom_themes();
+        let colors = choice_colors(&choice, custom);
+        let (id, base, name) = match &choice {
             ThemeChoice::Custom(id) => {
-                let Some(theme) = app.custom_themes().iter().find(|theme| &theme.id == id) else {
+                let Some(theme) = custom.iter().find(|theme| &theme.id == id) else {
                     return;
                 };
-                let colors = theme.colors(ThemeSeed::for_id(theme.base()).colors());
-                let name = if edit {
-                    theme.name.clone()
+                if as_new {
+                    (None, theme.base(), copy_name(&theme.name, custom))
                 } else {
-                    new_name(theme.name.clone().into(), cx)
-                };
-                (edit.then(|| id.clone()), theme.base(), name, colors)
+                    (Some(id.clone()), theme.base(), theme.name.clone())
+                }
             }
-            ThemeChoice::Builtin(id) => (
-                None,
-                *id,
-                new_name(builtin_label(*id, cx), cx),
-                ThemeSeed::for_id(*id).colors(),
-            ),
+            ThemeChoice::Builtin(id) => (None, *id, new_name(builtin_label(*id, cx), cx)),
         };
         let handle = cx.entity().downgrade();
         let name_input = cx.new(|cx| {
@@ -100,8 +114,8 @@ impl ThemeWindow {
                 move |_, cx| {
                     let _ = enter.update(cx, |this, cx| this.save_draft(cx));
                 },
-                move |_, cx| {
-                    let _ = escape.update(cx, |this, cx| this.discard_draft(cx));
+                move |window, cx| {
+                    let _ = escape.update(cx, |this, cx| this.leave_draft(window, cx));
                 },
                 |_, _, _, _, _| {},
                 TextInputOptions::default(),
@@ -137,8 +151,8 @@ impl ThemeWindow {
                         move |_, cx| {
                             let _ = enter.update(cx, |this, cx| this.save_draft(cx));
                         },
-                        move |_, cx| {
-                            let _ = escape.update(cx, |this, cx| this.discard_draft(cx));
+                        move |window, cx| {
+                            let _ = escape.update(cx, |this, cx| this.leave_draft(window, cx));
                         },
                         |_, _, _, _, _| {},
                         TextInputOptions::default(),
@@ -164,9 +178,8 @@ impl ThemeWindow {
             })
             .collect();
         let focus = name_input.read(cx).focus_handle.clone();
-        let saved = edit.then(|| (name.clone(), colors));
         self.draft = Some(ThemeDraft {
-            saved,
+            opened: (name.clone(), colors),
             id,
             base,
             name,
@@ -306,65 +319,49 @@ impl ThemeWindow {
         .detach();
     }
 
-    /// The saved theme becomes the selection and stays open in the editor.
+    /// The saved theme becomes the one of its mode, back in the gallery.
     pub(super) fn save_draft(&mut self, cx: &mut Context<Self>) {
-        let Some(draft) = self.draft.as_ref().filter(|draft| draft.is_modified()) else {
+        let Some(draft) = self.draft.as_ref().filter(|draft| draft.can_save()) else {
             return;
         };
         let (id, base, colors) = (draft.id.clone(), draft.base, draft.colors);
         let name = draft.name.trim().to_string();
-        let saved = self.owner.update(cx, |app, cx| {
+        let _ = self.owner.update(cx, |app, cx| {
             let id = id.unwrap_or_else(|| CustomTheme::next_id(app.custom_themes()));
             let name = if name.is_empty() {
                 builtin_label(base, cx).to_string()
             } else {
                 name
             };
-            app.save_custom_theme(CustomTheme::new(id.clone(), name, base, colors), cx);
-            id
+            app.save_custom_theme(CustomTheme::new(id, name, base, colors), cx);
         });
-        if let (Ok(id), Some(draft)) = (saved, &mut self.draft) {
-            draft.id = Some(id);
-            draft.saved = Some((draft.name.clone(), draft.colors));
-        }
+        self.draft = None;
         self.drag = None;
+        self.reveal = Some(crate::theme::are_light(colors));
         cx.notify();
     }
 
-    /// Selecting a user theme opens its colors; any other selection closes the editor.
-    pub(super) fn choose_now(
-        &mut self,
-        choice: ThemeChoice,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.discard_draft(cx);
-        let custom = matches!(choice, ThemeChoice::Custom(_));
-        let _ = self.owner.update(cx, |app, cx| app.set_theme(choice, cx));
-        if custom {
-            self.start_draft(true, window, cx);
-        }
+    pub(super) fn choose(&mut self, choice: ThemeChoice, cx: &mut Context<Self>) {
+        let _ = self
+            .owner
+            .update(cx, |app, cx| app.choose_theme(choice, cx));
+        cx.notify();
     }
 
-    /// Drop unsaved changes; a saved theme reopens as saved.
-    pub(super) fn revert_draft(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let saved = self.draft.as_ref().is_some_and(|draft| draft.id.is_some());
-        self.discard_draft(cx);
-        if saved {
-            self.start_draft(true, window, cx);
-        }
-    }
-
-    pub(super) fn delete_draft(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.draft.as_ref().and_then(|draft| draft.id.clone()) else {
-            return;
-        };
+    pub(super) fn delete_theme(&mut self, id: &str, cx: &mut Context<Self>) {
         self.draft = None;
         self.drag = None;
         let _ = self
             .owner
-            .update(cx, |app, cx| app.delete_custom_theme(&id, cx));
+            .update(cx, |app, cx| app.delete_custom_theme(id, cx));
         cx.notify();
+    }
+
+    /// The window closes: neither its draft nor the other mode's theme stay in view.
+    pub(super) fn end_previews(&mut self, cx: &mut Context<Self>) {
+        self.draft = None;
+        self.drag = None;
+        let _ = self.owner.update(cx, |app, cx| app.end_theme_preview(cx));
     }
 
     pub(super) fn discard_draft(&mut self, cx: &mut Context<Self>) {
@@ -381,5 +378,22 @@ fn new_name(source: SharedString, cx: &App) -> String {
     args.set("name", source.to_string());
     cx.i18n()
         .text_with_args(Message::ThemeNewName, &args)
-        .to_string()
+        // Without the invisible marks Fluent puts around the name: this one is saved.
+        .replace(['\u{2068}', '\u{2069}'], "")
 }
+
+/// The name of a copy of the user theme `name`: its first free number, from 2.
+fn copy_name(name: &str, custom: &[CustomTheme]) -> String {
+    let stem = match name.rsplit_once(' ') {
+        Some((stem, number)) if number.parse::<u32>().is_ok() => stem,
+        _ => name,
+    };
+    (2..)
+        .map(|number| format!("{stem} {number}"))
+        .find(|name| !custom.iter().any(|theme| &theme.name == name))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+#[path = "tests/draft.rs"]
+mod tests;

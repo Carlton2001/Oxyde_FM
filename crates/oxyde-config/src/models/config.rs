@@ -24,8 +24,18 @@ pub struct AppConfig {
     pub window_placement: Option<WindowPlacement>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub tool_window_placements: std::collections::BTreeMap<String, WindowPlacement>,
+    /// The theme shown last, which older versions read as the only one.
     #[serde(default = "default_theme")]
     pub theme: String,
+    /// `light_theme` and `dark_theme` alternate with the system's mode. On for a new
+    /// configuration; one that predates it keeps its theme.
+    #[serde(default)]
+    pub theme_follows_system: bool,
+    /// The theme of each mode; empty until chosen.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub light_theme: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dark_theme: String,
     /// Themes the user created, saved in `themes.json` so that resetting or
     /// deleting `config.json` keeps them. Older versions stored them here.
     #[serde(default, skip_serializing)]
@@ -186,6 +196,9 @@ impl Default for AppConfig {
             window_placement: None,
             tool_window_placements: Default::default(),
             theme: default_theme(),
+            theme_follows_system: true,
+            light_theme: String::new(),
+            dark_theme: String::new(),
             custom_themes: Vec::new(),
             rename_recipes: Vec::new(),
             rename_draft: None,
@@ -309,6 +322,8 @@ mod reset_tests {
     fn reset_restores_defaults_and_preserves_workspace_and_search_state() {
         let mut config = AppConfig {
             theme: "light".into(),
+            theme_follows_system: false,
+            light_theme: "github-light".into(),
             language: "en".into(),
             ui_rem_size: 24,
             show_hidden: true,
@@ -332,6 +347,8 @@ mod reset_tests {
         let previous = config.clone();
         config.reset_preferences();
         assert_eq!(config.theme, "dark");
+        assert!(config.theme_follows_system);
+        assert_eq!(config.light_theme, "");
         assert_eq!(config.language, "fr");
         assert_eq!(config.ui_rem_size, 16);
         assert!(!config.show_hidden);

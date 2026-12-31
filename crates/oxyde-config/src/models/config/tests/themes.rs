@@ -134,3 +134,18 @@ fn a_draft_this_version_cannot_read_loses_only_itself() {
     assert_eq!(config.rename_recipes.len(), 1);
     assert_eq!(config.rename_draft, None);
 }
+
+#[test]
+fn only_a_new_configuration_follows_the_system() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.json");
+    assert!(
+        ConfigManager::read_from_path(&path)
+            .unwrap()
+            .theme_follows_system
+    );
+    std::fs::write(&path, r#"{"theme": "github-dark"}"#).unwrap();
+    let existing = ConfigManager::read_from_path(&path).unwrap();
+    assert!(!existing.theme_follows_system);
+    assert_eq!(existing.theme, "github-dark");
+}

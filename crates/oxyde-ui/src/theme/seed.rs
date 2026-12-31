@@ -57,7 +57,10 @@ impl ThemeSeed {
             ThemeId::AyuDark => s(0x0b0e14, 0x10151e, 0x090c10, 0x0f131a, 0xb3b1ad, 0xe6b450),
             ThemeId::GithubLight => s(0xf0f2f4, 0xffffff, 0xf6f8fa, 0xffffff, 0x1f2328, 0x0969da),
             ThemeId::GithubDark => s(0x0d1117, 0x161b22, 0x010409, 0x161b22, 0xe6edf3, 0x2f81f7),
-            ThemeId::Monokai => s(0x272822, 0x32332c, 0x1e1f1c, 0x3e3d32, 0xf8f8f2, 0xfd971f),
+            // Monokai Pro Light's background, text and yellow, which has the hue of the dark
+            // theme's accent; its orange would come too close to the errors' red.
+            ThemeId::MonokaiLight => s(0xede7e5, 0xfaf4f2, 0xf3edeb, 0xfefbfa, 0x29242a, 0xcc7a0a),
+            ThemeId::MonokaiDark => s(0x272822, 0x32332c, 0x1e1f1c, 0x3e3d32, 0xf8f8f2, 0xfd971f),
             ThemeId::OneLight => s(0xeaeaeb, 0xfafafa, 0xf3f3f3, 0xffffff, 0x383a42, 0x4078f2),
             ThemeId::OneDark => s(0x21252b, 0x282c34, 0x21252b, 0x2c313a, 0xabb2bf, 0x61afef),
             ThemeId::SolarizedLight => {

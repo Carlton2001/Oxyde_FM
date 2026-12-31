@@ -15,6 +15,7 @@ pub mod archive_workers;
 #[path = "../../../platform-native/built_binary.rs"]
 mod built_binary;
 mod linux_access;
+mod linux_appearance;
 mod linux_archive_io;
 mod linux_archive_list;
 mod linux_bulk_expand;

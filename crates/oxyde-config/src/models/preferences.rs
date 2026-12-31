@@ -7,7 +7,8 @@ pub enum ThemeId {
     AyuDark,
     GithubLight,
     GithubDark,
-    Monokai,
+    MonokaiLight,
+    MonokaiDark,
     OneLight,
     OneDark,
     SolarizedLight,
@@ -17,14 +18,15 @@ pub enum ThemeId {
 }
 
 impl ThemeId {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Light,
         Self::Dark,
         Self::AyuLight,
         Self::AyuDark,
         Self::GithubLight,
         Self::GithubDark,
-        Self::Monokai,
+        Self::MonokaiLight,
+        Self::MonokaiDark,
         Self::OneLight,
         Self::OneDark,
         Self::SolarizedLight,
@@ -39,6 +41,7 @@ impl ThemeId {
             Self::Light
                 | Self::AyuLight
                 | Self::GithubLight
+                | Self::MonokaiLight
                 | Self::OneLight
                 | Self::SolarizedLight
                 | Self::WindowsLight
@@ -50,7 +53,7 @@ impl ThemeId {
             Self::Light | Self::Dark => "Oxyde",
             Self::AyuLight | Self::AyuDark => "Ayu",
             Self::GithubLight | Self::GithubDark => "GitHub",
-            Self::Monokai => "Monokai",
+            Self::MonokaiLight | Self::MonokaiDark => "Monokai",
             Self::OneLight | Self::OneDark => "One",
             Self::SolarizedLight | Self::SolarizedDark => "Solarized",
             Self::WindowsLight | Self::WindowsDark => "Windows",
@@ -63,7 +66,9 @@ impl ThemeId {
             "ayu-dark" => Self::AyuDark,
             "github-light" => Self::GithubLight,
             "github-dark" => Self::GithubDark,
-            "monokai" => Self::Monokai,
+            "monokai-light" => Self::MonokaiLight,
+            // The only one at first.
+            "monokai" => Self::MonokaiDark,
             "one-light" => Self::OneLight,
             "one-dark" => Self::OneDark,
             "solarized-light" => Self::SolarizedLight,
@@ -82,7 +87,8 @@ impl ThemeId {
             Self::AyuDark => "ayu-dark",
             Self::GithubLight => "github-light",
             Self::GithubDark => "github-dark",
-            Self::Monokai => "monokai",
+            Self::MonokaiLight => "monokai-light",
+            Self::MonokaiDark => "monokai",
             Self::OneLight => "one-light",
             Self::OneDark => "one-dark",
             Self::SolarizedLight => "solarized-light",

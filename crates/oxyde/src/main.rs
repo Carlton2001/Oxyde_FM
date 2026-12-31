@@ -194,6 +194,10 @@ fn initialize_logging() {
     }));
 }
 
+/// How long the first window may wait for the system's mode, which a desktop that is up
+/// tells in milliseconds. Later, the theme changes once it is known.
+const SYSTEM_MODE_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// What the uninstaller runs: folders go back to the program Oxyde replaced.
 #[cfg(target_os = "windows")]
 const RESTORE_FOLDER_HANDLER: &str = "--restore-folder-handler";
@@ -297,6 +301,10 @@ fn main() {
         .expect("Failed to create Tokio runtime");
     let guard = runtime.enter();
 
+    // Asked while the preferences load: the first window opens in the system's mode.
+    let (tell_mode, system_mode) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tell_mode.send(native::platform().prefers_dark()));
+
     let config_path = ConfigManager::config_path().ok();
     let (mut config, load_failed) = match config_path.as_deref() {
         Some(path) => match ConfigManager::read_from_path(path) {
@@ -336,8 +344,15 @@ fn main() {
             cx.set_global(folder_icons);
             let assets = oxyde_ui::assets::EmbeddedAssetSource::new();
             assets.load_fonts(cx).expect("fonts could not be loaded");
+            let system_dark = config
+                .theme_follows_system
+                .then(|| system_mode.recv_timeout(SYSTEM_MODE_WAIT).ok())
+                .flatten();
+            let selection =
+                oxyde_ui::theme::ThemeSelection::from_config(&config, system_dark.flatten());
+            selection.write_to(&mut config);
             cx.set_global(oxyde_ui::theme::OxydeTheme::for_choice(
-                &oxyde_ui::theme::ThemeChoice::from_config(&config.theme, &config.custom_themes),
+                selection.shown(),
                 &config.custom_themes,
                 oxyde_ui::theme::ColorVision::from_id(&config.color_vision),
             ));
@@ -378,6 +393,19 @@ fn main() {
                     this.save_preferences(cx);
                 }
                 this.recover_interrupted_operations(cx);
+                match system_dark {
+                    Some(dark) => this.learn_system_mode(dark, cx),
+                    // Not needed yet, or late.
+                    None => cx
+                        .spawn(async move |app, cx| {
+                            let answer = cx
+                                .background_executor()
+                                .spawn(async move { system_mode.recv().ok().flatten() });
+                            let dark = answer.await;
+                            let _ = app.update(cx, |app, cx| app.learn_system_mode(dark, cx));
+                        })
+                        .detach(),
+                }
             });
             if for_file_chooser {
                 // Started by the bus for the portal: an Oxyde left without a window, and

@@ -2,11 +2,14 @@ use gpui::Render;
 mod file_colors;
 mod legibility;
 mod seed;
+mod selection;
 mod states;
 use gpui::*;
 pub use oxyde_config::models::custom_theme::{CustomTheme, ThemeChoice};
 pub use oxyde_config::models::preferences::{ColorVision, ThemeId};
 pub(crate) use seed::ThemeSeed;
+pub use selection::ThemeSelection;
+pub(crate) use selection::{are_light, colors as choice_colors, is_light as is_light_choice};
 
 #[derive(Debug, Clone, Copy)]
 pub struct OxydeTheme {
@@ -169,7 +172,8 @@ mod tests {
         for id in ThemeId::ALL {
             assert_eq!(ThemeId::from_id(id.as_str()), id);
         }
-        assert!(!ThemeId::Monokai.is_light());
+        assert!(!ThemeId::MonokaiDark.is_light());
+        assert_eq!(ThemeId::from_id("monokai"), ThemeId::MonokaiDark);
         assert_eq!(ThemeId::default().as_str(), "dark");
         assert_eq!(ThemeId::from_id("dark"), ThemeId::Dark);
         assert_eq!(ThemeId::from_id("oxyde-dark"), ThemeId::Dark);
