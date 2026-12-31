@@ -5,6 +5,7 @@ mod folder_sizes;
 mod history;
 mod operations;
 mod places;
+mod positions;
 mod preparation;
 mod presentation;
 mod selected_paths;
@@ -289,6 +290,7 @@ pub struct TabState {
     pub cached_filtered_files: std::sync::Arc<Vec<FileEntry>>,
     presentation_cache: std::cell::RefCell<Option<std::sync::Arc<presentation::Presentation>>>,
     selection_cache: std::cell::RefCell<Option<std::rc::Rc<SelectionSnapshot>>>,
+    position_cache: std::cell::RefCell<Option<std::rc::Rc<positions::Positions>>>,
     filter_flags_cache: std::cell::RefCell<Option<filters::FlagScan>>,
     filter_cache_revision: u64,
     /// The order the last preparation left `files` in. Valid for that vector only:

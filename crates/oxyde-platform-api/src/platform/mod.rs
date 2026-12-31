@@ -2004,7 +2004,7 @@ pub trait Platform: Send + Sync {
         Err("Open With is not available on this system".into())
     }
     /// Whether « Open With » takes these files together.
-    fn open_with_applies(&self, _paths: &[String]) -> bool {
+    fn open_with_applies(&self, _paths: &mut dyn Iterator<Item = &str>) -> bool {
         true
     }
     /// Shows the system's own application chooser for `paths` over `owner`, on a thread

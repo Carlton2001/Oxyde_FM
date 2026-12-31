@@ -85,6 +85,27 @@ async fn load(paths: Vec<String>) -> Result<Vec<ApplicationChoice>, String> {
 }
 
 impl OxydeApp {
+    /// Whether the system offers « Open With » for `clicked`, which it takes, and the files
+    /// selected with it. The selection is read as far as the system needs.
+    pub(crate) fn open_with_applies(&self, clicked: &str) -> bool {
+        let selection = self
+            .action_selection(clicked)
+            .filter(|selection| selection.len() > 1);
+        let files = self
+            .state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| pane.active_tab().files.iter());
+        let others = selection.into_iter().flat_map(|selection| {
+            files
+                .clone()
+                .into_iter()
+                .flatten()
+                .filter(|file| selection.contains(&file.path) && offers(&file.path, file.is_dir))
+                .map(|file| file.path.as_str())
+        });
+        crate::platform::platform().open_with_applies(&mut std::iter::once(clicked).chain(others))
+    }
+
     /// The files of the selection « Open With » applies to, folders left out.
     pub(crate) fn open_with_paths(&self, clicked: &str) -> Vec<String> {
         let paths = self.context_action_paths(clicked);

@@ -1,32 +1,27 @@
 use super::*;
 
-fn paths(names: &[&str]) -> Vec<String> {
-    names
+fn shared(names: &[&str]) -> Option<String> {
+    let paths: Vec<_> = names
         .iter()
         .map(|name| format!(r"C:\Data\{name}"))
-        .collect()
+        .collect();
+    shared_extension(paths.iter().map(String::as_str))
 }
 
 #[test]
 fn files_share_an_extension_whatever_its_case() {
-    assert_eq!(
-        shared_extension(&paths(&["a.TXT", "b.txt"])).as_deref(),
-        Some(".txt")
-    );
+    assert_eq!(shared(&["a.TXT", "b.txt"]).as_deref(), Some(".txt"));
 }
 
 #[test]
 fn files_without_extension_share_the_empty_one() {
-    assert_eq!(
-        shared_extension(&paths(&["README", "LICENSE"])).as_deref(),
-        Some("")
-    );
+    assert_eq!(shared(&["README", "LICENSE"]).as_deref(), Some(""));
 }
 
 #[test]
 fn files_of_several_extensions_share_none() {
-    assert_eq!(shared_extension(&paths(&["a.txt", "b.png"])), None);
-    assert_eq!(shared_extension(&paths(&["a.txt", "README"])), None);
+    assert_eq!(shared(&["a.txt", "b.png"]), None);
+    assert_eq!(shared(&["a.txt", "README"]), None);
 }
 
 #[test]

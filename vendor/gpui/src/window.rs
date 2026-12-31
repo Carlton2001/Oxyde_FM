@@ -3529,6 +3529,13 @@ impl Window {
         self.platform_window.set_client_corner_radii(radii);
     }
 
+    /// Oxyde: with client side decorations, tells where the frame being drawn has no transparent
+    /// pixel, inside rounded corners. The compositor then neither draws nor blends what lies
+    /// behind (Wayland).
+    pub fn set_client_opaque_area(&mut self, area: Option<(Bounds<Pixels>, Corners<Pixels>)>) {
+        self.platform_window.set_client_opaque_area(area);
+    }
+
     /// Returns the client_inset value by [`Self::set_client_inset`].
     pub fn client_inset(&self) -> Option<Pixels> {
         self.client_inset

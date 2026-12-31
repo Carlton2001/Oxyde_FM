@@ -269,3 +269,14 @@ compare both copies to the new upstream.
   holds the state every part of a window reads, so upstream's cache kept parts that a change
   of that state had made stale. Oxyde caches the bars, the sidebar and the file lists
   (`crates/oxyde-ui/src/app/layout/section.rs`).
+- `Window::set_client_opaque_area` (`gpui/src/window.rs`), `PlatformWindow::set_client_opaque_area`
+  (`gpui/src/platform.rs`, no-op by default) and its Wayland version
+  (`gpui_linux/src/linux/wayland/window.rs`): a window with client side decorations tells the
+  compositor where it is opaque, inside its shadow and rounded corners, in the commit of the
+  frame drawn so. Upstream declares nothing for such a window, whose shadow is transparent:
+  Mutter then drew what lies behind and blended the whole window over it, 2.0 to 2.4 ms of GPU
+  time per frame against 1.2 to 1.3 ms, at 2560x1600 on an Intel integrated GPU.
+- `PopupRenderers` (`gpui_linux/src/linux/wayland/{client,window}.rs`): the renderers of closed
+  popups, three at most, without surface nor image, serve the next ones. Upstream creates one
+  for each popup, which compiles every shader on the drawing thread: 15 to 27 ms at each menu,
+  submenu and tooltip.

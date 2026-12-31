@@ -82,9 +82,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         on_hover: None,
     });
 
-    if crate::app::open_with::offers(&path, is_dir)
-        && crate::platform::platform().open_with_applies(&view.open_with_paths(&path))
-    {
+    if crate::app::open_with::offers(&path, is_dir) && view.open_with_applies(&path) {
         let (menu, prompt) = (h_app.clone(), h_app.clone());
         let (hovered, clicked) = (path.clone(), path.clone());
         items.push(crate::components::dropdown::DropdownItem {
@@ -305,7 +303,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         on_hover: Some(std::rc::Rc::new({
             let h = h_app.clone();
             // One picture on disk: its pixels can go to the clipboard as well.
-            let picture = (view.context_action_paths(&path).len() == 1
+            let picture = (view.context_action_count(&path) == 1
                 && crate::app::viewer::copyable_image(&entry))
             .then(|| (i18n.text(Message::CopyImage).to_string(), path.clone()));
             let labels = [
@@ -380,7 +378,7 @@ pub(super) fn oxyde_context_menu_items_raw(
     // Paste goes into the one folder clicked, as Explorer and Nautilus do; a file offers none.
     if is_dir
         && !entry.is_navigable_archive()
-        && view.context_action_paths(&path).len() == 1
+        && view.context_action_count(&path) == 1
         && !view.refuses_writes(&path)
     {
         let h = h_app.clone();

@@ -34,7 +34,7 @@ const ICON_SIDE: u32 = 32;
 
 /// The extension every one of `paths` shares, with its dot (empty without one); None
 /// when they differ, as Explorer offers no common « Open With » then.
-pub(super) fn shared_extension(paths: &[String]) -> Option<String> {
+pub(super) fn shared_extension<'a>(paths: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let mut shared: Option<String> = None;
     for path in paths {
         let extension = std::path::Path::new(path)
@@ -257,7 +257,8 @@ fn icon(handler: &IAssocHandler) -> Option<MenuIcon> {
 /// The recommended applications for `paths`, the default first; an error for files of
 /// several extensions.
 pub(super) fn choices(paths: &[String]) -> Result<Vec<ApplicationChoice>, String> {
-    let extension = shared_extension(paths).ok_or("Files of several types")?;
+    let extension =
+        shared_extension(paths.iter().map(String::as_str)).ok_or("Files of several types")?;
     let _com = ComApartment::sta().map_err(|error| error.to_string())?;
     let default = DefaultApplication::of(&extension);
     let mut found: Vec<ApplicationChoice> = Vec::new();
@@ -290,7 +291,8 @@ pub(super) fn choices(paths: &[String]) -> Result<Vec<ApplicationChoice>, String
 
 /// Opens `paths` with the handler named `id` among their extension's.
 pub(super) fn launch(id: &str, paths: &[String]) -> Result<(), String> {
-    let extension = shared_extension(paths).ok_or("Files of several types")?;
+    let extension =
+        shared_extension(paths.iter().map(String::as_str)).ok_or("Files of several types")?;
     let _com = ComApartment::sta().map_err(|error| error.to_string())?;
     let handler = handlers(&extension)?
         .into_iter()

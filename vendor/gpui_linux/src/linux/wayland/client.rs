@@ -91,7 +91,7 @@ use super::{
     display::{WaylandDisplay, refresh_interval_from_millihertz},
     file_transfer::{self, FILE_TRANSFER_MIME_TYPE},
     promised::Promised,
-    window::{ImeInput, WaylandWindowStatePtr},
+    window::{ImeInput, PopupRenderers, WaylandWindowStatePtr},
 };
 
 use crate::linux::{
@@ -276,6 +276,8 @@ pub struct Globals {
     pub foreign_importer_v1: Option<zxdg_importer_v1::ZxdgImporterV1>,
     pub executor: ForegroundExecutor,
     pub frame_ping: Ping,
+    // Oxyde: see `PopupRenderers`.
+    pub popup_renderers: PopupRenderers,
 }
 
 impl Globals {
@@ -331,6 +333,7 @@ impl Globals {
             executor,
             qh,
             frame_ping,
+            popup_renderers: PopupRenderers::default(),
         })
     }
 

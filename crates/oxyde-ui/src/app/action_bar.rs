@@ -460,7 +460,10 @@ impl OxydeApp {
         let selection: Vec<(DropdownItem, Source)> = self
             .action_bar_target(pane_id)
             .and_then(|target| {
-                let file = tab.files.iter().find(|file| file.path == target)?;
+                let file = match tab.position_of(&target) {
+                    Some(index) => &tab.filtered_files()[index],
+                    None => tab.files.iter().find(|file| file.path == target)?,
+                };
                 let pinned = self
                     .places
                     .pinned_items

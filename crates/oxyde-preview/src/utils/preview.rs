@@ -20,7 +20,18 @@ fn text_preview(reader: impl Read) -> io::Result<String> {
         .take(MAX_TEXT_LINES)
         .collect::<Vec<_>>()
         .join("\n");
-    Ok(snippet.chars().take(MAX_TEXT_CHARACTERS).collect())
+    // No font draws a control character: the text system would try every installed one, for
+    // 40 ms on the interface's thread.
+    let shown = |character: char| match character {
+        '\n' | '\t' => character,
+        _ if character.is_control() => ' ',
+        _ => character,
+    };
+    Ok(snippet
+        .chars()
+        .take(MAX_TEXT_CHARACTERS)
+        .map(shown)
+        .collect())
 }
 
 #[cfg(test)]
@@ -51,5 +62,13 @@ mod tests {
         let mut input = vec![b'a'; MAX_TEXT_BYTES as usize - 1];
         input.extend_from_slice("🦀".as_bytes());
         assert!(text_preview(input.as_slice()).is_ok());
+    }
+
+    #[test]
+    fn control_characters_show_as_spaces() {
+        assert_eq!(
+            text_preview(b"a\0b\tc\x1b[1md\re\n\0".as_slice()).unwrap(),
+            "a b\tc [1md e\n "
+        );
     }
 }

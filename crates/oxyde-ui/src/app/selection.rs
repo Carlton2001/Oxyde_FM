@@ -67,12 +67,17 @@ impl OxydeApp {
         }
         let columns = tab.card_columns(width);
         let gallery = tab.gallery_layout(Some(width));
-        let rows = display_rows(
-            tab.filtered_files(),
-            tab.grouping(),
-            &tab.collapsed_groups,
-            columns,
-        );
+        // The details view's rows are those it draws, already laid out.
+        let rows = if tab.view_mode.cards().is_none() {
+            tab.presentation(None, 1).rows.clone()
+        } else {
+            std::sync::Arc::new(display_rows(
+                tab.filtered_files(),
+                tab.grouping(),
+                &tab.collapsed_groups,
+                columns,
+            ))
+        };
         let file_rows: Vec<_> = rows
             .iter()
             .filter_map(|row| match row {
@@ -88,11 +93,7 @@ impl OxydeApp {
                 .selection_anchor
                 .as_ref()
                 .filter(|path| tab.selected_paths.contains(*path)))
-            .and_then(|path| {
-                tab.filtered_files()
-                    .iter()
-                    .position(|file| &file.path == path)
-            })
+            .and_then(|path| tab.position_of(path))
             .or_else(|| {
                 file_rows
                     .iter()

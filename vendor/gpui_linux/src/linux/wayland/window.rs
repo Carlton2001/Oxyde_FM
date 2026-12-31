@@ -163,6 +163,9 @@ pub struct WaylandWindowState {
     window_controls: WindowControls,
     client_inset: Option<Pixels>,
     client_corner_radii: Corners<Pixels>,
+    // Oxyde: where the last frame rendered is opaque, and the region the compositor was told.
+    client_opaque_area: Option<(Bounds<Pixels>, Corners<Pixels>)>,
+    client_opaque_region: Option<(Bounds<i32>, Corners<Pixels>)>,
     accesskit_adapter: Option<accesskit_unix::Adapter>,
 }
 
@@ -699,7 +702,17 @@ impl WaylandWindowState {
                 // Prefer Mailbox to avoid blocking. Falls back to FIFO if Mailbox is unsupported.
                 preferred_present_mode: Some(wgpu::PresentMode::Mailbox),
             };
-            WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?
+            // Oxyde: a popup takes over the renderer of a closed one.
+            let spare = match &surface_state {
+                WaylandSurfaceState::Popup(_) => {
+                    globals.popup_renderers.take(&gpu_context, &raw_window, &config)
+                }
+                _ => None,
+            };
+            match spare {
+                Some(renderer) => renderer,
+                None => WgpuRenderer::new(gpu_context, &raw_window, config, compositor_gpu)?,
+            }
         };
 
         if let WaylandSurfaceState::Xdg(ref xdg_state) = surface_state {
@@ -758,6 +771,8 @@ impl WaylandWindowState {
             window_controls: WindowControls::default(),
             client_inset: None,
             client_corner_radii: Corners::default(),
+            client_opaque_area: None,
+            client_opaque_region: None,
             accesskit_adapter: None,
         })
     }
@@ -899,7 +914,11 @@ impl Drop for WaylandWindow {
 
         let client = state.client.clone();
 
-        state.renderer.take();
+        if let Some(renderer) = state.renderer.take()
+            && matches!(state.surface_state, WaylandSurfaceState::Popup(_))
+        {
+            state.globals.popup_renderers.keep(renderer);
+        }
 
         // Destroy blur first, this has no dependencies.
         if let Some(blur) = &state.kde_blur {
@@ -2393,6 +2412,31 @@ impl PlatformWindow for WaylandWindow {
             return;
         }
 
+        // Oxyde: with the frame it describes, in one commit.
+        let opaque_region = state
+            .client_opaque_area
+            .filter(|_| {
+                state.decorations == WindowDecorations::Client
+                    && state.background_appearance == WindowBackgroundAppearance::Opaque
+            })
+            .map(|(area, radii)| (opaque_bounds(area, state.bounds.size), radii));
+        if opaque_region != state.client_opaque_region {
+            state.client_opaque_region = opaque_region;
+            if let Some((area, radii)) = opaque_region {
+                let region = state
+                    .globals
+                    .compositor
+                    .create_region(&state.globals.qh, ());
+                add_rounded_rect(area, radii, |x, y, width, height| {
+                    region.add(x, y, width, height);
+                });
+                state.surface.set_opaque_region(Some(&region));
+                region.destroy();
+            } else {
+                state.surface.set_opaque_region(None);
+            }
+        }
+
         // Surface state changed during this GPUI tick is included in this presentation.
         state.redraw_requested = false;
         if state.pending_frame_callback.is_none() {
@@ -2625,6 +2669,11 @@ impl PlatformWindow for WaylandWindow {
         }
     }
 
+    fn set_client_opaque_area(&self, area: Option<(Bounds<Pixels>, Corners<Pixels>)>) {
+        // Applied by the next draw.
+        self.borrow_mut().client_opaque_area = area;
+    }
+
     fn update_ime_position(&self, bounds: Bounds<Pixels>) {
         let state = self.borrow();
         if !state.active {
@@ -2701,6 +2750,63 @@ struct TrivialDeactivationHandler {
 impl accesskit::DeactivationHandler for TrivialDeactivationHandler {
     fn deactivate_accessibility(&mut self) {
         (self.callback)();
+    }
+}
+
+/// Oxyde: `area` in whole logical pixels, one less on each side that is not an edge of the
+/// surface: at a fractional scale, both the compositor and the frame round that side.
+fn opaque_bounds(area: Bounds<Pixels>, surface: Size<Pixels>) -> Bounds<i32> {
+    let span = |from: Pixels, to: Pixels, end: Pixels| {
+        let (from, to, end) = (f32::from(from), f32::from(to), f32::from(end));
+        let start = if from > 0.0 { from.ceil() + 1.0 } else { 0.0 };
+        let stop = if to < end { to.floor() - 1.0 } else { end };
+        (start as i32, (stop - start).max(0.0) as i32)
+    };
+    let (x, width) = span(area.left(), area.right(), surface.width);
+    let (y, height) = span(area.top(), area.bottom(), surface.height);
+    Bounds::new(Point { x, y }, Size { width, height })
+}
+
+/// Oxyde: renderers of closed popups, without surface nor image, for the next ones. Creating
+/// one compiles every shader on the thread that draws, 15 to 27 ms at each menu or tooltip.
+#[derive(Clone, Default)]
+pub struct PopupRenderers(Rc<RefCell<Vec<WgpuRenderer>>>);
+
+impl PopupRenderers {
+    /// A menu, its submenu and a tooltip.
+    const KEPT: usize = 3;
+
+    fn keep(&self, mut renderer: WgpuRenderer) {
+        let mut kept = self.0.borrow_mut();
+        if kept.len() < Self::KEPT && !renderer.device_lost() {
+            renderer.unconfigure_surface();
+            renderer.sprite_atlas().clear();
+            kept.push(renderer);
+        }
+    }
+
+    fn take(
+        &self,
+        gpu_context: &gpui_wgpu::GpuContext,
+        window: &RawWindow,
+        config: &WgpuSurfaceConfig,
+    ) -> Option<WgpuRenderer> {
+        let mut kept = self.0.borrow_mut();
+        // Those of a lost device cannot draw any more.
+        kept.retain(|renderer| !renderer.device_lost());
+        let mut renderer = kept.pop()?;
+        let context = gpu_context.borrow();
+        let config = WgpuSurfaceConfig {
+            size: config.size,
+            transparent: config.transparent,
+            // The one it has, which the driver is known to support.
+            preferred_present_mode: None,
+        };
+        renderer
+            .replace_surface(window, config, &context.as_ref()?.instance)
+            .inspect_err(|error| log::warn!("Cannot reuse a popup's renderer: {error}"))
+            .ok()?;
+        Some(renderer)
     }
 }
 
@@ -2854,6 +2960,8 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
 
     // Client decorations include transparent shadows and antialiased corners,
     // so don't promise the compositor an opaque region.
+    // Oxyde: `draw` does, for the area the application told.
+    state.client_opaque_region = None;
     if state.background_appearance == WindowBackgroundAppearance::Opaque
         && state.decorations == WindowDecorations::Server
     {

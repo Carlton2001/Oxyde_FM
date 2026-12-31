@@ -253,6 +253,23 @@ impl OxydeApp {
             .map(|menu| (owner.into(), menu.scroll_handle.clone()));
     }
 
+    /// The selection an action on `clicked_path` takes, when that item is part of it.
+    pub(crate) fn action_selection(
+        &self,
+        clicked_path: &str,
+    ) -> Option<&std::collections::HashSet<String>> {
+        self.state
+            .find_pane(&self.state.active_pane_id)
+            .map(|pane| &*pane.active_tab().selected_paths)
+            .filter(|paths| paths.contains(clicked_path))
+    }
+
+    /// How many items `context_action_paths` gives, without listing them.
+    pub(crate) fn context_action_count(&self, clicked_path: &str) -> usize {
+        self.action_selection(clicked_path)
+            .map_or(1, |paths| paths.len())
+    }
+
     pub(crate) fn context_action_paths(&self, clicked_path: &str) -> Vec<String> {
         action_paths(
             clicked_path,

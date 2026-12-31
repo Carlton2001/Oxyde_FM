@@ -147,6 +147,9 @@ At 240 Hz a frame has 4.17 ms, preparation and GPU together. A frame just over i
 - State that a section shows must be notified when it changes (`cx.notify()`), or be changed with `window.refresh()`. A value read from a `static`, a clock or a `Cell` does not redraw anything by itself.
 - The title bar is never a section: GPUI does not replay the areas of the window buttons and of the window's drag for a cached view. Menus, prompts and cards stay in the root view too.
 - An item and the container that tracks its tooltip belong to the same section.
+- While a window is drawn, do not read the entity of another one, such as a menu's root: each change of it would draw the window again, which updates the menu in turn. An open menu kept both redrawing at every refresh. `components/popup/window.rs` keeps the facts the parent asks for beside the windows (`Surfaces::shown`).
+- **Frames of windows** (`client_decorations::frame`) are declared opaque to the Wayland compositor inside their rounded corners, which spares it from drawing what lies behind. Every window using it must fill it with an opaque background.
+- **Large folders**: a key or a click must not read the whole list. `TabState::position_of` and `selection_snapshot` find the selected files without it.
 - **Rows and cards** paint their text and icons themselves, at places computed once per list (`elements/painted.rs`, `file_list/row_content.rs`, `file_list/card_face.rs`), instead of one element for each. Only what is seldom there or takes the pointer is an element laid over them: checkbox, rename field, thumbnail, loading dots.
 - Round each length to device pixels, then add them, as the layout engine does. Rounding the sum shifts by one pixel at fractional scales.
 

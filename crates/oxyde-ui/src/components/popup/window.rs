@@ -38,6 +38,10 @@ struct Spec {
 #[derive(Default)]
 struct Surfaces {
     windows: HashMap<Key, WindowHandle<MenuWindow>>,
+    /// Where each window is anchored, and whether it is interactive. The window it opens from
+    /// asks while it is drawn: reading the root would draw it again at each change of the root,
+    /// which it changes in turn.
+    shown: HashMap<WindowId, (PopupAnchor, bool)>,
     /// Kept windows while closed, hidden until shown again.
     parked: HashMap<Key, WindowHandle<MenuWindow>>,
     owners: HashMap<WindowId, (AnyWindowHandle, RawWindowHandle)>,
@@ -280,7 +284,11 @@ pub(crate) fn has_interactive_menu(window: &Window, cx: &App) -> bool {
     let id = Window::window_handle(window).window_id();
     cx.try_global::<Surfaces>().is_some_and(|state| {
         state.windows.iter().any(|(key, handle)| {
-            key.0 == id && handle.read(cx).is_ok_and(|root| root.spec.interactive)
+            key.0 == id
+                && state
+                    .shown
+                    .get(&handle.window_id())
+                    .is_some_and(|(_, interactive)| *interactive)
         })
     })
 }
@@ -538,9 +546,9 @@ fn show_inner<T: 'static>(
         let keeps = |anchor: &PopupAnchor| {
             spec.anchor.parent.is_some() && !spec.anchor.beside && anchor.beside
         };
-        if handle.read(cx).is_ok_and(|root| {
-            !keeps(&root.spec.anchor)
-                && !super::wayland::same_placement(&root.spec.anchor, &spec.anchor, spec.rem * 2.0)
+        let shown = &cx.default_global::<Surfaces>().shown;
+        if shown.get(&handle.window_id()).is_some_and(|(anchor, _)| {
+            !keeps(anchor) && !super::wayland::same_placement(anchor, &spec.anchor, spec.rem * 2.0)
         }) {
             cx.default_global::<Surfaces>().windows.remove(&key);
             let _ = handle.update(cx, |_, window, cx| {
@@ -573,6 +581,10 @@ fn show_inner<T: 'static>(
                 }
                 root.spec = spec;
                 root.spec.restore = restore;
+                cx.default_global::<Surfaces>().shown.insert(
+                    Window::window_handle(window).window_id(),
+                    (root.spec.anchor, root.spec.interactive),
+                );
                 #[cfg(not(target_os = "windows"))]
                 cx.default_global::<Surfaces>().dismissals.insert(
                     Window::window_handle(window).window_id(),
@@ -618,6 +630,7 @@ fn show_inner<T: 'static>(
             let state = cx.default_global::<Surfaces>();
             state.failed.remove(&id);
             state.owners.remove(&id);
+            state.shown.remove(&id);
             state.logical_owners.remove(&id);
             state.raw_windows.remove(&id);
             state.rows.remove(&id);
@@ -808,9 +821,13 @@ fn show_inner<T: 'static>(
                     failed(spec.parent, source_id, cx);
                     return;
                 }
-                cx.default_global::<Surfaces>()
+                let state = cx.default_global::<Surfaces>();
+                state
                     .owners
                     .insert(handle.window_id(), (spec.parent, spec.raw_owner));
+                state
+                    .shown
+                    .insert(handle.window_id(), (spec.anchor, spec.interactive));
                 if prepare {
                     parking::store(key, handle, cx);
                     return;

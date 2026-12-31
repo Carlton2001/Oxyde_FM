@@ -31,7 +31,7 @@ impl Viewer {
             .filter(|file| offers(&file.path, file.is_dir))
             .map(|file| file.path.clone())
             .filter(|path| {
-                crate::platform::platform().open_with_applies(std::slice::from_ref(path))
+                crate::platform::platform().open_with_applies(&mut std::iter::once(path.as_str()))
             })
     }
 

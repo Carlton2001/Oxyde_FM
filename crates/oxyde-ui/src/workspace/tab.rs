@@ -190,6 +190,7 @@ impl TabState {
             cached_filtered_files: Default::default(),
             presentation_cache: Default::default(),
             selection_cache: Default::default(),
+            position_cache: Default::default(),
             filter_flags_cache: Default::default(),
             filter_cache_revision: 0,
             files_sorted: None,
@@ -268,14 +269,7 @@ impl TabState {
                 return cached.clone();
             }
         }
-        let shown: Vec<&FileEntry> = if self.selected_paths.is_empty() {
-            Vec::new()
-        } else {
-            self.filtered_files()
-                .iter()
-                .filter(|file| self.selected_paths.contains(&file.path))
-                .collect()
-        };
+        let shown = self.shown_selection();
         let folders = shown.iter().filter(|file| file.is_dir).count();
         let snapshot = std::rc::Rc::new(SelectionSnapshot {
             files: self.cached_filtered_files.clone(),
@@ -299,12 +293,8 @@ impl TabState {
     /// show, members of collapsed groups included. A selected path hidden by a filter or
     /// gone from the listing is never copied, moved, compressed or deleted.
     pub(crate) fn actionable_selection(&self) -> Vec<String> {
-        if self.selected_paths.is_empty() {
-            return Vec::new();
-        }
-        self.filtered_files()
-            .iter()
-            .filter(|file| self.selected_paths.contains(&file.path))
+        self.shown_selection()
+            .into_iter()
             .map(|file| file.path.clone())
             .collect()
     }

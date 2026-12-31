@@ -335,7 +335,7 @@ impl OxydeApp {
     /// The row of an item's menu: for the selection, as the key takes it, when the item is
     /// part of it.
     pub(crate) fn create_links_of_clicked(&mut self, clicked: &str, cx: &mut Context<Self>) {
-        if self.context_action_paths(clicked).len() > 1 {
+        if self.context_action_count(clicked) > 1 {
             self.create_links_of_selection(cx);
         } else {
             self.create_links_beside(vec![clicked.to_owned()], cx);

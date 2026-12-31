@@ -1544,6 +1544,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     }
     fn set_client_inset(&self, _inset: Pixels) {}
     fn set_client_corner_radii(&self, _radii: Corners<Pixels>) {}
+    // Oxyde: see `Window::set_client_opaque_area`.
+    fn set_client_opaque_area(&self, _area: Option<(Bounds<Pixels>, Corners<Pixels>)>) {}
     fn gpu_specs(&self) -> Option<GpuSpecs>;
 
     fn update_ime_position(&self, _bounds: Bounds<Pixels>);

@@ -629,7 +629,7 @@ pub(crate) fn item_actions(
         .state
         .find_pane(&view.state.active_pane_id)
         .is_some_and(|pane| pane.active_tab().path == "trash://");
-    if is_dir && !in_trash && view.context_action_paths(&path).len() == 1 {
+    if is_dir && !in_trash && view.context_action_count(&path) == 1 {
         items = with_terminal_action(items, h.clone(), &path, i18n);
     }
     // The Recycle Bin's items cannot be undone, as its navigation bar shows.
@@ -637,8 +637,9 @@ pub(crate) fn item_actions(
         history_actions::insert_menu_items(&mut items, i18n, h, view);
     }
     // The actions apply to the whole selection, which a search spreads over several volumes.
-    let read_only: Vec<String> = std::iter::once(path.clone())
-        .chain(view.context_action_paths(&path))
+    let selection = view.action_selection(&path).into_iter().flatten();
+    let read_only: Vec<&str> = std::iter::once(path.as_str())
+        .chain(selection.map(String::as_str))
         .filter(|item| view.is_read_only_location(&view.state.active_pane_id, item))
         .collect();
     if !read_only.is_empty() {

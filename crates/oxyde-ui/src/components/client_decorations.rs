@@ -64,6 +64,8 @@ pub(crate) fn frame(
         let margin = margin(tiling);
         let side = |tiled: bool| if tiled { px(0.0) } else { px(1.0) };
         let corners = inner_corners(window);
+        // Every window fills its frame with an opaque background.
+        window.set_client_opaque_area(Some((content_bounds(window), corners)));
         let shadow = shadows(super::backdrop::activity(window, cx));
         div()
             .size_full()

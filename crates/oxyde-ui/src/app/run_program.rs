@@ -223,7 +223,7 @@ impl OxydeApp {
         // A chooser answers another application: nothing runs from it.
         if !crate::platform::platform().runs_programs()
             || self.chooser.is_some()
-            || self.context_action_paths(clicked).len() != 1
+            || self.context_action_count(clicked) != 1
         {
             return;
         }

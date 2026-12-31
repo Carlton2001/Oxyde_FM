@@ -257,7 +257,7 @@ impl Platform for WindowsPlatform {
             super::windows_open_with::launch(&id, &paths)
         })
     }
-    fn open_with_applies(&self, paths: &[String]) -> bool {
+    fn open_with_applies(&self, paths: &mut dyn Iterator<Item = &str>) -> bool {
         super::windows_open_with::shared_extension(paths).is_some()
     }
     fn choose_open_with_application(
