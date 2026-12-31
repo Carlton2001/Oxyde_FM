@@ -1,4 +1,4 @@
-use crate::date_groups::{display_rows, row_height, DisplayRow};
+use crate::date_groups::display_rows;
 use crate::scale::rem_pixels;
 use crate::workspace::TabState;
 use gpui::*;
@@ -23,21 +23,13 @@ impl TabState {
         else {
             return;
         };
-        let cards = self.view_mode.cards();
-        let grid = cards.is_some();
-        let columns = cards.map_or(1, |layout| {
-            crate::style::GridGeometry::for_viewport(
-                layout,
-                pane_size.width,
-                crate::components::scrollbar::track_width(),
-            )
-            .columns
-        });
+        let grid = self.view_mode.cards().is_some();
+        self.gallery_layout(Some(pane_size.width));
         let rows = display_rows(
             self.filtered_files(),
             self.grouping(),
             &self.collapsed_groups,
-            columns,
+            self.card_columns(pane_size.width),
         );
         let viewport = (pane_size.height
             - rem_pixels(crate::style::TAB_BAR_HEIGHT).as_f32()
@@ -52,23 +44,17 @@ impl TabState {
                 crate::style::column_header_height() + crate::components::scrollbar::track_width()
             })
         .max(1.0);
-        let mut top = 0.0;
-        for row in &rows {
-            let height = row_height(row, cards);
-            if matches!(row, DisplayRow::Files(indices) if indices.contains(&index)) {
-                let scroll = &self.list_scroll.0.borrow().base_handle;
-                let visible_top = -scroll.offset().y.as_f32();
-                let target = if top < visible_top {
-                    top
-                } else if top + height > visible_top + viewport {
-                    (top + height - viewport).max(0.0)
-                } else {
-                    visible_top
-                };
-                scroll.set_offset(point(scroll.offset().x, px(-target)));
-                break;
-            }
-            top += height;
+        if let Some((top, height)) = self.extent(&rows, index) {
+            let scroll = &self.list_scroll.0.borrow().base_handle;
+            let visible_top = -scroll.offset().y.as_f32();
+            let target = if top < visible_top {
+                top
+            } else if top + height > visible_top + viewport {
+                (top + height - viewport).max(0.0)
+            } else {
+                visible_top
+            };
+            scroll.set_offset(point(scroll.offset().x, px(-target)));
         }
     }
 }

@@ -59,9 +59,16 @@ pub(crate) fn picture(
     let (path, stamp) = (&video.path, video.content_stamp.as_ref());
     let shared = if crate::portable_previews::on_device(path) {
         let never = Arc::default();
-        load_device_grid(path, video.size, video.modified, never, renderer)?
+        load_device_grid(
+            path,
+            video.size,
+            video.modified,
+            Default::default(),
+            never,
+            renderer,
+        )?
     } else {
-        load_grid(path, stamp, false, renderer)?
+        load_grid(path, stamp, false, Default::default(), renderer)?
     };
     own(&shared)
 }

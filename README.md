@@ -21,7 +21,7 @@ The guarantees and their limits: [file operations](docs/architecture/files/opera
 ## Features
 
 - **Workspace**: tabs, resizable panes and several windows, with drag and drop between them, restored between sessions.
-- **Views**: details, tiles and thumbnail grids, column filters, natural sorting and date grouping.
+- **Views**: details, tiles, thumbnail grids and a photo gallery, column filters, natural sorting and date grouping.
 - **Sidebar**: folder tree, favorites, folders pinned with the system, cloud drives, volumes, network and trash.
 - **Viewer**: images, PDF, text and code, Markdown, Office documents, audio and video, in a pane or a window of its own.
 - **Search**: by name, wildcards or regular expressions, inside documents, by date and size, and a duplicate search.

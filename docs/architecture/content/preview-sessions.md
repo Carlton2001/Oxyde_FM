@@ -36,6 +36,7 @@ Common rules:
 - From 15 GiB, grid workers have their own job and budget. Below, the first is the hover session and another starts only if the shared budget leaves 1 GiB and two workers free.
 - `lanes.rs` gives a request the lowest free worker, so the others idle out.
 - The first worker starts 1 s after the first window (`warm_thumbnails`), as its copy and antivirus scan take 1 to 2 s ([shared copy](../../security/status.md)).
+- The gallery's larger thumbnails (`GALLERY_KIND`, 512 px) use these workers too; its videos take the grid's image.
 - Grid and hover images are reduced by `fast_image_resize` (colors weighted by opacity), with `image` as fallback.
 
 ## Audio covers and rename fields

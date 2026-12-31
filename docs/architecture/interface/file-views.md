@@ -33,7 +33,7 @@ Where nothing can be written, write actions disappear rather than fail: menus hi
 
 ### Pointer
 
-A press on the icon or name drags the entry (`app/item_pointer.rs`); elsewhere, or with Ctrl or Shift, moving draws a selection rectangle. A grid card's name line drags across its width.
+A press on the icon or name drags the entry (`app/item_pointer.rs`); elsewhere, or with Ctrl or Shift, moving draws a selection rectangle. A grid card's name line drags across its width, and so does a whole picture of the gallery.
 
 ### Created items
 
@@ -57,6 +57,17 @@ Every card measure comes from `style/cards.rs`, read by layout, scrolling, selec
 - A grid card shows icon, name (cut in the middle) and type. The hovered or sole selected card shows up to four lines in an overlay (`card_body.rs`).
 - A tile shows checkbox, icon, name, size and date, type.
 - Context menus offer Sort by and Filter by (`components/context_menu/grid.rs`); these menus close only on an outside click.
+
+### Gallery
+
+An option of the grid, turned on and off beside its sizes, by right click on its button: columns of one width where each photo, video or album cover keeps its proportions and fills its card (`gallery.rs`). French calls it « Mosaïque ». A tab keeps its own choice, saved with the session; new tabs and panes copy it.
+
+- `Gallery` lays the cards out, each in the shortest column, and gives every measure: rendering, scrolling, keyboard, rectangle selection. Each date group starts new columns.
+- Folders, documents, SVG, icons, songs without a cover and pictures under 128 px keep the grid's card. Proportions go from 0.4 to 3; beyond, the middle shows.
+- Thumbnails show even when the setting turns them off for the grid. A picture shows alone, covers included: its name comes on hover or on the sole selected card, on up to four lines, as far as the picture's height allows.
+- Shapes are read in the headers in the background, from the cards in view on (`gallery/measuring.rs`), then corrected by the thumbnails. The first card in view keeps its place meanwhile. Until then a photo counts as 4:3, a video as 16:9, a cover as square.
+- On a slow disk or server, only the 50 cards before the view and the 200 after it are read. Files of a phone wait for their thumbnail.
+- A file renamed, moved or copied keeps its shape, found by size and date.
 
 ## Sidebar
 

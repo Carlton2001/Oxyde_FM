@@ -3,6 +3,7 @@ use gpui::{ScrollHandle, UniformListScrollHandle};
 use oxyde_platform_api::models::FileEntry;
 mod action_target;
 pub(super) mod created_items;
+pub(super) mod gallery;
 mod scroll;
 
 #[cfg(test)]
@@ -91,9 +92,11 @@ impl TabState {
             .unwrap_or_else(|| self.path.clone())
     }
 
-    /// Entries per display row in a pane `width` wide: a line of cards, or one row.
+    /// Entries per display row in a pane `width` wide: a line of cards, or one row. One in
+    /// the gallery, whose cards have no lines: see `gallery_layout`.
     pub(crate) fn card_columns(&self, width: f32) -> usize {
-        self.view_mode.cards().map_or(1, |layout| {
+        let lines = self.view_mode.cards().filter(|_| !self.shows_gallery());
+        lines.map_or(1, |layout| {
             crate::style::GridGeometry::for_viewport(
                 layout,
                 width,
@@ -120,20 +123,7 @@ impl TabState {
             chrono::Local::now().date_naive(),
         );
         self.collapsed_groups.remove(&group);
-        let cards = self.view_mode.cards();
-        let columns = self.card_columns(width);
-        let rows = crate::date_groups::display_rows(
-            self.filtered_files(),
-            self.grouping(),
-            &self.collapsed_groups,
-            columns,
-        );
-        if let Some(row) = rows.iter().position(|row| matches!(row, crate::date_groups::DisplayRow::Files(indices) if indices.contains(&index))) {
-            if cards.is_some() {
-                let y = crate::date_groups::content_height(&rows[..row], cards);
-                self.list_scroll.0.borrow().base_handle.set_offset(gpui::point(gpui::px(0.0), gpui::px(-y)));
-            } else { self.list_scroll.scroll_to_item(row, gpui::ScrollStrategy::Top); }
-        }
+        self.show_at_top(index, width);
     }
 
     pub fn new(id: String, path: String) -> Self {
@@ -193,6 +183,8 @@ impl TabState {
             keyboard_cursor: None,
             cursor_detached: false,
             view_mode: ViewMode::Grid,
+            gallery: false,
+            gallery_state: Default::default(),
             group_mode: crate::date_groups::GroupMode::None,
             collapsed_groups: Default::default(),
             cached_filtered_files: Default::default(),

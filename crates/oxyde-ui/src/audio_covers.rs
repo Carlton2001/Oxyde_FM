@@ -1,5 +1,7 @@
 //! Worker-only cover cache: file revisions stay separate, identical pixels share storage.
+use crate::preview_disk::Detail;
 use gpui::RenderImage;
+use image::RgbaImage;
 use oxyde_platform_api::models::FileStamp;
 use std::{
     collections::{HashMap, VecDeque},
@@ -41,9 +43,22 @@ fn pixels_key(image: &RenderImage) -> blake3::Hash {
     hash.finalize()
 }
 
+/// What a cover is kept for: a grid that shows it at this detail, or hovering.
+type Usage = Option<Detail>;
+
+/// As many covers as 16 MiB hold for a grid, 32 MiB for hovering.
+fn quota(usage: Usage) -> usize {
+    match usage {
+        Some(Detail::Grid) => 256,
+        Some(Detail::Column) => 64,
+        Some(Detail::WideColumn) => 16,
+        None => 32,
+    }
+}
+
 #[derive(Default)]
 struct Cache {
-    entries: VecDeque<(String, FileStamp, Arc<RenderImage>, bool)>,
+    entries: VecDeque<(String, FileStamp, Arc<RenderImage>, Usage)>,
     revision: u64,
 }
 #[cfg(not(test))]
@@ -93,30 +108,32 @@ pub(crate) fn clear() {
 }
 
 pub(crate) fn load(path: &str) -> Result<Arc<RenderImage>, String> {
-    load_size(path, false)
-}
-
-pub(crate) fn load_thumbnail(path: &str) -> Result<Arc<RenderImage>, String> {
-    load_size(path, true)
-}
-
-fn load_size(path: &str, thumbnail: bool) -> Result<Arc<RenderImage>, String> {
-    with_cache(path, thumbnail, None, || {
-        let pixels = crate::platform::platform()
-            .audio_cover(Path::new(path), thumbnail)
-            .map_err(|error| error.to_string())?
-            .ok_or("No embedded audio cover")?;
+    with_cache(path, None, None, || {
+        let pixels = extract(Path::new(path), false)?;
         Ok(Arc::new(RenderImage::new(vec![image::Frame::new(pixels)])))
     })
+}
+
+/// The cover for a grid at this detail, or larger; `load_grid` keeps what is made of it.
+pub(crate) fn thumbnail_pixels(path: &Path, detail: Detail) -> Result<RgbaImage, String> {
+    extract(path, detail == Detail::Grid)
+}
+
+fn extract(path: &Path, small: bool) -> Result<RgbaImage, String> {
+    crate::platform::platform()
+        .audio_cover(path, small)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "No embedded audio cover".into())
 }
 
 /// Keep decoded grid pixels across card leases, including disk-cache hits.
 pub(crate) fn load_grid(
     path: &str,
+    detail: Detail,
     expected: Option<&FileStamp>,
     load: impl FnOnce() -> Result<Arc<RenderImage>, String>,
 ) -> Result<Arc<RenderImage>, String> {
-    with_cache(path, true, expected, load)
+    with_cache(path, Some(detail), expected, load)
 }
 
 /// UI hint only: source validation stays on the loading worker.
@@ -125,7 +142,7 @@ pub(crate) fn may_have_cached(path: &str) -> bool {
         Ok(cache) => cache
             .entries
             .iter()
-            .any(|entry| entry.0 == path && !entry.3),
+            .any(|entry| entry.0 == path && entry.3.is_none()),
         Err(std::sync::TryLockError::WouldBlock) => true,
         Err(_) => false,
     })
@@ -133,7 +150,7 @@ pub(crate) fn may_have_cached(path: &str) -> bool {
 
 fn with_cache(
     path: &str,
-    thumbnail: bool,
+    usage: Usage,
     expected: Option<&FileStamp>,
     load: impl FnOnce() -> Result<Arc<RenderImage>, String>,
 ) -> Result<Arc<RenderImage>, String> {
@@ -152,7 +169,7 @@ fn with_cache(
         if let Some(index) = cache
             .entries
             .iter()
-            .position(|(source, _, _, small)| source == path && *small == thumbnail)
+            .position(|(source, _, _, kept)| source == path && *kept == usage)
         {
             let entry = cache.entries.remove(index).unwrap();
             if Some(&entry.1) == before.as_ref() {
@@ -168,7 +185,7 @@ fn with_cache(
         return Err("Audio cover source changed during loading".into());
     }
     let image = share(image);
-    if !thumbnail {
+    if usage.is_none() {
         crate::preview_budget::admit(&image)?;
     }
     let mut cache = cache.lock().unwrap();
@@ -176,25 +193,24 @@ fn with_cache(
         if let Some(stamp) = before {
             cache
                 .entries
-                .retain(|(source, _, _, small)| source != path || *small != thumbnail);
-            let limit = if thumbnail { 256 } else { 32 };
+                .retain(|(source, _, _, kept)| source != path || *kept != usage);
             while cache
                 .entries
                 .iter()
-                .filter(|entry| entry.3 == thumbnail)
+                .filter(|entry| entry.3 == usage)
                 .count()
-                >= limit
+                >= quota(usage)
             {
                 let oldest = cache
                     .entries
                     .iter()
-                    .position(|entry| entry.3 == thumbnail)
+                    .position(|entry| entry.3 == usage)
                     .unwrap();
                 cache.entries.remove(oldest);
             }
             cache
                 .entries
-                .push_back((path.to_owned(), stamp, image.clone(), thumbnail));
+                .push_back((path.to_owned(), stamp, image.clone(), usage));
         }
     }
     Ok(image)

@@ -7,7 +7,7 @@ use std::{
 };
 
 pub use oxyde_preview_protocol::policy::{
-    Policy, MAX_NATURAL_SIDE, MAX_SVG_SIDE, POLICY, VIEWER_POLICY,
+    Policy, GALLERY_POLICY, MAX_NATURAL_SIDE, MAX_SVG_SIDE, POLICY, VIEWER_POLICY,
 };
 
 #[derive(Clone, Debug)]

@@ -1,7 +1,7 @@
 //! Sequential requests carry read-only handles, never paths or parent authority.
 use super::*;
 use oxyde_preview_protocol::modes::image::{
-    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
+    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, GALLERY_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
 };
 
 pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> {
@@ -21,7 +21,7 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
             .map_err(io::Error::other)?;
         let allowed = match request[16] {
             IMAGE_KIND | VIEWER_KIND | AUDIO_KIND | AUDIO_THUMBNAIL_KIND => SESSION_REQUESTS,
-            THUMBNAIL_KIND => THUMBNAIL_REQUESTS,
+            THUMBNAIL_KIND | GALLERY_KIND => THUMBNAIL_REQUESTS,
             FIELDS_KIND => FIELDS_REQUESTS,
             _ => 0,
         };
@@ -34,6 +34,7 @@ pub(super) fn run(svg: &image_preview_decode::SvgDecoder<'_>) -> io::Result<()> 
                 frame_count: 1,
                 ..POLICY
             },
+            GALLERY_KIND => image_preview_decode::GALLERY_POLICY,
             VIEWER_KIND => image_preview_decode::VIEWER_POLICY,
             _ => POLICY,
         };

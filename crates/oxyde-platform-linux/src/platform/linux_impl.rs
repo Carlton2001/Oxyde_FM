@@ -1504,27 +1504,13 @@ impl super::MediaPlatform<image::RgbaImage, crate::utils::preview_protocol::Repl
         &self,
         path: String,
     ) -> Result<image::RgbaImage, crate::models::CommandError> {
-        use crate::utils::preview_protocol::{self, Limits, Reply};
-        let kept = super::linux_gio::kept_thumbnails::of(&crate::utils::path_text::decode(&path));
-        let bytes = match kept.transpose()? {
-            Some(kept) => super::linux_preview::run("image-thumbnail", kept.path()),
-            None => super::linux_preview::run("video-grid", std::path::Path::new(&path)),
-        }?;
-        match preview_protocol::decode_with(
-            &bytes,
-            Limits {
-                pixels: 128 * 128 * 4,
-                side: 128,
-            },
-        )? {
-            Reply::Images { mut frames, .. } if frames.len() == 1 => {
-                Ok(frames.remove(0).into_buffer())
-            }
-            Reply::Error { detail, .. } => Err(crate::models::CommandError::Other(detail)),
-            _ => Err(crate::models::CommandError::Other(
-                "Unexpected video thumbnail reply".into(),
-            )),
-        }
+        super::linux_preview::video_thumbnail(&path, false)
+    }
+    fn video_gallery_thumbnail(
+        &self,
+        path: String,
+    ) -> Result<image::RgbaImage, crate::models::CommandError> {
+        super::linux_preview::video_thumbnail(&path, true)
     }
     fn audio_cover(
         &self,

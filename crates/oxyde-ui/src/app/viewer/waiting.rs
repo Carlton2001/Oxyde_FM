@@ -42,7 +42,7 @@ impl Viewer {
         // Does not wait behind a picture asked of a device busy with a video.
         let kept = (!device).then(|| {
             crate::preview_jobs::load_cached(move || {
-                crate::preview_disk::cached_grid(&path, stamp.as_ref())
+                crate::preview_disk::cached_grid(&path, stamp.as_ref(), Default::default())
             })
         });
         self.poster_loading = Some(cx.spawn(async move |this, cx| {

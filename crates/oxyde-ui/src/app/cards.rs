@@ -45,6 +45,19 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// The gallery turned on or off from that menu, which closes it. Off, the grid stays.
+    pub(crate) fn toggle_gallery(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+        self.context_menus.clear();
+        if let Some(pane) = self.state.find_pane_mut(pane_id) {
+            let tab = pane.active_tab_mut();
+            tab.gallery = !tab.shows_gallery();
+            tab.view_mode = ViewMode::Grid;
+        }
+        self.hovered_card = None;
+        self.save_workspace(cx);
+        cx.notify();
+    }
+
     /// A size chosen from that menu, which closes it. Choosing one also shows the pane as a grid.
     pub(crate) fn choose_grid_size(
         &mut self,
@@ -135,7 +148,8 @@ impl OxydeApp {
                 continue;
             };
             let tab = pane.active_tab();
-            if tab.view_mode != ViewMode::Grid {
+            // The gallery keeps its place by itself.
+            if tab.view_mode != ViewMode::Grid || tab.shows_gallery() {
                 continue;
             }
             anchors.push((

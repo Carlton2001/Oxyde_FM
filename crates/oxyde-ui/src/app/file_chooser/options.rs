@@ -9,6 +9,7 @@ use crate::workspace::{SortColumn, SortDirection, ViewMode};
 pub(super) struct Options {
     /// The details unless chosen otherwise, unlike the main window's tabs.
     pub(super) view: ViewMode,
+    pub(super) gallery: bool,
     pub(super) sort: SortColumn,
     pub(super) direction: SortDirection,
     pub(super) folder: Option<String>,
@@ -22,6 +23,7 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             view: ViewMode::Details,
+            gallery: false,
             sort: Default::default(),
             direction: Default::default(),
             folder: None,

@@ -5,6 +5,7 @@ use crate::workspace::{SortColumn, SortDirection};
 fn options_survive_the_preferences_and_default_when_unreadable() {
     let options = Options {
         view: crate::workspace::ViewMode::Tiles,
+        gallery: true,
         sort: SortColumn::Modified,
         direction: SortDirection::Descending,
         folder: Some("/home/a".into()),

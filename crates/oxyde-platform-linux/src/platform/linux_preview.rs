@@ -46,7 +46,9 @@ pub fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>>
             oxyde_preview_protocol::audio::MAX_REPLY,
         ),
         // The hover decoder's ceiling: 4K HEVC references stay in the worker.
-        "video-grid" => (VIEWER_MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY),
+        "video-grid" | "video-gallery" => {
+            (VIEWER_MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY)
+        }
         _ => (MEMORY_BYTES, DEADLINE, preview_protocol::MAX_REPLY),
     };
     let mut worker = Worker::start(executable, mode, Some(path), memory)?;
@@ -60,6 +62,31 @@ pub fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>>
             ),
             _ => error,
         })
+}
+
+/// The frame the grid or the gallery shows of a video: the one its server keeps, if any.
+pub(super) fn video_thumbnail(path: &str, gallery: bool) -> Result<image::RgbaImage, CommandError> {
+    let (side, kept_mode, mode) = if gallery {
+        (512, "image-gallery", "video-gallery")
+    } else {
+        (128, "image-thumbnail", "video-grid")
+    };
+    let kept = super::linux_gio::kept_thumbnails::of(&crate::utils::path_text::decode(path));
+    let bytes = match kept.transpose()? {
+        Some(kept) => run(kept_mode, kept.path()),
+        None => run(mode, Path::new(path)),
+    }?;
+    let limits = preview_protocol::Limits {
+        pixels: (side * side * 4) as usize,
+        side,
+    };
+    match preview_protocol::decode_with(&bytes, limits)? {
+        Reply::Images { mut frames, .. } if frames.len() == 1 => Ok(frames.remove(0).into_buffer()),
+        Reply::Error { detail, .. } => Err(CommandError::Other(detail)),
+        _ => Err(CommandError::Other(
+            "Unexpected video thumbnail reply".into(),
+        )),
+    }
 }
 
 pub(super) fn office_search(
@@ -119,7 +146,8 @@ pub(super) fn reply(mode: &str, path: &Path) -> Reply {
         "thumbnail" => image(name().and_then(thumbnails::get_thumbnail_uncached)),
         "office" => image(name().and_then(thumbnails::get_office_thumbnail_uncached)),
         "office-text" => office::reply(name().and_then(thumbnails::get_office_text_preview_local)),
-        "video-grid" => image(super::linux_video::grid_frame(path)),
+        "video-grid" => image(super::linux_video::grid_frame(path, false)),
+        "video-gallery" => image(super::linux_video::grid_frame(path, true)),
         _ => super::linux_pdf::decode(mode, path),
     }
 }

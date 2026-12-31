@@ -4,7 +4,13 @@ fn fixture() -> (tempfile::TempDir, PathBuf, Key) {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source.png");
     std::fs::write(&source, b"source signature").unwrap();
-    let key = Key::in_root(&source, "grid-image", &root.path().join("cache")).unwrap();
+    let key = Key::in_root(
+        &source,
+        "grid-image",
+        Detail::Grid,
+        &root.path().join("cache"),
+    )
+    .unwrap();
     (root, source, key)
 }
 fn pixels(animated: bool) -> Pixels {
@@ -19,7 +25,13 @@ fn pixels(animated: bool) -> Pixels {
 fn independent_readers_reuse_png_preserving_alpha_and_bgra() {
     let (_root, source, key) = fixture();
     key.write(&pixels(false));
-    let reopened = Key::in_root(&source, "grid-image", key.file.parent().unwrap()).unwrap();
+    let reopened = Key::in_root(
+        &source,
+        "grid-image",
+        Detail::Grid,
+        key.file.parent().unwrap(),
+    )
+    .unwrap();
     let cached = reopened.read().unwrap();
     assert_eq!(cached.bgra, pixels(false).bgra);
     assert!(!cached.animated);
@@ -41,7 +53,13 @@ fn changed_source_invalidates_existing_key_and_has_a_different_cache_name() {
     key.write(&pixels(false));
     std::fs::write(&source, b"new different length").unwrap();
     assert!(key.read().is_none());
-    let next = Key::in_root(&source, "grid-image", key.file.parent().unwrap()).unwrap();
+    let next = Key::in_root(
+        &source,
+        "grid-image",
+        Detail::Grid,
+        key.file.parent().unwrap(),
+    )
+    .unwrap();
     assert_ne!(key.file, next.file);
     assert!(next.read().is_none());
     key.write(&pixels(false));
@@ -52,14 +70,21 @@ fn changed_source_invalidates_existing_key_and_has_a_different_cache_name() {
 fn only_the_listed_revision_already_on_disk_skips_decoding() {
     let (_root, source, key) = fixture();
     let listed = read_stamp(&source).unwrap();
-    let again = || Key::in_root(&source, "grid-image", key.file.parent().unwrap());
-    assert!(cached_image(&source, Some(&listed), again()).is_err());
+    let again = || {
+        Key::in_root(
+            &source,
+            "grid-image",
+            Detail::Grid,
+            key.file.parent().unwrap(),
+        )
+    };
+    assert!(cached_image(&source, Some(&listed), Detail::Grid, again()).is_err());
     key.write(&pixels(false));
-    let image = cached_image(&source, Some(&listed), again()).unwrap();
+    let image = cached_image(&source, Some(&listed), Detail::Grid, again()).unwrap();
     assert_eq!(image.as_bytes(0).unwrap(), pixels(false).bgra.as_raw());
     std::fs::write(&source, b"new different length").unwrap();
-    assert!(cached_image(&source, Some(&listed), again()).is_err());
-    assert!(cached_image(&source, None, again()).is_err());
+    assert!(cached_image(&source, Some(&listed), Detail::Grid, again()).is_err());
+    assert!(cached_image(&source, None, Detail::Grid, again()).is_err());
 }
 
 #[test]
@@ -92,7 +117,13 @@ fn persistence_failure_and_oversized_pixels_leave_no_cache_entry() {
 #[test]
 fn image_and_pdf_renditions_do_not_alias_and_names_use_existing_quota() {
     let (_root, source, key) = fixture();
-    let pdf = Key::in_root(&source, "grid-pdf", key.file.parent().unwrap()).unwrap();
+    let pdf = Key::in_root(
+        &source,
+        "grid-pdf",
+        Detail::Grid,
+        key.file.parent().unwrap(),
+    )
+    .unwrap();
     assert_ne!(key.file, pdf.file);
     let name = key.file.file_name().unwrap().to_str().unwrap();
     assert_eq!(name.len(), 64 + ".jpg".len());
@@ -102,7 +133,13 @@ fn image_and_pdf_renditions_do_not_alias_and_names_use_existing_quota() {
 #[test]
 fn matching_renditions_share_a_generation_lock() {
     let (_root, source, key) = fixture();
-    let other = Key::in_root(&source, "grid-image", key.file.parent().unwrap()).unwrap();
+    let other = Key::in_root(
+        &source,
+        "grid-image",
+        Detail::Grid,
+        key.file.parent().unwrap(),
+    )
+    .unwrap();
     let first = generation_lock(Some(&key)).unwrap();
     let second = generation_lock(Some(&other)).unwrap();
     assert!(Arc::ptr_eq(&first, &second));
@@ -135,7 +172,13 @@ fn grid_rendition_is_small_jpeg() {
 #[test]
 fn transparent_thumbnail_over_byte_budget_is_not_persisted() {
     let (_root, source, large) = fixture();
-    let grid = Key::in_root(&source, "grid-image", large.file.parent().unwrap()).unwrap();
+    let grid = Key::in_root(
+        &source,
+        "grid-image",
+        Detail::Grid,
+        large.file.parent().unwrap(),
+    )
+    .unwrap();
     let mut state = 42u32;
     let bgra = RgbaImage::from_fn(128, 128, |_, _| {
         state = state.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -153,10 +196,43 @@ fn transparent_thumbnail_over_byte_budget_is_not_persisted() {
 #[test]
 fn the_thumbnail_of_a_phone_is_kept_until_its_listing_tells_another_file() {
     let root = tempfile::tempdir().unwrap();
-    let key =
-        |size, modified| Key::for_device("mtp://Pixel 7/DCIM/a.jpg", size, modified, root.path());
+    let key = |size, modified| {
+        Key::for_device(
+            "mtp://Pixel 7/DCIM/a.jpg",
+            size,
+            modified,
+            Detail::Grid,
+            root.path(),
+        )
+    };
     key(10, 1).write(&pixels(false));
     assert_eq!(key(10, 1).read().unwrap().bgra, pixels(false).bgra);
     assert!(key(11, 1).read().is_none());
     assert!(key(10, 2).read().is_none());
+}
+
+#[test]
+fn each_size_of_a_thumbnail_has_its_own_file() {
+    let (_root, source, grid) = fixture();
+    let cache = grid.file.parent().unwrap();
+    let photo = Pixels {
+        bgra: RgbaImage::from_pixel(1024, 768, image::Rgba([10, 20, 30, 255])),
+        animated: false,
+        limited: false,
+    };
+    for (detail, size) in [
+        (Detail::Grid, (128, 96)),
+        (Detail::Column, (256, 192)),
+        (Detail::WideColumn, (512, 384)),
+    ] {
+        let key = Key::in_root(&source, "grid-image", detail, cache).unwrap();
+        assert!(key.read().is_none(), "{detail:?}");
+        key.write(&photo);
+        assert_eq!(key.read().unwrap().bgra.dimensions(), size);
+    }
+    // As many pixels as the column has on the screen, or the most there are.
+    assert_eq!(Detail::for_column(200.0), Detail::Column);
+    assert_eq!(Detail::for_column(256.0), Detail::Column);
+    assert_eq!(Detail::for_column(300.0), Detail::WideColumn);
+    assert_eq!(Detail::for_column(900.0), Detail::WideColumn);
 }

@@ -92,7 +92,7 @@ Dans la barre latérale et les préférences, les flèches, `Début`, `Fin` et l
 
 | Action | Touches |
 | --- | --- |
-| Détails, mosaïque, grille | `Ctrl+1` · `Ctrl+2` · `Ctrl+3` |
+| Détails, tuiles, grille | `Ctrl+1` · `Ctrl+2` · `Ctrl+3` |
 | Cartes de la grille plus grandes ou plus petites | `Alt++` · `Alt+-` |
 | Agrandir, réduire, rétablir l'interface | `Ctrl++` · `Ctrl+-` · `Ctrl+0` |
 

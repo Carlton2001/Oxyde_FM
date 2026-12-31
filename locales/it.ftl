@@ -153,6 +153,7 @@ grid-card-size = Dimensione degli elementi
 grid-size-small = Elementi piccoli
 grid-size-medium = Elementi medi
 grid-size-large = Elementi grandi
+grid-gallery = Galleria
 
 selected-files = { $count ->
     [one] { $number } file selezionato ({ $size })

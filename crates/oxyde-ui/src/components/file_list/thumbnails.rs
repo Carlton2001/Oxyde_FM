@@ -50,6 +50,7 @@ impl Asset for GridThumbnailAsset {
                     &source.path,
                     source.size,
                     source.modified,
+                    source.detail,
                     cancel,
                     &renderer,
                 )
@@ -57,14 +58,16 @@ impl Asset for GridThumbnailAsset {
             (awaited, task)
         });
         let (path, stamp, audio) = (source.path.clone(), source.stamp.clone(), source.audio);
+        let detail = source.detail;
         let cached = crate::preview_jobs::load_cached(move || {
-            crate::preview_disk::cached_grid(&path, stamp.as_ref())
+            crate::preview_disk::cached_grid(&path, stamp.as_ref(), detail)
         });
         let task = crate::preview_jobs::load(move || {
             crate::preview_disk::load_grid(
                 &source.path,
                 source.stamp.as_ref(),
                 source.audio,
+                source.detail,
                 &renderer,
             )
             .map_err(|error| ImageCacheError::Asset(error.into()))
@@ -124,6 +127,44 @@ pub(crate) fn render_grid_thumbnail(
                 ))
                 .into_any_element()
         })
+}
+
+/// The picture filling a card of the gallery, `size` large. What it shows corrects the
+/// card's proportions, in the next frame.
+pub(super) fn render_gallery_picture(
+    file: &oxyde_platform_api::models::FileEntry,
+    pane_id: &str,
+    icon: impl Fn() -> AnyElement + 'static,
+    size: Size<Pixels>,
+    radius: AbsoluteLength,
+) -> impl IntoElement {
+    use crate::gallery::shapes;
+    let (key, guessed) = (shapes::Key::of(file), shapes::shape(file));
+    let source = Source::for_file(file);
+    let owner: SharedString = format!("gallery-picture-owner-{pane_id}-{}", file.path).into();
+    let width = size.width.as_f32();
+    img(move |window: &mut Window, cx: &mut App| {
+        let detail = crate::preview_disk::Detail::for_column(width * window.scale_factor());
+        let source = source.detailed(detail);
+        let shown = lifecycle::thumbnail(&source, &owner, window, cx);
+        let known = match &shown {
+            Some(Ok(image)) => {
+                let size = image.size(0);
+                Some(Some((size.width.0 as u32, size.height.0 as u32)))
+            }
+            _ => lifecycle::failed(&source, cx).then_some(None),
+        };
+        if known.is_some_and(|size| shapes::correct(key, size, guessed)) {
+            window.request_animation_frame();
+        }
+        shown
+    })
+    .id(SharedString::from(format!("gallery-picture-{}", file.path)))
+    .w(size.width)
+    .h(size.height)
+    .rounded(radius)
+    .object_fit(ObjectFit::Cover)
+    .with_fallback(icon)
 }
 
 #[cfg(test)]

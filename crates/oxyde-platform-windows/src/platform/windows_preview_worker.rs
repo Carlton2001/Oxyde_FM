@@ -201,6 +201,9 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
     if mode == "image-thumbnail" {
         return image_session::run(path, image_session::THUMBNAIL_KIND);
     }
+    if mode == "image-gallery" {
+        return image_session::run(path, image_session::GALLERY_KIND);
+    }
     if mode == "pdf" || mode == "pdf-thumbnail" {
         if session_input(path) {
             return icon_session::run_pdf(path, mode == "pdf-thumbnail");

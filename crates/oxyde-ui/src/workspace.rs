@@ -26,6 +26,7 @@ pub(crate) use history::{distinct_places, remember_place};
 pub(crate) use operations::{new_tab_id, TabSide};
 pub use places::Places;
 pub(crate) use preparation::{resolve_native_kinds, FileUpdate};
+pub(crate) use presentation::Presentation;
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
 pub(crate) use tab::created_items::CreatedItems;
@@ -105,6 +106,8 @@ pub struct SavedTab {
     pub path: String,
     #[serde(default)]
     pub view_mode: ViewMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gallery: bool,
     #[serde(default)]
     pub grouping: crate::date_groups::GroupMode,
     #[serde(default)]
@@ -278,6 +281,9 @@ pub struct TabState {
     /// although it is not selected, until the selection follows it again.
     pub cursor_detached: bool,
     pub view_mode: ViewMode,
+    /// The grid shows its pictures as a gallery; the other views keep the choice for it.
+    pub gallery: bool,
+    pub(crate) gallery_state: tab::gallery::GalleryState,
     pub group_mode: crate::date_groups::GroupMode,
     pub collapsed_groups: std::collections::HashSet<crate::date_groups::GroupKey>,
     pub cached_filtered_files: std::sync::Arc<Vec<FileEntry>>,

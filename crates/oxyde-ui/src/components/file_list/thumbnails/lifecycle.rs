@@ -1,5 +1,6 @@
 //! Assets belong to visible cards, not to every path visited during the session.
 use super::GridThumbnailAsset;
+use crate::preview_disk::Detail;
 use gpui::{
     App, Context, Entity, Global, ImageCacheError, RenderImage, SharedString, Task, Window,
 };
@@ -15,6 +16,7 @@ pub(super) struct Source {
     pub(super) audio: bool,
     pub(super) size: u64,
     pub(super) modified: u64,
+    pub(super) detail: Detail,
     generation: u64,
 }
 
@@ -26,7 +28,15 @@ impl Source {
             audio: super::is_audio(file),
             size: file.size,
             modified: file.modified,
+            detail: Detail::Grid,
             generation: 0,
+        }
+    }
+
+    pub(super) fn detailed(&self, detail: Detail) -> Self {
+        Self {
+            detail,
+            ..self.clone()
         }
     }
 }
@@ -35,6 +45,7 @@ impl Source {
 struct Entry {
     cards: usize,
     image: Option<Weak<RenderImage>>,
+    failed: bool,
 }
 
 #[derive(Default)]
@@ -256,7 +267,12 @@ pub(super) fn thumbnail(
             let shown = Shown::Image(image.clone());
             lease.update(cx, |lease, cx| lease.ended(shown, window, cx));
         }
-        Some(Err(_)) => lease.update(cx, |lease, cx| lease.ended(Shown::Icon, window, cx)),
+        Some(Err(_)) => {
+            if let Some(entry) = cx.default_global::<Owners>().sources.get_mut(&source) {
+                entry.failed = true;
+            }
+            lease.update(cx, |lease, cx| lease.ended(Shown::Icon, window, cx))
+        }
         None => {
             if let Some(kept) = lease.read(cx).kept.clone() {
                 return Some(loaded_as(kept));
@@ -264,6 +280,17 @@ pub(super) fn thumbnail(
         }
     }
     result
+}
+
+/// Whether no thumbnail could be made of `source`, rather than being awaited.
+pub(super) fn failed(source: &Source, cx: &mut App) -> bool {
+    let owners = cx.default_global::<Owners>();
+    let mut source = source.clone();
+    source.generation = owners.generation;
+    owners
+        .sources
+        .get(&source)
+        .is_some_and(|entry| entry.failed)
 }
 
 fn evict(source: &Source, cx: &mut App) {

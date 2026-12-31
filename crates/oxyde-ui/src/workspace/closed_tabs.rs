@@ -16,6 +16,8 @@ pub(crate) struct ClosedTab {
     path: String,
     #[serde(default)]
     view_mode: super::ViewMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    gallery: bool,
     #[serde(default)]
     group_mode: crate::date_groups::GroupMode,
     #[serde(default)]
@@ -71,6 +73,7 @@ impl WorkspaceState {
             index,
             path: tab.path.clone(),
             view_mode: tab.view_mode,
+            gallery: tab.gallery,
             group_mode: tab.group_mode,
             sort_column: tab.sort_column,
             sort_direction: tab.sort_direction,
@@ -117,6 +120,7 @@ impl WorkspaceState {
         let mut tab = TabState::new(id, closed.path);
         tab.opened_at = Some(std::time::Instant::now());
         tab.view_mode = closed.view_mode;
+        tab.gallery = closed.gallery;
         tab.group_mode = closed.group_mode;
         tab.sort_column = closed.sort_column;
         tab.sort_direction = closed.sort_direction;

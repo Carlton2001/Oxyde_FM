@@ -46,7 +46,8 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 | Animated GIF, WebP | Hover: 256 frames, 2 s of decoding. Viewer: 1,024 frames, 10 s. Beyond: first frame with a notice. Delays under 20 ms play at 100 ms |
 | Source decoding | 64 MiB encoded, 256 MiB of pixels |
 | Grid thumbnail | One frame, 128 px, Triangle; reuses RAM pixels, loads no preview on miss |
-| Persisted thumbnail | JPEG 75 if opaque, PNG with alpha; 24 KiB per file |
+| Gallery thumbnail | One frame, 256 or 512 px by the column's width in physical pixels |
+| Persisted thumbnail | JPEG 75 if opaque, PNG with alpha; 24 KiB per file, 1 MiB for the gallery (usually 20 to 80 KiB) |
 | Windows storage | `oxyde/thumbnails` under the user or portable cache; 256 MiB, 4096 entries |
 
 ### HEIC photos
@@ -58,9 +59,15 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 - AVIF, sequences (`.heics`) and the extra light of HDR photos are not shown.
 - The crate dates from October 2026 and has one main author: its version is pinned. Its three advisories, panics and exhausted memory, were fixed in 0.3.27; the worker would contain such faults.
 
+### Sizes for the gallery
+
+`utils/picture_size.rs` reads the size of a picture or video, turned as displayed, for the [gallery](../interface/file-views.md#gallery): JPEG, PNG, GIF, BMP, WebP, HEIC, MP4 and MOV. `picture_size/cover.rs` finds the cover of a song in its tags (MP3, FLAC, M4A, WAV, AIFF) and reads its size the same way; it tells when a song has none, and leaves the shape of an Ogg cover to its thumbnail.
+
+Both decode nothing and run in the interface's process, on a background thread: at most 256 places visited and 64 KiB held at once. A wrong answer only misplaces a card until its thumbnail loads.
+
 ### Grid video thumbnails
 
-- Linux: a one-shot `video-grid` worker takes the key frame at or before 2 s (first frame if shorter).
+- Linux: a one-shot `video-grid` worker takes the key frame at or before 2 s (first frame if shorter), `video-gallery` the same at 512 px.
 - Windows: the thumbnail made by the file's own handler, never Explorer's cache; else the frame at 2 s from the hover decoder.
 - Windows turns a video as its file asks, but ignores a mirror: the short videos an iPhone's front camera takes with a photo would lie on their side. `windows_mirrored_video.rs` gives it the turn alone, then the Viewer, hovering and the grid mirror the pictures. The file's handler is not asked for these.
 
@@ -100,8 +107,8 @@ GPUI's image element is patched to animate in inactive windows (a Wayland popup 
 
 ## Audio covers
 
-Grid cards and hovers use the embedded cover (`Platform::audio_metadata`), reduced to 128 px (grid) or 512 px (hover). Without one, the icon stays.
+Grid cards and hovers use the embedded cover (`Platform::audio_metadata`), reduced to 128 px (grid) or 512 px (hover and gallery). Without one, the icon stays.
 
-- RAM quotas: 256 grid covers (16 MiB) and 32 hover covers (32 MiB). Revisions are checked before reuse.
+- RAM quotas: 16 MiB of grid covers for each size (256 of 128 px, 64 of 256 px, 16 of 512 px) and 32 hover covers (32 MiB). Revisions are checked before reuse.
 - A BLAKE3 hash of dimensions and pixels shares identical covers. On disk, a 40-byte reference per track points to one thumbnail; a missing one is regenerated.
 - Audio hover and Viewer tags each have their own single-request admission, so they do not wait for the thumbnail queue. Budgets stay shared.

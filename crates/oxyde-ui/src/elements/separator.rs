@@ -15,6 +15,9 @@ pub(crate) fn horizontal(color: Hsla) -> Div {
         .child(div().w_full().h(rems(0.0625)).bg(color))
 }
 
+/// The room `vertical` takes in a bar.
+pub(crate) const VERTICAL_WIDTH: Rems = rems(1.0625);
+
 /// A 1 rem high, 1/16 rem wide line of `color` between two groups of a bar, with 0.5 rem on
 /// each side so it never touches either group.
 pub(crate) fn vertical(color: Hsla) -> Div {

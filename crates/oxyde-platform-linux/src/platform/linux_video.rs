@@ -31,25 +31,39 @@ const GRID_SIDE: u32 = 128;
 const GRID_OUTPUT: &CStr = c"videoconvert ! videoscale ! videoflip video-direction=auto ! \
     video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,128],height=[1,128] ! \
     appsink name=frames sync=false max-buffers=1";
+/// The same for the gallery.
+const GALLERY_SIDE: u32 = 512;
+const GALLERY_OUTPUT: &CStr = c"videoconvert ! videoscale ! videoflip video-direction=auto ! \
+    video/x-raw,format=BGRA,pixel-aspect-ratio=1/1,width=[1,512],height=[1,512] ! \
+    appsink name=frames sync=false max-buffers=1";
 const GRID_DEADLINE: Duration = Duration::from_secs(10);
 
 /// Worker side: the paused key frame at or before `video_thumbnail::AT`, or the first
 /// frame of a shorter video. Seeking rather than playing the first two seconds.
-pub(super) fn grid_frame(path: &Path) -> Result<RgbaImage, CommandError> {
-    let player = Player::open(path, PLAYER, GRID_OUTPUT, PAUSED)?;
+pub(super) fn grid_frame(path: &Path, gallery: bool) -> Result<RgbaImage, CommandError> {
+    let (side, output) = if gallery {
+        (GALLERY_SIDE, GALLERY_OUTPUT)
+    } else {
+        (GRID_SIDE, GRID_OUTPUT)
+    };
+    let player = Player::open(path, PLAYER, output, PAUSED)?;
     let deadline = std::time::Instant::now() + GRID_DEADLINE;
-    let first = preroll(&player, deadline)?;
+    let first = preroll(&player, side, deadline)?;
     let at = super::video_thumbnail::AT;
     if player.duration().is_some_and(|duration| duration > at) && player.seek_key_before(at) {
         // A failed seek still leaves the first frame.
-        if let Ok(frame) = preroll(&player, deadline) {
+        if let Ok(frame) = preroll(&player, side, deadline) {
             return Ok(frame);
         }
     }
     Ok(first)
 }
 
-fn preroll(player: &Player, deadline: std::time::Instant) -> Result<RgbaImage, CommandError> {
+fn preroll(
+    player: &Player,
+    side: u32,
+    deadline: std::time::Instant,
+) -> Result<RgbaImage, CommandError> {
     loop {
         let events = player.events();
         if let Some(error) = events.error {
@@ -59,7 +73,7 @@ fn preroll(player: &Player, deadline: std::time::Instant) -> Result<RgbaImage, C
             return Err(CommandError::Other("No video stream".into()));
         }
         if let Some(sample) = player.pull(PULL_TIMEOUT, true) {
-            return Ok(sample.image(GRID_SIDE)?.0);
+            return Ok(sample.image(side)?.0);
         }
         if std::time::Instant::now() >= deadline {
             return Err(CommandError::Other(

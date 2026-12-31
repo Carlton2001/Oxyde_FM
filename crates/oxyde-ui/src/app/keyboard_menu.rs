@@ -44,7 +44,8 @@ impl OxydeApp {
         let tab = pane.active_tab();
         let cards = tab.view_mode.cards();
         let grid = cards.is_some();
-        let geometry = cards.map(|layout| {
+        let gallery = tab.gallery_layout(Some(width));
+        let geometry = cards.filter(|_| gallery.is_none()).map(|layout| {
             GridGeometry::for_viewport(layout, width, crate::components::scrollbar::track_width())
         });
         let rows = display_rows(
@@ -60,7 +61,12 @@ impl OxydeApp {
                 .position(|file| file.path == path)
         });
         let scroll = tab.list_scroll.0.borrow().base_handle.clone();
-        let place = target.and_then(|index| file_place(&rows, index, cards));
+        let place = target.and_then(|index| match &gallery {
+            Some(gallery) => gallery
+                .place(index)
+                .map(|place| (place.top, place.height, place.column)),
+            None => file_place(&rows, index, cards),
+        });
         if let Some(index) = target {
             scroll_row_into_view(tab, &rows, index);
         }
@@ -69,9 +75,12 @@ impl OxydeApp {
         let position = place.map_or(
             bounds.origin + point(inset, px(logical(8.0))),
             |(top, height, column)| {
-                let cell = geometry
-                    .as_ref()
-                    .map_or(0.0, |geometry| column as f32 * geometry.cell_width);
+                let cell = column as f32
+                    * match (&gallery, &geometry) {
+                        (Some(gallery), _) => gallery.column_width,
+                        (None, Some(geometry)) => geometry.cell_width,
+                        (None, None) => 0.0,
+                    };
                 let below = top + if grid { height / 2.0 } else { height };
                 point(
                     bounds.left() + px(cell) + inset,

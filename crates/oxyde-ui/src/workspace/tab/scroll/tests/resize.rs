@@ -1,4 +1,5 @@
-use super::{display_rows, rem_pixels, row_height, DisplayRow, TabState};
+use super::{display_rows, rem_pixels, TabState};
+use crate::date_groups::{row_height, DisplayRow};
 use crate::workspace::ViewMode;
 use gpui::{point, px, rems, size};
 use oxyde_platform_api::models::FileEntry;

@@ -7,7 +7,7 @@ use oxyde_platform_api::models::{CloudAvailability, CloudStatus, FileEntry};
 use std::rc::Rc;
 
 mod progress;
-pub(super) use progress::CloudBadges;
+pub(crate) use progress::CloudBadges;
 
 impl OxydeApp {
     pub(crate) fn cloud_availability_action(&self, paths: &[String]) -> Option<CloudAvailability> {

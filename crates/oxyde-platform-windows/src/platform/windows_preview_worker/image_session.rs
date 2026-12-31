@@ -41,7 +41,7 @@ static VIEWER_RELEASE: AtomicBool = AtomicBool::new(false);
 /// The other sessions are only released by their own recycling.
 static NO_RELEASE: AtomicBool = AtomicBool::new(false);
 pub(super) use oxyde_preview_protocol::modes::image::{
-    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
+    AUDIO_KIND, AUDIO_THUMBNAIL_KIND, GALLERY_KIND, IMAGE_KIND, THUMBNAIL_KIND, VIEWER_KIND,
 };
 
 /// Resource envelope and recycling of one session.
@@ -233,7 +233,7 @@ pub(super) fn run(path: &Path, kind: u8) -> io::Result<Vec<u8>> {
             "Image source exceeds its limit",
         ));
     }
-    if kind != THUMBNAIL_KIND {
+    if kind != THUMBNAIL_KIND && kind != GALLERY_KIND {
         return service(kind)?.request(source, kind);
     }
     let lane = THUMBNAIL_LANES.take(windows_worker_budget::thumbnail_sessions(), &checkpoint)?;

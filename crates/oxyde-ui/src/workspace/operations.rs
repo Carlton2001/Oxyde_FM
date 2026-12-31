@@ -161,6 +161,7 @@ impl WorkspaceState {
         if let Some(pane) = self.find_pane_mut(pane_id) {
             let current = pane.active_tab();
             new_tab.view_mode = current.view_mode;
+            new_tab.gallery = current.gallery;
             // The sort follows the tab it opens from, unless its column is missing here:
             // the Trash's own columns, or a search's Location.
             let column = current.sort_column;
@@ -198,9 +199,10 @@ impl WorkspaceState {
         } else {
             Self::home_location()
         };
-        let view_mode = current.view_mode;
+        let (view_mode, gallery) = (current.view_mode, current.gallery);
         let mut tab = TabState::new(new_tab_id(), path);
         tab.view_mode = view_mode;
+        tab.gallery = gallery;
         let pane = PaneState::new(tab);
         let id = pane.id.clone();
         let node = LayoutNode::Pane(Box::new(pane));
@@ -262,11 +264,12 @@ impl WorkspaceState {
                 } else {
                     pane.tabs[0].path.clone()
                 };
-                let view_mode = pane.tabs[0].view_mode;
+                let (view_mode, gallery) = (pane.tabs[0].view_mode, pane.tabs[0].gallery);
                 let id = new_tab_id();
                 if let Some(pane) = self.find_pane_mut(pane_id) {
                     let mut replacement = TabState::new(id, path);
                     replacement.view_mode = view_mode;
+                    replacement.gallery = gallery;
                     pane.tabs[0] = replacement;
                     pane.active_tab_index = 0;
                 }
@@ -313,7 +316,7 @@ impl WorkspaceState {
             pane.tabs.get(tab_idx).map(|tab| {
                 (
                     tab.path.clone(),
-                    tab.view_mode,
+                    (tab.view_mode, tab.gallery),
                     tab.group_mode,
                     // Listed again rather than searched again.
                     tab.duplicates
@@ -326,11 +329,12 @@ impl WorkspaceState {
             None
         };
 
-        if let Some((path, view_mode, group_mode, duplicates, results)) = duplicate {
+        if let Some((path, (view_mode, gallery), group_mode, duplicates, results)) = duplicate {
             self.add_tab(pane_id, path, true);
             if let Some(pane) = self.find_pane_mut(pane_id) {
                 let tab = pane.active_tab_mut();
                 tab.view_mode = view_mode;
+                tab.gallery = gallery;
                 tab.group_mode = group_mode;
                 tab.duplicates = duplicates;
                 tab.results = results;

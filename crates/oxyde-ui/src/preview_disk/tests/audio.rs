@@ -8,8 +8,8 @@ fn audio_thumbnails_share_one_disk_blob_and_keep_independent_source_revisions() 
     std::fs::write(&first, b"first source").unwrap();
     std::fs::write(&second, b"second source").unwrap();
     let cache = root.path().join("cache");
-    let first_key = Key::in_root(&first, "grid-audio-cover-v2", &cache).unwrap();
-    let second_key = Key::in_root(&second, "grid-audio-cover-v2", &cache).unwrap();
+    let first_key = Key::in_root(&first, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
+    let second_key = Key::in_root(&second, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
     let pixels = Pixels {
         bgra: RgbaImage::from_pixel(128, 64, image::Rgba([20, 40, 80, 120])),
         animated: false,
@@ -48,4 +48,40 @@ fn audio_thumbnails_share_one_disk_blob_and_keep_independent_source_revisions() 
         second_key.read().is_none(),
         "Quota eviction must become a cache miss"
     );
+}
+
+#[test]
+fn a_cover_of_the_gallery_is_shared_too_and_leaves_the_one_of_the_grid() {
+    let root = tempfile::tempdir().unwrap();
+    let cache = root.path().join("cache");
+    let songs = ["first.mp3", "second.mp3"].map(|name| root.path().join(name));
+    let key = |song: &Path, detail| Key::in_root(song, "grid-audio-cover-v2", detail, &cache);
+    // Noise, heavier than what the grid allows itself.
+    let bgra = RgbaImage::from_fn(512, 512, |x, y| {
+        let value = blake3::hash(&[x.to_le_bytes(), y.to_le_bytes()].concat());
+        image::Rgba([value.as_bytes()[0], value.as_bytes()[1], 0, 255])
+    });
+    let pixels = Pixels {
+        bgra,
+        animated: false,
+        limited: false,
+    };
+    for song in &songs {
+        std::fs::write(song, song.to_str().unwrap()).unwrap();
+        key(song, Detail::WideColumn).unwrap().write(&pixels);
+    }
+    let weights: Vec<_> = std::fs::read_dir(&cache)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.path().extension().is_some_and(|kind| kind == "jpg"))
+        .map(|entry| entry.metadata().unwrap().len())
+        .collect();
+    let blobs: Vec<_> = weights.iter().filter(|weight| **weight != 40).collect();
+    assert_eq!((weights.len(), blobs.len()), (3, 1), "{weights:?}");
+    assert!(*blobs[0] > MAX_BYTES as u64);
+    for song in &songs {
+        let read = key(song, Detail::WideColumn).unwrap().read().unwrap();
+        assert_eq!(read.bgra.dimensions(), (512, 512));
+        assert!(key(song, Detail::Grid).unwrap().read().is_none());
+    }
 }

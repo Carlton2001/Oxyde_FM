@@ -263,6 +263,7 @@ impl OxydeApp {
                     let mut tab = TabState::new(crate::workspace::new_tab_id(), folder);
                     tab.restored = true;
                     tab.view_mode = options.view;
+                    tab.gallery = options.gallery;
                     tab.sort_column = options.sort;
                     tab.sort_direction = options.direction;
                     tab.admission = Some(Arc::new(admission.clone()));
@@ -606,16 +607,16 @@ impl OxydeApp {
         self.return_to_window(previous);
     }
 
-    /// The folder, view, sort and sidebar width of the chooser's window `window`.
+    /// The folder, view (and whether its grid is a gallery), sort and sidebar width of the chooser's window `window`.
     pub(super) fn chooser_layout(
         &self,
         window: WindowId,
-    ) -> Option<(String, ViewMode, SortColumn, SortDirection, f32)> {
+    ) -> Option<(String, (ViewMode, bool), SortColumn, SortDirection, f32)> {
         let state = self.window_state(window)?;
         let tab = state.find_pane(&state.active_pane_id)?.active_tab();
         Some((
             tab.path.clone(),
-            tab.view_mode,
+            (tab.view_mode, tab.gallery),
             tab.sort_column,
             tab.sort_direction,
             self.window_sidebar_width(window)?,

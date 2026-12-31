@@ -143,6 +143,7 @@ pub(super) fn render(
             tab.measures_folders().then_some(tab.show_size_histogram),
             (!tab.is_duplicates()).then(|| tab.is_grouped()),
             tab.view_mode,
+            tab.gallery,
             corner,
             handle,
             theme,

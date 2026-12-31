@@ -3,7 +3,7 @@ use crate::i18n::Message;
 use gpui::{RenderImage, SvgRenderer};
 #[cfg(test)]
 use image::{DynamicImage, Frame, ImageFormat, RgbaImage};
-use oxyde_preview::utils::image_preview_decode::{Policy, POLICY};
+use oxyde_preview::utils::image_preview_decode::{Policy, GALLERY_POLICY, POLICY};
 #[cfg(any(target_os = "windows", test))]
 use std::io::Read;
 use std::{fmt, path::Path, sync::Arc};
@@ -95,8 +95,12 @@ pub(crate) fn load_path(path: &Path, renderer: &SvgRenderer) -> Result<PreviewIm
 
 pub(crate) fn load_thumbnail(
     path: &Path,
+    detail: crate::preview_disk::Detail,
     renderer: &SvgRenderer,
 ) -> Result<PreviewImage, PreviewError> {
+    if detail != crate::preview_disk::Detail::Grid {
+        return load_path_mode(path, renderer, "image-gallery", GALLERY_POLICY);
+    }
     load_path_mode(
         path,
         renderer,
@@ -185,6 +189,7 @@ pub(crate) fn worker_reply(mode: &str, path: &Path) -> Option<crate::preview_pro
             frame_count: 1,
             ..POLICY
         },
+        "image-gallery" => GALLERY_POLICY,
         "image-viewer" => decoder::VIEWER_POLICY,
         _ => return None,
     };

@@ -3,6 +3,7 @@
 //! the hover makes a copy, as the Viewer does of any file it shows (`app/viewer/portable.rs`).
 use crate::components::icons::{get_preview_type, PreviewType};
 use crate::image_preview::PreviewError;
+use crate::preview_disk::Detail;
 use gpui::{RenderImage, SvgRenderer};
 use image::RgbaImage;
 use oxyde_fs::commands::portable::{
@@ -61,6 +62,7 @@ pub(crate) fn has_thumbnail(file: &FileEntry) -> bool {
 pub(crate) fn thumbnail_pixels(
     path: &str,
     size: u64,
+    detail: Detail,
     cancel: Arc<AtomicBool>,
     renderer: &SvgRenderer,
 ) -> Result<RgbaImage, String> {
@@ -68,7 +70,7 @@ pub(crate) fn thumbnail_pixels(
     let whole = get_preview_type(path) == PreviewType::Video
         && crate::platform::platform().gives_files_whole(Path::new(path));
     for source in sources(path, size, whole) {
-        match pixels(path, *source, true, cancel.clone(), renderer) {
+        match pixels(path, *source, Some(detail), cancel.clone(), renderer) {
             Ok(pixels) => return Ok(pixels),
             Err(error) => failure = error,
         }
@@ -79,7 +81,8 @@ pub(crate) fn thumbnail_pixels(
 fn pixels(
     path: &str,
     source: ThumbnailSource,
-    small: bool,
+    // None when hovered.
+    detail: Option<Detail>,
     cancel: Arc<AtomicBool>,
     renderer: &SvgRenderer,
 ) -> Result<RgbaImage, String> {
@@ -88,7 +91,7 @@ fn pixels(
     let platform = crate::platform::platform();
     match source {
         ThumbnailSource::Cover => platform
-            .audio_cover(copy.path(), small)
+            .audio_cover(copy.path(), detail == Some(Detail::Grid))
             .map_err(|error| error.to_string())?
             .ok_or_else(|| "No embedded audio cover".into()),
         // Not the Shell's handler, which may look for its image where nothing was copied.
@@ -100,7 +103,8 @@ fn pixels(
             .pdf_grid_thumbnail(file)
             .map_err(|error| error.to_string()),
         ThumbnailSource::Whole | ThumbnailSource::Device => {
-            let image = crate::image_preview::load_thumbnail(copy.path(), renderer)
+            let detail = detail.unwrap_or_default();
+            let image = crate::image_preview::load_thumbnail(copy.path(), detail, renderer)
                 .map_err(|error| error.to_string())?
                 .image;
             crate::preview_disk::first_frame(&image).ok_or_else(|| "Missing frame".into())
@@ -123,7 +127,7 @@ pub(crate) async fn hovered_image(
     let image = crate::preview_jobs::load_hover(move || {
         let mut found = Err(String::new());
         for source in sources {
-            found = found.or_else(|_| pixels(&path, *source, false, cancel.clone(), &renderer));
+            found = found.or_else(|_| pixels(&path, *source, None, cancel.clone(), &renderer));
         }
         let image = Arc::new(RenderImage::new(vec![image::Frame::new(found?)]));
         crate::preview_budget::admit(&image)?;

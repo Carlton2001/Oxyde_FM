@@ -20,6 +20,8 @@ pub mod image {
     /// A batch reads hundreds of files: starting a process for every 32 would take most of
     /// the time. Their requests still fit in the pipe together (17 bytes each, 4 KiB).
     pub const FIELDS_REQUESTS: u64 = 240;
+    /// A thumbnail for a card of the gallery, as wide as its column.
+    pub const GALLERY_KIND: u8 = 6;
 }
 
 pub mod audio {

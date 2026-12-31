@@ -62,6 +62,7 @@ impl SavedLayoutNode {
                             tab.path.clone()
                         },
                         view_mode: tab.view_mode,
+                        gallery: tab.gallery,
                         grouping: tab.group_mode,
                         sort_column: tab.sort_column,
                         sort_direction: tab.sort_direction,
@@ -119,6 +120,7 @@ impl SavedLayoutNode {
                         };
                         let mut state = TabState::new(id, tab.path);
                         state.view_mode = tab.view_mode;
+                        state.gallery = tab.gallery;
                         state.group_mode = tab.grouping;
                         state.sort_column = tab.sort_column;
                         state.sort_direction = tab.sort_direction;

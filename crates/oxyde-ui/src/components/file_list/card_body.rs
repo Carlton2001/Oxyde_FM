@@ -21,6 +21,9 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_platform_api::models::{CloudStatus, FileEntry};
 
+mod picture;
+pub(super) use picture::picture;
+
 /// The radius of `rounded_md`, which the card and its name's overlay share.
 const CARD_RADIUS: Rems = rems(0.375);
 /// Inset of the checkbox and cloud badge, measured from their card corners.

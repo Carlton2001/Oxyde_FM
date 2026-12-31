@@ -1,4 +1,5 @@
 use super::card_body::{self, CardBody};
+use super::cells::Slot;
 use super::presentation::{action_target_border, selection_checkbox};
 use crate::app::{
     may_take_files, FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp, ProgramDropExt,
@@ -33,7 +34,7 @@ pub(super) struct GridCardParams<'a> {
     pub(super) calculating_sizes: bool,
     pub(super) provisional_size: bool,
     pub(super) histogram_total: u64,
-    pub(super) card_width: f32,
+    pub(super) slot: Slot,
     pub(super) active: bool,
     pub(super) show_media_previews: bool,
     pub(super) search_results: bool,
@@ -68,7 +69,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         calculating_sizes,
         provisional_size,
         histogram_total,
-        card_width,
+        slot,
         active,
         show_media_previews,
         search_results,
@@ -81,6 +82,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         expanded,
     } = params;
     let grid = matches!(layout, CardLayout::Grid(_));
+    let margins = 2.0 * rem_pixels(CARD_MARGIN).as_f32();
+    let card_size = size(px(slot.width - margins), px(slot.height - margins));
     let label = SharedString::from(name.clone());
     let pane_fill = if active {
         theme.active_background
@@ -116,10 +119,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
             )
         })
         // The selection rectangle hits the same body: see `GridGeometry::card_span`.
-        .w(px(card_width - 2.0 * rem_pixels(CARD_MARGIN).as_f32()))
-        .h(px(
-            layout.row_height() - 2.0 * rem_pixels(CARD_MARGIN).as_f32()
-        ))
+        .w(card_size.width)
+        .h(card_size.height)
         .m(CARD_MARGIN)
         .rounded_md()
         .border(CARD_BORDER)
@@ -263,7 +264,9 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         },
         pane_fill,
     };
-    card = if grid {
+    card = if slot.picture {
+        card_body::picture(card, body, card_size)
+    } else if grid {
         card_body::grid(card, body, layout, cx)
     } else {
         card_body::tile(card, body, layout, cx)

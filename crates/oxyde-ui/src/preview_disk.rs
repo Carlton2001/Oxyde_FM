@@ -13,10 +13,46 @@ use std::{
 
 const SIDE: u32 = oxyde_preview::utils::image_preview_decode::POLICY.output_side;
 const MAX_BYTES: usize = 24 * 1024;
-const GRID_SIDE: u32 = 128;
 const MARKER: &[u8; 8] = b"OXYDEpv2";
 mod audio_refs;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
+
+/// How large a thumbnail is made: each has its own file on disk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Detail {
+    #[default]
+    Grid,
+    /// A narrow column of the gallery.
+    Column,
+    /// A wide one, or a narrow one of a dense screen.
+    WideColumn,
+}
+
+impl Detail {
+    /// For a column of the gallery, `width` physical pixels wide.
+    pub(crate) fn for_column(width: f32) -> Self {
+        if width <= Self::Column.side() as f32 {
+            Self::Column
+        } else {
+            Self::WideColumn
+        }
+    }
+    fn side(self) -> u32 {
+        match self {
+            Self::Grid => 128,
+            Self::Column => 256,
+            Self::WideColumn => 512,
+        }
+    }
+    /// Photos take 20 to 80 KiB for the gallery; only a transparent picture comes near this.
+    fn max_bytes(self) -> usize {
+        if self == Self::Grid {
+            MAX_BYTES
+        } else {
+            1024 * 1024
+        }
+    }
+}
 
 fn generation_lock(key: Option<&Key>) -> Option<Arc<Mutex<()>>> {
     static LOCKS: OnceLock<Mutex<std::collections::HashMap<PathBuf, Weak<Mutex<()>>>>> =
@@ -54,18 +90,18 @@ struct Pixels {
     limited: bool,
 }
 impl Key {
-    fn new(source: &Path, kind: &str) -> Option<Self> {
+    fn new(source: &Path, kind: &str, detail: Detail) -> Option<Self> {
         Self::in_root(
             source,
             kind,
+            detail,
             &oxyde_platform_api::app_paths::cache_dir()?.join("thumbnails"),
         )
     }
-    fn in_root(source: &Path, kind: &str, root: &Path) -> Option<Self> {
+    fn in_root(source: &Path, kind: &str, detail: Detail, root: &Path) -> Option<Self> {
         let stamp = read_stamp(source)?;
         let source = std::path::absolute(source).ok()?;
-        let side = GRID_SIDE;
-        let max_bytes = MAX_BYTES;
+        let side = detail.side();
         let key = blake3::hash(
             format!(
                 "compact-preview-v2|{side}|{kind}|{source:?}|{}|{:?}",
@@ -78,15 +114,15 @@ impl Key {
             stamp,
             file: root.join(format!("{}.jpg", key.to_hex())),
             side,
-            max_bytes,
+            max_bytes: detail.max_bytes(),
             shared_audio: kind.starts_with("grid-audio-cover"),
             on_device: false,
         })
     }
-    fn for_device(source: &str, size: u64, modified: u64, root: &Path) -> Self {
+    fn for_device(source: &str, size: u64, modified: u64, detail: Detail, root: &Path) -> Self {
+        let side = detail.side();
         let key = blake3::hash(
-            format!("compact-preview-v2|{GRID_SIDE}|grid-device|{source}|{size}|{modified}")
-                .as_bytes(),
+            format!("compact-preview-v2|{side}|grid-device|{source}|{size}|{modified}").as_bytes(),
         );
         Self {
             source: source.into(),
@@ -95,8 +131,8 @@ impl Key {
                 modified: std::time::UNIX_EPOCH + std::time::Duration::from_millis(modified),
             },
             file: root.join(format!("{}.jpg", key.to_hex())),
-            side: GRID_SIDE,
-            max_bytes: MAX_BYTES,
+            side,
+            max_bytes: detail.max_bytes(),
             shared_audio: false,
             on_device: true,
         }
@@ -208,7 +244,7 @@ impl Key {
                 return Ok(());
             }
             if self.shared_audio {
-                audio_refs::publish(&self.file, &bytes, || self.valid())
+                audio_refs::publish(&self.file, &bytes, self.max_bytes, || self.valid())
             } else {
                 publish_cache_bytes(&destination, &bytes)
             }
@@ -244,15 +280,16 @@ pub(crate) fn load_grid(
     path: &str,
     expected: Option<&Stamp>,
     audio: bool,
+    detail: Detail,
     renderer: &SvgRenderer,
 ) -> Result<Arc<RenderImage>, String> {
     let load = || {
-        checked_grid_image(Path::new(path), expected, || {
-            load_grid_pixels(path, audio, renderer)
+        checked_grid_image(Path::new(path), expected, detail, || {
+            load_grid_pixels(path, audio, detail, renderer)
         })
     };
     if audio {
-        crate::audio_covers::load_grid(path, expected, load)
+        crate::audio_covers::load_grid(path, detail, expected, load)
     } else {
         load()
     }
@@ -263,17 +300,19 @@ pub(crate) fn load_device_grid(
     path: &str,
     size: u64,
     modified: u64,
+    detail: Detail,
     cancel: Arc<std::sync::atomic::AtomicBool>,
     renderer: &SvgRenderer,
 ) -> Result<Arc<RenderImage>, String> {
     let key = oxyde_platform_api::app_paths::cache_dir()
-        .map(|cache| Key::for_device(path, size, modified, &cache.join("thumbnails")));
+        .map(|cache| Key::for_device(path, size, modified, detail, &cache.join("thumbnails")));
     let bgra = match key.as_ref().and_then(Key::read) {
         Some(cached) => cached.bgra,
         None => {
-            let bgra = crate::portable_previews::thumbnail_pixels(path, size, cancel, renderer)?;
+            let bgra =
+                crate::portable_previews::thumbnail_pixels(path, size, detail, cancel, renderer)?;
             let pixels = Pixels {
-                bgra: grid_sized(bgra),
+                bgra: sized(bgra, detail),
                 animated: false,
                 limited: false,
             };
@@ -293,17 +332,19 @@ pub(crate) fn load_device_grid(
 pub(crate) fn cached_grid(
     path: &str,
     expected: Option<&Stamp>,
+    detail: Detail,
 ) -> Result<Arc<RenderImage>, String> {
-    let key = Key::new(Path::new(path), grid_kind(path, false));
-    cached_image(Path::new(path), expected, key)
+    let key = Key::new(Path::new(path), grid_kind(path, false), detail);
+    cached_image(Path::new(path), expected, detail, key)
 }
 
 fn cached_image(
     path: &Path,
     expected: Option<&Stamp>,
+    detail: Detail,
     key: Option<Key>,
 ) -> Result<Arc<RenderImage>, String> {
-    checked_grid_image(path, expected, || {
+    checked_grid_image(path, expected, detail, || {
         key.and_then(|key| key.read())
             .map(|pixels| pixels.bgra)
             .ok_or_else(|| "No cached thumbnail".into())
@@ -325,10 +366,12 @@ fn grid_kind(path: &str, audio: bool) -> &'static str {
 fn checked_grid_image(
     path: &Path,
     expected: Option<&Stamp>,
+    detail: Detail,
     load: impl FnOnce() -> Result<RgbaImage, String>,
 ) -> Result<Arc<RenderImage>, String> {
     checked_grid_image_with_metadata(
         expected,
+        detail,
         || {
             let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
             Ok((metadata.len(), Stamp::from_metadata(&metadata)))
@@ -339,6 +382,7 @@ fn checked_grid_image(
 
 fn checked_grid_image_with_metadata(
     expected: Option<&Stamp>,
+    detail: Detail,
     mut metadata: impl FnMut() -> Result<(u64, Option<Stamp>), String>,
     load: impl FnOnce() -> Result<RgbaImage, String>,
 ) -> Result<Arc<RenderImage>, String> {
@@ -350,27 +394,33 @@ fn checked_grid_image_with_metadata(
     if metadata()? != before {
         return Err("Thumbnail source changed during loading".into());
     }
-    if pixels.width() > GRID_SIDE || pixels.height() > GRID_SIDE {
+    if pixels.width() > detail.side() || pixels.height() > detail.side() {
         return Err("Thumbnail exceeds grid pixel envelope".into());
     }
-    // Independent of the tooltip budget. The card lease owns this one-frame,
-    // at most 128 x 128 image until its last visible use is released.
+    // Independent of the tooltip budget. The card lease owns this one-frame image,
+    // of at most `detail.side()` each way, until its last visible use is released.
     Ok(Arc::new(RenderImage::new(vec![Frame::new(pixels)])))
 }
 
-fn grid_sized(image: RgbaImage) -> RgbaImage {
-    if image.width() <= GRID_SIDE && image.height() <= GRID_SIDE {
+fn sized(image: RgbaImage, detail: Detail) -> RgbaImage {
+    let side = detail.side();
+    if image.width() <= side && image.height() <= side {
         return image;
     }
     image::DynamicImage::ImageRgba8(image)
-        .resize(GRID_SIDE, GRID_SIDE, image::imageops::FilterType::Triangle)
+        .resize(side, side, image::imageops::FilterType::Triangle)
         .to_rgba8()
 }
 
-fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<RgbaImage, String> {
+fn load_grid_pixels(
+    path: &str,
+    audio: bool,
+    detail: Detail,
+    renderer: &SvgRenderer,
+) -> Result<RgbaImage, String> {
     let kind = grid_kind(path, audio);
     let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s-upright");
-    let key = Key::new(Path::new(path), kind);
+    let key = Key::new(Path::new(path), kind, detail);
     let lease = generation_lock(key.as_ref());
     let _guard = lease.as_ref().map(|lock| {
         lock.lock()
@@ -381,13 +431,16 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
     } else {
         // Reuse only a valid RAM preview; browsing never creates a disk preview.
         let source = if audio {
-            let cover = crate::audio_covers::load_thumbnail(path)?;
-            first_frame(&cover).ok_or("Missing audio cover frame")?
+            crate::audio_covers::thumbnail_pixels(Path::new(path), detail)?
         } else if video {
             // Hover keeps the first frames, not the one at two seconds.
-            crate::platform::platform()
-                .video_grid_thumbnail(path.into())
-                .map_err(|error| error.to_string())?
+            let platform = crate::platform::platform();
+            if detail == Detail::Grid {
+                platform.video_grid_thumbnail(path.into())
+            } else {
+                platform.video_gallery_thumbnail(path.into())
+            }
+            .map_err(|error| error.to_string())?
         } else if let Some(image) = crate::components::tooltip::cached_media_pixels(path, pdf) {
             first_frame(&image).ok_or("Missing cached preview frame")?
         } else if pdf {
@@ -396,13 +449,13 @@ fn load_grid_pixels(path: &str, audio: bool, renderer: &SvgRenderer) -> Result<R
                 .map_err(|error| error.to_string())?
         } else {
             first_frame(
-                &crate::image_preview::load_thumbnail(Path::new(path), renderer)
+                &crate::image_preview::load_thumbnail(Path::new(path), detail, renderer)
                     .map_err(|error| error.to_string())?
                     .image,
             )
             .ok_or("Missing grid preview frame")?
         };
-        let pixels = grid_sized(source);
+        let pixels = sized(source, detail);
         if let Some(key) = key {
             key.write(&Pixels {
                 bgra: pixels.clone(),

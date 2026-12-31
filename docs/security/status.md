@@ -11,6 +11,7 @@ The parent is trusted; a worker may be compromised by a codec. Kernel, launch an
 | Archive decode, encode, listing and index; images, SVG; Office text and search; audio tags and covers; batch rename fields | Capability-less LPAC, no permissive fallback |
 | PDF, video, Viewer player, Shell thumbnails and icons | Outside LPAC: jobs and timeouts, ordinary permissions kept |
 
+- For the gallery, the parent itself reads the size of pictures, videos and album covers in their headers and tags, in safe Rust, with bounded reads and no decoding ([sizes](../architecture/content/previews.md#sizes-for-the-gallery)).
 - The parent keeps sources, checks and writes. Launch is suspended until the job is attached; only allowed IPC and source handles are passed.
 - A worker starts from a private checked copy of its executable, held without write sharing and remade when the installed file changes. AppContainers may only read and execute it.
 - Two workers alive at once never share a package identity. One that has ended leaves its own to a later worker, with nothing attached: its profile was deleted before it ran, its named objects went with it (`windows_worker_sandbox/identities.rs`).

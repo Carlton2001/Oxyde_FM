@@ -592,8 +592,6 @@ impl OxydeApp {
                         .iter()
                         .position(|file| file.path == path)
                     {
-                        let cards = tab.view_mode.cards();
-                        let columns = tab.card_columns(width);
                         let file = &tab.filtered_files()[index];
                         tab.collapsed_groups
                             .remove(&crate::date_groups::group_for_file(
@@ -601,20 +599,7 @@ impl OxydeApp {
                                 tab.grouping(),
                                 chrono::Local::now().date_naive(),
                             ));
-                        let rows = crate::date_groups::display_rows(
-                            tab.filtered_files(),
-                            tab.grouping(),
-                            &tab.collapsed_groups,
-                            columns,
-                        );
-                        if let Some(row) = rows.iter().position(|row| matches!(row, crate::date_groups::DisplayRow::Files(indices) if indices.contains(&index))) {
-                            if cards.is_some() {
-                                let y = crate::date_groups::content_height(&rows[..row], cards);
-                                tab.list_scroll.0.borrow().base_handle.set_offset(point(px(0.0), px(-y)));
-                            } else {
-                                tab.list_scroll.scroll_to_item(row, gpui::ScrollStrategy::Top);
-                            }
-                        }
+                        tab.show_at_top(index, width);
                     }
                     self.created_item_rename = None;
                     self.begin_rename(path, is_dir, true, window, cx);
@@ -645,6 +630,7 @@ pub(super) fn reveal_renamed_item(tab: &mut crate::workspace::TabState, width: f
         chrono::Local::now().date_naive(),
     );
     tab.collapsed_groups.remove(&group);
+    tab.gallery_layout(Some(width));
     let columns = tab.card_columns(width);
     let rows = crate::date_groups::display_rows(
         tab.filtered_files(),

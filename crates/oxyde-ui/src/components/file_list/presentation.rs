@@ -298,6 +298,7 @@ pub(super) fn status_actions(
     sizes: Option<bool>,
     grouped: Option<bool>,
     active_mode: ViewMode,
+    gallery: bool,
     corner: Pixels,
     handle: Entity<OxydeApp>,
     theme: OxydeTheme,
@@ -319,6 +320,7 @@ pub(super) fn status_actions(
         .child(view_mode_switch(
             pane_id,
             active_mode,
+            gallery,
             corner,
             handle,
             theme,
@@ -327,10 +329,11 @@ pub(super) fn status_actions(
 }
 
 /// Details, tiles and grid as status bar cells, the current one selected. The grid's
-/// tooltip tells how its cards change size.
+/// tooltip tells how its cards change size, and its icon whether it is a `gallery`.
 fn view_mode_switch(
     pane_id: &str,
     active_mode: ViewMode,
+    gallery: bool,
     corner: Pixels,
     handle: Entity<OxydeApp>,
     theme: OxydeTheme,
@@ -356,7 +359,11 @@ fn view_mode_switch(
         (
             ViewMode::Grid,
             "grid",
-            "icons/layout-grid.svg",
+            if gallery {
+                "icons/layout-dashboard.svg"
+            } else {
+                "icons/layout-grid.svg"
+            },
             Message::ViewGrid,
             Command::ViewGrid,
         ),

@@ -46,7 +46,7 @@ pub(super) enum Profile {
 impl Profile {
     pub(super) fn of(mode: &str) -> Self {
         match mode {
-            "video" | "video-grid" => Self::Video,
+            "video" | "video-grid" | "video-gallery" => Self::Video,
             "viewer-media" => Self::Player,
             "media-registry" => Self::Registry,
             mode if mode.starts_with("pdf") || mode.starts_with("image") => Self::Document,

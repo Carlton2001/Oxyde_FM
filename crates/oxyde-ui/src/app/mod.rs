@@ -47,6 +47,7 @@ mod archives;
 mod calendar;
 mod clipboard;
 mod cloud_availability;
+pub(crate) use cloud_availability::CloudBadges;
 mod created_selection;
 pub(crate) mod failed_items;
 mod file_operations;

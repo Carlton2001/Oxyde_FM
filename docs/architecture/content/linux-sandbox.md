@@ -56,7 +56,7 @@ A full plugin scan costs seconds, so Oxyde keeps its own registry in `<cache>/Ox
 
 One worker per request (`linux_preview.rs`), so a compromised decoder never sees the next document. The parent validates responses and never retries locally.
 
-- Modes: `image`, `image-thumbnail`, `image-viewer`, `thumbnail`, `office`, `office-text`, `office-document`, `office-search`, `audio-metadata`, `file-metadata` ([batch rename](../files/batch-rename.md)), `audio-cover`, `audio-cover-thumbnail`.
+- Modes: `image`, `image-thumbnail`, `image-gallery`, `image-viewer`, `thumbnail`, `office`, `office-text`, `office-document`, `office-search`, `audio-metadata`, `file-metadata` ([batch rename](../files/batch-rename.md)), `audio-cover`, `audio-cover-thumbnail`.
 - Caps: 512 MiB, 15 s; Viewer image 1 GiB, 30 s; cover 256 MiB. Responses as on Windows (32 MiB; 256 MiB Viewer; 8 MiB search).
 - Named pipes and folders are refused without blocking.
 

@@ -42,6 +42,10 @@ pub trait MediaPlatform<I, R>: Platform {
     ) -> Result<(), crate::models::CommandError>;
     /// The grid's video frame, at two seconds or the first of a shorter video.
     fn video_grid_thumbnail(&self, path: String) -> Result<I, crate::models::CommandError>;
+    /// The same frame for a card of the gallery, larger where the platform can make it so.
+    fn video_gallery_thumbnail(&self, path: String) -> Result<I, crate::models::CommandError> {
+        self.video_grid_thumbnail(path)
+    }
     /// Cover-only requests use a reusable codec session and raw, bounded pixels.
     fn audio_cover(&self, path: &std::path::Path, thumbnail: bool) -> std::io::Result<Option<I>>;
     /// Opens a PDF once for the Viewer; pages are then rendered on request.

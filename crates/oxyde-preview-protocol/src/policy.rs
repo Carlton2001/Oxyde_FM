@@ -25,6 +25,13 @@ pub const POLICY: Policy = Policy {
     animation_time: Duration::from_secs(2),
 };
 
+/// One frame, sharp enough for the columns of the gallery.
+pub const GALLERY_POLICY: Policy = Policy {
+    output_side: 512,
+    frame_count: 1,
+    ..POLICY
+};
+
 /// Viewer images keep their source resolution up to the usual GPU texture side
 /// (16384) and 256 MiB of pixels (about 67 megapixels). Larger sources are
 /// reduced to fit; animations beyond 256 MiB of frames become static.

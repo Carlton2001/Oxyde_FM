@@ -1,9 +1,11 @@
 mod card_body;
+mod cells;
 mod cloud_status;
 mod details;
 mod details_row;
 mod filter_status;
 mod filters;
+mod gallery;
 mod grid;
 mod grid_card;
 mod grid_scroll;
@@ -26,7 +28,7 @@ pub(crate) use group_header::badge;
 pub(crate) use presentation::{
     file_type_display, file_type_label, network_category, network_entry,
 };
-pub(crate) use thumbnails::clear_grid_thumbnails;
+pub(crate) use thumbnails::{clear_grid_thumbnails, supports_thumbnail};
 
 use crate::app::OxydeApp;
 use crate::i18n::I18nContext;

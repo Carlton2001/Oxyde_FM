@@ -66,6 +66,7 @@ impl OxydeApp {
             return;
         }
         let columns = tab.card_columns(width);
+        let gallery = tab.gallery_layout(Some(width));
         let rows = display_rows(
             tab.filtered_files(),
             tab.grouping(),
@@ -102,6 +103,11 @@ impl OxydeApp {
                             .contains(&tab.filtered_files()[*index].path)
                     })
             });
+        let step = |current| match &gallery {
+            Some(gallery) => gallery.step(current, key, viewport_height(tab)),
+            None if is_jump(key) => jump_target(&file_rows, current, key, page_rows(tab)),
+            None => arrow_target(&file_rows, current, key),
+        };
         // The cursor in a folded group: the arrow goes to the nearest file shown in the
         // way it points, not back to the first file.
         let hidden = current.filter(|index| !file_rows.iter().any(|row| row.contains(index)));
@@ -129,13 +135,12 @@ impl OxydeApp {
                 let forward = matches!(key, "down" | "right" | "end" | "pagedown");
                 let nearest = nearest_shown(&order, &shown, hidden, forward);
                 if is_jump(key) {
-                    jump_target(&file_rows, nearest, key, page_rows(tab))
+                    step(nearest)
                 } else {
-                    nearest.or_else(|| arrow_target(&file_rows, None, key))
+                    nearest.or_else(|| step(None))
                 }
             }
-            None if is_jump(key) => jump_target(&file_rows, current, key, page_rows(tab)),
-            None => arrow_target(&file_rows, current, key),
+            None => step(current),
         };
         let Some(index) = target else {
             return;
@@ -209,6 +214,7 @@ impl OxydeApp {
                 return;
             };
             let columns = tab.card_columns(width);
+            tab.gallery_layout(Some(width));
             let rows = display_rows(
                 tab.filtered_files(),
                 tab.grouping(),
@@ -249,11 +255,12 @@ impl OxydeApp {
                 crate::components::scrollbar::track_width(),
             );
             let grid_columns = grid.columns;
+            let gallery = tab.gallery_layout(Some(pane_width));
             // The list's own rows, already built for its rendering; the grid's columns
             // follow another width, which would push the list's out of their cache.
             let presentation;
             let built;
-            let rows: &[crate::date_groups::DisplayRow] = if grid_mode {
+            let rows: &[crate::date_groups::DisplayRow] = if grid_mode && gallery.is_none() {
                 built = crate::date_groups::display_rows(
                     tab.filtered_files(),
                     tab.grouping(),
@@ -330,8 +337,11 @@ impl OxydeApp {
                     (bounds.size.height - crate::style::column_header_height()).max(1.0)
                 };
                 let trailing_height = crate::style::row_height();
-                let content_h =
-                    (crate::date_groups::content_height(rows, cards) + trailing_height).max(1.0);
+                let content = gallery.as_ref().map_or_else(
+                    || crate::date_groups::content_height(rows, cards),
+                    |gallery| gallery.height,
+                );
+                let content_h = (content + trailing_height).max(1.0);
                 let max_scroll = (content_h - visible_list_h).max(0.0);
 
                 new_scroll_y = new_scroll_y.clamp(-max_scroll, 0.0);
@@ -383,8 +393,17 @@ impl OxydeApp {
                     } else {
                         crate::style::column_header_height()
                     };
-                let mut current_rect = Vec::new();
-                for row in rows {
+                let mut current_rect = match &gallery {
+                    Some(gallery) => gallery.meeting(
+                        rect_left - rows_left,
+                        rect_right - rows_left,
+                        rect_top - top,
+                        rect_bottom - top,
+                    ),
+                    None => Vec::new(),
+                };
+                let lines = if gallery.is_some() { &[] } else { rows };
+                for row in lines {
                     let height = crate::date_groups::row_height(row, cards);
                     if let crate::date_groups::DisplayRow::Files(indices) = row {
                         let (body_top, body_bottom) = if grid_mode {
@@ -612,33 +631,25 @@ pub(crate) fn rectangle_selection<T: Clone + Eq + std::hash::Hash>(
     }
 }
 
-/// Scrolls the least distance that shows the row holding `index`.
+/// Scrolls the least distance that shows the row, or the card of the gallery, holding `index`.
 pub(super) fn scroll_row_into_view(
     tab: &crate::workspace::TabState,
     rows: &[crate::date_groups::DisplayRow],
     index: usize,
 ) {
-    use crate::date_groups::DisplayRow;
-    let cards = tab.view_mode.cards();
-    let mut top = 0.0;
-    for row in rows {
-        let height = crate::date_groups::row_height(row, cards);
-        if matches!(row, DisplayRow::Files(indices) if indices.contains(&index)) {
-            let handle = &tab.list_scroll.0.borrow().base_handle;
-            let offset = handle.offset();
-            let viewport = handle.bounds().size.height.as_f32().max(1.0);
-            let visible_top = -offset.y.as_f32();
-            let target = if top < visible_top {
-                top
-            } else if top + height > visible_top + viewport {
-                (top + height - viewport).max(0.0)
-            } else {
-                visible_top
-            };
-            handle.set_offset(point(offset.x, px(-target)));
-            break;
-        }
-        top += height;
+    if let Some((top, height)) = tab.extent(rows, index) {
+        let handle = &tab.list_scroll.0.borrow().base_handle;
+        let offset = handle.offset();
+        let viewport = handle.bounds().size.height.as_f32().max(1.0);
+        let visible_top = -offset.y.as_f32();
+        let target = if top < visible_top {
+            top
+        } else if top + height > visible_top + viewport {
+            (top + height - viewport).max(0.0)
+        } else {
+            visible_top
+        };
+        handle.set_offset(point(offset.x, px(-target)));
     }
 }
 
@@ -692,18 +703,14 @@ fn page_rows(tab: &crate::workspace::TabState) -> usize {
         &crate::date_groups::DisplayRow::Files(Vec::new()),
         tab.view_mode.cards(),
     );
-    let viewport = tab
-        .list_scroll
-        .0
-        .borrow()
-        .base_handle
-        .bounds()
-        .size
-        .height
-        .as_f32();
-    ((viewport / row.max(1.0)) as usize)
+    ((viewport_height(tab) / row.max(1.0)) as usize)
         .saturating_sub(1)
         .max(1)
+}
+
+fn viewport_height(tab: &crate::workspace::TabState) -> f32 {
+    let list = tab.list_scroll.0.borrow().base_handle.bounds();
+    list.size.height.as_f32()
 }
 
 /// Where Home and End go, the first and last entries shown, or Page Up and Page

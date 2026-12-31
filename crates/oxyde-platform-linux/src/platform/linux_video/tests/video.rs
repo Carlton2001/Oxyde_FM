@@ -92,9 +92,11 @@ fn a_video_filmed_upright_is_turned_on_hover_and_in_the_grid() {
         assert_eq!(image.dimensions(), (360, 640));
         assert_upright(&image);
     }
-    let image = grid_frame(&path).unwrap();
-    assert_eq!(image.dimensions(), (72, 128));
-    assert_upright(&image);
+    for (gallery, size) in [(false, (72, 128)), (true, (288, 512))] {
+        let image = grid_frame(&path, gallery).unwrap();
+        assert_eq!(image.dimensions(), size);
+        assert_upright(&image);
+    }
 }
 
 #[test]
