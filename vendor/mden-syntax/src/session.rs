@@ -65,6 +65,8 @@ pub struct Session {
     grammar: Arc<Grammar>,
     parse: ParseState,
     highlight: HighlightState,
+    /// A line ending in `\r\n`, as the grammars read it.
+    normalized: String,
 }
 
 impl Session {
@@ -73,6 +75,7 @@ impl Session {
         Self {
             parse: ParseState::new(grammar.syntax()),
             highlight: HighlightState::new(&HIGHLIGHTER, ScopeStack::new()),
+            normalized: String::new(),
             grammar,
         }
     }
@@ -83,6 +86,7 @@ impl Session {
             grammar,
             parse: state.parse.clone(),
             highlight: state.highlight.clone(),
+            normalized: String::new(),
         }
     }
 
@@ -105,14 +109,28 @@ impl Session {
         if line.len() > MAX_LINE_BYTES {
             return false;
         }
+        // The grammars expect `\n`: before `\r`, `$` would not match.
+        let content = line.strip_suffix("\r\n");
+        let line = if let Some(content) = content {
+            self.normalized.clear();
+            self.normalized.push_str(content);
+            self.normalized.push('\n');
+            &self.normalized
+        } else {
+            line
+        };
         let Ok(operations) = self.parse.parse_line(line, &self.grammar.set) else {
             return false;
         };
+        let line_end = offset + line.len();
         let mut start = offset;
         for (style, part) in
             HighlightIterator::new(&mut self.highlight, &operations, line, &HIGHLIGHTER)
         {
-            let end = start + part.len();
+            let mut end = start + part.len();
+            if content.is_some() && end == line_end {
+                end += 1;
+            }
             if style.foreground.g == 0
                 && style.foreground.b == 0
                 && let Some(kind) = Kind::from_category(style.foreground.r)

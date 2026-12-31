@@ -1,6 +1,6 @@
 # mden-syntax in Oxyde
 
-Source: `crates/mden-syntax` of MDen, commit `695ddeb07aec4b00c72c8fb44eb3ef87c9a1e4a3`, copied unchanged by
+Source: `crates/mden-syntax` of MDen, commit `f122677e9e3c2937c4845ecb0ea30fcf67e08982`, copied unchanged by
 `scripts/sync-mden-syntax.ps1`. Oxyde builds this copy until MDen publishes
 its releases, then will depend on MDen's Git repository instead.
 

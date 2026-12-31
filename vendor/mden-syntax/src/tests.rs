@@ -224,6 +224,29 @@ fn rust_multiline_comments_preserve_context_and_utf8_boundaries() {
 }
 
 #[test]
+fn windows_line_endings_keep_the_colours() {
+    for (path, text) in [
+        ("x.md", "Title\n===\n\nText *x*\n"),
+        ("x.sh", "cat <<EOF\nx\nEOF\nif [ 1 ]; then echo a; fi\n"),
+        ("x.c", "#define A \\\n 1\nint y;\n"),
+    ] {
+        let windows = text.replace('\n', "\r\n");
+        // Positions without the `\r` that precede them.
+        let place = |byte: usize| byte - windows[..byte].matches('\r').count();
+        let mut spans = highlight(path, &windows);
+        assert!(
+            spans
+                .iter()
+                .all(|span| !windows[..span.range.end].ends_with('\r'))
+        );
+        for span in &mut spans {
+            span.range = place(span.range.start)..place(span.range.end);
+        }
+        assert_eq!(spans, highlight(path, text), "{path}");
+    }
+}
+
+#[test]
 fn unknown_and_oversized_texts_stay_plain() {
     assert!(highlight("file.mdenunknown", "ordinary words").is_empty());
     assert!(highlight("file.rs", &"x".repeat(MAX_BYTES + 1)).is_empty());
