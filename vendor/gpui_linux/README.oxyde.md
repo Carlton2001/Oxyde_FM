@@ -41,6 +41,10 @@ Local source changes, all marked `Oxyde:`:
   a window opened then, as after an action's work off the UI thread, takes the toplevel the
   keyboard returns to. Mutter sends the leave and the Enter of a closing submenu's parent on
   surfaces already destroyed, so the leave is read from the window that held the keyboard.
+- `gpui_linux/src/linux/wayland/window.rs`: a toplevel gets its `app_id` with its creation.
+  Upstream sets it after the renderer's setup, whose Vulkan calls flush the connection: for
+  that long, GNOME Shell knew a window without application, and docks and taskbars showed an
+  unnamed icon beside the application's own at every launch.
 - `gpui_linux/src/linux/wayland/client.rs`: displays report their logical bounds from
   xdg-output. Upstream divides the mode by `wl_output.scale`, the next integer at a fractional
   scale: 2560x1600 at 125 % reported 1280x800 instead of 2048x1280. The outputs are asked
