@@ -50,7 +50,7 @@ try {
     $env:OXYDE_TEST_IMAGE_WORKER = $workers.OXYDE_TEST_IMAGE_WORKER
     Write-Host ('Native timing: worker/application build {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     $phaseTimer.Restart()
-    & cargo test @cargoArguments --workspace --all-targets -- --test-threads=1
+    & cargo test @cargoArguments --workspace --all-targets --no-fail-fast -- --test-threads=1
     if ($LASTEXITCODE -ne 0) { throw 'Native tests failed.' }
     Write-Host ('Native timing: test compilation and execution {0:N1} s' -f $phaseTimer.Elapsed.TotalSeconds)
     # --all-targets leaves the documentation examples out.

@@ -10,11 +10,10 @@ fn a_folder_of_the_system_is_reached_through_the_system_alone() {
     if root() {
         return;
     }
-    assert_eq!(resolved(Path::new("/etc")).unwrap(), Path::new("/etc"));
-    assert_eq!(
-        resolved(Path::new("/usr/share")).unwrap(),
-        Path::new("/usr/share")
-    );
+    // Not `/usr/share`, which GitHub opens to everyone on its machines.
+    for folder in ["/etc", "/usr/lib"].map(Path::new) {
+        assert_eq!(resolved(folder).unwrap(), folder);
+    }
 }
 
 #[test]

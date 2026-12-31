@@ -151,9 +151,16 @@ fn native_ones_leave_for_exfat_only_with_their_folder() {
     refused_by(tempfile::tempdir_in(volume).unwrap().path());
 }
 
-/// Without elevation, no program creates one on the share of its own computer.
+/// Without elevation, no program creates one on the share of its own computer. An elevated
+/// session does, as on the machines of GitHub: there it moves like any other link.
 #[::core::prelude::v1::test]
 fn ones_leave_for_a_share_with_their_folder() {
+    let elevated = !platform().administrator_reach(crate::platform::ProtectedChange::AddFile {
+        folder: Path::new(r"C:\Windows"),
+    });
+    if elevated {
+        return;
+    }
     let root = Root::new();
     let local = root.path().to_str().unwrap().replacen(":\\", "$\\", 1);
     let share = PathBuf::from(format!(r"\\localhost\{local}"));
