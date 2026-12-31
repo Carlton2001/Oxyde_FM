@@ -56,11 +56,7 @@ impl BatchRenameWindow {
                     cancel,
                     true,
                     cx,
-                    |this, window, cx| {
-                        this.naming = None;
-                        window.focus(&this.focus, cx);
-                        cx.notify();
-                    },
+                    |this, window, cx| this.stop_naming(window, cx),
                 ))
         } else {
             let recipes = cx.i18n().text(Message::BatchRuleset);
@@ -72,11 +68,11 @@ impl BatchRenameWindow {
             cx.i18n().text(Message::BatchRules),
             cx.i18n().text(Message::BatchAddRule),
         );
-            .pt(rems(0.625))
         let title = tool_window::section(title, Some("icons/list-ordered.svg"), cx);
         let section = div()
             .flex_none()
             .px(rems(1.0))
+            .pt(rems(0.625))
             .pb(rems(0.5))
             .flex()
             .items_center()
@@ -132,11 +128,11 @@ impl BatchRenameWindow {
                     filtered,
                     cx,
                 ))
-                        .px(rems(0.5))
             })
             .when(reading, |header| {
                 header.child(
                     div()
+                        .px(rems(0.5))
                         .text_color(theme.text_muted)
                         .child(cx.i18n().text(Message::FolderLoading)),
                 )

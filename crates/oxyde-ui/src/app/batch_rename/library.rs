@@ -238,7 +238,13 @@ impl BatchRenameWindow {
             options,
             window,
             cx,
-            |_, _, _, cx| cx.notify(),
+            |this, _, _, cx| {
+                // The question was about the name before this edit.
+                if matches!(this.banner, Some(Banner::Replace(_))) {
+                    this.banner = None;
+                }
+                cx.notify();
+            },
             |this, window, cx| this.save_named(window, cx),
         );
         let placeholder = cx.i18n().text(Message::BatchRecipeName);
@@ -249,6 +255,7 @@ impl BatchRenameWindow {
         cx.notify();
     }
 
+    /// Saves under the name typed, asking first when a recipe has it.
     pub(super) fn save_named(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(input) = &self.naming else {
             return;
@@ -258,9 +265,43 @@ impl BatchRenameWindow {
             input.update(cx, |input, cx| input.mark_invalid(cx));
             return;
         }
-        self.naming = None;
-        window.focus(&self.focus, cx);
+        if self.saved(cx).iter().any(|recipe| recipe.name == name) {
+            // The field stays open, for another name. The keyboard starts on Cancel.
+            self.banner = Some(Banner::Replace(name));
+            window.focus(&self.banner_focus[0], cx);
+            cx.notify();
+            return;
+        }
+        self.stop_naming(window, cx);
         self.store(name, cx);
+    }
+
+    /// Closes the name's field, with the question about it.
+    pub(super) fn stop_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.naming = None;
+        if matches!(self.banner, Some(Banner::Replace(_))) {
+            self.banner = None;
+        }
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// Leaves the saved recipe as it is, and goes back to the name.
+    pub(super) fn keep_recipe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.banner = None;
+        let field = self.naming.as_ref();
+        let focus = field.map_or(self.focus.clone(), |input| {
+            input.read(cx).focus_handle.clone()
+        });
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    pub(super) fn replace_recipe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Banner::Replace(name)) = self.banner.take() {
+            self.stop_naming(window, cx);
+            self.store(name, cx);
+        }
     }
 
     /// Saves under `name`, in the place of a recipe of that name.

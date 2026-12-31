@@ -673,6 +673,7 @@ batch-save-as = Save as…
 batch-save-recipe = Save recipe
 batch-delete = Delete “{ $name }”
 batch-recipe-name = Recipe name
+batch-recipe-exists = A recipe named “{ $name }” already exists. Do you want to replace it?
 batch-import = Import…
 batch-import-title = Import a recipe
 batch-import-accept = Import

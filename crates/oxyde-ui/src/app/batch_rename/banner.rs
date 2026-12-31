@@ -31,6 +31,8 @@ pub(super) enum Banner {
     Extensions,
     /// Emptying the list loses the corrections typed.
     Clear,
+    /// A saved recipe already has the name typed.
+    Replace(String),
     /// The rules, options and corrections went back to those of a new window.
     Reset(Box<Composed>),
     Failed(Report),
@@ -204,6 +206,21 @@ impl BatchRenameWindow {
                 ));
                 counted(Message::BatchClearManual, self.manual.len())
             }
+            Banner::Replace(name) => {
+                buttons.push((
+                    Message::Cancel,
+                    ButtonVariant::Secondary,
+                    Box::new(|this, window, cx| this.keep_recipe(window, cx)),
+                ));
+                buttons.push((
+                    Message::ConflictReplace,
+                    ButtonVariant::Primary,
+                    Box::new(|this, window, cx| this.replace_recipe(window, cx)),
+                ));
+                let mut args = FluentArgs::new();
+                args.set("name", name.clone());
+                i18n.text_with_args(Message::BatchRecipeExists, &args)
+            }
             Banner::Reset(_) => {
                 buttons.push((
                     Message::Undo,
@@ -268,11 +285,13 @@ impl BatchRenameWindow {
                 explained(Message::BatchUnsaved, error)
             }
         };
-        let mut row = div().flex().flex_none().items_center().gap(rems(0.5));
+        let focus = &self.banner_focus[..buttons.len()];
+        let row = div().flex().flex_none().items_center().gap(rems(0.5));
+        let mut row = dialog::button_row(row, focus.to_vec());
         for (index, (label, variant, press)) in buttons.into_iter().enumerate() {
             let this = cx.entity().downgrade();
             let button = dialog::button(("batch-banner", index), cx.i18n().text(label), variant);
-            row = row.child(button.on_press(move |window, cx| {
+            row = row.child(button.focus(&focus[index]).on_press(move |window, cx| {
                 let _ = this.update(cx, |this, cx| press(this, window, cx));
             }));
         }

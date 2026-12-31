@@ -119,6 +119,8 @@ pub(super) struct BatchRenameWindow {
     menu_dismissed: Option<(SharedString, std::time::Instant)>,
     anchors: Rc<RefCell<HashMap<SharedString, Bounds<Pixels>>>>,
     footer_focus: [FocusHandle; 3],
+    /// The banner's buttons: none has more.
+    banner_focus: [FocusHandle; 2],
     /// The families of fields the user opened or closed in the menus.
     families: [Option<bool>; 4],
     scrollbar_origins: HashMap<String, Point<f32>>,
@@ -368,6 +370,7 @@ impl BatchRenameWindow {
             menu_dismissed: None,
             anchors: Default::default(),
             footer_focus: std::array::from_fn(|_| cx.focus_handle()),
+            banner_focus: std::array::from_fn(|_| cx.focus_handle()),
             families: Default::default(),
             scrollbar_origins: Default::default(),
             grab_offset: 0.0,
@@ -435,8 +438,10 @@ impl BatchRenameWindow {
         } else if self.editing.take().is_some() {
             window.focus(&self.table_focus, cx);
         } else if std::mem::take(&mut self.rename_next) {
-        } else if self.naming.take().is_some() {
-            window.focus(&self.focus, cx);
+        } else if matches!(self.banner, Some(banner::Banner::Replace(_))) {
+            self.keep_recipe(window, cx);
+        } else if self.naming.is_some() {
+            self.stop_naming(window, cx);
         } else if let Some(progress) = &self.publishing {
             progress.cancel();
         } else if self.banner.take().is_some() {

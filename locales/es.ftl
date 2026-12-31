@@ -859,6 +859,7 @@ batch-save-as = Guardar como…
 batch-save-recipe = Guardar la receta
 batch-delete = Eliminar «{ $name }»
 batch-recipe-name = Nombre de la receta
+batch-recipe-exists = Ya existe una receta llamada «{ $name }». ¿Desea reemplazarla?
 batch-import = Importar…
 batch-import-title = Importar una receta
 batch-import-accept = Importar

@@ -42,6 +42,7 @@ A window that renames a list of files and folders by rules, showing every new na
 ### Saving
 
 - Reset restores a new window's rules, options, rows and corrections, and keeps the list; its banner undoes it until the next edit.
+- Save as asks before replacing a recipe of the same name (`Banner::Replace`); Save of the recipe in use does not.
 - Saved recipes and the draft live in `rename-recipes.json` beside `config.json` (`oxyde-config`).
 - Import and export use the same versioned JSON, bounded to 1 MiB and 128 rules. A file from a later version is refused.
 
