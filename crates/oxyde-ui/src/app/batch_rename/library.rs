@@ -62,23 +62,29 @@ impl BatchRenameWindow {
 
     pub(super) fn recipe_items(&self, cx: &Context<Self>) -> Vec<DropdownItem> {
         let text = |message| cx.i18n().text(message).to_string();
-        let load = |label: String, recipe: Recipe, name: Option<String>| {
+        // The recipe in use shows a check in place of its icon.
+        let load = |label: String, icon: IconName, recipe: Recipe, name: Option<String>| {
             let chosen = name.is_some() && name == self.recipe_name;
             let item = self.item(label, cx, move |this, window, cx| {
                 this.load(recipe.clone(), name.clone(), window, cx);
             });
-            if chosen {
-                item.icon(IconName::CheckedChoice)
+            item.icon(if chosen {
+                IconName::CheckedChoice
             } else {
-                item
-            }
+                icon
+            })
         };
         let photos = Recipe::photos_by_date(String::new(), DateFormat::Iso, Missing::Error);
         let mut items = vec![
-            load(text(Message::BatchNewRecipe), blank(), None).icon(IconName::FilePlus),
+            load(
+                text(Message::BatchNewRecipe),
+                IconName::FilePlus,
+                blank(),
+                None,
+            ),
             DropdownItem::separator(),
-            load(text(Message::BatchPhoto), photos, None),
-            load(text(Message::BatchAudio), album(), None),
+            load(text(Message::BatchPhoto), IconName::Picture, photos, None),
+            load(text(Message::BatchAudio), IconName::Music, album(), None),
         ];
         let saved = self.saved(cx);
         if !saved.is_empty() {
@@ -86,7 +92,12 @@ impl BatchRenameWindow {
         }
         for recipe in saved {
             let name = recipe.name.clone();
-            items.push(load(recipe.name, recipe.recipe, Some(name)));
+            items.push(load(
+                recipe.name,
+                IconName::Layers,
+                recipe.recipe,
+                Some(name),
+            ));
         }
         items.push(DropdownItem::separator());
         let named = self.recipe_name.clone().map(|name| {
@@ -97,12 +108,16 @@ impl BatchRenameWindow {
             (name, save.to_string(), delete.to_string())
         });
         if let Some((name, save, _)) = named.clone() {
-            items.push(self.item(save, cx, move |this, _, cx| this.store(name.clone(), cx)));
+            items.push(
+                self.item(save, cx, move |this, _, cx| this.store(name.clone(), cx))
+                    .icon(IconName::Save),
+            );
         }
         items.push(
             self.item(text(Message::BatchSaveAs), cx, |this, window, cx| {
                 this.ask_name(window, cx)
-            }),
+            })
+            .icon(IconName::SavePlus),
         );
         if let Some((name, _, delete)) = named {
             items.push(
@@ -121,12 +136,14 @@ impl BatchRenameWindow {
         items.push(
             self.item(text(Message::BatchImport), cx, |this, window, cx| {
                 this.import(window, cx)
-            }),
+            })
+            .icon(IconName::FileInput),
         );
         items.push(
             self.item(text(Message::BatchExport), cx, |this, window, cx| {
                 this.export(window, cx)
-            }),
+            })
+            .icon(IconName::FileOutput),
         );
         items
     }
