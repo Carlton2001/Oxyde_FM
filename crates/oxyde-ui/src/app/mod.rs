@@ -75,6 +75,7 @@ pub(crate) use dialog_windows::close_dialog_windows;
 mod context_menu_render;
 mod render;
 pub(crate) mod viewer;
+use toasts::reading_time;
 use toasts::Toast;
 pub(crate) use toasts::ToastKind;
 pub(crate) mod advanced_search;

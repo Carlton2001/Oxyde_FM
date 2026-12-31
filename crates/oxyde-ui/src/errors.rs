@@ -267,7 +267,6 @@ mod tests {
     #[test]
     fn undo_recovery_error_translates_locations_without_exposing_technical_details() {
         use crate::i18n::{I18n, Language};
-        use fluent_bundle::FluentArgs;
         use oxyde_core::models::error::HistoryUndoRecoveryFailure;
         let locations = "C:\\Données_日本語\\{ $detail }\nD:\\Récupération\\output";
         let error = CommandError::from(std::io::Error::other(HistoryUndoRecoveryFailure {
@@ -277,13 +276,10 @@ mod tests {
         let (message, detail) = undo_failure(&error);
         assert_eq!(message, Message::UndoRecoveryIncomplete);
         assert_eq!(detail, locations);
+        // The notice lists the locations below this heading.
         for language in Language::ALL {
-            let mut args = FluentArgs::new();
-            args.set("detail", detail.as_str());
-            let rendered = I18n::for_language(language).text_with_args(message, &args);
-            assert!(rendered.contains(locations), "{language:?}: {rendered}");
+            let rendered = I18n::for_language(language).text(message);
             assert!(!rendered.contains(message.key()));
-            assert!(!rendered.contains("technical reason hidden from UI"));
         }
     }
 
@@ -310,7 +306,9 @@ mod tests {
                 let mut args = FluentArgs::new();
                 args.set("detail", detail.as_str());
                 let rendered = I18n::for_language(language).text_with_args(message, &args);
-                assert!(rendered.contains(path), "{language:?}: {rendered}");
+                // The notice of an incomplete one lists its locations apart.
+                let listed = issue == Issue::Incomplete;
+                assert_eq!(rendered.contains(path), !listed, "{language:?}: {rendered}");
                 assert!(!rendered.contains(message.key()));
                 assert!(!rendered.contains("Move history"));
             }

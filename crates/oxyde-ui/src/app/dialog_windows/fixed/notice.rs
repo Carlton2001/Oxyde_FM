@@ -1,5 +1,6 @@
 //! Operation notices: a heading, the cause set apart, then what to do next.
 use crate::app::file_operations::RetriedWork;
+use crate::app::trash_settings::Unrestored;
 use crate::app::OxydeApp;
 use crate::components::confirmation::{self, panel, Tone};
 use crate::components::dialog;
@@ -31,7 +32,8 @@ struct Notice {
     heading: SharedString,
     note: Option<SharedString>,
     cause: Option<String>,
-    locations: Vec<String>,
+    /// Paths, each with why it is listed when they do not share the cause.
+    locations: Vec<(String, Option<String>)>,
     locations_label: Message,
     more: Option<SharedString>,
     hint: Option<SharedString>,
@@ -54,10 +56,10 @@ fn unlisted(count: usize, names: &[String], i18n: &I18n) -> Option<SharedString>
     })
 }
 
-fn listed(names: &[String]) -> Vec<String> {
+fn listed(names: &[String]) -> Vec<(String, Option<String>)> {
     names
         .iter()
-        .map(|name| oxyde_core::utils::path_text::display(name))
+        .map(|name| (oxyde_core::utils::path_text::display(name), None))
         .collect()
 }
 
@@ -140,7 +142,7 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
         locations: paths
             .iter()
             .take(SHOWN_LAST_COPIES)
-            .map(|path| display(path))
+            .map(|path| (display(path), None))
             .collect(),
         locations_label: Message::DuplicateLastCopyFiles,
         more: (omitted > 0)
@@ -149,9 +151,125 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
     }
 }
 
+/// What an Undo, a Redo or a restoration left for the user to look at: `detail` lists a path
+/// per line.
+fn left_to_check(key: Message, detail: &str, i18n: &I18n) -> Option<Notice> {
+    let (title, label, hint) = match key {
+        Message::UndoRecoveryIncomplete => (
+            Message::UndoIncompleteTitle,
+            Message::ArchiveRecoveryLocations,
+            Message::ArchiveRecoveryStoppedHint,
+        ),
+        Message::RedoMoveIncomplete => (
+            Message::RedoIncompleteTitle,
+            Message::ArchiveRecoveryLocations,
+            Message::ArchiveRecoveryStoppedHint,
+        ),
+        Message::UndoStagedOutputRetained => (
+            Message::UndoIncompleteTitle,
+            Message::ItemsToCheckList,
+            Message::UndoStagedOutputHint,
+        ),
+        Message::UndoLeftInTrash => (
+            Message::UndoIncompleteTitle,
+            Message::ItemsToCheckList,
+            Message::UndoLeftInTrashHint,
+        ),
+        Message::RestoreRightsLeft => (
+            Message::RestoreIncompleteTitle,
+            Message::ItemsToCheckList,
+            Message::RestoreRightsLeftHint,
+        ),
+        _ => return None,
+    };
+    Some(Notice {
+        title: i18n.text(title),
+        heading: i18n.text(key),
+        note: None,
+        cause: None,
+        locations: detail
+            .lines()
+            .map(|path| {
+                let path = display_paths(path);
+                (oxyde_core::utils::path_text::display(&path), None)
+            })
+            .collect(),
+        locations_label: label,
+        more: None,
+        hint: Some(i18n.text(hint)),
+    })
+}
+
+fn unrestored(left: Unrestored, i18n: &I18n) -> Notice {
+    let number = |count: usize| format_number(count as u64, i18n.language());
+    let heading = if left.stopped {
+        let mut args = FluentArgs::new();
+        args.set("restored", left.restored);
+        args.set("number", number(left.restored));
+        args.set("left", left.failed);
+        args.set("left_number", number(left.failed));
+        i18n.text_with_args(Message::TrashRestoreStopped, &args)
+    } else if left.restored == 0 && left.failed == 1 {
+        i18n.text(Message::TrashRestoreSingleFailed)
+    } else {
+        let mut args = FluentArgs::new();
+        args.set("restored", left.restored);
+        args.set("number", number(left.restored));
+        args.set("failed", left.failed);
+        args.set("failed_number", number(left.failed));
+        i18n.text_with_args(Message::TrashRestoreSummary, &args)
+    };
+    let names: Vec<String> = left.items.iter().map(|(path, _)| path.clone()).collect();
+    let mut locations = listed(&names);
+    let causes: Vec<String> = left
+        .items
+        .iter()
+        .map(|(_, cause)| error_detail(cause, i18n))
+        .collect();
+    // Stopped, the first cause is that of the stop, whatever the others.
+    let shared = causes.iter().all(|cause| *cause == causes[0]);
+    let cause = if shared || left.stopped {
+        causes.into_iter().next()
+    } else {
+        for (location, cause) in locations.iter_mut().zip(causes) {
+            location.1 = Some(cause);
+        }
+        None
+    };
+    Notice {
+        title: i18n.text(Message::RestoreIncompleteTitle),
+        heading,
+        note: None,
+        cause,
+        locations,
+        locations_label: Message::TrashRestoreLeftList,
+        more: unlisted(left.failed, &names, i18n),
+        hint: None,
+    }
+}
+
+/// The notice shown as plain text, for a window that could not open.
+pub(in crate::app::dialog_windows) fn notice_text(app: &OxydeApp, i18n: &I18n) -> Option<String> {
+    let (key, detail) = app.file_operation_notice.as_ref()?;
+    let notice = notice(*key, detail, None, i18n);
+    let mut lines = vec![notice.heading.to_string()];
+    lines.extend(notice.locations.into_iter().map(|(path, _)| path));
+    lines.extend(notice.cause);
+    lines.extend(notice.hint.map(|hint| hint.to_string()));
+    Some(lines.join("\n"))
+}
+
 fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) -> Notice {
     if key == Message::DuplicateLastCopy {
         return last_copy(detail, i18n);
+    }
+    if key == Message::TrashRestoreSummary {
+        if let Some(left) = Unrestored::from_detail(detail) {
+            return unrestored(left, i18n);
+        }
+    }
+    if let Some(left) = left_to_check(key, detail, i18n) {
+        return left;
     }
     if let Some(left) = FilesNotGiven::from_message(detail) {
         let mut notice = files_left(left, retry.is_some(), i18n);
@@ -202,7 +320,7 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
             locations: recovery
                 .locations
                 .iter()
-                .map(|path| display_paths(path))
+                .map(|path| (display_paths(path), None))
                 .collect(),
             locations_label: Message::ArchiveRecoveryLocations,
             more,
@@ -239,11 +357,8 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
         };
     }
     let (title, heading) = match key {
-        Message::TransferFailed => (Message::TransferFailedTitle, Message::TransferFailedHeading),
         Message::DragExportFailed => (Message::TransferFailedTitle, Message::DragExportFailed),
-        Message::PrepareFailed => (Message::PrepareFailedTitle, Message::PrepareFailedHeading),
-        Message::OpenWithFailed => (Message::OpenWithFailed, Message::OpenWithFailedHeading),
-        _ => (Message::OperationFailed, Message::OperationFailedHeading),
+        _ => (Message::TransferFailedTitle, Message::TransferFailedHeading),
     };
     Notice {
         title: i18n.text(title),
@@ -275,10 +390,13 @@ fn paragraphs(
         let label = cx.i18n().text(notice.locations_label);
         let mut list = panel(theme, theme.text_muted, label);
         let scrolled = notice.locations.len() > UNSCROLLED_LOCATIONS;
-        let locations = notice
-            .locations
-            .into_iter()
-            .map(|location| div().child(breakable_paths(location)));
+        let locations = notice.locations.into_iter().map(|(location, cause)| {
+            div()
+                .child(breakable_paths(location))
+                .when_some(cause, |item, cause| {
+                    item.child(div().text_color(cause_color).child(breakable_paths(cause)))
+                })
+        });
         list = if scrolled {
             list.child(scroll_area(
                 "operation-notice-locations",
@@ -356,6 +474,12 @@ pub(super) fn render_notice(
         ("icons/files.svg", Tone::Neutral)
     } else if archived || left.is_some_and(|left| left.skipped) {
         ("icons/info.svg", Tone::Neutral)
+    // Done, with something left to look at.
+    } else if matches!(
+        key,
+        Message::UndoStagedOutputRetained | Message::UndoLeftInTrash | Message::RestoreRightsLeft
+    ) {
+        ("icons/triangle-exclamation-point.svg", Tone::Neutral)
     } else {
         ("icons/circle-x.svg", Tone::Danger)
     };
@@ -426,3 +550,7 @@ pub(super) fn render_notice(
 #[cfg(test)]
 #[path = "notice/tests/retries.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "notice/tests/lists.rs"]
+mod list_tests;

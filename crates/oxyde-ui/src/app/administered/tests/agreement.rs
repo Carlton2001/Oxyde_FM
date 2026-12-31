@@ -218,6 +218,13 @@ fn stopped(gone: usize, refused: usize) -> Result<(usize, Vec<PathBuf>), Adminis
     Ok((restored, left))
 }
 
+/// What the notice shown lists.
+fn unrestored(app: &OxydeApp) -> trash_settings::Unrestored {
+    let (message, detail) = app.file_operation_notice.as_ref().unwrap();
+    assert_eq!(*message, Message::TrashRestoreSummary);
+    trash_settings::Unrestored::from_detail(detail).unwrap()
+}
+
 #[::core::prelude::v1::test]
 fn a_restoration_stopped_midway_says_what_is_back() {
     let left = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
@@ -236,11 +243,9 @@ fn a_restoration_stopped_midway_says_what_is_back() {
         let left = vec![(PathBuf::from("kept.txt"), gone)];
         app.finish_administered(work, Done::Restored(2, left), Arc::new(Side), cx);
         let why = cx.i18n().text(Message::AdministratorLost).to_string();
-        let detail = app.toasts[0].detail.clone();
-        assert!(detail.contains(&why) && detail.contains("kept.txt"));
-        // The others were not all processed, unlike what this one says.
-        let whole = trash_settings::restore_summary(2, 1, "", cx);
-        assert!(!detail.contains(whole.trim_end()), "{detail}");
+        let left = unrestored(app);
+        assert_eq!(left.items, [("kept.txt".to_string(), why)]);
+        assert_eq!((left.restored, left.failed, left.stopped), (2, 1, true));
     });
 }
 
@@ -254,12 +259,10 @@ fn a_restoration_says_what_stays_in_the_bin_and_why() {
         app.finish_administered(work, Done::Restored(2, left), Arc::new(Side), cx);
         assert!(!app.trash_busy);
         let why = cx.i18n().text(Message::AdministratorRefused).to_string();
-        let [toast] = app.toasts.as_slice() else {
-            panic!("one report");
-        };
-        assert!(toast.detail.contains("kept.txt") && toast.detail.contains(&why));
-        let whole = trash_settings::restore_summary(2, 1, "", cx);
-        assert!(toast.detail.contains(whole.trim_end()));
+        assert!(app.toasts.is_empty() && app.queued_notices.is_empty());
+        let left = unrestored(app);
+        assert_eq!(left.items, [("kept.txt".to_string(), why)]);
+        assert_eq!((left.restored, left.failed, left.stopped), (2, 1, false));
     });
 }
 

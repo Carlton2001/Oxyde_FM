@@ -1,4 +1,4 @@
-use super::OxydeApp;
+use super::{OxydeApp, ToastKind};
 use crate::components::{conflict_dialog, tool_window};
 use crate::i18n::{I18nContext, Message};
 use crate::theme::ThemeContext;
@@ -568,6 +568,9 @@ impl OxydeApp {
                 log::error!("Cannot open independent dialog: {error}");
                 main.update(cx, |app, cx| {
                     app.dialog_windows_open.remove(&slot);
+                    let unshown = (kind == DialogKind::Notice)
+                        .then(|| fixed::notice_text(app, cx.i18n()))
+                        .flatten();
                     match kind {
                         DialogKind::Trash => app.trash_settings = None,
                         DialogKind::Conflict => {
@@ -575,9 +578,9 @@ impl OxydeApp {
                         }
                         _ => kind.discard_fixed(app, cx),
                     }
-                    if kind != DialogKind::Notice {
-                        app.report_notice((Message::OperationFailed, error.to_string()), None);
-                    }
+                    // Another window would fail as this one did.
+                    let error = unshown.unwrap_or_else(|| error.to_string());
+                    app.toast(ToastKind::Error, Message::ToastFailed, error, 0, cx);
                     cx.notify();
                 });
             }

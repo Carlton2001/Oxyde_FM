@@ -299,7 +299,10 @@ impl Render for Viewer {
                                 }
                             }),
                     )
-                    .child(overlay),
+                    .child(overlay)
+                    .when(!self.shows_image(), |content| {
+                        content.children(self.render_notice(rems(1.0), cx))
+                    }),
             );
         self.render_text_menu(surface, window, cx)
             .into_any_element()

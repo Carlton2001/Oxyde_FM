@@ -92,7 +92,7 @@ impl OxydeApp {
         };
         if !updates_by_hand() {
             if let Some(waits) = self.update_waits_for() {
-                self.toast(ToastKind::Error, waits, String::new(), 0, cx);
+                self.toast(ToastKind::Warning, waits, String::new(), 0, cx);
                 return;
             }
         }
@@ -124,7 +124,7 @@ impl OxydeApp {
                 }
                 let _ = this.update(cx, |this, cx| {
                     this.update_status = UpdateStatus::Available(update_again);
-                    this.toast(ToastKind::Error, waits, String::new(), 0, cx);
+                    this.toast(ToastKind::Warning, waits, String::new(), 0, cx);
                     cx.notify();
                 });
                 return;

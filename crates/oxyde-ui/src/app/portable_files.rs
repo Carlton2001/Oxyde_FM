@@ -41,8 +41,7 @@ impl OxydeApp {
                     Ok(None) => {}
                     Err(error) => {
                         log::warn!("Cannot open a file of a portable device: {error}");
-                        this.report_notice((Message::TransferFailed, error), None);
-                        cx.notify();
+                        this.toast(ToastKind::Error, Message::OpenItemFailed, error, 0, cx);
                     }
                 });
             });

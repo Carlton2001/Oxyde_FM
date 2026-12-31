@@ -183,7 +183,7 @@ impl OxydeApp {
                 let result = match result {
                     Ok(RemoteLocation::Unremembered { path, reason }) => {
                         let message = Message::RemotePasswordNotSaved;
-                        this.toast(ToastKind::Error, message, reason, 0, cx);
+                        this.toast(ToastKind::Warning, message, reason, 0, cx);
                         Ok(RemoteLocation::Local(path))
                     }
                     result => result,

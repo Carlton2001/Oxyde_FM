@@ -371,12 +371,12 @@ impl OxydeApp {
                         };
                         this.ask_administrator(work, origin, cx);
                     }
-                    Ok(Err((error, _))) => {
+                    Ok(Err((error, _))) => this.reporting_from(origin, |this| {
                         let detail = error.to_string();
                         if !this.archive_recovery_notice(&detail, cx) {
                             this.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
                         }
-                    }
+                    }),
                     Err(error) => this.toast(
                         ToastKind::Error,
                         Message::ToastFailed,

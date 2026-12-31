@@ -483,22 +483,23 @@ impl OxydeApp {
             }
             (AdministeredWork::Restore { .. }, Done::Restored(restored, failures)) => {
                 self.leave_administered(&work);
-                if let Some((path, error)) = failures.first() {
+                // Any other reason stopped it there: some items were not processed.
+                let stopped = failures.first().is_some_and(|(_, error)| {
+                    !matches!(
+                        error,
+                        AdministratorError::Failed(_) | AdministratorError::Refused(_)
+                    )
+                });
+                let failures = failures.iter().map(|(path, error)| {
                     let reason = match failure_message(error) {
                         Some(message) => cx.i18n().text(message).to_string(),
-                        None => crate::format::error_detail(&error.to_string(), cx.i18n()),
+                        None => error.to_string(),
                     };
-                    let path = path.to_string_lossy();
-                    // Any other reason stopped it there: some items were not processed.
-                    let summary = match error {
-                        AdministratorError::Failed(_) | AdministratorError::Refused(_) => {
-                            trash_settings::restore_summary
-                        }
-                        _ => trash_settings::restore_stopped_summary,
-                    };
-                    let first = format!("{path}\n{reason}");
-                    let detail = summary(restored, failures.len(), &first, cx);
-                    self.toast(ToastKind::Error, Message::ToastFailed, detail, 0, cx);
+                    (path.to_string_lossy().into_owned(), reason)
+                });
+                let left = trash_settings::Unrestored::new(restored, stopped, failures);
+                if left.failed > 0 {
+                    self.report_notice(left.notice(), None);
                 } else {
                     self.toast(
                         ToastKind::Success,
@@ -581,7 +582,7 @@ impl OxydeApp {
                     Replay::Undo => crate::errors::undo_failure(&error),
                     Replay::Redo => crate::errors::redo_failure(&error),
                 };
-                self.toast(ToastKind::Error, told, text.unwrap_or(detail), 0, cx);
+                self.report_replay_failure(told, text.unwrap_or(detail), cx);
             }
         }
     }

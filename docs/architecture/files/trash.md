@@ -14,7 +14,7 @@ Items come from `Platform::list_trash_items` (`linux_trash.rs` in `oxyde-fs`, `w
 
 ## Restoring
 
-Each selected item goes back to its original path independently; the notice names the cause of each failure (`TrashRestoreFailure`).
+Each selected item goes back to its original path independently; a notice lists those that stay, with the cause of each (`trash_settings/unrestored.rs`, `TrashRestoreFailure`).
 
 - A missing original folder is not recreated.
 - When its place is taken, the item goes back as a move instead (`ItemToMove`, `trash_settings/moves_back.rs`), with the conflict dialog of any transfer: skip, [keep both](operations.md#keep-both), replace or merge, for one or for all. One dialog serves the whole selection, whatever its folders. Skipped or cancelled, it stays in the trash.

@@ -1436,7 +1436,7 @@ duplicate-comparing = Confronto in corso…
 
 duplicate-compare-stop = Interrompi il confronto
 
-duplicate-compare-failed = Impossibile confrontare il contenuto
+duplicate-compare-failed = Impossibile confrontare il contenuto. { $detail }
 
 duplicate-last-copy-title = Eliminazione rifiutata
 
@@ -1649,7 +1649,7 @@ conflict-apply-summary = Applica: { $replace_count ->
        *[other] { $skip_number } ignorati
     }
 
-viewer-application-failed = Impossibile aprire l’applicazione scelta per la barra spaziatrice
+viewer-application-failed = Impossibile aprire l’applicazione scelta per la barra spaziatrice. { $detail }
 properties-general = Generale
 properties-shortcut = Collegamento
 shortcut-target = Destinazione
@@ -1728,13 +1728,20 @@ redo-new-folder-unverified = La cronologia non consente di ripristinare la creaz
 redo-move-changed = Il file o la cartella è cambiato dopo l’operazione: { $detail }. Ripeti spostamento è stato interrotto per preservare i tuoi file.
 redo-move-conflict = Un elemento occupa la destinazione: { $detail }. Ripeti spostamento non lo sostituisce.
 redo-move-unverified = Questa cronologia non consente di ripetere lo spostamento in sicurezza: { $detail }. Avvia nuovamente lo spostamento dai file attuali.
-redo-move-incomplete = Lo spostamento è stato interrotto e alcuni elementi non sono tornati nella posizione originale. File o cartelle sono stati conservati per il recupero: { $detail }. Controlla queste posizioni prima di riprovare.
+redo-move-incomplete = Lo spostamento è stato interrotto e alcuni elementi non sono tornati nella posizione originale. File o cartelle sono stati conservati per il recupero.
 
-undo-recovery-incomplete = L’annullamento è stato interrotto e alcuni elementi non sono tornati nella posizione originale. File o cartelle sono stati conservati per il recupero. Controlla queste posizioni prima di riprovare: { $detail }.
-undo-staged-output-retained = Operazione annullata, ma alcune copie non sono state rimosse (potrebbero essere in uso da un altro programma). Eliminale manualmente: { $detail }
-undo-left-in-trash = Operazione annullata, ma alcuni elementi restano nel { -trash }: nulla prova che quelli presenti siano gli elementi eliminati. Ripristinali manualmente dal { -trash }: { $detail }
+undo-recovery-incomplete = L’annullamento è stato interrotto e alcuni elementi non sono tornati nella posizione originale. File o cartelle sono stati conservati per il recupero.
+undo-incomplete-title = Annullamento incompleto
+redo-incomplete-title = Ripetizione incompleta
+restore-incomplete-title = Ripristino incompleto
+items-to-check-list = Elementi interessati
+undo-staged-output-retained = Operazione annullata, ma alcune copie non sono state rimosse. Potrebbero essere in uso da un altro programma.
+undo-staged-output-hint = Eliminale manualmente.
+undo-left-in-trash = Operazione annullata, ma alcuni elementi restano nel { -trash }: nulla prova che quelli presenti siano gli elementi eliminati.
+undo-left-in-trash-hint = Ripristinali manualmente dal { -trash }.
 undo-links-left = Spostamento annullato: tutti i file sono tornati. Mancano solo alcuni collegamenti nascosti che Windows conserva per i vecchi programmi e che non è stato possibile ricreare: { $detail }
-restore-rights-left = Ripristinato, ma i diritti di accesso dati dalla cartella non sono stati rimessi ovunque: altri account potrebbero non avere più accesso, o dei programmi potervi scrivere. Controlla i diritti di: { $detail }
+restore-rights-left = Ripristinato, ma i diritti di accesso dati dalla cartella non sono stati rimessi ovunque: altri account potrebbero non avere più accesso, o dei programmi potervi scrivere.
+restore-rights-left-hint = Controlla i diritti di questi elementi.
 preview-unavailable = Impossibile caricare questa anteprima. Prova ad aprire il file direttamente.
 preview-image-limit = Questa immagine supera i limiti dell’anteprima. Il file rimane accessibile.
 preview-animation-static = Anteprima statica: l’animazione supera i limiti dell’anteprima.
@@ -1912,11 +1919,7 @@ administrator-delete = { $count ->
 administrator-no-trash = Ciò che un amministratore elimina non va nel tuo { -trash }.
 transfer-failed-title = Operazione interrotta
 transfer-failed-heading = L’operazione non è stata completata.
-prepare-failed-title = Impossibile preparare
-prepare-failed-heading = Non è stato possibile preparare gli elementi per l’operazione.
-open-with-failed = Impossibile aprire
-open-with-failed-heading = L’applicazione scelta non è riuscita ad aprire gli elementi.
-operation-failed-heading = Non è stato possibile completare l’azione.
+open-with-failed = L’applicazione scelta non è riuscita ad aprire gli elementi. { $detail }
 archive-recovery-completed-heading = L’azione è terminata, ma alcuni file o cartelle sono stati conservati.
 archive-recovery-stopped-heading = L’azione non è stata completata. Alcuni file o cartelle sono stati conservati, inclusi risultati già pubblicati.
 archive-recovery-completed-hint = Controlla questi percorsi prima di eliminarli.
@@ -1962,7 +1965,16 @@ default-archive-format = Formato archivio predefinito
 settings-cloud-roots = Unità cloud
 settings-cloud-roots-description = Mostra le unità cloud registrate nella barra laterale.
 
-trash-restore-summary = Ripristino terminato: { $restored } elemento/i ripristinato/i, { $failed } non riuscito/i. Gli altri elementi sono stati elaborati. Consulta il registro per i dettagli.
+trash-restore-summary =
+    { $restored ->
+        [one] { $number } elemento ripristinato
+       *[other] { $number } elementi ripristinati
+    }, { $failed ->
+        [one] { $failed_number } non riuscito
+       *[other] { $failed_number } non riusciti
+    }.
+trash-restore-single-failed = Impossibile ripristinare questo elemento.
+trash-restore-left-list = Elementi non ripristinati
 trash-restore-stopped =
     Ripristino interrotto: { $restored ->
         [one] { $number } elemento ripristinato

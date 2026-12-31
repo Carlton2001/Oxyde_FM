@@ -327,12 +327,15 @@ impl Viewer {
         .detach();
     }
 
-    fn finish_pdf_copy(&self, copied: Result<String, CopyFailure>, cx: &mut Context<Self>) {
+    fn finish_pdf_copy(&mut self, copied: Result<String, CopyFailure>, cx: &mut Context<Self>) {
         match copied {
             Ok(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Err(CopyFailure::TooLarge) => self.copy_too_large(cx),
             Err(CopyFailure::Error(error)) if error == SKIPPED => {}
-            Err(CopyFailure::Error(error)) => log::warn!("Viewer could not copy PDF text: {error}"),
+            Err(CopyFailure::Error(error)) => {
+                let failed = super::super::image_copy::failure(error, cx);
+                self.show_notice(failed, cx);
+            }
         }
     }
 }

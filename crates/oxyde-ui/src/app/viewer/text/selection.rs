@@ -2,6 +2,7 @@
 //! maps to a row by its index and to a character by its column.
 use super::{columns_of, Rows, TextFile};
 use crate::app::viewer::{content::Content, Viewer};
+use crate::i18n::{I18nContext, Message};
 use gpui::*;
 
 /// Byte offsets into the text: where the selection started and where it ends now.
@@ -193,16 +194,10 @@ impl Viewer {
         }
     }
 
-    pub(in crate::app::viewer) fn copy_too_large(&self, cx: &mut App) {
-        let _ = self.owner.update(cx, |app, cx| {
-            app.toast(
-                crate::app::ToastKind::Error,
-                crate::i18n::Message::CopyTooLarge,
-                String::new(),
-                0,
-                cx,
-            );
-        });
+    /// Told over the text: fullscreen hides the main window's messages.
+    pub(in crate::app::viewer) fn copy_too_large(&mut self, cx: &mut Context<Self>) {
+        let refused = cx.i18n().text(Message::CopyTooLarge);
+        self.show_notice(refused, cx);
     }
 
     /// Ctrl+A and Ctrl+C on a text file; `false` when not handled.

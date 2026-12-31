@@ -53,7 +53,8 @@ Borders are not separators and take no such space.
 | Checkbox, toggle | `elements::checkbox::checkbox`, `elements::toggle::toggle` |
 | Form or modal | `components/modal.rs` (`Modal`, `form_row`, `field_error`) |
 | Prompt button and keyboard | `components/dialog.rs` (`button`, `cycle`) |
-| Failure notice | `app/dialog_windows/fixed/notice.rs` |
+| Failure notice | `app/dialog_windows/fixed/notice.rs` ([when](#messages)) |
+| Card in the corner | `OxydeApp::toast` (`app/toasts.rs`, [when](#messages)) |
 | Confirmation | `components/confirmation.rs` (`body`, `Tone::Danger`) |
 | Secondary window | `components/tool_window` |
 | Text field | `TextInput::new`; `input::field_frame` with `InputAppearance::Embedded` when composite |
@@ -64,6 +65,24 @@ Views keep dimensions, identifiers and callbacks. A disabled button also needs i
 - **Segmented**: one frame shared with the stepper; the focus ring shows only when reached by keyboard. Longer lists stay in menus. A held stepper repeats after 400 ms, then every 80 ms.
 - **Menus** share surface, entries and shadow. A list opens 0.25 rem under its button, at least 10 rem wide.
 - **Checkbox**: 1 rem; partial state shows a dash on a faint accent.
+
+## Messages
+
+What the user has to do next decides where a message shows, not where it comes from.
+
+| Place | When |
+| --- | --- |
+| Notice, a window (`report_notice`) | An operation under way failed, files are in an unexpected state, a list is to be looked at, or Retry is offered |
+| Card (`toast`) | The action succeeded, or was refused and changed nothing: trying again is enough |
+| In place | The window or the field concerned is still open |
+
+- Kinds: `Info`, `Success`, `Warning` (done with a reservation, or something to do first), `Error`.
+- A card shows for the time to read it (`app/toasts/timing.rs`), and stays under the pointer. A warning or an error also waits until its window is active.
+- Five cards at most. Good news leaves first, and never takes the place of a problem.
+- A card stays until closed when it offers an action to take, tells a limit of an archive, or names files left by an interrupted Oxyde, as a notice at startup would be in the way.
+- A message given a cause shows it: its text holds `{ $detail }` in all five languages.
+- The Viewer tells its own over its content (`show_notice`): fullscreen hides the cards of the main window.
+- A window that cannot open is told by a card, not by another window.
 
 ## Prompts
 

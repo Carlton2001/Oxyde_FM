@@ -9,6 +9,7 @@ use gpui::prelude::*;
 use gpui::*;
 
 mod notice;
+pub(super) use notice::notice_text;
 use notice::render_notice;
 
 impl DialogKind {

@@ -135,7 +135,7 @@ One exception to the rule above: a server that compresses (ZFS or Btrfs on a NAS
 - A compressed TAR and a RAR are listed while they are written. Their sizes come from the [kept index](../content/archives.md#kept-indexes) when the user has just browsed them (`archive_index::sizes`). Otherwise the question comes once the volume is full, and Retry goes on with the member under way: those before it stay.
 - A transfer into an archive stops once the volume is full.
 - Phones and cameras through the Windows interface: checked both ways, without Continue anyway towards the device, which may only tell that it is full at the end of a long file.
-- A Redo of a copy is checked as a copy. Undo and Redo of a move between volumes are checked before their first effect (`history_room.rs`), and refused with a notice, as they have no operation to ask from: once some room is made, the entry is still there.
+- A Redo of a copy is checked as a copy. Undo and Redo of a move between volumes are checked before their first effect (`history_room.rs`), and refused with a card, as they have no operation to ask from: once some room is made, the entry is still there.
 - Only the interface's operations ask. The others stop with the same report (`NotEnoughSpace`).
 
 ## Read-only files on Windows

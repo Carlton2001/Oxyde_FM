@@ -1112,7 +1112,7 @@ duplicate-different = Different content
 duplicate-compare = Compare content
 duplicate-comparing = Comparing…
 duplicate-compare-stop = Stop comparing
-duplicate-compare-failed = Unable to compare the content
+duplicate-compare-failed = Unable to compare the content. { $detail }
 duplicate-last-copy-title = Deletion refused
 duplicate-last-copy = { $count ->
     [one] No copy of “{ $name }” would remain.
@@ -1311,7 +1311,7 @@ conflict-apply-summary = Apply: { $replace_count ->
        *[other] { $skip_number } skipped
     }
 
-viewer-application-failed = Could not open the application chosen for Space
+viewer-application-failed = Could not open the application chosen for Space. { $detail }
 properties-general = General
 properties-shortcut = Shortcut
 shortcut-target = Target
@@ -1390,13 +1390,20 @@ redo-new-folder-unverified = The history cannot redo this folder creation: { $de
 redo-move-changed = The file or folder changed since the operation: { $detail }. Redo Move has stopped to preserve your files.
 redo-move-conflict = An item occupies the destination: { $detail }. Redo Move will not replace it.
 redo-move-unverified = This history cannot safely redo the move: { $detail }. Start the move again from the current files.
-redo-move-incomplete = The move stopped and some items could not return to their original locations. Files or folders have been kept for recovery: { $detail }. Check these locations before retrying.
+redo-move-incomplete = The move stopped and some items could not return to their original locations. Files or folders have been kept for recovery.
 
-undo-recovery-incomplete = Undo stopped and some items could not return to their original locations. Files or folders have been kept for recovery. Check these locations before retrying: { $detail }.
-undo-staged-output-retained = Operation undone, but some copies could not be removed (another program may be using them). Delete them yourself: { $detail }
-undo-left-in-trash = Operation undone, but some items stay in the { -trash }: nothing proves the items found there are the ones deleted. Restore them yourself from the { -trash }: { $detail }
+undo-recovery-incomplete = Undo stopped and some items could not return to their original locations. Files or folders have been kept for recovery.
+undo-incomplete-title = Undo incomplete
+redo-incomplete-title = Redo incomplete
+restore-incomplete-title = Restoration incomplete
+items-to-check-list = Items concerned
+undo-staged-output-retained = Operation undone, but some copies could not be removed. Another program may be using them.
+undo-staged-output-hint = Delete them yourself.
+undo-left-in-trash = Operation undone, but some items stay in the { -trash }: nothing proves the items found there are the ones deleted.
+undo-left-in-trash-hint = Restore them yourself from the { -trash }.
 undo-links-left = Move undone: all the files are back. Only hidden shortcuts that Windows keeps for old programs could not be made again: { $detail }
-restore-rights-left = Restored, but the access rights given by the folder could not be put back everywhere: other accounts may lack access, or programs may be able to write there. Check the rights of: { $detail }
+restore-rights-left = Restored, but the access rights given by the folder could not be put back everywhere: other accounts may lack access, or programs may be able to write there.
+restore-rights-left-hint = Check the rights of these items.
 preview-unavailable = This preview could not be loaded. Try opening the file directly.
 preview-image-limit = This image exceeds the preview limits. The file remains accessible.
 preview-animation-static = Still preview: the animation exceeds the preview limits.
@@ -1574,11 +1581,7 @@ administrator-delete = { $count ->
 administrator-no-trash = What an administrator deletes does not go to your { -trash }.
 transfer-failed-title = Operation interrupted
 transfer-failed-heading = The operation could not be completed.
-prepare-failed-title = Could not prepare
-prepare-failed-heading = The items could not be prepared for the operation.
-open-with-failed = Could not open
-open-with-failed-heading = The chosen application could not open the items.
-operation-failed-heading = The action could not be completed.
+open-with-failed = The chosen application could not open the items. { $detail }
 archive-recovery-completed-heading = The action completed, but some files or folders were kept.
 archive-recovery-stopped-heading = The action did not complete. Some files or folders were kept, including results already published.
 archive-recovery-completed-hint = Check these locations before deleting them.
@@ -1624,7 +1627,16 @@ default-archive-format = Default archive format
 settings-cloud-roots = Cloud drives
 settings-cloud-roots-description = Show registered cloud drives in the sidebar.
 
-trash-restore-summary = Restoration finished: { $restored } item(s) restored, { $failed } failed. Other items were processed. See the log for error details.
+trash-restore-summary =
+    { $restored ->
+        [one] { $number } item restored
+       *[other] { $number } items restored
+    }, { $failed ->
+        [one] { $failed_number } failed
+       *[other] { $failed_number } failed
+    }.
+trash-restore-single-failed = This item could not be restored.
+trash-restore-left-list = Items not restored
 trash-restore-stopped =
     Restoration interrupted: { $restored ->
         [one] { $number } item restored

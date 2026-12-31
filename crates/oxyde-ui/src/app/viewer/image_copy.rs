@@ -190,15 +190,15 @@ impl Viewer {
                     Ok(()) => cx.i18n().text(Message::ToastImageCopied),
                     Err(error) => failure(error, cx),
                 };
-                this.show_image_notice(notice, cx);
+                this.show_notice(notice, cx);
             });
         })
         .detach();
     }
 }
 
-fn failure(error: String, cx: &App) -> gpui::SharedString {
-    log::warn!("Cannot copy the image: {error}");
+pub(super) fn failure(error: String, cx: &App) -> gpui::SharedString {
+    log::warn!("Viewer could not copy: {error}");
     let mut args = FluentArgs::new();
     args.set("detail", error);
     cx.i18n().text_with_args(Message::ToastFailed, &args)

@@ -1,6 +1,6 @@
 //! What a rename cannot bring back from the trash: a move does, with its progress and its
 //! conflicts. One dialog asks about all of them, whatever their folders.
-use crate::app::{OxydeApp, PendingFileOperation, PendingTarget};
+use crate::app::{OxydeApp, PendingFileOperation, PendingTarget, ToastKind};
 use crate::i18n::Message;
 use gpui::{Context, WindowId};
 use oxyde_core::models::CommandError;
@@ -31,7 +31,8 @@ impl OxydeApp {
             let _ = this.update(cx, |this, cx| {
                 this.reporting_from(origin, |this| {
                     if let Some(error) = checked.failure {
-                        this.report_notice((Message::PrepareFailed, error.to_string()), None);
+                        let error = error.to_string();
+                        this.toast(ToastKind::Error, Message::PrepareFailed, error, 0, cx);
                     }
                     for (folder, paths) in checked.free {
                         this.queue_file_operation(

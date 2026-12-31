@@ -39,42 +39,6 @@ fn display_name(path: &str) -> String {
         .unwrap_or_else(|| path.to_string())
 }
 
-/// What a restoration that did not bring everything back says, `first` being one it left.
-pub(in crate::app) fn restore_summary(
-    restored: usize,
-    failed: usize,
-    first: &str,
-    cx: &App,
-) -> String {
-    let mut args = crate::i18n::FluentArgs::new();
-    args.set("restored", restored.to_string());
-    args.set("failed", failed.to_string());
-    let summary = cx
-        .i18n()
-        .text_with_args(Message::TrashRestoreSummary, &args);
-    format!("{summary}\n{first}")
-}
-
-/// As `restore_summary`, for a restoration that stopped before its last item, `first` being
-/// where.
-pub(in crate::app) fn restore_stopped_summary(
-    restored: usize,
-    left: usize,
-    first: &str,
-    cx: &App,
-) -> String {
-    let number = |count| crate::format::format_number(count as u64, cx.i18n().language());
-    let mut args = crate::i18n::FluentArgs::new();
-    args.set("restored", restored);
-    args.set("number", number(restored));
-    args.set("left", left);
-    args.set("left_number", number(left));
-    let summary = cx
-        .i18n()
-        .text_with_args(Message::TrashRestoreStopped, &args);
-    format!("{summary}\n{first}")
-}
-
 impl OxydeApp {
     fn prompt_delete(
         &mut self,
@@ -158,9 +122,8 @@ impl OxydeApp {
         items: &[std::path::PathBuf],
         cx: &mut Context<Self>,
     ) {
-        let paths: Vec<_> = items.iter().map(|path| path.to_string_lossy()).collect();
-        let paths = paths.join("\n");
-        self.toast(ToastKind::Error, Message::RestoreRightsLeft, paths, 0, cx);
+        self.report_paths(Message::RestoreRightsLeft, items);
+        cx.notify();
     }
 
     /// Restore or purge trash items; a purge has been confirmed when the preference asks.
@@ -213,9 +176,10 @@ impl OxydeApp {
                     _ => Vec::new(),
                 };
                 if !rights.is_empty() {
-                    this.tell_rights_left(&rights, cx);
+                    this.reporting_from(window, |this| this.tell_rights_left(&rights, cx));
                 }
                 let count = count - to_move.len() - closed.len() - rights.len();
+                let mut unrestored = None;
                 let error = match result {
                     Ok(Ok(Some(report))) => {
                         // What an administrator is asked for has not failed yet.
@@ -223,20 +187,19 @@ impl OxydeApp {
                             .iter()
                             .map(|item| item.original_path().to_string_lossy().into_owned())
                             .collect();
-                        let mut left = report
-                            .failures
-                            .iter()
-                            .filter(|(path, _)| !asked.contains(path));
-                        let first = left.next();
-                        first.map(|(path, _)| {
-                            restore_summary(report.restored.len(), 1 + left.count(), path, cx)
-                        })
+                        let failures = report.failures.into_iter();
+                        let left = failures.filter(|(path, _)| !asked.contains(path));
+                        let left = Unrestored::new(report.restored.len(), false, left);
+                        unrestored = (left.failed > 0).then_some(left);
+                        None
                     }
                     Ok(Ok(None)) => None,
                     Ok(Err(error)) => Some(error.to_string()),
                     Err(error) => Some(error.to_string()),
                 };
-                if let Some(error) = error {
+                if let Some(left) = unrestored {
+                    this.reporting_from(window, |this| this.report_notice(left.notice(), None));
+                } else if let Some(error) = error {
                     this.toast(ToastKind::Error, Message::ToastFailed, error, 0, cx);
                 } else if count > 0 {
                     this.toast(

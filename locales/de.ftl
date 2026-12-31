@@ -1436,7 +1436,7 @@ duplicate-comparing = Vergleich läuft…
 
 duplicate-compare-stop = Vergleich beenden
 
-duplicate-compare-failed = Inhalt kann nicht verglichen werden
+duplicate-compare-failed = Inhalt kann nicht verglichen werden. { $detail }
 
 duplicate-last-copy-title = Löschen verweigert
 
@@ -1649,7 +1649,7 @@ conflict-apply-summary = Anwenden: { $replace_count ->
        *[other] { $skip_number } übersprungen
     }
 
-viewer-application-failed = Die für die Leertaste gewählte Anwendung konnte nicht geöffnet werden
+viewer-application-failed = Die für die Leertaste gewählte Anwendung konnte nicht geöffnet werden. { $detail }
 properties-general = Allgemein
 properties-shortcut = Verknüpfung
 shortcut-target = Ziel
@@ -1728,13 +1728,20 @@ redo-new-folder-unverified = Der Verlauf kann die Erstellung dieses Ordners nich
 redo-move-changed = Die Datei oder der Ordner wurde seit dem Vorgang geändert: { $detail }. Die Wiederholung des Verschiebens wurde zum Schutz Ihrer Dateien angehalten.
 redo-move-conflict = Am Ziel befindet sich bereits ein Element: { $detail }. Die Wiederholung des Verschiebens ersetzt es nicht.
 redo-move-unverified = Mit diesem Verlauf lässt sich das Verschieben nicht sicher wiederholen: { $detail }. Starten Sie das Verschieben mit den aktuellen Dateien erneut.
-redo-move-incomplete = Das Verschieben wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten: { $detail }. Prüfen Sie diese Orte vor einem erneuten Versuch.
+redo-move-incomplete = Das Verschieben wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten.
 
-undo-recovery-incomplete = Das Rückgängigmachen wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten. Prüfen Sie diese Orte vor einem erneuten Versuch: { $detail }.
-undo-staged-output-retained = Vorgang rückgängig gemacht, aber einige Kopien konnten nicht entfernt werden (möglicherweise werden sie von einem anderen Programm verwendet). Löschen Sie sie selbst: { $detail }
-undo-left-in-trash = Vorgang rückgängig gemacht, aber einige Elemente bleiben im Papierkorb: Nichts belegt, dass die dort gefundenen Elemente die gelöschten sind. Stellen Sie sie selbst aus dem Papierkorb wieder her: { $detail }
+undo-recovery-incomplete = Das Rückgängigmachen wurde angehalten und einige Elemente konnten nicht an ihren ursprünglichen Ort zurückkehren. Dateien oder Ordner wurden zur Wiederherstellung behalten.
+undo-incomplete-title = Unvollständig rückgängig gemacht
+redo-incomplete-title = Unvollständig wiederholt
+restore-incomplete-title = Wiederherstellung unvollständig
+items-to-check-list = Betroffene Elemente
+undo-staged-output-retained = Vorgang rückgängig gemacht, aber einige Kopien konnten nicht entfernt werden. Möglicherweise werden sie von einem anderen Programm verwendet.
+undo-staged-output-hint = Löschen Sie sie selbst.
+undo-left-in-trash = Vorgang rückgängig gemacht, aber einige Elemente bleiben im Papierkorb: Nichts belegt, dass die dort gefundenen Elemente die gelöschten sind.
+undo-left-in-trash-hint = Stellen Sie sie selbst aus dem Papierkorb wieder her.
 undo-links-left = Verschieben rückgängig gemacht: Alle Dateien sind zurück. Nur versteckte Verknüpfungen, die Windows für alte Programme behält, konnten nicht neu erstellt werden: { $detail }
-restore-rights-left = Wiederhergestellt, aber die vom Ordner vergebenen Zugriffsrechte konnten nicht überall wiederhergestellt werden: Andere Konten haben womöglich keinen Zugriff mehr, oder Programme können dort schreiben. Prüfen Sie die Rechte von: { $detail }
+restore-rights-left = Wiederhergestellt, aber die vom Ordner vergebenen Zugriffsrechte konnten nicht überall wiederhergestellt werden: Andere Konten haben womöglich keinen Zugriff mehr, oder Programme können dort schreiben.
+restore-rights-left-hint = Prüfen Sie die Rechte dieser Elemente.
 preview-unavailable = Diese Vorschau konnte nicht geladen werden. Versuchen Sie, die Datei direkt zu öffnen.
 preview-image-limit = Dieses Bild überschreitet die Vorschaugrenzen. Die Datei bleibt zugänglich.
 preview-animation-static = Standbild: Die Animation überschreitet die Vorschaugrenzen.
@@ -1912,11 +1919,7 @@ administrator-delete = { $count ->
 administrator-no-trash = Was ein Administrator löscht, landet nicht in Ihrem { -trash }.
 transfer-failed-title = Vorgang unterbrochen
 transfer-failed-heading = Der Vorgang konnte nicht abgeschlossen werden.
-prepare-failed-title = Vorbereitung fehlgeschlagen
-prepare-failed-heading = Die Elemente konnten nicht für den Vorgang vorbereitet werden.
-open-with-failed = Öffnen fehlgeschlagen
-open-with-failed-heading = Die gewählte Anwendung konnte die Elemente nicht öffnen.
-operation-failed-heading = Die Aktion konnte nicht abgeschlossen werden.
+open-with-failed = Die gewählte Anwendung konnte die Elemente nicht öffnen. { $detail }
 archive-recovery-completed-heading = Die Aktion wurde abgeschlossen, aber einige Dateien oder Ordner wurden behalten.
 archive-recovery-stopped-heading = Die Aktion wurde nicht abgeschlossen. Einige Dateien oder Ordner wurden behalten, einschließlich bereits veröffentlichter Ergebnisse.
 archive-recovery-completed-hint = Prüfen Sie diese Speicherorte, bevor Sie sie löschen.
@@ -1962,7 +1965,16 @@ default-archive-format = Standard-Archivformat
 settings-cloud-roots = Cloud-Laufwerke
 settings-cloud-roots-description = Registrierte Cloud-Laufwerke in der Seitenleiste anzeigen.
 
-trash-restore-summary = Wiederherstellung beendet: { $restored } Element(e) wiederhergestellt, { $failed } fehlgeschlagen. Andere Elemente wurden verarbeitet. Fehlerdetails stehen im Protokoll.
+trash-restore-summary =
+    { $restored ->
+        [one] { $number } Element wiederhergestellt
+       *[other] { $number } Elemente wiederhergestellt
+    }, { $failed ->
+        [one] { $failed_number } fehlgeschlagen
+       *[other] { $failed_number } fehlgeschlagen
+    }.
+trash-restore-single-failed = Dieses Element konnte nicht wiederhergestellt werden.
+trash-restore-left-list = Nicht wiederhergestellte Elemente
 trash-restore-stopped =
     Wiederherstellung unterbrochen: { $restored ->
         [one] { $number } Element wiederhergestellt

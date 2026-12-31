@@ -1,10 +1,17 @@
 use super::*;
-use crate::i18n::{FluentArgs, I18nContext, Message};
+use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
+use std::time::Duration;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+mod timing;
+pub(in crate::app) use timing::reading_time;
+
+/// `docs/architecture/interface/conventions.md` tells when a card is the right place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ToastKind {
     Info,
     Success,
+    /// Done, but not entirely, or something to do first.
+    Warning,
     Error,
 }
 
@@ -26,6 +33,13 @@ pub(crate) struct Toast {
     pub detail: String,
     pub count: usize,
     created: std::time::Instant,
+    /// How long it shows, by its length.
+    time: Duration,
+    /// Counts the delays given, the last one alone being followed.
+    delays: u32,
+    /// Its time is over, but it was held: under the pointer, or not seen yet.
+    due: bool,
+    hovered: bool,
     action: Option<ToastAction>,
     /// Set while the card fades out before removal.
     leaving: bool,
@@ -35,23 +49,71 @@ pub(crate) struct Toast {
 }
 
 impl Toast {
-    /// Stays until dismissed: an action to take, or a limit or recovery to read.
+    fn new(kind: ToastKind, message: Message, detail: String, count: usize) -> Self {
+        Self {
+            id: 0,
+            kind,
+            message,
+            detail,
+            count,
+            created: std::time::Instant::now(),
+            time: Duration::ZERO,
+            delays: 0,
+            due: false,
+            hovered: false,
+            action: None,
+            leaving: false,
+            window: None,
+        }
+    }
+
+    fn with_action(self, action: Option<ToastAction>) -> Self {
+        Self { action, ..self }
+    }
+
+    /// Stays until dismissed: an action to take, or a limit or files left to read.
     fn persistent(&self) -> bool {
         matches!(
             self.action,
             Some(ToastAction::ExtractArchive(_) | ToastAction::InstallUpdate)
-        ) || oxyde_core::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
+        ) || self.message == Message::InterruptedOutputClosed
+            || oxyde_core::models::error::ArchiveLimitFailure::from_message(&self.detail).is_some()
             || oxyde_core::models::error::ArchiveRecoveryFailure::from_message(&self.detail)
                 .is_some()
+    }
+
+    fn says(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.message == other.message
+            && self.detail == other.detail
+            && self.count == other.count
+    }
+
+    fn text(&self, i18n: &I18n) -> SharedString {
+        let mut args = FluentArgs::new();
+        args.set(
+            "detail",
+            if matches!(self.kind, ToastKind::Warning | ToastKind::Error) {
+                crate::format::error_detail(&self.detail, i18n)
+            } else {
+                crate::format::display_paths(&self.detail)
+            },
+        );
+        args.set("count", self.count);
+        args.set(
+            "number",
+            crate::format::format_number(self.count as u64, i18n.language()),
+        );
+        i18n.text_with_args(self.message, &args)
     }
 }
 
 /// Exit fade, shorter than the entrance so dismissal feels immediate.
-const TOAST_EXIT: std::time::Duration = std::time::Duration::from_millis(100);
-const TOAST_ENTER: std::time::Duration = std::time::Duration::from_millis(140);
+const TOAST_EXIT: Duration = Duration::from_millis(100);
+const TOAST_ENTER: Duration = Duration::from_millis(140);
 
 impl OxydeApp {
-    /// Shows the kept files in the views; the caller chooses how to report them.
+    /// Shows the kept files in the views; the caller reports them.
     pub(crate) fn refresh_after_archive_recovery(
         &mut self,
         detail: &str,
@@ -64,21 +126,13 @@ impl OxydeApp {
         Some(recovery)
     }
 
+    /// Reports the files an action in an archive kept, None being `detail`'s: false then.
     pub(crate) fn archive_recovery_notice(&mut self, detail: &str, cx: &mut Context<Self>) -> bool {
-        let Some(recovery) = self.refresh_after_archive_recovery(detail, cx) else {
+        if self.refresh_after_archive_recovery(detail, cx).is_none() {
             return false;
-        };
-        self.toast(
-            if recovery.completed {
-                ToastKind::Info
-            } else {
-                ToastKind::Error
-            },
-            Message::ArchiveRecoveryNotice,
-            detail.into(),
-            0,
-            cx,
-        );
+        }
+        self.report_notice((Message::ArchiveRecoveryNotice, detail.into()), None);
+        cx.notify();
         true
     }
 
@@ -124,58 +178,37 @@ impl OxydeApp {
         count: usize,
         cx: &mut Context<Self>,
     ) {
-        if self.toasts.last().is_some_and(|toast| {
-            toast.kind == kind
-                && toast.message == message
-                && toast.detail == detail
-                && toast.count == count
-                && toast.created.elapsed().as_secs_f32() < 1.0
-        }) {
+        self.show_toast(Toast::new(kind, message, detail, count), cx);
+    }
+
+    fn show_toast(&mut self, mut toast: Toast, cx: &mut Context<Self>) {
+        toast.window = match toast.action {
+            // Oxyde's own news, in the active browsing window.
+            Some(ToastAction::InstallUpdate) => None,
+            _ => self.reporting_window(),
+        };
+        // The same refusal again: its card starts over rather than showing twice.
+        let shown = self.toasts.iter().find(|shown| {
+            let again = shown.kind != ToastKind::Success
+                && shown.action.is_none()
+                && toast.action.is_none()
+                && shown.window == toast.window
+                && !shown.leaving;
+            shown.says(&toast) && (again || shown.created.elapsed().as_secs_f32() < 1.0)
+        });
+        if let Some((id, time)) = shown.map(|shown| (shown.id, shown.time)) {
+            self.expire_toast_in(id, time, cx);
             return;
         }
         self.next_toast_id += 1;
         let id = self.next_toast_id;
-        self.toasts.push(Toast {
-            id,
-            kind,
-            message,
-            detail,
-            count,
-            created: std::time::Instant::now(),
-            action: None,
-            leaving: false,
-            window: self.reporting_window(),
-        });
-        // Bound the overlay when many independent actions finish together.
-        // A toast that waits to be read (archive recovery or limit) goes last.
-        if self.toasts.len() > 5 {
-            let oldest = self
-                .toasts
-                .iter()
-                .position(|toast| !toast.persistent())
-                .unwrap_or(0);
-            self.toasts.remove(oldest);
-        }
+        let time = reading_time(&toast.text(cx.i18n())).max(toast.kind.shown_at_least());
+        toast.id = id;
+        toast.time = time;
+        self.toasts.push(toast);
+        self.limit_toasts();
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_secs(if kind == ToastKind::Info {
-                    2
-                } else {
-                    5
-                }))
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                let expires = this
-                    .toasts
-                    .iter()
-                    .any(|toast| toast.id == id && !toast.persistent());
-                if expires {
-                    this.dismiss_toast(id, cx);
-                }
-            });
-        })
-        .detach();
+        self.expire_toast_in(id, time, cx);
     }
 
     pub(crate) fn archive_cache_failed(
@@ -195,41 +228,28 @@ impl OxydeApp {
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned();
-        self.toast(ToastKind::Error, message, name, 0, cx);
-        if let Some(toast) = self.toasts.last_mut() {
-            toast.action = Some(ToastAction::ExtractArchive(source));
-        }
+        let toast = Toast::new(ToastKind::Error, message, name, 0);
+        let action = ToastAction::ExtractArchive(source);
+        self.show_toast(toast.with_action(Some(action)), cx);
     }
 
     /// Reports a batch rename and offers to undo it.
     pub(super) fn batch_renamed(&mut self, count: usize, cx: &mut Context<Self>) {
-        self.toast(
-            ToastKind::Success,
-            Message::BatchDone,
-            String::new(),
-            count,
-            cx,
-        );
-        if let Some(toast) = self.toasts.last_mut() {
-            toast.action = self.history.next_undo().map(ToastAction::UndoRename);
-        }
+        let toast = Toast::new(ToastKind::Success, Message::BatchDone, String::new(), count);
+        let action = self.history.next_undo().map(ToastAction::UndoRename);
+        self.show_toast(toast.with_action(action), cx);
     }
 
     /// Offers the update until it is installed, downloaded or dismissed.
     pub(super) fn announce_update(&mut self, version: String, cx: &mut Context<Self>) {
         self.dismiss_update_announcement(cx);
-        self.toast(
+        let toast = Toast::new(
             ToastKind::Success,
             Message::UpdateAvailableToast,
             version,
             0,
-            cx,
         );
-        // Oxyde's own news, in the active browsing window.
-        if let Some(toast) = self.toasts.last_mut() {
-            toast.action = Some(ToastAction::InstallUpdate);
-            toast.window = None;
-        }
+        self.show_toast(toast.with_action(Some(ToastAction::InstallUpdate)), cx);
     }
 
     pub(super) fn dismiss_update_announcement(&mut self, cx: &mut Context<Self>) {
@@ -355,35 +375,17 @@ impl OxydeApp {
             let id = toast.id;
             let close = handle.clone();
             let act = handle.clone();
+            let hover = handle.clone();
             let action = toast.action.clone();
-            let mut args = FluentArgs::new();
-            args.set(
-                "detail",
-                if toast.kind == ToastKind::Error
-                    || oxyde_core::models::error::ArchiveRecoveryFailure::from_message(
-                        &toast.detail,
-                    )
-                    .is_some()
-                {
-                    crate::format::error_detail(&toast.detail, cx.i18n())
-                } else {
-                    crate::format::display_paths(&toast.detail)
-                },
-            );
-            args.set("count", toast.count);
-            args.set(
-                "number",
-                crate::format::format_number(toast.count as u64, cx.i18n().language()),
-            );
             let (icon, color) = match toast.kind {
                 ToastKind::Info => ("icons/info.svg", theme.accent),
                 ToastKind::Success => ("icons/circle-check.svg", theme.toast_success),
+                ToastKind::Warning => ("icons/triangle-exclamation-point.svg", theme.warning_text),
                 ToastKind::Error => ("icons/circle-x.svg", theme.toast_error),
             };
-            let message = cx.i18n().text_with_args(toast.message, &args);
+            let message = toast.text(cx.i18n());
             let leaving = toast.leaving;
             let width = if matches!(action, Some(ToastAction::ExtractArchive(_)))
-                || toast.message == Message::ArchiveRecoveryNotice
                 || message.chars().count() > 120
             {
                 40.0
@@ -411,6 +413,9 @@ impl OxydeApp {
                 .bg(theme.surface)
                 .shadow(crate::style::rem_shadow(false))
                 .occlude()
+                .on_hover(move |hovered, _, cx| {
+                    hover.update(cx, |this, cx| this.toast_hovered(id, *hovered, cx));
+                })
                 .flex()
                 .items_center()
                 .gap(rems(0.75))
@@ -430,10 +435,6 @@ impl OxydeApp {
                         .flex_col()
                         .gap(rems(0.5))
                         .child(crate::format::breakable_paths(message))
-                        .when(toast.message == Message::ArchiveRecoveryNotice, |column| {
-                            let detail = crate::format::error_detail(&toast.detail, cx.i18n());
-                            column.child(crate::format::breakable_paths(detail))
-                        })
                         .when_some(action, |column, action| match action {
                             ToastAction::ExtractArchive(source) => column.child(
                                 toast_button(

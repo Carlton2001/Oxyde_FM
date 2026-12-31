@@ -1,4 +1,6 @@
 use super::PropertiesWindow;
+use crate::app::ToastKind;
+use crate::i18n::Message;
 use gpui::*;
 use oxyde_platform_api::models::{FileProperties, FolderSizeResult};
 
@@ -147,15 +149,21 @@ impl PropertiesWindow {
         let paths = dialog.paths.clone();
         self.close_file_properties(window, cx);
         // The native dialog outlives this GPUI view, including for selections.
-        cx.spawn(async move |_, _| {
+        // This window is closed: the one it came from tells a failure.
+        let (owner, origin) = (self.owner.clone(), self.owner_window.window_id());
+        cx.spawn(async move |_, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 crate::platform::platform().show_selection_properties(&paths)
             })
-            .await;
-            match result {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => log::error!("Cannot open system properties: {error}"),
-                Err(error) => log::error!("System properties task failed: {error}"),
+            .await
+            .unwrap_or_else(|error| Err(error.to_string()));
+            if let Err(error) = result {
+                log::error!("Cannot open system properties: {error}");
+                let _ = owner.update(cx, |app, cx| {
+                    app.reporting_from(Some(origin), |app| {
+                        app.toast(ToastKind::Error, Message::ToastFailed, error, 0, cx)
+                    })
+                });
             }
         })
         .detach();

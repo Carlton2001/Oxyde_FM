@@ -1118,7 +1118,7 @@ duplicate-different = Contenu différent
 duplicate-compare = Comparer le contenu
 duplicate-comparing = Comparaison en cours…
 duplicate-compare-stop = Arrêter la comparaison
-duplicate-compare-failed = Impossible de comparer le contenu
+duplicate-compare-failed = Impossible de comparer le contenu. { $detail }
 duplicate-last-copy-title = Suppression refusée
 duplicate-last-copy = { $count ->
     [one] Il ne resterait aucune copie de « { $name } ».
@@ -1317,7 +1317,7 @@ conflict-apply-summary = Appliquer : { $replace_count ->
        *[other] { $skip_number } ignorés
     }
 
-viewer-application-failed = Impossible d’ouvrir l’application choisie pour la barre d’espace
+viewer-application-failed = Impossible d’ouvrir l’application choisie pour la barre d’espace. { $detail }
 properties-general = Général
 properties-shortcut = Raccourci
 shortcut-target = Cible
@@ -1396,13 +1396,20 @@ redo-new-folder-unverified = L’historique ne permet pas de rétablir ce dossie
 redo-move-changed = Le fichier ou dossier a changé depuis l’opération : { $detail }. Rétablir le déplacement est interrompu pour préserver vos fichiers.
 redo-move-conflict = Un élément occupe la destination : { $detail }. Rétablir le déplacement ne le remplace pas.
 redo-move-unverified = Cet historique ne permet pas de rétablir le déplacement en toute sécurité : { $detail }. Relancez le déplacement depuis les fichiers actuels.
-redo-move-incomplete = Le déplacement a été interrompu et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers sont conservés pour récupération : { $detail }. Vérifiez ces emplacements avant de réessayer.
+redo-move-incomplete = Le déplacement a été interrompu et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers ont été conservés pour récupération.
 
-undo-recovery-incomplete = L’annulation a été interrompue et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers ont été conservés pour récupération. Vérifiez ces emplacements avant de réessayer : { $detail }.
-undo-staged-output-retained = Opération annulée, mais certaines copies n’ont pas pu être supprimées (un autre programme les utilise peut-être). Supprimez-les vous-même : { $detail }
-undo-left-in-trash = Opération annulée, mais certains éléments restent dans la { -trash } : rien ne prouve que ceux qui s’y trouvent sont ceux qui ont été supprimés. Restaurez-les vous-même depuis la { -trash } : { $detail }
+undo-recovery-incomplete = L’annulation a été interrompue et certains éléments n’ont pas pu revenir à leur emplacement initial. Des fichiers ou dossiers ont été conservés pour récupération.
+undo-incomplete-title = Annulation incomplète
+redo-incomplete-title = Rétablissement incomplet
+restore-incomplete-title = Restauration incomplète
+items-to-check-list = Éléments concernés
+undo-staged-output-retained = Opération annulée, mais certaines copies n’ont pas pu être supprimées. Un autre programme les utilise peut-être.
+undo-staged-output-hint = Supprimez-les vous-même.
+undo-left-in-trash = Opération annulée, mais certains éléments restent dans la { -trash } : rien ne prouve que ceux qui s’y trouvent sont ceux qui ont été supprimés.
+undo-left-in-trash-hint = Restaurez-les vous-même depuis la { -trash }.
 undo-links-left = Déplacement annulé : tous les fichiers sont revenus. Seuls des raccourcis cachés que Windows garde pour les anciens programmes n’ont pas pu être recréés : { $detail }
-restore-rights-left = Restauré, mais les droits d’accès donnés par le dossier n’ont pas pu être remis partout : d’autres comptes peuvent ne plus y avoir accès, ou des programmes pouvoir y écrire. Vérifiez les droits de : { $detail }
+restore-rights-left = Restauré, mais les droits d’accès donnés par le dossier n’ont pas pu être remis partout : d’autres comptes peuvent ne plus y avoir accès, ou des programmes pouvoir y écrire.
+restore-rights-left-hint = Vérifiez les droits de ces éléments.
 preview-unavailable = Impossible de charger cet aperçu. Essayez d’ouvrir le fichier directement.
 preview-image-limit = Cette image dépasse les limites de l’aperçu. Le fichier reste accessible.
 preview-animation-static = Aperçu fixe : l’animation dépasse les limites de l’aperçu.
@@ -1580,11 +1587,7 @@ administrator-delete = { $count ->
 administrator-no-trash = Ce qu’un administrateur supprime ne va pas dans votre { -trash }.
 transfer-failed-title = Opération interrompue
 transfer-failed-heading = L’opération n’a pas pu aboutir.
-prepare-failed-title = Préparation impossible
-prepare-failed-heading = Les éléments n’ont pas pu être préparés pour l’opération.
-open-with-failed = Ouverture impossible
-open-with-failed-heading = L’application choisie n’a pas pu ouvrir les éléments.
-operation-failed-heading = L’action n’a pas pu être menée à son terme.
+open-with-failed = L’application choisie n’a pas pu ouvrir les éléments. { $detail }
 archive-recovery-completed-heading = L’action est terminée, mais des fichiers ou dossiers ont été conservés.
 archive-recovery-stopped-heading = L’action n’a pas été menée à son terme. Des fichiers ou dossiers ont été conservés, y compris les résultats déjà publiés.
 archive-recovery-completed-hint = Vérifiez ces emplacements avant de les supprimer.
@@ -1630,7 +1633,16 @@ default-archive-format = Type d’archive par défaut
 settings-cloud-roots = Espaces cloud
 settings-cloud-roots-description = Afficher les espaces cloud enregistrés dans la barre latérale.
 
-trash-restore-summary = Restauration terminée : { $restored } élément(s) restauré(s), { $failed } en échec. Les autres éléments ont été traités. Consultez le journal pour le détail des erreurs.
+trash-restore-summary =
+    { $restored ->
+        [one] { $number } élément restauré
+       *[other] { $number } éléments restaurés
+    }, { $failed ->
+        [one] { $failed_number } en échec
+       *[other] { $failed_number } en échec
+    }.
+trash-restore-single-failed = Cet élément n’a pas pu être restauré.
+trash-restore-left-list = Éléments non restaurés
 trash-restore-stopped =
     Restauration interrompue : { $restored ->
         [one] { $number } élément restauré

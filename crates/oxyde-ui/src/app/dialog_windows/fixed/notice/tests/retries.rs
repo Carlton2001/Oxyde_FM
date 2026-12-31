@@ -104,7 +104,7 @@ fn what_was_skipped_or_kept_is_listed_with_how_to_take_it_again() {
             notice(Message::TransferFailed, detail, work, &i18n)
         };
         let notice = shown(&skipped.to_string(), Some(&transfer()));
-        assert_eq!(notice.locations, ["202611__/IMG_2.MOV"]);
+        assert_eq!(notice.locations, [("202611__/IMG_2.MOV".into(), None)]);
         assert!(notice.locations_label == Message::ItemsSkippedList);
         assert_eq!(notice.hint, Some(text(Message::ItemsSkippedHint)));
         assert!(notice.more.is_some_and(|more| more.contains('2')));
@@ -112,7 +112,7 @@ fn what_was_skipped_or_kept_is_listed_with_how_to_take_it_again() {
         assert_eq!(shown(&skipped.to_string(), None).hint, None);
         let notice = shown(&kept.to_string(), Some(&deletion()));
         assert_eq!(notice.title, text(Message::DeleteFailedTitle));
-        assert_eq!(notice.locations, ["folder/locked"]);
+        assert_eq!(notice.locations, [("folder/locked".into(), None)]);
         assert_eq!(notice.note, Some(text(Message::DeleteBatchProcessed)));
         assert!(notice.heading.contains('3') && !notice.heading.contains("{$"));
         // The volume left: more than what was counted stays.

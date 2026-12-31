@@ -83,7 +83,7 @@ impl super::OxydeApp {
                 let left = crate::format::display_paths(&left.join(", "));
                 let _ = this.update(cx, |this, cx| {
                     this.toast(
-                        super::toasts::ToastKind::Error,
+                        super::toasts::ToastKind::Warning,
                         crate::i18n::Message::InterruptedOutputClosed,
                         left,
                         recovered.closed.len(),

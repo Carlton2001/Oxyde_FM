@@ -1,7 +1,7 @@
 //! « Open With »: the recommended applications in a submenu, then any other through a
 //! prompt listing every application, which may become the default, as Nautilus offers it
 //! on Linux; Windows shows its own chooser instead.
-use super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
+use super::{ContextMenuContent, ContextMenuInstance, OxydeApp, ToastKind};
 use crate::components::dropdown::{DropdownItem, IconName};
 use crate::components::input::{TextInput, TextInputOptions};
 use crate::i18n::{I18nContext, Message};
@@ -202,6 +202,7 @@ impl OxydeApp {
         for path in &paths {
             self.pause_viewer_media_for_external_open(path, cx);
         }
+        let origin = self.reporting_window();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 crate::platform::platform().open_with(&id, &paths, remember)
@@ -210,8 +211,9 @@ impl OxydeApp {
             .unwrap_or_else(|error| Err(error.to_string()));
             if let Err(error) = result {
                 let _ = this.update(cx, |this, cx| {
-                    this.report_notice((Message::OpenWithFailed, error), None);
-                    cx.notify();
+                    this.reporting_from(origin, |this| {
+                        this.toast(ToastKind::Error, Message::OpenWithFailed, error, 0, cx)
+                    });
                 });
             }
         })

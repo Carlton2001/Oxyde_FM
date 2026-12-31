@@ -561,7 +561,9 @@ impl OxydeApp {
         }
         let activation = cx.observe_window_activation(window, |app, window, cx| {
             if window.is_window_active() {
-                app.main_window_activated(window.window_handle().window_id());
+                let id = window.window_handle().window_id();
+                app.main_window_activated(id);
+                app.toasts_seen(id, cx);
                 app.recheck_locked_drives(cx);
             }
         });

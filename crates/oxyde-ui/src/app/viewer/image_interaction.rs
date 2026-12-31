@@ -116,13 +116,7 @@ impl Viewer {
         let handle = cx.entity().downgrade();
         let natural_width = image.size(0).width.0.max(1) as f32;
         self.image_view.natural_width = natural_width;
-        let notice = self
-            .image_view
-            .notice
-            .as_ref()
-            .filter(|(_, until)| *until > std::time::Instant::now())
-            .map(|(text, _)| text.clone());
-        let theme = *cx.theme();
+        let notice = self.render_notice(rems(if labels.is_some() { 3.0 } else { 1.0 }), cx);
         // Only fullscreen enlarges small images; windows show them at real size.
         let fit = if fullscreen {
             ObjectFit::Contain
@@ -287,31 +281,39 @@ impl Viewer {
                         .child(labels),
                 )
             })
-            .when_some(notice, |surface, notice| {
-                surface.child(
-                    div()
-                        .absolute()
-                        .bottom(rems(if reserve { 3.0 } else { 1.0 }))
-                        .left_0()
-                        .right_0()
-                        .flex()
-                        .justify_center()
-                        .child(
-                            div()
-                                .px(rems(0.625))
-                                .py(rems(0.25))
-                                .rounded_md()
-                                .bg(theme.surface)
-                                .border(rems(0.0625))
-                                .border_color(theme.border)
-                                .text_color(theme.text)
-                                .text_size(rems(0.8125))
-                                .tabular_figures()
-                                .child(notice),
-                        ),
-                )
-            })
+            .children(notice)
             .into_any_element()
+    }
+
+    /// The notice shown over the content, `bottom` above its lower edge.
+    pub(super) fn render_notice(&self, bottom: Rems, cx: &App) -> Option<Div> {
+        let (text, until) = self.image_view.notice.as_ref()?;
+        if *until <= std::time::Instant::now() {
+            return None;
+        }
+        let theme = cx.theme();
+        let notice = div()
+            .px(rems(0.625))
+            .py(rems(0.25))
+            .rounded_md()
+            .bg(theme.surface)
+            .border(rems(0.0625))
+            .border_color(theme.border)
+            .text_color(theme.text)
+            .text_size(rems(0.8125))
+            .tabular_figures()
+            .child(text.clone());
+        Some(
+            div()
+                .absolute()
+                .bottom(bottom)
+                .left_0()
+                .right_0()
+                .px(rems(0.5))
+                .flex()
+                .justify_center()
+                .child(notice),
+        )
     }
 }
 
@@ -383,7 +385,7 @@ impl Viewer {
         if next == 1.0 {
             view.offset = Point::default();
         }
-        self.show_image_notice(format!("{percent}%").into(), cx);
+        self.show_notice(format!("{percent}%").into(), cx);
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(180))
@@ -403,11 +405,12 @@ impl Viewer {
         cx.notify();
     }
 
-    /// Shows `text` over the image for a moment.
-    pub(super) fn show_image_notice(&mut self, text: SharedString, cx: &mut Context<Self>) {
-        self.image_view.notice = Some((text, std::time::Instant::now() + NOTICE_TIME));
+    /// Shows `text` over the content for the time to read it.
+    pub(super) fn show_notice(&mut self, text: SharedString, cx: &mut Context<Self>) {
+        let time = crate::app::reading_time(&text).max(NOTICE_TIME);
+        self.image_view.notice = Some((text, std::time::Instant::now() + time));
         cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(NOTICE_TIME).await;
+            cx.background_executor().timer(time).await;
             let _ = this.update(cx, |this, cx| {
                 if this
                     .image_view

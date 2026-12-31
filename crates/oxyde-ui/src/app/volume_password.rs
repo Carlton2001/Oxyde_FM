@@ -258,7 +258,7 @@ impl OxydeApp {
             };
             let _ = this.update(cx, |this, cx| {
                 this.toast(
-                    ToastKind::Error,
+                    ToastKind::Warning,
                     Message::VolumePasswordNotSaved,
                     error,
                     0,

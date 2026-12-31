@@ -80,7 +80,7 @@ impl OxydeApp {
                     if let Ok(Err(error)) = &result {
                         log::warn!("Undo failed: {error:?}");
                         let (message, detail) = crate::errors::undo_failure(error);
-                        this.toast(ToastKind::Error, message, detail, 0, cx);
+                        this.report_replay_failure(message, detail, cx);
                     } else if let Err(error) = &result {
                         this.toast(ToastKind::Error, Message::UndoFailed, format!("{error}"), 0, cx);
                     } else if let Ok(Ok(report)) = &result {
@@ -91,12 +91,9 @@ impl OxydeApp {
                             this.tell_links_left(&report.links_left, cx);
                         }
                         if !report.retained.is_empty() {
-                            let locations = report.retained.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("
-");
-                            this.toast(ToastKind::Error, Message::UndoStagedOutputRetained, locations, 0, cx);
+                            this.report_paths(Message::UndoStagedOutputRetained, &report.retained);
                         } else if !report.left_in_trash.is_empty() {
-                            let locations = report.left_in_trash.iter().map(|path| path.to_string_lossy()).collect::<Vec<_>>().join("\n");
-                            this.toast(ToastKind::Error, Message::UndoLeftInTrash, locations, 0, cx);
+                            this.report_paths(Message::UndoLeftInTrash, &report.left_in_trash);
                         } else if report.transaction.is_some() && report.rights_left.is_empty() && report.links_left.is_empty() {
                             this.toast(ToastKind::Success, Message::ToastUndo, String::new(), 0, cx);
                         }
@@ -111,7 +108,31 @@ impl OxydeApp {
         .detach();
     }
 
-    /// Undone, without some of the links Windows keeps for old programs.
+    /// An Undo or a Redo that left files in recovery locations lists them.
+    pub(in crate::app) fn report_replay_failure(
+        &mut self,
+        message: Message,
+        detail: String,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(
+            message,
+            Message::UndoRecoveryIncomplete | Message::RedoMoveIncomplete
+        ) {
+            self.report_notice((message, detail), None);
+            cx.notify();
+        } else {
+            self.toast(ToastKind::Error, message, detail, 0, cx);
+        }
+    }
+
+    /// A notice listing `paths`, which the user is asked to look at.
+    pub(in crate::app) fn report_paths(&mut self, message: Message, paths: &[std::path::PathBuf]) {
+        let paths: Vec<_> = paths.iter().map(|path| path.to_string_lossy()).collect();
+        self.report_notice((message, paths.join("\n")), None);
+    }
+
+    /// Undone, without some of the links Windows keeps for old programs: nothing to do.
     pub(in crate::app) fn tell_links_left(
         &mut self,
         links: &[std::path::PathBuf],
@@ -119,7 +140,7 @@ impl OxydeApp {
     ) {
         let paths: Vec<_> = links.iter().map(|path| path.to_string_lossy()).collect();
         let paths = paths.join("\n");
-        self.toast(ToastKind::Error, Message::UndoLinksLeft, paths, 0, cx);
+        self.toast(ToastKind::Warning, Message::UndoLinksLeft, paths, 0, cx);
     }
 
     pub fn execute_redo(&mut self, cx: &mut Context<Self>) {
@@ -184,7 +205,7 @@ impl OxydeApp {
                         } else if let Ok(Err(error)) = &result {
                             log::warn!("Redo failed: {error:?}");
                             let (message, detail) = crate::errors::redo_failure(error);
-                            this.toast(ToastKind::Error, message, detail, 0, cx);
+                            this.report_replay_failure(message, detail, cx);
                         } else if let Err(error) = &result {
                             this.toast(
                                 ToastKind::Error,
@@ -271,12 +292,11 @@ impl OxydeApp {
                         ),
                         Ok(Err(error)) => {
                             log::warn!("Streamed drop failed: {error}");
-                            this.report_notice((Message::PrepareFailed, error), None);
-                            cx.notify();
+                            this.toast(ToastKind::Error, Message::PrepareFailed, error, 0, cx);
                         }
                         Err(error) => {
-                            this.report_notice((Message::PrepareFailed, format!("{error}")), None);
-                            cx.notify();
+                            let error = error.to_string();
+                            this.toast(ToastKind::Error, Message::PrepareFailed, error, 0, cx);
                         }
                     })
                 });
@@ -300,8 +320,7 @@ impl OxydeApp {
         }
         if self.needs_administrator(&target_dir) && self.only_for_the_user(&paths) {
             let denied = cx.i18n().text(Message::SystemErrorAccessDenied).to_string();
-            self.report_notice((Message::PrepareFailed, denied), None);
-            cx.notify();
+            self.toast(ToastKind::Error, Message::PrepareFailed, denied, 0, cx);
             return;
         }
         // Nothing leaves a read-only location: a move from there is a copy.
@@ -393,13 +412,13 @@ impl OxydeApp {
                             if !this.retry_preparation_with_password(
                                 requested, target_dir, is_move, staging, &error, cx,
                             ) {
-                                this.report_notice((Message::PrepareFailed, error), None);
+                                this.toast(ToastKind::Error, Message::PrepareFailed, error, 0, cx);
                             }
                             cx.notify();
                         }
                         Err(error) => {
-                            this.report_notice((Message::PrepareFailed, format!("{error}")), None);
-                            cx.notify();
+                            let error = error.to_string();
+                            this.toast(ToastKind::Error, Message::PrepareFailed, error, 0, cx);
                         }
                     })
                 });

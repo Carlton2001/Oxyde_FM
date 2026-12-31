@@ -38,7 +38,7 @@ The [archive implementation](../../../crates/oxyde-archive/src/systems/archive_o
 
 The journal records what each operation did (items created, moved or copied, with identities and proofs of content), not its request.
 
-- Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action with a notice (`errors.rs`); nothing is overwritten.
+- Undo and Redo act only on items that still match. A changed, replaced or missing item stops the action, which a card tells (`errors.rs`); nothing is overwritten. When files are left for the user to look at, a [notice](../interface/conventions.md#messages) lists them.
 - A new folder, a pasted image, links or shortcuts all deleted or moved elsewhere by another program are already undone: the next Undo reaches the action before, and Redo does not make them again.
 - They count as undone only where their volume answers (`systems/history_gone.rs`): on an unplugged drive or a disconnected share, Undo is refused and the entry stays. So it is on a share or a phone of GVfs that no longer has their folder either, as nothing tells that from a disconnection.
 - A move that left a copy beside its source, whose removal was [skipped](operations.md#items-that-fail): Undo removes the copy, or moves it back when its source is gone since, as it holds the only content left. If the source holds something else since, Undo is refused and names the copy: it goes back once the user has put that source elsewhere. Redo copies it again and leaves the source.

@@ -1436,7 +1436,7 @@ duplicate-comparing = Comparando…
 
 duplicate-compare-stop = Detener la comparación
 
-duplicate-compare-failed = No se pudo comparar el contenido
+duplicate-compare-failed = No se pudo comparar el contenido. { $detail }
 
 duplicate-last-copy-title = Eliminación rechazada
 
@@ -1649,7 +1649,7 @@ conflict-apply-summary = Aplicar: { $replace_count ->
        *[other] { $skip_number } omitidos
     }
 
-viewer-application-failed = No se pudo abrir la aplicación elegida para la barra espaciadora
+viewer-application-failed = No se pudo abrir la aplicación elegida para la barra espaciadora. { $detail }
 properties-general = General
 properties-shortcut = Acceso directo
 shortcut-target = Destino
@@ -1728,13 +1728,20 @@ redo-new-folder-unverified = El historial no permite rehacer la creación de est
 redo-move-changed = El archivo o la carpeta ha cambiado desde la operación: { $detail }. Se ha detenido Rehacer el movimiento para conservar sus archivos.
 redo-move-conflict = Un elemento ocupa el destino: { $detail }. Rehacer el movimiento no lo reemplaza.
 redo-move-unverified = Este historial no permite rehacer el movimiento de forma segura: { $detail }. Inicie el movimiento de nuevo desde los archivos actuales.
-redo-move-incomplete = El movimiento se detuvo y algunos elementos no pudieron volver a su ubicación original. Se han conservado archivos o carpetas para su recuperación: { $detail }. Compruebe estas ubicaciones antes de volver a intentarlo.
+redo-move-incomplete = El movimiento se detuvo y algunos elementos no pudieron volver a su ubicación original. Se han conservado archivos o carpetas para su recuperación.
 
-undo-recovery-incomplete = Se ha detenido la acción de deshacer y algunos elementos no pudieron volver a su ubicación original. Se han conservado archivos o carpetas para su recuperación. Compruebe estas ubicaciones antes de volver a intentarlo: { $detail }.
-undo-staged-output-retained = Operación deshecha, pero algunas copias no se pudieron eliminar (puede que otro programa las esté usando). Elimínelas usted mismo: { $detail }
-undo-left-in-trash = Operación deshecha, pero algunos elementos permanecen en la { -trash }: nada prueba que los que se encuentran allí sean los eliminados. Restáurelos usted mismo desde la { -trash }: { $detail }
+undo-recovery-incomplete = Se ha detenido la acción de deshacer y algunos elementos no pudieron volver a su ubicación original. Se han conservado archivos o carpetas para su recuperación.
+undo-incomplete-title = Deshacer incompleto
+redo-incomplete-title = Rehacer incompleto
+restore-incomplete-title = Restauración incompleta
+items-to-check-list = Elementos afectados
+undo-staged-output-retained = Operación deshecha, pero algunas copias no se pudieron eliminar. Puede que otro programa las esté usando.
+undo-staged-output-hint = Elimínelas usted mismo.
+undo-left-in-trash = Operación deshecha, pero algunos elementos permanecen en la { -trash }: nada prueba que los que se encuentran allí sean los eliminados.
+undo-left-in-trash-hint = Restáurelos usted mismo desde la { -trash }.
 undo-links-left = Movimiento deshecho: todos los archivos han vuelto. Solo no se pudieron recrear accesos ocultos que Windows conserva para programas antiguos: { $detail }
-restore-rights-left = Restaurado, pero los derechos de acceso que da la carpeta no se pudieron reponer en todas partes: otras cuentas pueden haber perdido el acceso, o algunos programas poder escribir ahí. Compruebe los derechos de: { $detail }
+restore-rights-left = Restaurado, pero los derechos de acceso que da la carpeta no se pudieron reponer en todas partes: otras cuentas pueden haber perdido el acceso, o algunos programas poder escribir ahí.
+restore-rights-left-hint = Compruebe los derechos de estos elementos.
 preview-unavailable = No se pudo cargar esta vista previa. Intente abrir el archivo directamente.
 preview-image-limit = Esta imagen supera los límites de la vista previa. El archivo sigue siendo accesible.
 preview-animation-static = Vista previa estática: la animación supera los límites de la vista previa.
@@ -1912,11 +1919,7 @@ administrator-delete = { $count ->
 administrator-no-trash = Lo que elimina un administrador no va a su { -trash }.
 transfer-failed-title = Operación interrumpida
 transfer-failed-heading = La operación no se ha podido completar.
-prepare-failed-title = No se pudo preparar
-prepare-failed-heading = Los elementos no se han podido preparar para la operación.
-open-with-failed = No se pudo abrir
-open-with-failed-heading = La aplicación elegida no ha podido abrir los elementos.
-operation-failed-heading = La acción no se ha podido completar.
+open-with-failed = La aplicación elegida no ha podido abrir los elementos. { $detail }
 archive-recovery-completed-heading = La acción ha terminado, pero se han conservado algunos archivos o carpetas.
 archive-recovery-stopped-heading = La acción no se ha completado. Se han conservado algunos archivos o carpetas, incluidos resultados ya publicados.
 archive-recovery-completed-hint = Compruebe estas ubicaciones antes de eliminarlos.
@@ -1962,7 +1965,16 @@ default-archive-format = Formato de archivo predeterminado
 settings-cloud-roots = Unidades en la nube
 settings-cloud-roots-description = Mostrar las unidades en la nube registradas en la barra lateral.
 
-trash-restore-summary = Restauración terminada: { $restored } elemento(s) restaurado(s), { $failed } fallido(s). Los demás elementos se procesaron. Consulte el registro para más detalles.
+trash-restore-summary =
+    { $restored ->
+        [one] { $number } elemento restaurado
+       *[other] { $number } elementos restaurados
+    }, { $failed ->
+        [one] { $failed_number } fallido
+       *[other] { $failed_number } fallidos
+    }.
+trash-restore-single-failed = No se pudo restaurar este elemento.
+trash-restore-left-list = Elementos no restaurados
 trash-restore-stopped =
     Restauración interrumpida: { $restored ->
         [one] { $number } elemento restaurado

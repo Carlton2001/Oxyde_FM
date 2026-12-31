@@ -13,14 +13,15 @@ mod moves_back;
 mod render;
 #[cfg(target_os = "windows")]
 mod settings;
+mod unrestored;
 
-pub(super) use actions::{restore_stopped_summary, restore_summary};
 pub(crate) use confirmation::render_delete_confirmation;
 pub(crate) use deletion_policy::{read_drive_policy, DeletePolicy};
 #[cfg(not(target_os = "windows"))]
 pub(crate) use linux::{render, TrashSettings};
 #[cfg(target_os = "windows")]
 pub(crate) use render::render;
+pub(super) use unrestored::Unrestored;
 
 #[cfg(target_os = "windows")]
 pub(crate) struct TrashSettings {
