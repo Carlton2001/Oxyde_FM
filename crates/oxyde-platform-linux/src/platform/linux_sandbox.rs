@@ -7,10 +7,10 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+
+use super::linux_spawn::{self, Command, Started, Step};
 
 mod landlock;
 mod seccomp;
@@ -72,7 +72,42 @@ pub(super) struct Launch {
     pub(super) command: Command,
     /// The document's path as the worker sees it.
     pub(super) source: Option<OsString>,
+    /// What the new process does before the command.
+    steps: Vec<Step>,
     _descriptors: Vec<OwnedFd>,
+}
+
+impl Launch {
+    /// `memory_bytes` bounds the private writable memory of the worker.
+    pub(super) fn start(mut self, memory_bytes: u64) -> io::Result<Started> {
+        self.steps.push(limit_memory(memory_bytes));
+        linux_spawn::start(&self.command, &mut self.steps)
+    }
+
+    /// Runs it to its end, without input.
+    fn output(self) -> io::Result<std::process::Output> {
+        use std::os::unix::process::CommandExt;
+        let mut command = self.command.to_std();
+        for step in self.steps {
+            // SAFETY: a step makes system calls alone, on descriptors kept open here.
+            unsafe { command.pre_exec(step) };
+        }
+        command.stdin(std::process::Stdio::null()).output()
+    }
+}
+
+fn limit_memory(bytes: u64) -> Step {
+    use rustix::process::{setrlimit, Resource, Rlimit};
+    let limit = Some(bytes);
+    Box::new(move || {
+        Ok(setrlimit(
+            Resource::Data,
+            Rlimit {
+                current: limit,
+                maximum: limit,
+            },
+        )?)
+    })
 }
 
 pub(super) fn command(
@@ -157,45 +192,38 @@ fn bubblewrap(executable: &Path, profile: Profile, source: Option<Source>) -> io
     });
     arguments.add(["--".into(), executable.as_os_str().to_owned()]);
     let mut command = Command::new(BWRAP);
-    lead_session(&mut command);
-    command.args(arguments.0);
-    inherit(&mut command, &descriptors);
+    // For bubblewrap itself: it gives the worker the environment above.
+    command.envs(std::env::vars_os()).args(arguments.0);
     Ok(Launch {
         command,
         source,
+        steps: vec![lead_session(), inherit(&descriptors)],
         _descriptors: descriptors,
     })
 }
 
-/// Gives `command` a session and a process group of its own, which no process of the worker
-/// can leave: without a terminal to type into, and ended whole by one signal. Bubblewrap's
+/// Gives a worker a session and a process group of its own, which no process of it can
+/// leave: without a terminal to type into, and ended whole by one signal. Bubblewrap's
 /// `--new-session` would take its inner processes out of that group. The first step of a
 /// launch, since the filter refuses it afterwards.
-fn lead_session(command: &mut Command) {
-    // SAFETY: a single system call between fork and exec.
-    unsafe {
-        command.pre_exec(|| {
-            rustix::process::setsid()?;
-            Ok(())
-        });
-    }
+fn lead_session() -> Step {
+    Box::new(|| {
+        rustix::process::setsid()?;
+        Ok(())
+    })
 }
 
-/// Leaves `descriptors` open in the program `command` starts. Its launch keeps them open.
-fn inherit(command: &mut Command, descriptors: &[OwnedFd]) {
+/// Leaves `descriptors` open in the program started. Its launch keeps them open.
+fn inherit(descriptors: &[OwnedFd]) -> Step {
     let inherited: Vec<RawFd> = descriptors.iter().map(AsRawFd::as_raw_fd).collect();
-    // SAFETY: only fcntl between fork and exec, on descriptors the launch keeps open.
-    unsafe {
-        command.pre_exec(move || {
-            for &descriptor in &inherited {
-                rustix::io::fcntl_setfd(
-                    BorrowedFd::borrow_raw(descriptor),
-                    rustix::io::FdFlags::empty(),
-                )?;
-            }
-            Ok(())
-        });
-    }
+    Box::new(move || {
+        for &descriptor in &inherited {
+            // SAFETY: the launch keeps the descriptor open.
+            let descriptor = unsafe { BorrowedFd::borrow_raw(descriptor) };
+            rustix::io::fcntl_setfd(descriptor, rustix::io::FdFlags::empty())?;
+        }
+        Ok(())
+    })
 }
 
 /// As close to the sandbox above as Landlock allows: the same files and environment.
@@ -205,8 +233,8 @@ fn without_bubblewrap(
     source: Option<Source>,
 ) -> io::Result<Launch> {
     let mut command = Command::new(executable);
-    lead_session(&mut command);
-    command.env_clear().env("MALLOC_ARENA_MAX", "2");
+    let mut steps = vec![lead_session()];
+    command.env("MALLOC_ARENA_MAX", "2");
     if let Some(home) = dirs::home_dir() {
         command.env("HOME", home);
     }
@@ -279,7 +307,7 @@ fn without_bubblewrap(
             }
             let name = number_name(&file);
             descriptors.push(file.into());
-            inherit(&mut command, &descriptors);
+            steps.push(inherit(&descriptors));
             Ok(name)
         })
         .transpose()?;
@@ -295,10 +323,11 @@ fn without_bubblewrap(
         descriptors.push(descriptor);
         raw
     });
-    landlock::confine(&mut command, raw_ruleset, filter);
+    steps.push(landlock::confine(raw_ruleset, filter));
     Ok(Launch {
         command,
         source: path,
+        steps,
         _descriptors: descriptors,
     })
 }
@@ -504,13 +533,7 @@ fn available() -> bool {
                 path: Some(&program),
                 file: File::open(&program)?,
             };
-            let mut launch = bubblewrap(&program, Profile::Codec, Some(source))?;
-            launch
-                .command
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .output()
+            bubblewrap(&program, Profile::Codec, Some(source))?.output()
         })();
         let refusal = match tried {
             Ok(output) if output.status.success() => return true,

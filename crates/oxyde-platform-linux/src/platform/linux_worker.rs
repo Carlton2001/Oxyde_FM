@@ -1,15 +1,16 @@
 //! Self-workers for native decoders, as Nautilus runs its thumbnailers apart: a
 //! hostile file only reaches a confined process, bounded in private memory and in time.
 use super::linux_sandbox::{self, Launch, Profile, Source};
+use super::linux_spawn::{Command, Started};
 use rustix::process::{
-    kill_process_group, waitid, Pid, Signal, WaitId, WaitIdOptions, WaitIdStatus,
+    kill_process_group, waitid, waitpid, Pid, Signal, WaitId, WaitIdOptions, WaitIdStatus,
+    WaitOptions,
 };
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{ChildStdin, ChildStdout};
 use std::time::{Duration, Instant};
 
 /// The Windows parent sends it once the job is attached; the worker waits for it.
@@ -17,7 +18,7 @@ const START_GATE: u8 = 0xA7;
 const CHECKPOINT_INTERVAL: Duration = Duration::from_millis(50);
 
 pub(super) struct Worker {
-    child: Child,
+    pid: Pid,
     input: ChildStdin,
     output: ChildStdout,
 }
@@ -93,36 +94,9 @@ impl Worker {
         memory_bytes: u64,
         arguments: impl FnOnce(&mut Command, Option<&OsStr>),
     ) -> io::Result<Self> {
-        let command = &mut launch.command;
-        arguments(command, launch.source.as_deref());
-        command
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        // SAFETY: a single raw system call between fork and exec.
-        unsafe {
-            command.pre_exec(move || {
-                use rustix::process::{setrlimit, Resource, Rlimit};
-                let limit = Some(memory_bytes);
-                Ok(setrlimit(
-                    Resource::Data,
-                    Rlimit {
-                        current: limit,
-                        maximum: limit,
-                    },
-                )?)
-            });
-        }
-        let mut child = command.spawn()?;
-        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
-            end(&mut child);
-            return Err(io::Error::other("Preview worker pipes are missing"));
-        };
-        let mut worker = Self {
-            child,
-            input,
-            output,
-        };
+        arguments(&mut launch.command, launch.source.as_deref());
+        let Started { pid, input, output } = launch.start(memory_bytes)?;
+        let mut worker = Self { pid, input, output };
         worker.send(&[START_GATE])?;
         Ok(worker)
     }
@@ -209,7 +183,7 @@ impl Worker {
     /// so that its number, which is also its group's, stays its own until then.
     fn ended(&self) -> io::Result<Option<WaitIdStatus>> {
         let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
-        Ok(waitid(WaitId::Pid(Pid::from_child(&self.child)), options)?)
+        Ok(waitid(WaitId::Pid(self.pid), options)?)
     }
 
     /// Whether the worker succeeded, once it has ended by itself before `limit`.
@@ -268,17 +242,13 @@ fn poll_one(
     }
 }
 
-impl Drop for Worker {
-    fn drop(&mut self) {
-        end(&mut self.child);
-    }
-}
-
 /// Ends a worker not reaped yet with all it started, by the group the sandbox gives it.
 /// Bubblewrap is several processes, and killing the first alone leaves the others.
-fn end(child: &mut Child) {
-    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
-    let _ = child.wait();
+impl Drop for Worker {
+    fn drop(&mut self) {
+        let _ = kill_process_group(self.pid, Signal::KILL);
+        while let Err(rustix::io::Errno::INTR) = waitpid(Some(self.pid), WaitOptions::empty()) {}
+    }
 }
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {

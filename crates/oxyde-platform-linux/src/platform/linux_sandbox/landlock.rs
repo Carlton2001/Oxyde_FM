@@ -3,13 +3,12 @@
 //! parent prepares everything, since only system calls may run between fork and exec.
 //! Weaker than namespaces: `/proc` is simply out of reach, and a worker allowed local sockets
 //! can reach any socket by its path.
+use super::Step;
 use std::ffi::c_long;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::Command;
 
 const EXECUTE: u64 = 1 << 0;
 const WRITE_FILE: u64 = 1 << 1;
@@ -165,15 +164,11 @@ impl Ruleset {
     }
 }
 
-/// Makes `command` confine itself before it starts. The descriptor must outlive the spawn.
-pub(super) fn confine(
-    command: &mut Command,
-    ruleset: Option<RawFd>,
-    filter: Option<&'static [u8]>,
-) {
-    // SAFETY: only system calls between fork and exec, on data that outlives them.
-    unsafe {
-        command.pre_exec(move || {
+/// Makes a worker confine itself before it starts. The launch keeps the descriptor open.
+pub(super) fn confine(ruleset: Option<RawFd>, filter: Option<&'static [u8]>) -> Step {
+    Box::new(move || {
+        // SAFETY: only system calls, on data that outlives them.
+        unsafe {
             if libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -198,7 +193,7 @@ pub(super) fn confine(
                     return Err(io::Error::last_os_error());
                 }
             }
-            Ok(())
-        });
-    }
+        }
+        Ok(())
+    })
 }

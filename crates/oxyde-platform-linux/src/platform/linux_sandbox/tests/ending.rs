@@ -206,3 +206,32 @@ os.read(0, 1)";
         assert_ended(way, &marker);
     }
 }
+
+/// Started as Oxyde starts it, a worker has its limits from its first instruction.
+#[test]
+fn a_worker_is_limited_as_soon_as_it_runs() {
+    if !python() {
+        return;
+    }
+    let filtered = seccomp::filter().is_some();
+    for (way, confine) in ways() {
+        let program = "
+import resource
+try: status = dict(line.split(':', 1) for line in open('/proc/self/status'))
+except PermissionError: status = {}
+print(resource.getrlimit(resource.RLIMIT_DATA), status.get('NoNewPrivs', '1').strip(),
+      status.get('Seccomp', '2').strip())
+try: bytearray(2 << 30); print('allocated')
+except MemoryError: print('refused')";
+        let mut worker = worker(confine, program, &marker());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let text = String::from_utf8(worker.read_to_end(4096, deadline).unwrap()).unwrap();
+        let limit = 1u64 << 30;
+        let seccomp = if filtered { "2" } else { "0" };
+        assert_eq!(
+            text,
+            format!("({limit}, {limit}) 1 {seccomp}\nrefused\n"),
+            "{way}"
+        );
+    }
+}

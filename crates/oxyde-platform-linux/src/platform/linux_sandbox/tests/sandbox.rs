@@ -15,7 +15,7 @@ fn run(profile: Profile, source: Option<&Path>, script: &str) -> std::process::O
     if let Some(source) = &launch.source {
         launch.command.arg(source);
     }
-    launch.command.stdin(Stdio::null()).output().unwrap()
+    launch.output().unwrap()
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn run_without_bubblewrap(
     if let Some(source) = &launch.source {
         launch.command.arg(source);
     }
-    launch.command.stdin(Stdio::null()).output().unwrap()
+    launch.output().unwrap()
 }
 
 #[test]
@@ -167,13 +167,8 @@ fn the_probe_runs_a_program_in_the_sandbox_workers_receive() {
     let program = true_program().unwrap();
     let launch = bubblewrap(&program, Profile::Codec, Some(opened(&program)));
     // Where bubblewrap runs at all, the probe and a worker's launch agree.
-    if let Ok(mut launch) = launch {
-        let worked = launch
-            .command
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|status| status.success());
+    if let Ok(launch) = launch {
+        let worked = launch.output().is_ok_and(|output| output.status.success());
         assert_eq!(available(), worked);
     }
 }
@@ -246,8 +241,9 @@ fn a_worker_opens_a_document_without_a_name() {
         let source = launch.source.clone().unwrap();
         // Each opening reads it from its start.
         let script = "cat \"$1\" \"$1\"; test -e /oxyde && echo bound; echo done";
-        let command = launch.command.args(["-c", script, "sandbox"]).arg(source);
-        let output = command.stdin(Stdio::null()).output().unwrap();
+        let arguments = ["-c", script, "sandbox"];
+        launch.command.args(arguments).arg(source);
+        let output = launch.output().unwrap();
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             "copy copy done\n",
