@@ -9,6 +9,8 @@ use windows::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::UI::Shell::DROPFILES;
 
+pub(super) mod picture;
+
 fn registered_format(name: &std::ffi::CStr) -> Result<u32, CommandError> {
     use windows::core::PCSTR;
     use windows::Win32::System::DataExchange::RegisterClipboardFormatA;
@@ -26,7 +28,19 @@ fn malformed(format: &str, detail: &str) -> CommandError {
     CommandError::SystemError(format!("Invalid {format} clipboard data: {detail}"))
 }
 
-struct ClipboardReadSession;
+/// The clipboard open for reading. One thread at a time: without a window, Windows lets
+/// a second one open it too, whose end would close it under the first.
+struct ClipboardReadSession {
+    _turn: std::sync::MutexGuard<'static, ()>,
+}
+impl ClipboardReadSession {
+    fn open() -> windows::core::Result<Self> {
+        static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        unsafe { OpenClipboard(None) }?;
+        Ok(Self { _turn: turn })
+    }
+}
 impl Drop for ClipboardReadSession {
     fn drop(&mut self) {
         unsafe {
@@ -155,10 +169,9 @@ pub(super) fn has_file_format() -> bool {
 }
 
 pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
-    if unsafe { OpenClipboard(None) }.is_err() {
+    let Ok(session) = ClipboardReadSession::open() else {
         return Ok((Vec::new(), false));
-    }
-    let session = ClipboardReadSession;
+    };
     let portable_format = registered_format(super::windows_clipboard_write::PORTABLE_FILES)?;
     let mut portable = false;
     let files = match unsafe { GetClipboardData(CF_HDROP.0 as u32) } {

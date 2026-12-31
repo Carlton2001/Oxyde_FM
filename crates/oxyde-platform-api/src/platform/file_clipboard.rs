@@ -1,5 +1,13 @@
 //! File clipboard domain: copy or cut a selection of files, then paste it elsewhere.
 
+/// An image as an application offers it.
+pub enum ClipboardPicture {
+    /// A PNG file.
+    Png(Vec<u8>),
+    /// A device-independent bitmap: a BMP file without its file header.
+    Bitmap(Vec<u8>),
+}
+
 /// Calls may block on the system clipboard: run them on a background worker.
 pub trait FileClipboard: Send + Sync {
     /// Transfers selected file paths; `cut` asks the paste to move them. Returns whether
@@ -40,5 +48,16 @@ pub trait FileClipboard: Send + Sync {
     /// (virtual files, paths not written yet). Returns whether it did.
     fn paste_with_system(&self, _target: &str) -> Result<bool, String> {
         Ok(false)
+    }
+    /// Whether `image` has one to give, without opening or reading the clipboard. Never
+    /// where the interface's clipboard knows the offered types: it reads the image itself.
+    fn has_image_format(&self) -> bool {
+        false
+    }
+    /// The image the clipboard holds with neither files nor text beside it, of at most
+    /// `limit` bytes, unchecked. The error's kind is `TimedOut` for a clipboard another
+    /// application keeps open and `FileTooLarge` beyond the limit.
+    fn image(&self, _limit: usize) -> std::io::Result<Option<ClipboardPicture>> {
+        Ok(None)
     }
 }

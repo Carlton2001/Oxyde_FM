@@ -1,6 +1,7 @@
 //! Windows file clipboard: `CF_HDROP` with `Preferred DropEffect`, in `clipboard.rs`; the shell's Paste
-//! as a fallback, in `windows_system_paste.rs`.
-use super::FileClipboard;
+//! as a fallback, in `windows_system_paste.rs`; the image pasted as a file, in
+//! `clipboard/picture.rs`.
+use super::{ClipboardPicture, FileClipboard};
 
 pub struct WindowsFileClipboard;
 
@@ -21,5 +22,13 @@ impl FileClipboard for WindowsFileClipboard {
 
     fn paste_with_system(&self, target: &str) -> Result<bool, String> {
         super::windows_system_paste::paste_into(target)
+    }
+
+    fn has_image_format(&self) -> bool {
+        super::clipboard::picture::available()
+    }
+
+    fn image(&self, limit: usize) -> std::io::Result<Option<ClipboardPicture>> {
+        super::clipboard::picture::read(limit)
     }
 }

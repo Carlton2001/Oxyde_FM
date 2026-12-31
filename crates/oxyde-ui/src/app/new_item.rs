@@ -1,5 +1,5 @@
 //! New folder, New file and the documents of the New menu: created off the UI thread under the
-//! first free name, then named in place. A pasted image (Linux) is created the same way,
+//! first free name, then named in place. A pasted image is created the same way,
 //! keeps its name and is selected.
 use super::{OxydeApp, ToastKind};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Language, Message};
@@ -24,8 +24,7 @@ pub(crate) enum NewItem {
         template: std::sync::Arc<Path>,
         name: std::sync::Arc<str>,
     },
-    /// The image the clipboard held (Linux).
-    #[cfg(not(target_os = "windows"))]
+    /// The image the clipboard held.
     Image {
         bytes: std::sync::Arc<[u8]>,
         extension: &'static str,
@@ -57,7 +56,6 @@ impl NewItem {
 
     /// Oxyde's own names, numbered from the second on.
     fn name(&self, counter: usize, i18n: &I18n) -> String {
-        #[cfg(not(target_os = "windows"))]
         if let Self::Image { extension, .. } = self {
             let stem = without_isolates(i18n.text(Message::PastedImageName));
             return numbered(&stem, &format!(".{extension}"), counter, i18n);
@@ -133,7 +131,6 @@ impl NewItem {
                 }
                 .map(Created::file)
             }
-            #[cfg(not(target_os = "windows"))]
             Self::Image { bytes, .. } => {
                 if in_archive || crate::platform::platform().is_portable_path(folder) {
                     return Err(std::io::ErrorKind::Unsupported.into());

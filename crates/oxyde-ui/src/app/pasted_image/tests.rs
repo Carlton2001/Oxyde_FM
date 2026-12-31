@@ -1,6 +1,6 @@
 //! What Paste takes from the clipboard when it holds no file, and the file it writes.
-use super::super::headless_tests::with_app_until;
 use super::*;
+use crate::app::headless_tests::with_app_until;
 use crate::app::OxydeApp;
 use crate::i18n::{I18n, I18nContext, Language};
 use crate::platform::{

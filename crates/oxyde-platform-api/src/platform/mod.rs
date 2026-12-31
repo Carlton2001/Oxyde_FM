@@ -29,7 +29,7 @@ mod quick_access;
 mod remote;
 mod volumes;
 pub use clipboard_image::ClipboardImage;
-pub use file_clipboard::FileClipboard;
+pub use file_clipboard::{ClipboardPicture, FileClipboard};
 pub use link_target::{LinkTarget, NewLinkContent};
 pub use portable::{NewPortableFile, PortableContent, PortableSession};
 pub use programs::{

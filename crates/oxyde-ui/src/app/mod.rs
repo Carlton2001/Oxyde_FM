@@ -60,7 +60,6 @@ mod drag;
 mod new_item;
 pub(crate) mod new_link;
 mod new_menu;
-#[cfg(not(target_os = "windows"))]
 mod pasted_image;
 mod rename;
 pub(crate) mod volume_names;
@@ -552,7 +551,7 @@ pub struct OxydeApp {
     /// The whole Trash empties from its Properties, which may close and reopen meanwhile.
     trash_emptying: bool,
     pub(crate) clipboard_has_files: bool,
-    /// An image Paste can write as a file (Linux).
+    /// An image Paste can write as a file.
     pub(crate) clipboard_has_image: bool,
     /// The clipboard's types could not be told when last looked at (Linux).
     pub(crate) clipboard_unknown: bool,

@@ -1,6 +1,6 @@
 # Continuing as administrator
 
-In a folder the user's rights do not reach: New folder, New file, a [pasted image](clipboard.md#pasting-an-image-linux), Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves), those out of an archive included, and [deletions](#deletions), with their Undo, and [extractions](#extractions). Batch rename, transfers from a phone and changes of an archive do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
+In a folder the user's rights do not reach: New folder, New file, a [pasted image](clipboard.md#pasting-an-image), Rename and [links or shortcuts](links.md#creating), with their Undo and Redo, then [copies and moves](#copies-and-moves), those out of an archive included, and [deletions](#deletions), with their Undo, and [extractions](#extractions). Batch rename, transfers from a phone and changes of an archive do not ask: their actions stay [hidden there](../interface/file-views.md#read-only-locations), or are refused.
 
 ## Sequence
 

@@ -742,13 +742,12 @@ impl OxydeApp {
                     cx.background_executor()
                         .timer(std::time::Duration::from_millis(500))
                         .await;
-                    let clipboard_has_files = tokio::task::spawn_blocking(|| {
-                        crate::platform::platform()
-                            .file_clipboard()
-                            .has_file_format()
-                    })
-                    .await
-                    .unwrap_or(false);
+                    let offered = tokio::task::spawn_blocking(|| {
+                        let clipboard = crate::platform::platform().file_clipboard();
+                        (clipboard.has_file_format(), clipboard.has_image_format())
+                    });
+                    let (clipboard_has_files, clipboard_has_image) =
+                        offered.await.unwrap_or_default();
                     h.update(&mut cx, |this, cx| {
                         // Files another file manager copied, from the types its offer announced.
                         let clipboard_has_files = clipboard_has_files
@@ -759,6 +758,13 @@ impl OxydeApp {
                                 .any(|mime_type| cx.clipboard_offers(mime_type));
                         if this.clipboard_has_files != clipboard_has_files {
                             this.clipboard_has_files = clipboard_has_files;
+                            cx.notify();
+                        }
+                        // On Linux the types the clipboard announces tell it.
+                        if cfg!(target_os = "windows")
+                            && this.clipboard_has_image != clipboard_has_image
+                        {
+                            this.clipboard_has_image = clipboard_has_image;
                             cx.notify();
                         }
                     });

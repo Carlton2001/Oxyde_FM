@@ -1,6 +1,6 @@
 # File clipboard
 
-Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button), and on Linux [pasting a copied image](#pasting-an-image-linux) as a file. Copied text (paths, names) stays with GPUI.
+Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button), and [pasting a copied image](#pasting-an-image) as a file. Copied text (paths, names) stays with GPUI.
 
 ## Paste targets
 
@@ -20,6 +20,7 @@ Copy, cut and paste of a file selection (Ctrl+C, X, V and the Paste button), and
 | `has_file_format` | Whether files are offered, without reading |
 | `external_files_types` | Types under which other applications offer files |
 | `paste_with_system` | Hands to the system a paste Oxyde cannot do itself |
+| `has_image_format`, `image` | On Windows, whether an image can be pasted, without reading, then the image |
 
 ## Windows
 
@@ -43,14 +44,26 @@ Under Wayland only the focused application reads or fills the clipboard, through
 - Whether Paste has something to take comes from the announced types alone, kept by the patched GPUI and told when they change (`App::clipboard_types`, `App::on_clipboard_change`): Wayland's offer, known only while an Oxyde window has the keyboard, and on X11 the answer to one `TARGETS` request per change of owner (XFixes).
 - A menu dims Paste only when the clipboard is known to hold nothing for it: never while the types are unknown.
 
-## Pasting an image (Linux)
+## Pasting an image
 
-With no file on the clipboard, Paste writes the image it holds (a screenshot, a browser's Copy image) as a new file, as Nautilus and Dolphin. Explorer does not, so nothing changes on Windows. Code: `app/pasted_image.rs`, history in `oxyde-fs/src/systems/pasted_file.rs`.
+With no file on the clipboard, Paste writes the image it holds (a screenshot, a browser's Copy image) as a new file, as Nautilus and Dolphin (Explorer does not). Code: `app/pasted_image.rs`, history in `oxyde-fs/src/systems/pasted_file.rs`.
 
-- Files win: paths under any file format are pasted instead. Text or HTML beside the image changes nothing. Right after Oxyde's own Copy image, the picture is what gets pasted, even if files were held before. Paste as link ignores images.
-- The bytes are written as offered, never decoded (PNG, else JPEG, WebP, GIF, AVIF, TIFF, BMP), after a check of the signature. SVG is left out. PNG and WebP must also be whole.
-- Read off the UI thread through `App::clipboard_source` (patched GPUI): at most 256 MiB, given up after 10 s of silence or 60 s in all. An owner that does not answer is told, and no file is left.
+- Files win: paths under any file format are pasted instead. Right after Oxyde's own Copy image, the picture is what gets pasted, even if files were held before. Paste as link or as shortcut ignores images.
+- Read off the UI thread, at most 256 MiB. An owner that does not answer is told, and no file is left.
 - Named `Pasted image` in the interface's language, numbered from the second on, created exclusively, then selected. No renaming starts.
 - Undo removes the file while it is unchanged, and Redo writes it again. A protected folder [asks for an administrator](administrator.md). Archives, phones, the Trash, the Network view and search results take no image.
+
+On Linux (`pasted_image/offer.rs`):
+
+- Text or HTML beside the image changes nothing.
+- The bytes are written as offered, never decoded (PNG, else JPEG, WebP, GIF, AVIF, TIFF, BMP), after a check of the signature. SVG is left out. PNG and WebP must also be whole.
+- They come through `App::clipboard_source` (patched GPUI), given up after 10 s of silence or 60 s in all.
+
+On Windows (`pasted_image/system.rs`, `clipboard/picture.rs` in the platform crate):
+
+- Text beside the image wins, and nothing is pasted: spreadsheets and word processors join a picture of what was copied to its text. Browsers join HTML only.
+- The file is always a PNG: the one offered as `PNG` or `image/png` once checked whole, else the bitmap (`CF_DIB` or `CF_DIBV5`, the one its owner wrote), decoded then encoded. An alpha channel left at zero throughout is dropped.
+- Whether there is an image comes from the announced formats, looked at with those of files, without opening the clipboard: opening it would make the owner render what it only promised.
+- A clipboard another application keeps open is tried again for one second.
 
 Test on an NTFS volume too, not only Btrfs: some copy defects appear only with FUSE.
