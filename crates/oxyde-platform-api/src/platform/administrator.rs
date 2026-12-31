@@ -270,6 +270,9 @@ impl ProtectedRemoval {
     }
 }
 
+/// Told of a file as soon as it exists.
+pub type Begun = Box<dyn Fn(&Path) + Send + Sync>;
+
 /// How a batch of changes is followed and stopped, shared with the thread that makes them.
 #[derive(Default)]
 pub struct BatchControl {
@@ -279,7 +282,7 @@ pub struct BatchControl {
     pub bytes: AtomicU64,
     /// Told of each file as soon as it exists, where the system leaves an incomplete one behind
     /// when this program ends.
-    pub begun: Option<Box<dyn Fn(&Path) + Send + Sync>>,
+    pub begun: Option<Begun>,
 }
 
 impl BatchControl {

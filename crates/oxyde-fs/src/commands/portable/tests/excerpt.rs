@@ -81,7 +81,7 @@ fn film(samples: u32) -> Vec<u8> {
 fn a_small_file_is_copied_whole() {
     let file = sound(100_000);
     let (read, copied) = excerpt(Wanted::Cover, &file);
-    assert_eq!(read, [0..100_000]);
+    assert_eq!(read, std::slice::from_ref(&(0..100_000)));
     assert_eq!(copied, file);
     assert!(excerpt(Wanted::Frame, &[]).1.is_empty());
 }

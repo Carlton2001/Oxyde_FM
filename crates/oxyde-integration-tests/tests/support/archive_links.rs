@@ -53,7 +53,7 @@ fn tar_bytes(items: &[Item]) -> Vec<u8> {
             Hard(name, target) => (name, EntryType::Link, *target, ""),
             Pipe(name) => (name, EntryType::Fifo, "", ""),
         };
-        if *name != "" && kind == EntryType::Directory {
+        if !name.is_empty() && kind == EntryType::Directory {
             header.set_mode(0o755);
         }
         header.set_entry_type(kind);

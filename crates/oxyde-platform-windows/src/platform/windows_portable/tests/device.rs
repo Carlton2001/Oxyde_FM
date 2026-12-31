@@ -412,18 +412,18 @@ fn a_phone_still_answers_after_many_readings_given_up() {
     }
     files.retain(|file| !file.is_dir && file.size > 0);
     files.sort_by_key(|file| std::cmp::Reverse(file.size));
-    let digest =
-        |read: &mut dyn FnMut(&mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()>| {
-            let (started, mut hash, mut size) = (Instant::now(), blake3::Hasher::new(), 0);
-            read(&mut |bytes| {
-                hash.update(bytes);
-                size += bytes.len() as u64;
-                Ok(())
-            })
-            .unwrap();
-            let took = started.elapsed();
-            (hash.finalize(), size, took)
-        };
+    type Receive<'a> = dyn FnMut(&[u8]) -> io::Result<()> + 'a;
+    let digest = |read: &mut dyn FnMut(&mut Receive) -> io::Result<()>| {
+        let (started, mut hash, mut size) = (Instant::now(), blake3::Hasher::new(), 0);
+        read(&mut |bytes| {
+            hash.update(bytes);
+            size += bytes.len() as u64;
+            Ok(())
+        })
+        .unwrap();
+        let took = started.elapsed();
+        (hash.finalize(), size, took)
+    };
     let whole = PortableContent::Whole;
     for file in files
         .iter()

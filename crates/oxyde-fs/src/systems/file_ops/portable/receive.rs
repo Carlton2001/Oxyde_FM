@@ -368,7 +368,11 @@ pub(super) fn run(
         };
         let verified = run.stages.verified();
         let mut tried = false;
-        while is_move {
+        loop {
+            // A copy leaves its source.
+            if !is_move {
+                break;
+            }
             let kept = !tried || still_there(run, &file.destination, &hash);
             run.verified_again(verified);
             run.checkpoint().map_err(|error| error.to_string())?;

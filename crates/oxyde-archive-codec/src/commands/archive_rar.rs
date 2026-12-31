@@ -402,8 +402,8 @@ pub(super) fn decode<T: Exchange + Send + 'static>(
         super::archive_io_codec::notify(connection, Frame::new(Message::End { id }))
     };
     if sources.manifest_only {
-        for index in 0..entries.len() {
-            if targets[index].is_some() {
+        for (index, target) in targets.iter().enumerate() {
+            if target.is_some() {
                 budget.checkpoint(checkpoint)?;
                 send_target(index)?;
             }

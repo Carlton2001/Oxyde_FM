@@ -264,7 +264,7 @@ fn a_redo_never_removes_what_took_the_name_of_a_link_since() {
     // Undone all the same, and told.
     let undone = crate::commands::ops::undo_last_action_report(&transfer.history);
     let report = transfer.runtime.block_on(undone).unwrap();
-    assert_eq!(report.links_left, [music.clone()]);
+    assert_eq!(report.links_left, std::slice::from_ref(&music));
     assert_eq!(fs::read(music.join("song")).unwrap(), b"song");
     assert_eq!(names(&source), ["My Music", "b.txt"]);
     transfer.redo();

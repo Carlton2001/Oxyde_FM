@@ -68,7 +68,7 @@ pub(super) fn described(
 
 /// The first member of `members`, those of `archive`, whose name its directory gives again:
 /// the reader kept the last one in its place, and forgot the others.
-pub(super) fn repeated<'a>(archive: Archive, members: &'a [Entry]) -> io::Result<&'a Entry> {
+pub(super) fn repeated(archive: Archive, members: &[Entry]) -> io::Result<&Entry> {
     const HEADER: usize = 46;
     let mut next = archive.central_directory_start();
     let metadata = archive.metadata();
@@ -83,8 +83,8 @@ pub(super) fn repeated<'a>(archive: Archive, members: &'a [Entry]) -> io::Result
         directory.seek(SeekFrom::Start(next))?;
         directory.read_exact(&mut header)?;
         // The name, the extra field and the comment.
-        let lengths = header[28..34].chunks_exact(2);
-        let lengths = lengths.map(|it| u64::from(u16::from_le_bytes([it[0], it[1]])));
+        let lengths = header[28..34].as_chunks::<2>().0.iter();
+        let lengths = lengths.map(|it| u64::from(u16::from_le_bytes(*it)));
         next += HEADER as u64 + lengths.sum::<u64>();
     }
     Err(invalid())

@@ -134,8 +134,10 @@ pub fn reparse_text(data: &[u8]) -> Option<String> {
         let start = names + number(at)?;
         let bytes = data.get(start..start + number(at + 2)?)?;
         let units: Vec<u16> = bytes
-            .chunks_exact(2)
-            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|unit| u16::from_le_bytes(*unit))
             .collect();
         let text = String::from_utf16(&units).ok()?;
         target_text(text.as_bytes()).map(str::to_owned)

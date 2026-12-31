@@ -438,7 +438,8 @@ impl Stage<'_> {
                 BatchOutcome::Done(made) => {
                     match self.settle(side, ready, &made, noted, failed.is_err()) {
                         Ok(()) => {}
-                        Err((job, refused)) => {
+                        Err(refused) => {
+                            let (job, refused) = *refused;
                             if self.checkpoint().is_err() {
                                 failed = Err("Operation cancelled".to_string());
                             } else if let Some((job, _)) = asked.replace((job, refused)) {
@@ -506,7 +507,7 @@ impl Stage<'_> {
         made: &Path,
         noted: Option<staging_journal::Entry>,
         stopped: bool,
-    ) -> Result<(), (Job, Refused)> {
+    ) -> Result<(), Box<(Job, Refused)>> {
         let kept = self.keep(side, &ready, made, stopped);
         drop(noted);
         let Ready {
@@ -524,7 +525,7 @@ impl Stage<'_> {
             ..
         } = match kept {
             Ok(verified) => verified,
-            Err(refused) => return Err((job, refused)),
+            Err(refused) => return Err(Box::new((job, refused))),
         };
         let is_move = self.inputs.is_move;
         let output = CopiedFile {

@@ -507,7 +507,7 @@ enum Step {
 /// What a walk could not read.
 enum Unread {
     /// The content of this folder, already returned.
-    Listing(SelectedEntry),
+    Listing(Box<SelectedEntry>),
     Child(PathBuf, Arc<BoundDirectory>),
 }
 
@@ -538,7 +538,7 @@ impl SourceWalk {
     /// Reads again the item `unread` names.
     pub fn again(&mut self) {
         match self.unread.take() {
-            Some(Unread::Listing(folder)) => self.pending = Some(folder),
+            Some(Unread::Listing(folder)) => self.pending = Some(*folder),
             Some(Unread::Child(path, parent)) => {
                 match SelectedEntry::child(path.clone(), Arc::clone(&parent)) {
                     Ok(entry) => self.stack.push(Step::Entry(entry)),
@@ -568,7 +568,7 @@ impl SourceWalk {
             match self.listed(&entry, checkpoint) {
                 Ok(children) => self.stack.extend(children.into_iter().rev()),
                 Err(error) => {
-                    self.unread = self.names_unread.then_some(Unread::Listing(entry));
+                    self.unread = self.names_unread.then(|| Unread::Listing(Box::new(entry)));
                     return Err(error);
                 }
             }

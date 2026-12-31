@@ -1,4 +1,8 @@
 //! What an archive operation asks when one of its items fails, and what becomes of the others.
+
+// `assert!(cfg!(windows))` tells what only Windows may do.
+#![allow(clippy::assertions_on_constants)]
+
 use super::{native, operation};
 use oxyde_archive::utils::archive_mutation_test::{with_hook_for_tests, Stage};
 use oxyde_core::models::error::{FilesNotGiven, MemberLeft, MEMBER_DAMAGED};
@@ -43,7 +47,7 @@ impl Closed {
     #[cfg(unix)]
     fn new(path: &Path) -> Self {
         use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
         let path = path.to_path_buf();
         Self { path }
     }

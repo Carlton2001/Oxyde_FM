@@ -92,8 +92,10 @@ fn place(id: &str) -> Option<(u32, u32)> {
 /// The handles of an answer: how many, then each of them.
 fn handles(answer: &[u8]) -> Option<HashSet<u32>> {
     let mut numbers = answer
-        .chunks_exact(4)
-        .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|bytes| u32::from_le_bytes(*bytes));
     let count = numbers.next()? as usize;
     let handles: HashSet<u32> = numbers.take(count).collect();
     (handles.len() == count).then_some(handles)

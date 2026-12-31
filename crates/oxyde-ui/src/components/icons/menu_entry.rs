@@ -46,15 +46,16 @@ pub(crate) fn shell_entry_icon(icon: &MenuIcon, ink: Hsla) -> Option<Arc<RenderI
 /// Menu bitmaps have their colors multiplied by their opacity, which darkens the edges when
 /// drawn as they are. One that breaks this rule is left alone.
 fn straighten(pixels: &mut [u8]) {
-    let multiplied = |pixel: &[u8]| pixel[..3].iter().all(|channel| *channel <= pixel[3]);
-    if !pixels.chunks_exact(4).all(multiplied) {
+    let multiplied = |pixel: &[u8; 4]| pixel[..3].iter().all(|channel| *channel <= pixel[3]);
+    if !pixels.as_chunks::<4>().0.iter().all(multiplied) {
         return;
     }
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let alpha = u16::from(pixel[3]);
-        if alpha != 0 {
-            for channel in &mut pixel[..3] {
-                *channel = (u16::from(*channel) * 255 / alpha) as u8;
+        for channel in &mut pixel[..3] {
+            // A transparent pixel has no color to give back.
+            if let Some(color) = (u16::from(*channel) * 255).checked_div(alpha) {
+                *channel = color as u8;
             }
         }
     }
@@ -64,7 +65,12 @@ fn straighten(pixels: &mut [u8]) {
 /// pixels do not count: little is left of their color.
 fn is_glyph(pixels: &[u8]) -> bool {
     let (mut darkest, mut lightest) = (u8::MAX, u8::MIN);
-    for pixel in pixels.chunks_exact(4).filter(|pixel| pixel[3] >= 64) {
+    for pixel in pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|pixel| pixel[3] >= 64)
+    {
         let low = pixel[..3].iter().copied().min().unwrap_or(0);
         let high = pixel[..3].iter().copied().max().unwrap_or(0);
         if high - low > 8 {

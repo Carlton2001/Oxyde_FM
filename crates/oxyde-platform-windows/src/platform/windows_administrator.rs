@@ -306,7 +306,7 @@ impl Elevated {
                     }
                 }
             })
-            .map_err(|error| windows::core::Error::from(error))?;
+            .map_err(windows::core::Error::from)?;
         started.recv_timeout(patience).unwrap_or_else(|error| {
             Err(match error {
                 mpsc::RecvTimeoutError::Timeout => ERROR_TIMEOUT.into(),
@@ -504,17 +504,13 @@ fn flags(change: Change, numbered: bool) -> FILEOPERATION_FLAGS {
         | FOF_NOCONFIRMMKDIR
         | FOF_NO_CONNECTED_ELEMENTS;
     // Without confirmation a taken name is replaced, unless Windows numbers it.
-    let taken = if numbered {
-        FOF_RENAMEONCOLLISION.0 as u32
-    } else {
-        0
-    };
+    let taken = if numbered { FOF_RENAMEONCOLLISION.0 } else { 0 };
     let bin = if change == Change::Recycle {
-        FOF_ALLOWUNDO.0 as u32 | FOF_WANTNUKEWARNING.0 as u32 | FOFX_RECYCLEONDELETE.0 as u32
+        FOF_ALLOWUNDO.0 | FOF_WANTNUKEWARNING.0 | FOFX_RECYCLEONDELETE.0
     } else {
         0
     };
-    FILEOPERATION_FLAGS(flags.0 as u32 | taken | bin | FOFX_EARLYFAILURE.0 as u32)
+    FILEOPERATION_FLAGS(flags.0 | taken | bin | FOFX_EARLYFAILURE.0)
 }
 
 impl Session {

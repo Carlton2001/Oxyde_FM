@@ -590,13 +590,14 @@ impl OxydeApp {
     #[allow(clippy::type_complexity)]
     pub(super) fn ask_to_replay<T, E>(
         &mut self,
-        result: Result<Result<T, (CommandError, Option<AdministeredEntry>)>, E>,
+        result: Result<Result<T, (CommandError, Option<Box<AdministeredEntry>>)>, E>,
         replay: Replay,
         window: Option<WindowId>,
         cx: &mut Context<Self>,
     ) -> Option<Result<Result<T, CommandError>, E>> {
         match result {
             Ok(Err((_, Some(entry)))) if self.offers_administrator() => {
+                let entry = *entry;
                 self.ask_administrator(AdministeredWork::Replay { entry, replay }, window, cx);
                 None
             }
@@ -618,12 +619,12 @@ pub(super) fn replayable(
     history: &oxyde_fs::models::HistoryManager,
     replay: Replay,
     error: CommandError,
-) -> (CommandError, Option<AdministeredEntry>) {
+) -> (CommandError, Option<Box<AdministeredEntry>>) {
     if !crate::errors::rights_refused(&error) {
         return (error, None);
     }
     match administered::replayable(history, replay) {
-        Ok(entry) => (error, entry),
+        Ok(entry) => (error, entry.map(Box::new)),
         Err(refused) => (refused, None),
     }
 }

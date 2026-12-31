@@ -959,7 +959,7 @@ impl Work<'_> {
             let given = if (self.reach)(ProtectedChange::AddFolder { folder: holder }) {
                 self.side.restore_folder(folder, source)
             } else {
-                Directories::prepare(&[folder.clone()], &[])
+                Directories::prepare(std::slice::from_ref(folder), &[])
                     .and_then(|mut directories| {
                         let directory = directories.directory(folder)?;
                         platform().restore_directory_attributes(directory, source)

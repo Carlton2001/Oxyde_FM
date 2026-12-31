@@ -1,6 +1,11 @@
 //! Phones, tablets and cameras plugged in USB, which have no drive letter: Windows reaches
 //! them through Windows Portable Devices (WPD), as Explorer does. Oxyde browses them at
 //! `mtp://<device>/<storage>/<folder>`, under the names they show.
+
+// Windows writes through the `*const u32` and `*const PROPVARIANT` of `GetCount` and `GetAt`,
+// as their metadata lacks the direction: `&count` would let the compiler keep the old value.
+#![allow(clippy::unnecessary_mut_passed)]
+
 mod bulk;
 mod contents;
 mod dates;

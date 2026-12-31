@@ -52,13 +52,13 @@ fn with_browsable<T>(path: &str, work: impl FnOnce(*mut ITEMIDLIST) -> T) -> Opt
             PCWSTR(wide.as_ptr()),
             None,
             &mut item,
-            SFGAO_FOLDER.0 as u32,
+            SFGAO_FOLDER.0,
             Some(&mut attributes),
         )
         .ok()?;
         TaskMemory::new(item)
     };
-    (attributes & SFGAO_FOLDER.0 as u32 != 0).then(|| work(item))
+    (attributes & SFGAO_FOLDER.0 != 0).then(|| work(item))
 }
 
 fn launch(item: *mut ITEMIDLIST) -> Result<(), String> {

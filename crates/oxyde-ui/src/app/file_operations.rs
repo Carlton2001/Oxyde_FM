@@ -763,12 +763,16 @@ async fn transfer_results(
     }
     let (operations, id) = (operations.clone(), op_id.to_owned());
     tokio::task::spawn_blocking(move || TransferResults {
-        created: tracked
-            .then(|| super::created_selection::created_paths(&operations, &id))
-            .unwrap_or_default(),
-        moved: follows
-            .then(|| super::created_selection::moved_items(&operations, &id))
-            .unwrap_or_default(),
+        created: if tracked {
+            super::created_selection::created_paths(&operations, &id)
+        } else {
+            Default::default()
+        },
+        moved: if follows {
+            super::created_selection::moved_items(&operations, &id)
+        } else {
+            Default::default()
+        },
     })
     .await
     .unwrap_or_default()

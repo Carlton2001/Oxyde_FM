@@ -335,7 +335,7 @@ pub fn render_top_bar(
                     && (action != 1 || can_undo)
                     && (!matches!(action, 1 | 2) || !view.history_operation_in_progress)
                     && (!(7..=10).contains(&action) || (!view.trash_busy && (action < 9 || !active_tab.files.is_empty())));
-                let labelled = trash_worded && matches!(action, 8 | 9 | 10);
+                let labelled = trash_worded && matches!(action, 8..=10);
                 let mut button = bar_button::cell(id, crate::style::NAV_BAR_HEIGHT)
                     .when(action == 1, |d| d.fixed_tooltip(Tooltip::with_shortcut_and_meta(
                         _cx.i18n().text(label), Command::Undo.label(_cx.i18n()), tip.clone())))

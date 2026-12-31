@@ -54,9 +54,11 @@ pub(super) fn own_over() -> Option<FileDropEffect> {
     OWN.with_borrow(|own| own.as_ref().and_then(|own| own.over))
 }
 
+type Writing = Box<dyn FnOnce(Rc<PromisedOutcome>)>;
+
 /// The writing a session still owes to its data object.
 pub(super) struct Promise {
-    write: Cell<Option<Box<dyn FnOnce(Rc<PromisedOutcome>)>>>,
+    write: Cell<Option<Writing>>,
     formats: Formats,
 }
 

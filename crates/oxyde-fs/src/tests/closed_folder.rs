@@ -375,7 +375,7 @@ impl Administrator for Side {
         if source.metadata.permissions().mode() & 1 == 1 {
             return Ok(());
         }
-        let closed = fs::Permissions::from_mode(0);
+        let closed = fs::Permissions::from_mode(0o000);
         self.change(path, || fs::set_permissions(path, closed))
     }
     /// Whatever its permissions, as its owner.

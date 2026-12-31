@@ -435,7 +435,7 @@ fn the_videos_of_an_iphone_passed_over_do_not_delay_the_next_one() {
         visible: true,
         ..Default::default()
     };
-    for round in videos.chunks_exact(11).take(4) {
+    for round in videos.as_chunks::<11>().0.iter().take(4) {
         let (passed, shown) = round.split_at(10);
         let mut left = Vec::new();
         for video in passed {

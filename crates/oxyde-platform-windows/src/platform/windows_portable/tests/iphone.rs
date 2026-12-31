@@ -376,8 +376,8 @@ fn an_iphone_serves_the_interface_during_a_transfer() {
     // The copy of a video, by an operation.
     let large = months.by_ref().find_map(|(path, folder)| {
         let items = session.list(&folder, &never).unwrap().into_iter();
-        let large = items.filter(|item| (100 << 20..700 << 20).contains(&item.size));
-        Some(portable_path::child(&path, &large.last()?.name))
+        let mut large = items.filter(|item| (100 << 20..700 << 20).contains(&item.size));
+        Some(portable_path::child(&path, &large.next_back()?.name))
     });
     let large = large.expect("no video of 100 to 700 MiB");
     let others: Vec<String> = months.map(|(path, _)| path).take(4).collect();
