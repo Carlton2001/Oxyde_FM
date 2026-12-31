@@ -8,27 +8,40 @@ use crate::components::{client_decorations, dialog, scroll_area, tool_window};
 use crate::elements::button::ButtonVariant;
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use crate::style::TabularFigures;
-use crate::theme::ThemeContext;
+use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
 
+/// The bar over the rules or the names, as a pane's.
+fn bar(theme: OxydeTheme) -> Div {
+    div()
+        .flex_none()
+        .h(crate::style::NAV_BAR_HEIGHT)
+        .flex()
+        .items_center()
+        .bg(theme.surface)
+        .border_b(rems(0.0625))
+        .border_color(theme.border)
+}
+
 impl BatchRenameWindow {
     fn render_rules_panel(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let header = div()
-            .flex_none()
-            .px(rems(1.0))
-            .py(rems(0.625))
-            .flex()
-            .items_center()
-            .gap(rems(0.5));
+        let header = bar(*cx.theme());
         let header = if let Some(input) = self.naming.clone() {
             let (save, cancel) = (
                 cx.i18n().text(Message::BatchSaveRecipe),
                 cx.i18n().text(Message::Cancel),
             );
             header
-                // As tall as the buttons it replaces: the rules below stay in place.
-                .child(div().flex_1().min_w_0().h(rems(1.8)).child(input))
+                .px(rems(0.25))
+                .gap(rems(0.25))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .h(crate::components::input::BAR_FIELD_HEIGHT)
+                        .child(input),
+                )
                 .child(icon_button(
                     "batch-name-save",
                     "icons/check.svg",
@@ -52,13 +65,14 @@ impl BatchRenameWindow {
         } else {
             let recipes = cx.i18n().text(Message::BatchRuleset);
             let recipes = self.recipe_name.clone().map_or(recipes, Into::into);
-            let recipes = self.menu_button("batch-recipes", "icons/layers.svg", recipes, cx);
+            let recipes = self.bar_menu("batch-recipes", "icons/layers.svg", recipes, false, cx);
             header.child(recipes.flex_shrink(1.0))
         };
         let (title, add) = (
             cx.i18n().text(Message::BatchRules),
             cx.i18n().text(Message::BatchAddRule),
         );
+            .pt(rems(0.625))
         let title = tool_window::section(title, Some("icons/list-ordered.svg"), cx);
         let section = div()
             .flex_none()
@@ -105,15 +119,20 @@ impl BatchRenameWindow {
         );
         let add = cx.i18n().text(Message::BatchAddToList);
         let reading = self.adding.is_some();
-        let header = div()
-            .flex_none()
-            .px(rems(1.0))
-            .py(rems(0.625))
-            .flex()
-            .items_center()
-            .gap(rems(0.75))
+        // Lit while it hides rows.
+        let filtered = self.filter != Filter::All;
+        let banner = self.render_banner(cx);
+        let bannered = banner.is_some();
+        let header = bar(theme)
             .when(!self.paths.is_empty(), |header| {
-                header.child(self.menu_button("batch-filter", "icons/funnel.svg", filter, cx))
+                header.child(self.bar_menu(
+                    "batch-filter",
+                    "icons/funnel.svg",
+                    filter,
+                    filtered,
+                    cx,
+                ))
+                        .px(rems(0.5))
             })
             .when(reading, |header| {
                 header.child(
@@ -123,7 +142,7 @@ impl BatchRenameWindow {
                 )
             })
             .child(div().flex_1())
-            .child(self.menu_button("batch-add", "icons/plus.svg", add, cx));
+            .child(self.bar_menu("batch-add", "icons/plus.svg", add, false, cx));
         let panel = div()
             .id("batch-names")
             .relative()
@@ -153,7 +172,7 @@ impl BatchRenameWindow {
                 this.add(paths, Depth::Itself, cx);
             }))
             .child(header)
-            .children(self.render_banner(cx));
+            .children(banner);
         let panel = if self.paths.is_empty() {
             panel.child(
                 div()
@@ -179,7 +198,7 @@ impl BatchRenameWindow {
             )
         } else {
             panel
-                .child(self.render_header(cx))
+                .child(self.render_header(bannered, cx))
                 .child(self.render_list(cx))
                 .children(self.render_steps(cx))
         };

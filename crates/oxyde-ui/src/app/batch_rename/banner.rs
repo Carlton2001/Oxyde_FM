@@ -280,7 +280,7 @@ impl BatchRenameWindow {
             div()
                 .flex_none()
                 .mx(rems(1.0))
-                .mb(rems(0.75))
+                .my(rems(0.75))
                 .px(rems(0.75))
                 .py(rems(0.5))
                 .rounded(rems(0.5))

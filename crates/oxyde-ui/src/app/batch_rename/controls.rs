@@ -3,7 +3,7 @@
 use super::BatchRenameWindow;
 use crate::components::select_menu;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
-use crate::elements::{button, checkbox::checkbox, focus_ring};
+use crate::elements::{bar_button, button, checkbox::checkbox, focus_ring};
 use crate::theme::{OxydeTheme, ThemeContext};
 use gpui::prelude::*;
 use gpui::*;
@@ -103,6 +103,38 @@ impl BatchRenameWindow {
             .child(glyph(icon, theme.text))
             .child(div().min_w_0().truncate().child(label.into()))
             .child(button::menu_chevron(false, theme.text));
+        self.opens(control, &id, cx)
+    }
+
+    /// A cell of the bar opening a menu, as those of a pane's bars. Lit while its menu is
+    /// open, or while `active`.
+    pub(super) fn bar_menu(
+        &self,
+        id: impl Into<SharedString>,
+        icon: &'static str,
+        label: impl Into<SharedString>,
+        active: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let id = id.into();
+        let theme = *cx.theme();
+        let open = self.menu.as_ref().is_some_and(|menu| menu.id == id);
+        let active = active || open;
+        let color = bar_button::icon_color(true, active, theme);
+        let cell = bar_button::cell(id.clone(), crate::style::NAV_BAR_HEIGHT);
+        let cell = bar_button::fill(cell, true, active, theme);
+        let control = bar_button::labelled(cell, rems(0.375))
+            .relative()
+            .min_w_0()
+            // Only the keyboard's focus colors it.
+            .border(rems(0.0625))
+            .border_color(transparent_black())
+            .focus_visible(move |style| style.border_color(theme.accent))
+            .text_color(color)
+            .child(self.measured(&id))
+            .child(bar_button::icon(icon, color))
+            .child(div().min_w_0().truncate().child(label.into()))
+            .child(button::menu_chevron(open, color));
         self.opens(control, &id, cx)
     }
 

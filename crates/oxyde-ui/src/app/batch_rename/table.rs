@@ -18,6 +18,12 @@ struct DraggedRows(Vec<usize>);
 
 /// Room for the correction field in a row.
 pub(super) const ROW: Rems = rems(2.0);
+/// Beside the rows, as in a pane's list: a gap on the left, and one before the scrollbar's
+/// room on the right.
+const ROWS_LEFT: Rems = rems(0.5);
+const ROWS_RIGHT: Rems = rems(crate::style::DETAILS_HORIZONTAL_PADDING.0 - ROWS_LEFT.0);
+/// A row's outline, drawn for the keyboard and drops, always takes its room.
+const OUTLINE: Rems = rems(0.0625);
 const CHECK: Rems = rems(2.25);
 const FOLDER: Rems = rems(10.0);
 
@@ -59,7 +65,8 @@ impl BatchRenameWindow {
         (first && !mixed, mixed)
     }
 
-    pub(super) fn render_header(&self, cx: &mut Context<Self>) -> Div {
+    /// `apart` from the bar above, whose border no longer closes the header.
+    pub(super) fn render_header(&self, apart: bool, cx: &mut Context<Self>) -> Div {
         let theme = *cx.theme();
         let (checked, mixed) = self.checked_rows();
         let names = self.names.clone();
@@ -73,10 +80,14 @@ impl BatchRenameWindow {
         let folder = title(Message::BatchParent);
         div()
             .flex_none()
-            .h(crate::style::ROW_HEIGHT)
+            .h(crate::style::COLUMN_HEADER_HEIGHT)
+            // The rows' cells start inside their outline.
+            .pl(rems(ROWS_LEFT.0 + OUTLINE.0))
+            .pr(rems(ROWS_RIGHT.0 + OUTLINE.0))
             .flex()
             .items_center()
             .bg(theme.header)
+            .when(apart, |header| header.border_t(rems(0.0625)))
             .border_b(rems(0.0625))
             .border_color(theme.border)
             .text_size(rems(0.75))
@@ -118,7 +129,6 @@ impl BatchRenameWindow {
             .when(self.several_folders(), |header| {
                 header.child(div().w(FOLDER).flex_none().child(folder))
             })
-            .child(div().w(crate::components::scrollbar::TRACK_WIDTH))
     }
 
     pub(super) fn render_list(&self, cx: &mut Context<Self>) -> Div {
@@ -134,6 +144,8 @@ impl BatchRenameWindow {
                     .id("batch-list")
                     .flex_1()
                     .min_h_0()
+                    .pl(ROWS_LEFT)
+                    .pr(ROWS_RIGHT)
                     .flex()
                     .flex_col()
                     .track_focus(&self.table_focus)
@@ -258,17 +270,30 @@ impl BatchRenameWindow {
         Some(
             div()
                 .id(("batch-row", row))
+                .relative()
                 .h(ROW)
                 .w_full()
                 .flex()
                 .items_center()
-                .border(rems(0.0625))
+                .border(OUTLINE)
                 .border_color(if cursor {
                     theme.accent
                 } else {
                     transparent_black()
                 })
-                .when(selected, |line| line.bg(theme.selected))
+                // As in the main list, a thin gap above and below keeps the rows of a
+                // multiple selection apart. The outline's room makes that gap.
+                .when(selected, |line| {
+                    line.child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left(-OUTLINE)
+                            .right(-OUTLINE)
+                            .bg(theme.selected),
+                    )
+                })
                 .when(!selected, |line| {
                     line.hover(move |style| style.bg(theme.hover))
                 })
@@ -336,8 +361,7 @@ impl BatchRenameWindow {
                         .child(before)
                         .child(after),
                 )
-                .children(folder)
-                .child(div().w(crate::components::scrollbar::TRACK_WIDTH)),
+                .children(folder),
         )
     }
 
