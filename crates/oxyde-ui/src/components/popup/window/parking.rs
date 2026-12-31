@@ -64,13 +64,13 @@ pub(super) fn release_reowned(key: &Key, owner: raw_window_handle::RawWindowHand
     else {
         return;
     };
-    if handle
-        .read(cx)
-        .is_ok_and(|root| root.spec.raw_parent == owner)
+    if state
+        .shown
+        .get(&handle.window_id())
+        .is_some_and(|shown| shown.raw_parent == owner)
     {
         return;
     }
-    let state = cx.default_global::<Surfaces>();
     state.windows.remove(key);
     state.parked.remove(key);
     let _ = handle.update(cx, |_, window, cx| {

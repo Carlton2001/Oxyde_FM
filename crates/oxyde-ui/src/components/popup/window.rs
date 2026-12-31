@@ -35,13 +35,33 @@ struct Spec {
     close: Rc<dyn Fn(&mut App)>,
 }
 
+/// What the window a menu opens from asks about it while it is drawn: reading the menu's root
+/// would draw it again at each change of the root, which it changes in turn.
+struct Shown {
+    #[cfg(not(target_os = "windows"))]
+    anchor: PopupAnchor,
+    interactive: bool,
+    #[cfg(target_os = "windows")]
+    raw_parent: RawWindowHandle,
+}
+
+impl From<&Spec> for Shown {
+    fn from(spec: &Spec) -> Self {
+        Self {
+            #[cfg(not(target_os = "windows"))]
+            anchor: spec.anchor,
+            interactive: spec.interactive,
+            #[cfg(target_os = "windows")]
+            raw_parent: spec.raw_parent,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Surfaces {
     windows: HashMap<Key, WindowHandle<MenuWindow>>,
-    /// Where each window is anchored, and whether it is interactive. The window it opens from
-    /// asks while it is drawn: reading the root would draw it again at each change of the root,
-    /// which it changes in turn.
-    shown: HashMap<WindowId, (PopupAnchor, bool)>,
+    /// Of the windows open and parked.
+    shown: HashMap<WindowId, Shown>,
     /// Kept windows while closed, hidden until shown again.
     parked: HashMap<Key, WindowHandle<MenuWindow>>,
     owners: HashMap<WindowId, (AnyWindowHandle, RawWindowHandle)>,
@@ -288,7 +308,7 @@ pub(crate) fn has_interactive_menu(window: &Window, cx: &App) -> bool {
                 && state
                     .shown
                     .get(&handle.window_id())
-                    .is_some_and(|(_, interactive)| *interactive)
+                    .is_some_and(|shown| shown.interactive)
         })
     })
 }
@@ -547,8 +567,9 @@ fn show_inner<T: 'static>(
             spec.anchor.parent.is_some() && !spec.anchor.beside && anchor.beside
         };
         let shown = &cx.default_global::<Surfaces>().shown;
-        if shown.get(&handle.window_id()).is_some_and(|(anchor, _)| {
-            !keeps(anchor) && !super::wayland::same_placement(anchor, &spec.anchor, spec.rem * 2.0)
+        if shown.get(&handle.window_id()).is_some_and(|shown| {
+            !keeps(&shown.anchor)
+                && !super::wayland::same_placement(&shown.anchor, &spec.anchor, spec.rem * 2.0)
         }) {
             cx.default_global::<Surfaces>().windows.remove(&key);
             let _ = handle.update(cx, |_, window, cx| {
@@ -583,7 +604,7 @@ fn show_inner<T: 'static>(
                 root.spec.restore = restore;
                 cx.default_global::<Surfaces>().shown.insert(
                     Window::window_handle(window).window_id(),
-                    (root.spec.anchor, root.spec.interactive),
+                    Shown::from(&root.spec),
                 );
                 #[cfg(not(target_os = "windows"))]
                 cx.default_global::<Surfaces>().dismissals.insert(
@@ -825,9 +846,7 @@ fn show_inner<T: 'static>(
                 state
                     .owners
                     .insert(handle.window_id(), (spec.parent, spec.raw_owner));
-                state
-                    .shown
-                    .insert(handle.window_id(), (spec.anchor, spec.interactive));
+                state.shown.insert(handle.window_id(), Shown::from(&spec));
                 if prepare {
                     parking::store(key, handle, cx);
                     return;
