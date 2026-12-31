@@ -506,7 +506,7 @@ impl Viewer {
                 }
             };
             let content = div()
-                .text_size(rems(1.0))
+                .text_size(frame::TEXT_SIZE)
                 .line_height(frame::LINE_HEIGHT)
                 .text_color(theme.text)
                 .child(content)
@@ -588,18 +588,19 @@ fn stale_hover_check(
     .into_any_element()
 }
 
-/// MDen's heading scale: semibold, H6 in italics.
+/// MDen's heading scale, over the body text: semibold, H6 in italics.
 fn heading(frame: Stateful<Div>, level: u8) -> Stateful<Div> {
-    let size = match level {
-        1 => 2.125,
-        2 => 1.6875,
-        3 => 1.375,
-        4 => 1.1875,
-        5 => 1.0625,
-        _ => 1.0,
-    };
+    let size = frame::BODY
+        * match level {
+            1 => 2.125,
+            2 => 1.6875,
+            3 => 1.375,
+            4 => 1.1875,
+            5 => 1.0625,
+            _ => 1.0,
+        };
     frame
-        .pt(rems(0.5))
+        .pt(rems(0.375))
         .text_size(rems(size))
         .line_height(rems(size * 1.25))
         .font_weight(FontWeight::SEMIBOLD)

@@ -17,6 +17,8 @@ use std::sync::Arc;
 
 const CORNER: Rems = rems(0.375);
 const RULE: Rems = rems(0.0625);
+/// Blocks of code, a step under the body text.
+const CODE_SIZE: Rems = rems(0.75);
 
 /// Text selection on a block's laid-out text.
 pub(super) fn selectable(
@@ -74,8 +76,8 @@ pub(super) fn code(
         .px(rems(1.0))
         .pt(rems(0.5))
         .pb(rems(0.75))
-        .text_size(rems(0.875))
-        .line_height(rems(1.375))
+        .text_size(CODE_SIZE)
+        .line_height(rems(1.125))
         .child(
             div()
                 .id(("viewer-markdown-code-header", index))
@@ -83,7 +85,7 @@ pub(super) fn code(
                 .items_center()
                 .justify_between()
                 .mb(rems(0.25))
-                .text_size(rems(0.75))
+                .text_size(rems(0.6875))
                 .text_color(theme.text_muted)
                 .child(language.map_or_else(
                     || cx.i18n().text(Message::MarkdownPlainText),
@@ -163,7 +165,7 @@ pub(super) fn table_row(
             .flex_1()
             .min_w_0()
             .px(rems(0.75))
-            .py(rems(0.5))
+            .py(rems(0.375))
             .when(column > 0, |cell| {
                 cell.border_l(RULE).border_color(theme.border)
             })
@@ -260,7 +262,7 @@ pub(super) fn metadata(header: Stateful<Div>, contents: Option<&str>, theme: &Ox
                 div()
                     .px(rems(1.0))
                     .pb(rems(1.0))
-                    .text_size(rems(0.875))
+                    .text_size(CODE_SIZE)
                     .text_color(theme.text_muted)
                     .font_family(MONOSPACE)
                     .child(contents.to_owned()),
@@ -311,7 +313,7 @@ pub(super) fn alert_title(alert: BlockQuoteKind, theme: &OxydeTheme, cx: &App) -
         .flex()
         .items_center()
         .gap(rems(0.5))
-        .text_size(rems(0.875))
+        .text_size(rems(0.75))
         .font_weight(FontWeight::BOLD)
         .text_color(color)
         .child(

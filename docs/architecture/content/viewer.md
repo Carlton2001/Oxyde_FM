@@ -98,7 +98,7 @@ If a vulnerability affects this use, switch back:
 
 ## Markdown
 
-`md`, `markdown`, `mdown`, `mkd`, `mkdn` are parsed by `pulldown-cmark` and drawn natively, laid out as in MDen. Rendering is on by default; a Rendered | Code control and a syntax highlighting button persist in `AppConfig`.
+`md`, `markdown`, `mdown`, `mkd`, `mkdn` are parsed by `pulldown-cmark` and drawn natively, laid out as in MDen. Body text has the interface's size (0.8125 rem, `markdown/frame.rs`); headings, spacing and the column keep MDen's proportions to it. Rendering is on by default; a Rendered | Code control and a syntax highlighting button persist in `AppConfig`.
 
 | Feature | Support |
 | --- | --- |

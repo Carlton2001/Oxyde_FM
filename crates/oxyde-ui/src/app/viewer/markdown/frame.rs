@@ -6,8 +6,12 @@ use crate::theme::OxydeTheme;
 use gpui::{prelude::*, *};
 use pulldown_cmark::BlockQuoteKind;
 
-/// The reading column, centered, as MDen's.
-pub(super) const COLUMN_WIDTH: Rems = rems(60.0);
+/// Body text, in rem: the interface's own size. Headings, code, spacing and the column keep
+/// MDen's proportions to it.
+pub(super) const BODY: f32 = 0.8125;
+pub(super) const TEXT_SIZE: Rems = rems(BODY);
+/// The reading column, centered.
+pub(super) const COLUMN_WIDTH: Rems = rems(48.75);
 const COLUMN_PADDING: f32 = 1.5;
 /// Marker columns, in rem: a bullet or a box, a number.
 const BULLET_COLUMN: f32 = 1.5;
@@ -20,8 +24,7 @@ const QUOTE_EDGE: f32 = 0.75;
 /// Space left outside a quote's panel, above and below.
 const QUOTE_GAP: f32 = 0.25;
 const CORNER: f32 = 0.375;
-/// Body text, as MDen's.
-pub(super) const LINE_HEIGHT: Rems = rems(1.625);
+pub(super) const LINE_HEIGHT: Rems = rems(1.3125);
 
 fn quote_id(container: &Container) -> Option<u32> {
     match container {
@@ -134,7 +137,7 @@ pub(super) fn row(
             .top(rems(padding + top))
             .w(rems(width))
             .h(LINE_HEIGHT)
-            .text_size(rems(1.0))
+            .text_size(TEXT_SIZE)
             .line_height(LINE_HEIGHT)
             .text_color(theme.text)
             .flex()
@@ -166,5 +169,5 @@ pub(super) fn row(
 }
 
 /// Space above and below a block, tighter between list items.
-const PADDING: f32 = 0.375;
-const ITEM_PADDING: f32 = 0.1875;
+const PADDING: f32 = 0.3125;
+const ITEM_PADDING: f32 = 0.125;
