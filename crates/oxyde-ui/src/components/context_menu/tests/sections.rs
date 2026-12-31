@@ -286,7 +286,6 @@ fn a_protected_folder_keeps_only_what_an_administrator_can_be_asked_for() {
 }
 
 /// The Windows menu could only be refused for them.
-#[cfg(windows)]
 #[test]
 fn a_server_or_a_network_device_offers_neither_copy_nor_more_options() {
     let i18n = I18n::for_language(crate::i18n::Language::English);
@@ -299,10 +298,15 @@ fn a_server_or_a_network_device_offers_neither_copy_nor_more_options() {
         items.len()
     };
     let device = "::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}";
-    for place in [r"\\server", device, "__network_vincinity__"] {
+    let (server, folders) = if cfg!(windows) {
+        (r"\\server", [r"\\server\share", r"C:\folder"])
+    } else {
+        ("smb://server/", ["/server/share", "/folder"])
+    };
+    for place in [server, device, "__network_vincinity__"] {
         assert_eq!(left(place), 1, "{place}");
     }
-    for folder in [r"\\server\share", r"C:\folder"] {
+    for folder in folders {
         assert_eq!(left(folder), 3, "{folder}");
     }
 }
