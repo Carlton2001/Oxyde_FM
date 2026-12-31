@@ -109,3 +109,11 @@ Alt+F4 (`src/events.rs`, `closes_window`, marked `Oxyde:`): the handlers see the
 Windows always gets it and asks the window to close (`on_window_should_close`), as its close
 button does. A prompt that stops every key, so that none reaches what is behind, also stopped
 this one. Repeats of a held Alt+F4 are dropped: they would close the window behind.
+
+Opaque windows (`src/directx_renderer.rs`, `set_opaque`, called by
+`set_background_appearance` in `src/window.rs`, marked `Oxyde:`): the swap chain of a window
+whose background is `Opaque` ignores its alpha. Upstream declares every window premultiplied,
+so the desktop compositor blended the whole window over what lies behind it at each frame.
+Measured on an Intel UHD at 240 Hz, a 2200 x 1400 window scrolling a list: 78 to 170 ms of GPU
+time a second for `dwm.exe` before, 21 after, Oxyde's own time unchanged. Menus, tooltips and
+drag images stay premultiplied.

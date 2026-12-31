@@ -43,6 +43,9 @@ pub(crate) struct DirectXRenderer {
     globals: DirectXGlobalElements,
     pipelines: DirectXRenderPipelines,
     direct_composition: Option<DirectComposition>,
+    /// Oxyde: whether the compositor is told to ignore the window's alpha, see
+    /// [`set_opaque`](Self::set_opaque).
+    opaque: bool,
     font_info: &'static FontInfo,
 
     width: u32,
@@ -164,8 +167,9 @@ impl DirectXRenderer {
             .context("Creating DirectX devices")?;
         let atlas = Arc::new(DirectXAtlas::new(&devices.device, &devices.device_context));
 
-        let resources = DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition)
-            .context("Creating DirectX resources")?;
+        let resources =
+            DirectXResources::new(&devices, 1, 1, hwnd, disable_direct_composition, false)
+                .context("Creating DirectX resources")?;
         let globals = DirectXGlobalElements::new(&devices.device)
             .context("Creating DirectX global elements")?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
@@ -190,11 +194,34 @@ impl DirectXRenderer {
             globals,
             pipelines,
             direct_composition,
+            opaque: false,
             font_info: Self::get_font_info(),
             width: 1,
             height: 1,
             skip_draws: false,
         })
+    }
+
+    /// Oxyde: tells the compositor whether the window hides all that lies behind it. It then
+    /// copies the window instead of blending it, at each frame. The swap chain is made again,
+    /// empty until the next draw.
+    pub(crate) fn set_opaque(&mut self, opaque: bool) -> Result<()> {
+        if self.opaque == opaque {
+            return Ok(());
+        }
+        self.opaque = opaque;
+        // Without DirectComposition the alpha is always ignored.
+        let (Some(devices), Some(composition)) = (&self.devices, &self.direct_composition) else {
+            return Ok(());
+        };
+        let resources =
+            DirectXResources::new(devices, self.width, self.height, self.hwnd, false, opaque)
+                .context("Creating DirectX resources")?;
+        composition
+            .set_swap_chain(&resources.swap_chain)
+            .context("Setting swap chain for DirectComposition")?;
+        self.resources = Some(resources);
+        Ok(())
     }
 
     pub(crate) fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
@@ -313,6 +340,7 @@ impl DirectXRenderer {
             self.height,
             self.hwnd,
             disable_direct_composition,
+            self.opaque,
         )
         .context("Creating DirectX resources")?;
         let globals = DirectXGlobalElements::new(&devices.device)
@@ -910,6 +938,7 @@ impl DirectXResources {
         height: u32,
         hwnd: HWND,
         disable_direct_composition: bool,
+        opaque: bool,
     ) -> Result<Self> {
         let swap_chain = if disable_direct_composition {
             create_swap_chain(&devices.dxgi_factory, &devices.device, hwnd, width, height)?
@@ -919,6 +948,7 @@ impl DirectXResources {
                 &devices.device,
                 width,
                 height,
+                opaque,
             )?
         };
 
@@ -1348,6 +1378,7 @@ fn create_swap_chain_for_composition(
     device: &ID3D11Device,
     width: u32,
     height: u32,
+    opaque: bool,
 ) -> Result<IDXGISwapChain1> {
     let desc = DXGI_SWAP_CHAIN_DESC1 {
         Width: width,
@@ -1363,7 +1394,11 @@ fn create_swap_chain_for_composition(
         // Composition SwapChains only support the DXGI_SCALING_STRETCH Scaling.
         Scaling: DXGI_SCALING_STRETCH,
         SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-        AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+        AlphaMode: if opaque {
+            DXGI_ALPHA_MODE_IGNORE
+        } else {
+            DXGI_ALPHA_MODE_PREMULTIPLIED
+        },
         Flags: 0,
     };
     Ok(unsafe { dxgi_factory.CreateSwapChainForComposition(device, &desc, None)? })
