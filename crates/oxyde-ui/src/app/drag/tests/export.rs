@@ -187,3 +187,37 @@ fn members_dragged_with_real_files_are_told_apart() {
     let mixed = [members[0].clone(), String::from("/a/plain.txt")];
     assert!(Export::of(&mixed, named_as_member).unwrap().mixed());
 }
+
+/// A browser hovered waits for a second, and every window on the way may ask.
+#[cfg(not(target_os = "windows"))]
+#[test]
+fn only_a_few_small_files_are_written_for_an_application_hovered() {
+    use oxyde_core::models::file_entry::ArchiveMember;
+    use oxyde_platform_api::models::FileEntry;
+    let entry = |name: &str, size: u64| FileEntry {
+        path: format!("/a/packed.zip/{name}"),
+        size,
+        ..Default::default()
+    };
+    let limit = super::WRITTEN_ON_HOVER;
+    let mut folder = entry("folder", 0);
+    folder.is_dir = true;
+    let mut link = entry("link", 1);
+    link.archive_member = Some(Box::new(ArchiveMember::SymbolicLink(None)));
+    let mut listed = vec![entry("small", 1), entry("large", limit), folder, link];
+    listed.extend((0..=super::COUNT_ON_HOVER).map(|index| entry(&index.to_string(), 1)));
+    let quickly = |names: &[&str]| {
+        let members = names.iter().map(|name| format!("/a/packed.zip/{name}"));
+        super::quickly_written(&members.collect(), listed.iter())
+    };
+    assert!(quickly(&["small"]));
+    assert!(quickly(&["large"]));
+    assert!(!quickly(&["small", "large"]));
+    assert!(!quickly(&["folder"]));
+    assert!(!quickly(&["link"]));
+    assert!(!quickly(&["small", "unlisted"]));
+    let many: Vec<String> = (0..=super::COUNT_ON_HOVER).map(|i| i.to_string()).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert!(quickly(&many[1..]));
+    assert!(!quickly(&many));
+}

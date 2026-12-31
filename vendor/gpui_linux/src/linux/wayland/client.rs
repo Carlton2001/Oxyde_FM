@@ -89,6 +89,7 @@ use xkbcommon::xkb::{self, KEYMAP_COMPILE_NO_FLAGS, Keycode};
 
 use super::{
     display::{WaylandDisplay, refresh_interval_from_millihertz},
+    file_transfer::{self, FILE_TRANSFER_MIME_TYPE},
     promised::Promised,
     window::{ImeInput, WaylandWindowStatePtr},
 };
@@ -577,6 +578,8 @@ pub(crate) struct ExternalDrag {
     /// Oxyde: the receivers of files to be written, which this client's windows take as
     /// its typed drag.
     promise: Option<Promised>,
+    /// Oxyde: the files offered through the file transfer portal too.
+    transfer: Option<Vec<PathBuf>>,
     /// Oxyde: the drag is over one of this client's windows, then whether it was dropped
     /// there.
     over_own: bool,
@@ -866,6 +869,20 @@ impl WaylandClientStatePtr {
             return false;
         }
         source.offer(mime);
+        // Oxyde: for receivers whose sandbox does not show these files.
+        let transfer = match payload {
+            ExternalDragPayload::Files(paths)
+                if !paths.is_by_path_only()
+                    && paths.entries().len() <= file_transfer::MOST_FILES =>
+            {
+                let paths = paths.entries().iter();
+                Some(paths.map(|(path, _)| path.clone()).collect())
+            }
+            _ => None,
+        };
+        if transfer.is_some() || promise.as_ref().is_some_and(Promised::transfers) {
+            source.offer(FILE_TRANSFER_MIME_TYPE.to_string());
+        }
         if let Some(promise) = &promise {
             for kind in promise.types() {
                 source.offer(kind.to_string());
@@ -888,6 +905,7 @@ impl WaylandClientStatePtr {
             window,
             private_mime,
             promise,
+            transfer,
             over_own: false,
             dropped_on_own: false,
         });
@@ -3591,6 +3609,12 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
                 if let Some(promise) = external_drag.promise.clone() {
                     drop(state);
                     promise.request(&mime_type, fd);
+                    return;
+                }
+                if mime_type == FILE_TRANSFER_MIME_TYPE {
+                    if let Some(paths) = external_drag.transfer.clone() {
+                        file_transfer::send(paths, fd.into());
+                    }
                     return;
                 }
                 let bytes = external_drag.bytes.clone();

@@ -747,6 +747,8 @@ pub struct FilePromise {
     answer: Rc<dyn Fn(&str) -> Option<Vec<u8>>>,
     taken: Rc<dyn Fn() -> bool>,
     copy_only: bool,
+    by_path_only: bool,
+    on_hover: bool,
 }
 
 impl FilePromise {
@@ -758,6 +760,8 @@ impl FilePromise {
             answer: Rc::new(|_| None),
             taken: Rc::new(|| false),
             copy_only: false,
+            by_path_only: false,
+            on_hover: false,
         }
     }
 
@@ -797,7 +801,31 @@ impl FilePromise {
         self.copy_only
     }
 
-    /// Called by the platform once the files are dropped.
+    /// See [`FileDragPaths::by_path_only`].
+    pub fn by_path_only(mut self) -> Self {
+        self.by_path_only = true;
+        self
+    }
+
+    /// See [`Self::by_path_only`].
+    pub fn is_by_path_only(&self) -> bool {
+        self.by_path_only
+    }
+
+    /// These files take little time to write: they are as soon as an application hovered asks
+    /// for their list, as some ask only then and give up before the drop.
+    pub fn written_on_hover(mut self) -> Self {
+        self.on_hover = true;
+        self
+    }
+
+    /// See [`Self::written_on_hover`].
+    pub fn is_written_on_hover(&self) -> bool {
+        self.on_hover
+    }
+
+    /// Called by the platform once the files are dropped, or before
+    /// ([`Self::written_on_hover`]).
     pub fn write(&self, drop: PromisedDrop) {
         (self.write)(drop)
     }
@@ -830,9 +858,13 @@ impl Eq for FilePromise {}
 /// Oxyde: what the receiver of promised files still waits for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PromisedState {
-    /// The files.
+    /// The files, dropped on it.
     #[default]
     Waiting,
+    /// The files, that hover it: nothing was dropped, and the user asked for nothing yet.
+    Hovered,
+    /// Nothing: the drag ended without a drop on another application.
+    Cancelled,
     /// Nothing: it gave up.
     Abandoned,
     /// Nothing: it takes them another way.
@@ -882,17 +914,36 @@ impl Drop for PromisedDrop {
 /// Paths handed to the platform for a native file drag. Directory metadata is
 /// provided by the caller to avoid querying it when the platform drag starts.
 #[derive(Debug, Clone, Default, Eq, PartialEq)]
-pub struct FileDragPaths(SmallVec<[(PathBuf, bool); 2]>);
+pub struct FileDragPaths {
+    entries: SmallVec<[(PathBuf, bool); 2]>,
+    by_path_only: bool,
+}
 
 impl FileDragPaths {
     /// Creates a native file-drag payload from paths paired with whether each path is a directory.
     pub fn new(entries: impl IntoIterator<Item = (PathBuf, bool)>) -> Self {
-        Self(entries.into_iter().collect())
+        Self {
+            entries: entries.into_iter().collect(),
+            by_path_only: false,
+        }
     }
 
     /// The dragged paths, each paired with whether it is a directory.
     pub fn entries(&self) -> &[(PathBuf, bool)] {
-        &self.0
+        &self.entries
+    }
+
+    /// Oxyde: some of these paths are, or may be, symbolic links. Linux's file transfer portal
+    /// would hand receivers what they lead to, which a move would then take: it is not offered,
+    /// and a sandboxed receiver reads what its sandbox shows.
+    pub fn by_path_only(mut self) -> Self {
+        self.by_path_only = true;
+        self
+    }
+
+    /// Oxyde: see [`Self::by_path_only`].
+    pub fn is_by_path_only(&self) -> bool {
+        self.by_path_only
     }
 }
 

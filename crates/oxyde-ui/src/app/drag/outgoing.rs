@@ -49,6 +49,28 @@ fn members<'l>(
         .collect()
 }
 
+/// Whether `dragged` holds a link, or a path that `listed` does not tell from one: its
+/// `members` are written as files. The portal would hand receivers what a link leads to, which
+/// a move would then take. On the UI thread: nothing is read from the disk.
+#[cfg(not(target_os = "windows"))]
+fn may_hold_links<'l>(
+    dragged: &[String],
+    members: &HashSet<String>,
+    listed: impl Iterator<Item = &'l FileEntry>,
+) -> bool {
+    let mut unknown: HashSet<&str> = dragged
+        .iter()
+        .filter(|path| !members.contains(*path))
+        .map(String::as_str)
+        .collect();
+    for file in listed {
+        if !file.is_symlink {
+            unknown.remove(file.path.as_str());
+        }
+    }
+    !unknown.is_empty()
+}
+
 /// Everything or nothing: a partial drop would look complete. Archive members need
 /// materializing first and names that are not UTF-8 cannot be operated on yet.
 fn offered_paths(paths: &[String], member: impl Fn(&str) -> bool) -> Option<Vec<PathBuf>> {
@@ -74,19 +96,30 @@ pub(crate) fn resolver(
             return None;
         }
         #[cfg(not(target_os = "windows"))]
-        let members = {
+        let (members, by_path_only, on_hover) = {
             let pane = app.read(cx).state.find_pane(&data.source_pane_id);
             let listed = pane
                 .into_iter()
                 .flat_map(|pane| pane.tabs.iter())
                 .flat_map(|tab| tab.files.iter());
-            members(&data.paths, data.source_pane_id == "sidebar", listed)
+            let sidebar = data.source_pane_id == "sidebar";
+            let members = members(&data.paths, sidebar, listed.clone());
+            let links = may_hold_links(&data.paths, &members, listed.clone());
+            let on_hover = super::export::quickly_written(&members, listed);
+            (members, links, on_hover)
         };
         #[cfg(not(target_os = "windows"))]
         let member = |path: &str| members.contains(path);
         #[cfg(not(target_os = "windows"))]
         if let Some(export) = super::export::Export::of(&data.paths, member) {
-            return Some(promised(export, data.paths.to_vec(), &app, cx));
+            let mut promise = promised(export, data.paths.to_vec(), &app, cx);
+            if by_path_only {
+                promise = promise.by_path_only();
+            }
+            if on_hover {
+                promise = promise.written_on_hover();
+            }
+            return Some(ExternalDragPayload::Promised(promise));
         }
         // Elsewhere nothing is offered from here: Windows has its own session.
         #[cfg(target_os = "windows")]
@@ -98,7 +131,14 @@ pub(crate) fn resolver(
         let entries = offered_paths(&data.paths, member)?
             .into_iter()
             .map(|path| (path, false));
-        Some(ExternalDragPayload::Files(FileDragPaths::new(entries)))
+        let paths = FileDragPaths::new(entries);
+        #[cfg(not(target_os = "windows"))]
+        let paths = if by_path_only {
+            paths.by_path_only()
+        } else {
+            paths
+        };
+        Some(ExternalDragPayload::Files(paths))
     }
 }
 
@@ -110,7 +150,7 @@ fn promised(
     members: Vec<String>,
     app: &Entity<OxydeApp>,
     cx: &App,
-) -> ExternalDragPayload {
+) -> FilePromise {
     let (app, cx) = (app.downgrade(), cx.to_async());
     // Dolphin reads the list while hovered, before anything is written: it gives a folder.
     let (folders, mut asked) = futures::channel::mpsc::unbounded::<String>();
@@ -157,11 +197,11 @@ fn promised(
             .taken_when(move || extracted.load(Ordering::Acquire)),
         None => promise,
     };
-    ExternalDragPayload::Promised(if mixed {
+    if mixed {
         promise.copying_only()
     } else {
         promise
-    })
+    }
 }
 
 #[cfg(all(test, unix))]

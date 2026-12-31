@@ -52,6 +52,8 @@ Ctrl and Shift held together make the drop create [links or shortcuts](../files/
 GPUI keeps incoming events and targets.
 
 - On Wayland, leaving the window hands the gesture to the compositor (`app/drag/outgoing.rs`), offering `text/uri-list`; the receiver copies or moves.
+- The file transfer portal is offered too, as GTK does (`vendor/gpui_linux`, `wayland/file_transfer.rs`): a sandboxed application (Flatpak, Snap) then reads files its sandbox does not show. It is not offered when a dragged item is a link, or one that no listing tells from a link (sidebar): the portal gives what a link leads to, and a move would take that.
+- The portal takes about 20 ms per file for a sandboxed receiver, so more than 500 files are offered by path alone.
 - The ghost is the drag icon (`app/drag/icon.rs`, `drag_icon` patch), opened at the lift, so it never cuts at window edges.
 - Only the window holding a drag draws drop zones (`tab_drag_left_window`).
 - [Archive members](#archive-members) are offered too.
@@ -59,7 +61,7 @@ GPUI keeps incoming events and targets.
 
 ## Archive members
 
-Dropped on another application, the selected members become real files, copy only (`app/drag/export.rs`). Nothing is written before the drop: members are then copied out of the archive, as into a folder, to a private staging folder that the receiver reads.
+Dropped on another application, the selected members become real files, copy only (`app/drag/export.rs`). Members are copied out of the archive at the drop, as into a folder, to a private staging folder that the receiver reads. On Linux, small ones are [as soon as an application asks](#members-written-on-hover).
 
 The listing tells members from real files in a folder named like an archive, which are dragged as usual. Real files dragged with members (search results) may only be copied.
 
@@ -69,8 +71,16 @@ The listing tells members from real files in a folder named like an archive, whi
 
 Windows: `CF_HDROP` holds the staging paths from the start, and the files are written at the release (`windows_file_drag/promised.rs`), as 7-Zip does. Only copy is offered. The writing runs inside the drag loop: key presses are handed to GPUI (`vendor/gpui_windows`), and another drag out of Oxyde waits for its end, which is said once.
 
-Linux (Wayland): the compositor gets the drag at its start (`vendor/gpui_linux`, `wayland/promised.rs`), and `text/uri-list` is written once the drop is made. Copy and move are offered so that Ctrl still works inside Oxyde; a receiver that moves only takes the staging's files. A drag with real files offers copy alone, and Ctrl and Shift are then not seen in Oxyde's windows. Limits:
+Linux (Wayland): the compositor gets the drag at its start (`vendor/gpui_linux`, `wayland/promised.rs`), and `text/uri-list` and the portal's key are written once the drop is made.
 
-- A receiver that reads before the drop waits (GTK) or gives up: Qt after one second, and gets nothing.
+Copy and move are offered so that Ctrl still works inside Oxyde; a receiver that moves only takes the staging's files. A drag with real files offers copy alone, and Ctrl and Shift are then not seen in Oxyde's windows. Limits:
+
+- For members not written on hover, a receiver that reads before the drop waits (GTK) or gives up: Qt and Firefox after one second, and they get nothing.
 - Dolphin and the Plasma desktop write the files themselves, as for Ark (`org.kde.ark.DndExtract`, `linux_drag_extraction.rs`): the copy goes straight to the folder of the drop, with Undo. Since reading their types does not mean asking (the desktop reads all of them on hover), writing waits 300 ms after the drop, and a second more once they were read.
-- No FileTransfer portal: a sandboxed receiver without access to the cache folder cannot read the files.
+
+### Members written on hover
+
+Firefox asks for the list as the drag enters it, waits for a second and never asks again. Up to 100 files of 128 MiB in all, without folders or links (`quickly_written`), are therefore written as soon as an application hovered asks for them.
+
+- Nothing is shown nor asked meanwhile: a failure or a missing password waits for the drop, which starts again.
+- Not dropped on an application, or taken another way (Dolphin), they are removed at once.

@@ -171,6 +171,15 @@ compare both copies to the new upstream.
   members of archives) offers no move, and the keys held are then not told in the client's
   windows. Upstream offers existing paths only. Tested by `cargo test -p gpui_linux --lib promised`;
   upstream's tests in `linux/platform.rs` are built with `test-support` only.
+  Files quickly written (`FilePromise::written_on_hover`) are as soon as an application hovered
+  reads their list, which Firefox does then only: `PromisedState::Hovered` until the drop, then
+  `Cancelled` when they are dropped on no other application.
+- `gpui_linux/src/linux/wayland/file_transfer.rs`, with `client.rs`, `promised.rs` and
+  `by_path_only` (`FileDragPaths` and `FilePromise`, `gpui/src/interactive.rs`): dragged files are
+  offered as `application/vnd.portal.filetransfer` too, whose data is the key of a transfer
+  registered with `org.freedesktop.portal.FileTransfer`, for receivers whose sandbox does not
+  show their paths. Upstream offers `text/uri-list` alone. `ashpd`'s own wrapper is not used:
+  it misspells the `writable` option.
 - `WindowOptions::drag_icon` and `WindowParams::drag_icon` (`gpui/src/platform.rs`,
   `gpui/src/window.rs`) and their Wayland version (`gpui_linux/src/linux/wayland/{client,window}.rs`,
   `WaylandSurfaceState::DragIcon`): a window that waits, with no role and unseen, to be the

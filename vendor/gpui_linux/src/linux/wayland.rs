@@ -2,6 +2,8 @@ mod client;
 mod clipboard;
 mod cursor;
 mod display;
+// Oxyde
+mod file_transfer;
 mod popup;
 // Oxyde
 mod promised;

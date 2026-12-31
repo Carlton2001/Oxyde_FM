@@ -1,11 +1,16 @@
 //! Oxyde: the receivers of a drag of files that do not exist yet. Writing starts once the
 //! files are dropped and a receiver waits for their list: what it asked for waits until they
-//! are written. One that asks after the drop is kept waiting with lines of a URI list that
-//! hold nothing, as Qt gives up on a silent source. One that takes the files another way,
-//! through another offered type, gets nothing written. Having read such a type is no proof,
-//! as Plasma reads them all while hovering, and Dolphin reads them after the drop only: when
-//! such a way is offered, writing waits a moment for it.
-use super::clipboard::FILE_LIST_MIME_TYPE;
+//! are written. Files quickly written are as soon as an application hovered asks: Firefox asks
+//! then only, for a second. One that asks after the drop is kept waiting with lines of a URI
+//! list that hold nothing, as Qt gives up on a silent source. The key of a transfer through
+//! the portal has no such line: a receiver that gives up on it may still ask for the list. One
+//! that takes the files another way, through another offered type, gets nothing written. Having
+//! read such a type is no proof, as Plasma reads them all while hovering, and Dolphin reads
+//! them after the drop only: when such a way is offered, writing waits a moment for it.
+use super::{
+    clipboard::FILE_LIST_MIME_TYPE,
+    file_transfer::{self, FILE_TRANSFER_MIME_TYPE},
+};
 use calloop::{
     LoopHandle, PostAction,
     generic::Generic,
@@ -35,14 +40,23 @@ const ANOTHER_WAY: Duration = Duration::from_secs(1);
 #[derive(Clone)]
 pub(crate) struct Promised(Rc<RefCell<Receivers>>);
 
+/// A pipe waiting for the files.
+struct Waiting {
+    pipe: File,
+    /// Asked for the key of a transfer, not for the list.
+    transfer: bool,
+    /// A receiver that asked before the drop gives up on a silent source in its own time.
+    after_drop: bool,
+}
+
 struct Receivers {
     loop_handle: LoopHandle<'static, ()>,
     promise: FilePromise,
-    /// The pipes waiting for the list, and whether each asked after the drop. A receiver
-    /// that asked before gives up on a silent source in its own time.
-    waiting: Vec<(File, bool)>,
-    /// Known once the files are written; empty when there is nothing to give.
-    list: Option<Vec<u8>>,
+    waiting: Vec<Waiting>,
+    /// Known once written; empty when there is nothing to give.
+    files: Option<Vec<PathBuf>>,
+    /// Gives files to the portal, and the key of their transfer to a receiver.
+    transfer: fn(Vec<PathBuf>, File),
     state: Rc<Cell<PromisedState>>,
     dropped: bool,
     written: bool,
@@ -50,6 +64,8 @@ struct Receivers {
     read_another: bool,
     /// Writing waits for a receiver that may take the files another way.
     deferred: bool,
+    /// None was waiting at the last look, while the files are written.
+    unread: bool,
 }
 
 impl Receivers {
@@ -62,6 +78,19 @@ impl Receivers {
         self.waiting.clear();
         true
     }
+
+    /// Answers `receiver` with `files`, which were written.
+    fn give(&self, receiver: Waiting, files: &[PathBuf]) {
+        if receiver.transfer {
+            if !files.is_empty() {
+                (self.transfer)(files.to_vec(), receiver.pipe);
+            }
+            return;
+        }
+        let entries = files.iter().map(|path| (path.clone(), false));
+        let list = super::client::file_uri_list(&FileDragPaths::new(entries));
+        send(&self.loop_handle, receiver.pipe, list.into_bytes());
+    }
 }
 
 impl Promised {
@@ -70,12 +99,14 @@ impl Promised {
             loop_handle,
             promise,
             waiting: Vec::new(),
-            list: None,
+            files: None,
+            transfer: file_transfer::send,
             state: Rc::default(),
             dropped: false,
             written: false,
             read_another: false,
             deferred: false,
+            unread: false,
         })))
     }
 
@@ -84,7 +115,12 @@ impl Promised {
         self.0.borrow().promise.copies_only()
     }
 
-    /// The types offered besides the URI list.
+    /// Whether the files are offered through the file transfer portal too.
+    pub fn transfers(&self) -> bool {
+        !self.0.borrow().promise.is_by_path_only()
+    }
+
+    /// The types offered besides the URI list and the key of a transfer.
     pub fn types(&self) -> &'static [&'static str] {
         self.0.borrow().promise.types()
     }
@@ -101,7 +137,8 @@ impl Promised {
         }
         let pipe = File::from(fd);
         let mut receivers = self.0.borrow_mut();
-        if kind != FILE_LIST_MIME_TYPE {
+        let transfer = kind == FILE_TRANSFER_MIME_TYPE;
+        if !transfer && kind != FILE_LIST_MIME_TYPE {
             let promise = receivers.promise.clone();
             drop(receivers);
             if let Some(bytes) = promise.answer(kind) {
@@ -114,15 +151,23 @@ impl Promised {
         if receivers.taken() {
             return;
         }
-        if let Some(list) = receivers.list.clone() {
-            send(&receivers.loop_handle, pipe, list);
+        let after_drop = receivers.dropped;
+        let receiver = Waiting {
+            pipe,
+            transfer,
+            after_drop,
+        };
+        if let Some(files) = &receivers.files {
+            receivers.give(receiver, files);
             return;
         }
-        let after_drop = receivers.dropped;
-        receivers.waiting.push((pipe, after_drop));
+        receivers.waiting.push(receiver);
+        let on_hover = receivers.promise.is_written_on_hover();
         drop(receivers);
         if after_drop {
             self.write_soon();
+        } else if on_hover {
+            self.write();
         }
     }
 
@@ -131,7 +176,10 @@ impl Promised {
         let waiting = {
             let mut receivers = self.0.borrow_mut();
             receivers.dropped = true;
-            receivers.waiting.retain(|(pipe, _)| !closed(pipe));
+            if receivers.state.get() == PromisedState::Hovered {
+                receivers.state.set(PromisedState::Waiting);
+            }
+            receivers.waiting.retain(|receiver| !closed(&receiver.pipe));
             let this = self.clone();
             let kept = receivers.loop_handle.insert_source(
                 Timer::from_duration(KEEP_ALIVE),
@@ -151,6 +199,10 @@ impl Promised {
         if waiting {
             self.write_soon();
         }
+        // Tells that files written already are taken another way.
+        self.later(ANOTHER_WAY, |this| {
+            this.0.borrow_mut().taken();
+        });
     }
 
     /// The receiver is done with the drag: what is not written yet need not be.
@@ -158,6 +210,10 @@ impl Promised {
         let read_another = {
             let mut receivers = self.0.borrow_mut();
             receivers.waiting.clear();
+            if !receivers.dropped {
+                receivers.state.set(PromisedState::Cancelled);
+                return;
+            }
             receivers.read_another
         };
         // It may be done because it asked for the files another way, which is still coming.
@@ -174,7 +230,7 @@ impl Promised {
             let mut receivers = self.0.borrow_mut();
             let gave_up = !receivers.taken()
                 && receivers.dropped
-                && receivers.list.is_none()
+                && receivers.files.is_none()
                 && receivers.state.get() == PromisedState::Waiting;
             if gave_up {
                 receivers.state.set(PromisedState::Abandoned);
@@ -244,6 +300,9 @@ impl Promised {
                 return;
             }
             receivers.written = true;
+            if !receivers.dropped {
+                receivers.state.set(PromisedState::Hovered);
+            }
             (receivers.promise.clone(), receivers.state.clone())
         };
         let this = self.clone();
@@ -254,37 +313,37 @@ impl Promised {
     fn keep_alive(&self) -> bool {
         let mut receivers = self.0.borrow_mut();
         if receivers.taken()
-            || receivers.list.is_some()
+            || receivers.files.is_some()
             || receivers.state.get() != PromisedState::Waiting
         {
             return false;
         }
-        let waited = !receivers.waiting.is_empty();
-        receivers.waiting.retain_mut(|(pipe, after_drop)| {
-            if !*after_drop {
-                return !closed(pipe);
+        receivers.waiting.retain_mut(|receiver| {
+            if receiver.transfer || !receiver.after_drop {
+                return !closed(&receiver.pipe);
             }
-            match pipe.write(NOTHING) {
+            match receiver.pipe.write(NOTHING) {
                 Ok(_) => true,
                 Err(error) => error.kind() == ErrorKind::WouldBlock,
             }
         });
-        // All those that asked closed their end while the files were written.
-        if waited && receivers.written && receivers.waiting.is_empty() {
+        // All those that asked closed their end while the files were written, and none came
+        // back for another type: Firefox and KDE give up on one before they ask for the next.
+        let unread = receivers.written && receivers.waiting.is_empty();
+        if unread && receivers.unread {
             receivers.state.set(PromisedState::Abandoned);
         }
+        receivers.unread = unread;
         true
     }
 
     fn answer(&self, paths: Option<Vec<PathBuf>>) {
-        let paths = paths.unwrap_or_default();
-        let entries = paths.into_iter().map(|path| (path, false));
-        let list = super::client::file_uri_list(&FileDragPaths::new(entries)).into_bytes();
+        let files = paths.unwrap_or_default();
         let mut receivers = self.0.borrow_mut();
-        for (pipe, _) in std::mem::take(&mut receivers.waiting) {
-            send(&receivers.loop_handle, pipe, list.clone());
+        for receiver in std::mem::take(&mut receivers.waiting) {
+            receivers.give(receiver, &files);
         }
-        receivers.list = Some(list);
+        receivers.files = Some(files);
     }
 }
 

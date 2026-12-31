@@ -1,6 +1,8 @@
-//! Archive members dragged to another application. Nothing is written while the drag is
-//! under way: released over one, the members are copied out of their archive, as a copy
-//! into a folder, to a private staging folder that the receiver reads.
+//! Archive members dragged to another application. Released over one, the members are copied
+//! out of their archive, as a copy into a folder, to a private staging folder that the
+//! receiver reads. Nothing is written while the drag is under way, except small members on
+//! Linux when an application hovered asks for them (`quickly_written`): in silence, and removed
+//! if they are not dropped on it.
 use super::super::{OxydeApp, ToastKind};
 use crate::i18n::Message;
 use crate::platform::StagingRecord;
@@ -13,6 +15,42 @@ use std::time::{Duration, Instant};
 /// How long writing runs before the operations window shows it: the receiver shows
 /// nothing meanwhile.
 const PROGRESS_DELAY: Duration = Duration::from_secs(1);
+
+/// How often a drag is looked at while it goes on.
+const DRAG_WATCH: Duration = Duration::from_millis(200);
+
+/// How long after the drop a receiver may still take the members another way.
+#[cfg(not(target_os = "windows"))]
+const ANOTHER_WAY: Duration = Duration::from_millis(1500);
+
+/// The most that is written for an application that is only hovered: browsers wait for a second.
+#[cfg(not(target_os = "windows"))]
+const WRITTEN_ON_HOVER: u64 = 128 * 1024 * 1024;
+#[cfg(not(target_os = "windows"))]
+const COUNT_ON_HOVER: usize = 100;
+
+/// Whether `members` are few and small files that `listed` tells, so that they are written
+/// while an application is hovered.
+#[cfg(not(target_os = "windows"))]
+pub(super) fn quickly_written<'l>(
+    members: &std::collections::HashSet<String>,
+    listed: impl Iterator<Item = &'l oxyde_platform_api::models::FileEntry>,
+) -> bool {
+    if members.len() > COUNT_ON_HOVER {
+        return false;
+    }
+    let mut sizes = HashMap::new();
+    for file in listed {
+        // Neither a folder, of an unknown size, nor a link, which may be left out and told.
+        if members.contains(&file.path) && !file.is_dir && file.archive_member.is_none() {
+            sizes.insert(file.path.as_str(), file.size);
+        }
+    }
+    let total = sizes
+        .values()
+        .fold(0u64, |total, size| total.saturating_add(*size));
+    sizes.len() == members.len() && total <= WRITTEN_ON_HOVER
+}
 
 /// A dragged item and where the receiver finds it.
 #[derive(Clone, Debug)]
@@ -189,8 +227,17 @@ impl OxydeApp {
     ) {
         // Prompts and notices appear in the window the drag came from.
         let origin = self.reporting_window();
+        #[cfg(not(target_os = "windows"))]
+        let staging = export.staging.clone();
         cx.spawn(async move |this, cx| {
-            done(write(this, export, &receiver, origin, cx).await);
+            let written = write(this, export, &receiver, origin, cx).await;
+            #[cfg(not(target_os = "windows"))]
+            let unsettled = !written.is_empty() && receiver() == PromisedState::Hovered;
+            done(written);
+            #[cfg(not(target_os = "windows"))]
+            if unsettled && !dropped_on(&receiver, cx).await {
+                remove(staging).await;
+            }
         })
         .detach();
     }
@@ -239,6 +286,32 @@ impl OxydeApp {
     }
 }
 
+/// Waits until the drag no longer hovers applications.
+async fn hovered(receiver: &dyn Fn() -> PromisedState, cx: &mut gpui::AsyncApp) {
+    while receiver() == PromisedState::Hovered {
+        cx.background_executor().timer(DRAG_WATCH).await;
+    }
+}
+
+/// Whether what was written on hover was then dropped on an application that reads it.
+#[cfg(not(target_os = "windows"))]
+async fn dropped_on(receiver: &dyn Fn() -> PromisedState, cx: &mut gpui::AsyncApp) -> bool {
+    hovered(receiver, cx).await;
+    if receiver() == PromisedState::Waiting {
+        cx.background_executor().timer(ANOTHER_WAY).await;
+    }
+    receiver() == PromisedState::Waiting
+}
+
+async fn remove(staging: PathBuf) {
+    let _ = tokio::task::spawn_blocking(move || {
+        if let Err(error) = crate::platform::file_drag::remove_staging(&staging) {
+            log::warn!("Cannot remove drag staging {staging:?}: {error}");
+        }
+    })
+    .await;
+}
+
 async fn write(
     this: WeakEntity<OxydeApp>,
     mut export: Export,
@@ -249,12 +322,12 @@ async fn write(
     let staging = export.staging.clone();
     loop {
         match receiver() {
-            PromisedState::Waiting => {}
+            PromisedState::Waiting | PromisedState::Hovered => {}
             PromisedState::Abandoned => {
                 cancelled(&this, origin, cx);
                 break;
             }
-            PromisedState::Taken => break,
+            PromisedState::Taken | PromisedState::Cancelled => break,
         }
         let prepared = tokio::task::spawn_blocking(move || {
             let prepared = export.prepare();
@@ -271,6 +344,10 @@ async fn write(
             mut record,
         } = match prepared {
             Ok(prepared) => prepared,
+            Err(_) if receiver() == PromisedState::Hovered => {
+                hovered(receiver, cx).await;
+                continue;
+            }
             Err(error) => {
                 report(&this, origin, error.to_string(), cx);
                 break;
@@ -287,6 +364,11 @@ async fn write(
                 break;
             };
             let end = watch(&this, &id, receiver, origin, cx).await;
+            // Nothing is asked nor told before the drop, which tries again.
+            if !matches!(end, End::Written) && receiver() == PromisedState::Hovered {
+                hovered(receiver, cx).await;
+                continue;
+            }
             if let End::Locked(detail) = &end {
                 // Asked as an extraction asks, the receiver waiting meanwhile.
                 let (answered, answer) = futures::channel::oneshot::channel();
@@ -337,18 +419,14 @@ async fn write(
                 }
             }
             // One that took the files another way is owed nothing, and nothing to tell.
-            End::Cancelled if receiver() == PromisedState::Taken => {}
+            End::Cancelled
+                if matches!(receiver(), PromisedState::Taken | PromisedState::Cancelled) => {}
             End::Cancelled => cancelled(&this, origin, cx),
             End::Locked(error) | End::Failed(error) => report(&this, origin, error, cx),
         }
         break;
     }
-    let _ = tokio::task::spawn_blocking(move || {
-        if let Err(error) = crate::platform::file_drag::remove_staging(&staging) {
-            log::warn!("Cannot remove drag staging {staging:?}: {error}");
-        }
-    })
-    .await;
+    remove(staging).await;
     Vec::new()
 }
 
@@ -367,9 +445,10 @@ async fn watch(
     let mut shown = false;
     let mut previous = None;
     let end = loop {
-        let tick = cx.background_executor().timer(Duration::from_millis(200));
+        let tick = cx.background_executor().timer(DRAG_WATCH);
         futures::future::select(Box::pin(tick), Box::pin(operations.next_change())).await;
-        if receiver() != PromisedState::Waiting {
+        let hovered = receiver() == PromisedState::Hovered;
+        if !hovered && receiver() != PromisedState::Waiting {
             operations.cancel_operation(id);
         }
         let Some(progress) = operations.operation_progress(id) else {
@@ -385,7 +464,7 @@ async fn watch(
             OpStatus::Completed => break End::Written,
             OpStatus::Cancelled => break End::Cancelled,
             OpStatus::Error(error) => {
-                if operations.gave_all_but_links(id) {
+                if operations.gave_all_but_links(id) && !hovered {
                     // The links are told; the receiver gets the rest.
                     let _ = this.update(cx, |app, cx| {
                         app.reporting_from(origin, |app| {
@@ -402,7 +481,7 @@ async fn watch(
                 };
             }
             OpStatus::Queued | OpStatus::Calculating | OpStatus::Running | OpStatus::Paused => {
-                if !shown && started.elapsed() >= PROGRESS_DELAY {
+                if !shown && !hovered && started.elapsed() >= PROGRESS_DELAY {
                     shown = true;
                     if let Some(app) = this.upgrade() {
                         let id = id.to_owned();

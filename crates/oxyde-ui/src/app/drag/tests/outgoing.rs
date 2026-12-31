@@ -71,3 +71,23 @@ fn the_listing_tells_members_from_files_in_a_folder_named_like_an_archive() {
     // A folder of the sidebar is on the disk, whatever its name.
     assert!(members(&dragged, true, [].iter()).is_empty());
 }
+
+/// The portal would give a receiver what a link leads to, and a move would take that.
+#[test]
+fn a_link_or_a_path_not_listed_keeps_the_portal_out() {
+    let entry = |path: &str, is_symlink: bool| FileEntry {
+        path: path.into(),
+        is_symlink,
+        ..Default::default()
+    };
+    let listed = [entry("/a/note.txt", false), entry("/a/link", true)];
+    let members = HashSet::from(["/a/packed.zip/note.txt".to_string()]);
+    let links = |dragged: &[&str]| {
+        let dragged: Vec<String> = dragged.iter().map(|path| path.to_string()).collect();
+        may_hold_links(&dragged, &members, listed.iter())
+    };
+    assert!(!links(&["/a/note.txt"]));
+    assert!(!links(&["/a/note.txt", "/a/packed.zip/note.txt"]));
+    assert!(links(&["/a/note.txt", "/a/link"]));
+    assert!(links(&["/a/unlisted.txt"]));
+}
