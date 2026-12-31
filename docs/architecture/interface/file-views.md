@@ -71,7 +71,7 @@ A tab keeps 50 places in each direction (`workspace/history.rs`), in memory, ses
 Optional single bar per window (`AppConfig::show_action_bar`, not in a file chooser) holding folder and selection actions (`SLOTS` in `app/action_bar.rs`).
 
 - Navigation bars keep Back, Forward, Up, the trash buttons and Open file location.
-- Groups: Undo, Redo; New; Cut, Copy, Paste; Open in terminal (Linux), Rename, Delete; Compress, Extract here, Extract to; Select all, Invert, Sort by, Filter by; Properties, More options (Windows).
+- Groups: Undo, Redo; New; Cut, Copy, Paste; Rename, Delete; Compress, Extract here, Extract to; Select all, Invert, Sort by, Filter by; Open in terminal (on Windows, with Windows Terminal installed), Properties, More options (Windows).
 - Entries come from the selection's and folder's menus; unavailable ones are greyed. Delete becomes permanent with Shift or without a Recycle Bin.
 - Copy and Paste have a chevron for Copy name/path, Copy image (one image file) and Paste into folder.
 - Sizes (`ActionBarSize`) Small, Medium, Large scale measures by 1, 1.25, 1.5; the sidebar toolbar and rail follow. A narrow window scrolls the bar with the wheel.

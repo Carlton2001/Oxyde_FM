@@ -151,7 +151,6 @@ const SLOTS: &[Slot] = &[
         related: &[Message::PasteIntoFolder],
         labelled: false,
     },
-    slot(3, &[(Label(Message::OpenTerminal), "icons/terminal.svg")]),
     slot(
         3,
         &[
@@ -193,6 +192,7 @@ const SLOTS: &[Slot] = &[
         &[(Label(Message::FilterBy), "icons/funnel.svg")],
         Dropdown::Submenu,
     ),
+    slot(6, &[(Label(Message::OpenTerminal), "icons/terminal.svg")]),
     slot(
         6,
         &[(Label(Message::Properties), "icons/sliders-horizontal.svg")],
