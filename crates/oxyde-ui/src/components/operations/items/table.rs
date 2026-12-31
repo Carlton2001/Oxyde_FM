@@ -18,9 +18,6 @@ use gpui::prelude::*;
 use gpui::*;
 use oxyde_fs::systems::file_ops::OperationDetail;
 
-/// Corners of the box that frames the list, as the Duplicates window's.
-const BOX_RADIUS: Rems = rems(0.375);
-
 /// The widths a row lays its cells out with.
 #[derive(Clone, Copy)]
 struct RowWidths {
@@ -235,26 +232,23 @@ impl OperationsPanelView {
         div()
             .id(("operation-item", position))
             .relative()
+            // The main list's thin gap above and below the selection.
             .when(is_selected, |d| {
                 d.child(
                     div()
                         .absolute()
                         .left_0()
-                        .top_0()
-                        .bottom_0()
-                        .w(rems(0.1875))
-                        .bg(theme.accent),
+                        .right_0()
+                        .top(rems(0.0625))
+                        .bottom(rems(0.0625))
+                        .bg(theme.selected),
                 )
             })
             .flex()
             .items_center()
             .h(px(crate::style::row_height()))
             .w(px(widths.total))
-            .bg(if is_selected {
-                theme.selected
-            } else {
-                theme.active_background
-            })
+            .bg(theme.active_background)
             .when(!is_selected, |s| s.hover(|s| s.bg(theme.hover)))
             .on_mouse_down(
                 MouseButton::Left,
@@ -384,6 +378,8 @@ impl OperationsPanelView {
             .flex_none()
             .px(rems(1.0))
             .pb(rems(0.75))
+            .border_b(rems(0.0625))
+            .border_color(theme.border)
             .flex()
             .flex_wrap()
             .items_center()
@@ -411,7 +407,7 @@ impl OperationsPanelView {
             })
     }
 
-    /// The toolbar, then the details list in a framed box.
+    /// The toolbar, then the details list from edge to edge, as in a pane.
     pub(in super::super) fn render_items(
         &self,
         operation: &OperationDetail,
@@ -444,13 +440,8 @@ impl OperationsPanelView {
         let mut table = div()
             .flex_1()
             .min_h_0()
-            .mx(rems(1.0))
-            .mb(rems(1.0))
             .relative()
             .overflow_hidden()
-            .rounded(BOX_RADIUS)
-            .border(rems(0.0625))
-            .border_color(theme.border)
             .bg(theme.active_background)
             // A new width lays the columns out again.
             .child(
@@ -475,7 +466,6 @@ impl OperationsPanelView {
                     .left_0()
                     .right_0()
                     .h(crate::style::COLUMN_HEADER_HEIGHT)
-                    .rounded_t(BOX_RADIUS)
                     .bg(theme.header)
                     .border_b(rems(0.0625))
                     .border_color(theme.border),
