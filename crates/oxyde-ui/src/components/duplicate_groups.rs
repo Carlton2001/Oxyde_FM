@@ -115,7 +115,13 @@ pub(crate) fn render(
     let Some(view) = tab.duplicate_groups() else {
         // Searching, or nothing found: the list says so.
         return body
-            .child(render_file_list(app, pane_id.to_owned(), handle, cx))
+            .child(render_file_list(
+                app,
+                pane_id.to_owned(),
+                handle,
+                window,
+                cx,
+            ))
             .into_any_element();
     };
     let shell = Shell {
@@ -204,7 +210,13 @@ pub(crate) fn render(
             .children(lost_files::notice(&shell, cx))
             .map(|half| match explanation {
                 Some(explanation) => half.child(explanation),
-                None => half.child(render_file_list(app, pane_id.to_owned(), handle, cx)),
+                None => half.child(render_file_list(
+                    app,
+                    pane_id.to_owned(),
+                    handle,
+                    window,
+                    cx,
+                )),
             }),
     )
     .into_any_element()

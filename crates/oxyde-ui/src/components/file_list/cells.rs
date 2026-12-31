@@ -5,6 +5,7 @@ use super::group_header::render as group_header;
 use crate::app::results::ResultFolders;
 use crate::app::{CloudBadges, DragTarget, GroupSelection, OxydeApp, ProgramRows};
 use crate::date_groups::GroupKey;
+use crate::elements::painted::ListFonts;
 use crate::i18n::I18nContext;
 use crate::style::CardLayout;
 use crate::theme::OxydeTheme;
@@ -19,6 +20,7 @@ pub(super) struct Cells<'a> {
     tab: &'a TabState,
     pane_id: &'a str,
     handle: Entity<OxydeApp>,
+    list_view: EntityId,
     presentation: &'a Presentation,
     layout: CardLayout,
     selection: Rc<SelectionSnapshot>,
@@ -33,6 +35,7 @@ pub(super) struct Cells<'a> {
     histogram_total: u64,
     active: bool,
     use_system_icons: bool,
+    fonts: ListFonts,
 }
 
 /// The slot of a card, its margin included.
@@ -50,6 +53,7 @@ impl<'a> Cells<'a> {
         tab: &'a TabState,
         pane_id: &'a str,
         handle: Entity<OxydeApp>,
+        list_view: EntityId,
         presentation: &'a Presentation,
         layout: CardLayout,
         cx: &App,
@@ -65,6 +69,7 @@ impl<'a> Cells<'a> {
             tab,
             pane_id,
             handle,
+            list_view,
             presentation,
             layout,
             selection: tab.selection_snapshot(),
@@ -89,6 +94,7 @@ impl<'a> Cells<'a> {
             },
             active: view.state.active_pane_id == pane_id,
             use_system_icons: cfg!(target_os = "windows") && view.use_system_icons(),
+            fonts: ListFonts::default(),
         }
     }
 
@@ -136,6 +142,7 @@ impl<'a> Cells<'a> {
         render_grid_card(
             GridCardParams {
                 file,
+                list_view: self.list_view,
                 found_in: self
                     .result_folders
                     .as_ref()
@@ -154,6 +161,7 @@ impl<'a> Cells<'a> {
                     .flatten(),
                 has_rename_error: inline_editing && self.rename_error.is_some(),
                 theme: *OxydeTheme::global(cx),
+                fonts: self.fonts.clone(),
                 calculating_sizes: self.calculating_sizes,
                 provisional_size: is_dir
                     && file.is_calculated

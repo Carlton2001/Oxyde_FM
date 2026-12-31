@@ -2,6 +2,7 @@ mod geometry;
 pub(crate) mod measurements;
 mod pane;
 mod scroll;
+mod section;
 mod split_drop;
 mod tabs;
 mod tree;

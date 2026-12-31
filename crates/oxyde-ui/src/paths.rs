@@ -2,13 +2,16 @@
 
 use oxyde_core::utils::portable_path;
 use oxyde_platform_api::models::DriveInfo;
-use std::path::{Path, PathBuf};
+use std::borrow::Cow;
+use std::path::Path;
+#[cfg(target_os = "windows")]
+use std::path::PathBuf;
 
 /// The form two spellings of one path share. Windows ignores separators, the
 /// extended-length prefix, trailing separators and case, except inside a WSL
 /// distribution, whose Linux names keep their case; elsewhere paths compare by
 /// component, so only a trailing separator differs.
-pub(crate) fn comparable(path: &Path) -> PathBuf {
+pub(crate) fn comparable(path: &Path) -> Cow<'_, Path> {
     #[cfg(target_os = "windows")]
     {
         let mut text = path.to_string_lossy().replace('/', "\\");
@@ -22,20 +25,20 @@ pub(crate) fn comparable(path: &Path) -> PathBuf {
             // Both names of the root, and the distribution's name, ignore case.
             let rest = rest.trim_start_matches('\\');
             let (distribution, inner) = rest.split_once('\\').unwrap_or((rest, ""));
-            return PathBuf::from(
+            return Cow::Owned(PathBuf::from(
                 format!(
                     r"{}\{}\{inner}",
                     crate::platform::WSL_ROOT,
                     distribution.to_lowercase()
                 )
                 .trim_end_matches('\\'),
-            );
+            ));
         }
-        PathBuf::from(text.to_lowercase())
+        Cow::Owned(PathBuf::from(text.to_lowercase()))
     }
     #[cfg(not(target_os = "windows"))]
     {
-        path.to_path_buf()
+        Cow::Borrowed(path)
     }
 }
 

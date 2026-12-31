@@ -493,6 +493,49 @@ impl Asset for SystemIconAsset {
         }
     }
 }
+/// Oxyde's own icon of an entry: its lines, over their fill for a folder's.
+#[derive(Clone, Copy)]
+pub(crate) struct FileGlyph {
+    pub(crate) fill: Option<&'static str>,
+    pub(crate) lines: &'static str,
+    pub(crate) color: Hsla,
+}
+
+impl FileGlyph {
+    pub(crate) fn shaded(self, shade: impl Fn(Hsla) -> Hsla) -> Self {
+        Self {
+            color: shade(self.color),
+            ..self
+        }
+    }
+
+    pub(crate) fn place(
+        self,
+        bounds: Bounds<Pixels>,
+        painting: &mut crate::elements::painted::Painting,
+    ) {
+        for path in self.fill.into_iter().chain([self.lines]) {
+            painting.icon(path, bounds, self.color);
+        }
+    }
+}
+
+pub(crate) fn file_glyph(
+    path: &str,
+    icon: IconType,
+    theme: &crate::theme::OxydeTheme,
+) -> FileGlyph {
+    FileGlyph {
+        fill: match icon {
+            IconType::Folder => Some("icons/folder-fill.svg"),
+            IconType::FolderOpen => Some("icons/folder-open-fill.svg"),
+            _ => None,
+        },
+        lines: icon.path(),
+        color: colors::file_icon_color(path, icon, theme),
+    }
+}
+
 pub(crate) fn render_file_icon(
     path: String,
     icon: IconType,
@@ -501,38 +544,18 @@ pub(crate) fn render_file_icon(
     system: bool,
     large: bool,
 ) -> AnyElement {
-    let color = colors::file_icon_color(&path, icon, theme);
+    let glyph = file_glyph(&path, icon, theme);
     let fallback = move || {
-        if matches!(icon, IconType::Folder | IconType::FolderOpen) {
-            let fill_path = if icon == IconType::Folder {
-                "icons/folder-fill.svg"
-            } else {
-                "icons/folder-open-fill.svg"
-            };
-            return div()
+        let drawn = move |path| svg().path(path).size(size).text_color(glyph.color);
+        match glyph.fill {
+            Some(fill) => div()
                 .relative()
                 .size(size)
-                .child(
-                    svg()
-                        .path(fill_path)
-                        .size(size)
-                        .text_color(color)
-                        .absolute(),
-                )
-                .child(
-                    svg()
-                        .path(icon.path())
-                        .size(size)
-                        .text_color(color)
-                        .absolute(),
-                )
-                .into_any_element();
+                .child(drawn(fill).absolute())
+                .child(drawn(glyph.lines).absolute())
+                .into_any_element(),
+            None => drawn(glyph.lines).into_any_element(),
         }
-        svg()
-            .path(icon.path())
-            .size(size)
-            .text_color(color)
-            .into_any_element()
     };
     if !system || path.starts_with("trash:") || path == "__network_vincinity__" {
         return fallback();

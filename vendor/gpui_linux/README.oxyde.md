@@ -262,3 +262,10 @@ compare both copies to the new upstream.
   last handle drops, counted apart: a source or a reading thread also holds it. The module's
   `oxyde_tests` need an X server; to run them, make the crate a workspace member for the run
   and use `--features x11,wayland,test-support` under `xvfb-run`.
+- `gpui/src/{view,window}.rs`, on every platform: a cached view is drawn again when an entity it
+  read was notified (`Window::notified_entities`), not only when it holds a notified view, and
+  for two more frames after a change (`SETTLING_FRAMES`), since what it draws may follow
+  measures its previous frame took, such as how far its contents scroll. Oxyde's root view
+  holds the state every part of a window reads, so upstream's cache kept parts that a change
+  of that state had made stale. Oxyde caches the bars, the sidebar and the file lists
+  (`crates/oxyde-ui/src/app/layout/section.rs`).

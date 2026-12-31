@@ -82,7 +82,16 @@ impl OxydeApp {
             })
             // A file chooser's single tab has no strip.
             .when(self.chooser.is_none(), |container| {
-                container.child(self.render_pane_tabs(pane, handle.clone(), cx))
+                container.child(self.pane_section(
+                    "tabs",
+                    &p_id,
+                    div().w_full().flex_none().h(crate::style::TAB_BAR_HEIGHT),
+                    window,
+                    cx,
+                    |this, pane, app, _, cx| {
+                        this.render_pane_tabs(pane, app, cx).into_any_element()
+                    },
+                ))
             })
             .child({
                 let content = div()
@@ -94,7 +103,16 @@ impl OxydeApp {
                     .flex_col()
                     .relative()
                     .when(!pane.active_tab().is_tool(), |content| {
-                        content.child(render_top_bar(self, p_id.clone(), handle.clone(), cx))
+                        content.child(self.pane_section(
+                            "navigation",
+                            &p_id,
+                            div().w_full().flex_none().h(crate::style::NAV_BAR_HEIGHT),
+                            window,
+                            cx,
+                            |this, pane, app, _, cx| {
+                                render_top_bar(this, pane.id.clone(), app, cx).into_any_element()
+                            },
+                        ))
                     })
                     .children(self.render_results_bar(&p_id, handle.clone(), cx))
                     .map(|content| {
@@ -119,7 +137,17 @@ impl OxydeApp {
                                 cx,
                             ))
                         } else {
-                            content.child(render_file_list(self, p_id.clone(), handle.clone(), cx))
+                            content.child(self.pane_section(
+                                "list",
+                                &p_id,
+                                div().w_full().flex_1().min_h_0(),
+                                window,
+                                cx,
+                                |this, pane, app, window, cx| {
+                                    render_file_list(this, pane.id.clone(), app, window, cx)
+                                        .into_any_element()
+                                },
+                            ))
                         }
                     });
                 if self.chooser.is_some() {

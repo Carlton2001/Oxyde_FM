@@ -92,9 +92,10 @@ fn breadcrumb_root_icon(path: &str, view: &OxydeApp) -> &'static str {
         .drives
         .iter()
         .filter(|drive| {
-            std::path::Path::new(path)
-                .ancestors()
-                .any(|ancestor| crate::paths::paths_match(&ancestor.to_string_lossy(), &drive.path))
+            crate::paths::path_within(
+                std::path::Path::new(path),
+                std::path::Path::new(&drive.path),
+            )
         })
         .max_by_key(|drive| drive.path.len())
     {

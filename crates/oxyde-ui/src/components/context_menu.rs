@@ -703,9 +703,10 @@ pub(crate) fn pane_actions(
     }
     if let Some(drive) = view.places.drives.iter().find(|drive| {
         drive.drive_type == "remote"
-            && std::path::Path::new(path)
-                .ancestors()
-                .any(|ancestor| crate::paths::paths_match(&ancestor.to_string_lossy(), &drive.path))
+            && crate::paths::path_within(
+                std::path::Path::new(path),
+                std::path::Path::new(&drive.path),
+            )
     }) {
         items.extend(network::network_actions(i18n, h.clone(), &drive.path, true));
     }

@@ -1,7 +1,7 @@
 use super::main_windows::presence::FRESH;
 use super::{drive_watchers, OxydeApp, ToastKind};
 use crate::i18n::{I18nContext, Message};
-use crate::paths::paths_match;
+use crate::paths::{path_within, paths_match};
 use crate::platform::{holds_system_folder, is_system_folder};
 use gpui::*;
 mod absences;
@@ -13,9 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 pub(super) fn path_on_drive(path: &str, root: &str) -> bool {
-    std::path::Path::new(path)
-        .ancestors()
-        .any(|ancestor| paths_match(&ancestor.to_string_lossy(), root))
+    !root.is_empty() && path_within(std::path::Path::new(path), std::path::Path::new(root))
 }
 
 /// Whether the innermost mount holding `path` refuses writes. Under Linux, the list
@@ -38,12 +36,18 @@ fn on_read_only_volume(path: &str, protection: &crate::platform::WriteProtection
         .max_by_key(|(length, _)| *length)
         .map(|(_, resolved)| resolved.to_string_lossy().into_owned());
     let path = linked.as_deref().unwrap_or(path);
+    let holds = |point: &str| path_on_drive(path, point);
+    // Most paths lie on no mount that refuses writes, which spares looking for the innermost.
     protection
         .mounts
         .iter()
-        .filter(|(point, _)| path_on_drive(path, point))
-        .max_by_key(|(point, _)| std::path::Path::new(point).components().count())
-        .is_some_and(|(_, read_only)| *read_only)
+        .any(|(point, read_only)| *read_only && holds(point))
+        && protection
+            .mounts
+            .iter()
+            .filter(|(point, _)| holds(point))
+            .max_by_key(|(point, _)| std::path::Path::new(point).components().count())
+            .is_some_and(|(_, read_only)| *read_only)
 }
 
 fn fixed_archive(root: &std::path::Path) -> bool {

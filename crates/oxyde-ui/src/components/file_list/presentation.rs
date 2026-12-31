@@ -474,16 +474,20 @@ pub(super) fn size_histogram(size: u64, total: u64, color: Hsla) -> Div {
         .bg(color)
 }
 
+/// The side of a dot of `size_loading`, and the gap between two.
+const LOADING_DOT: Rems = rems(0.1875);
+pub(super) const SIZE_LOADING_WIDTH: Rems = rems(5.0 * LOADING_DOT.0);
+
 pub(super) fn size_loading(path: &str, color: Hsla) -> AnyElement {
     div()
         .flex()
         .items_center()
         .justify_end()
-        .gap(rems(0.1875))
+        .gap(LOADING_DOT)
         .h(rems(1.0))
         .children((0..3).map(|index| {
             div()
-                .size(rems(0.1875))
+                .size(LOADING_DOT)
                 .rounded_full()
                 .bg(color)
                 .with_animation(

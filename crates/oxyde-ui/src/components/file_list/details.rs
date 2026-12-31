@@ -8,6 +8,7 @@ use crate::app::{ContextMenuContent, ContextMenuInstance, DragTarget, FileDragDa
 use crate::components::scrollbar::{render_scrollbar, ScrollbarAxis};
 use crate::components::{pane_context_menu_items, with_grid_sort};
 use crate::date_groups::DisplayRow;
+use crate::elements::painted::ListFonts;
 use crate::i18n::{I18nContext, Language};
 use crate::scale::{logical, rem_pixels};
 use crate::style::DetailsColumnWidths;
@@ -234,8 +235,7 @@ pub(super) fn render_details_file_list(
                                 let folder_subdirectory_flags = folder_subdirectory_flags.clone();
                                 let programs = programs.clone();
                                 move |range, _, cx| {
-                                    let folder_subdirectory_flags =
-                                        folder_subdirectory_flags.clone();
+                                    let fonts = ListFonts::default();
                                     range
                                         .map(|i| {
                                             if i == rows.len() {
@@ -312,6 +312,7 @@ pub(super) fn render_details_file_list(
                                                     rename_shake_id,
                                                     selection: &drag_selection,
                                                     theme,
+                                                    fonts: fonts.clone(),
                                                     histogram_total,
                                                     total_w,
                                                     name_w,

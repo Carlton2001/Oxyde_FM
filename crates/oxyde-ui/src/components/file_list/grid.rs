@@ -16,6 +16,8 @@ pub(super) fn render_grid_file_list(
     view: &OxydeApp,
     pane_id: String,
     handle: Entity<OxydeApp>,
+    // The view that draws the list.
+    list_view: EntityId,
     cx: &mut Context<OxydeApp>,
 ) -> impl IntoElement {
     let status_corner = view.pane_corner(&pane_id);
@@ -52,6 +54,7 @@ pub(super) fn render_grid_file_list(
         tab,
         &pane_id,
         handle.clone(),
+        list_view,
         &presentation,
         layout,
         cx,
@@ -212,11 +215,8 @@ pub(super) fn render_grid_file_list(
                 .overflow_y_scroll()
                 .track_scroll(&scroll)
                 .on_scroll(move |_, _, cx| {
-                    scroll_handle.update(cx, |this, cx| {
-                        // The content moves under a still pointer: the hovered card is no longer known.
-                        this.hovered_card = None;
-                        cx.notify();
-                    })
+                    // The content moves under a still pointer: the hovered card is no longer known.
+                    scroll_handle.update(cx, |this, _| this.hovered_card = None);
                 })
                 .children(content)
                 .child(div().w_full().flex_none().h(px(crate::style::row_height())))

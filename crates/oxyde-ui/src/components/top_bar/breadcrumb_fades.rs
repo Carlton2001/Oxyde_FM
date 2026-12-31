@@ -25,11 +25,14 @@ pub(crate) fn render(
             (bounds, fades)
         },
         move |_, (bounds, (left, right)): (Bounds<Pixels>, (bool, bool)), window, _| {
+            // Whole device pixels, as far as the path shows: rounded otherwise, a fade may leave
+            // out a column of it.
+            let scale = window.scale_factor();
+            let left_edge = px((bounds.left().as_f32() * scale).floor() / scale);
+            let right_edge = px((bounds.right().as_f32() * scale).ceil() / scale);
             let width = (window.rem_size() * 1.5).min(bounds.size.width);
-            for (visible, x, angle) in [
-                (left, bounds.left(), 90.0),
-                (right, bounds.right() - width, 270.0),
-            ] {
+            for (visible, x, angle) in [(left, left_edge, 90.0), (right, right_edge - width, 270.0)]
+            {
                 if visible {
                     window.paint_quad(fill(
                         Bounds::new(point(x, bounds.top()), size(width, bounds.size.height)),

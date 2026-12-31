@@ -1,4 +1,5 @@
 mod card_body;
+mod card_face;
 mod cells;
 mod cloud_status;
 mod details;
@@ -12,13 +13,14 @@ mod grid_scroll;
 mod group_header;
 pub(crate) mod headers;
 mod item_menu;
+mod label_area;
 mod presentation;
+mod row_content;
 mod scroll_top;
 mod selection_button;
 mod status_bar;
 mod thumbnails;
 
-use cloud_status::cloud_status_icon;
 pub(crate) use cloud_status::cloud_status_message;
 pub(crate) use filter_status::hidden_button;
 pub(crate) use filters::{
@@ -117,6 +119,7 @@ pub fn render_file_list(
     view: &OxydeApp,
     pane_id: String,
     handle: Entity<OxydeApp>,
+    window: &Window,
     cx: &mut Context<OxydeApp>,
 ) -> impl IntoElement {
     let p_id_cap = pane_id.clone();
@@ -124,7 +127,8 @@ pub fn render_file_list(
     let language = cx.i18n().language();
     let pane = view.state.layout.find_pane(&pane_id).expect("pane exists");
     if pane.active_tab().view_mode.cards().is_some() {
-        return grid::render_grid_file_list(view, pane_id, handle, cx).into_any_element();
+        return grid::render_grid_file_list(view, pane_id, handle, window.current_view(), cx)
+            .into_any_element();
     }
     details::render_details_file_list(view, pane_id, handle, p_id_cap, theme, language, pane, cx)
 }

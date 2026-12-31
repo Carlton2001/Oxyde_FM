@@ -85,12 +85,11 @@ pub(crate) fn may_take_files(file: &FileEntry) -> bool {
         && !file.is_broken_link
         && !file.is_cloud_placeholder
         && file.archive_path.is_none()
-        && oxyde_core::utils::portable_path::segments(&file.path).is_none()
-        && !file.is_navigable_archive()
-        && !file.is_writable_archive()
-        && !file.is_disk_image()
-        && !file.needs_mount_for_browsing()
+        // Before the names: it settles most files, for each one a list draws.
         && (cfg!(target_os = "windows") || super::super::run_program::may_be_program(file))
+        && oxyde_core::utils::portable_path::segments(&file.path).is_none()
+        && file.archive_format().is_none()
+        && !file.is_disk_image()
 }
 
 /// Files a program can be given: real ones, by their own path.
@@ -121,7 +120,7 @@ impl ProgramDrop {
             self.receivable = receivable(paths);
             self.carries = paths
                 .iter()
-                .map(|path| crate::paths::comparable(Path::new(path)))
+                .map(|path| crate::paths::comparable(Path::new(path)).into_owned())
                 .collect();
             self.carried = paths.clone();
         }
@@ -147,7 +146,7 @@ impl ProgramDrop {
         let taken = self.read.get(path)?.as_ref()?.as_ref()?;
         if self
             .carries
-            .contains(&crate::paths::comparable(Path::new(path)))
+            .contains(crate::paths::comparable(Path::new(path)).as_ref())
         {
             return None;
         }

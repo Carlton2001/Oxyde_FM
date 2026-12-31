@@ -78,6 +78,8 @@ Native CI uses current stable Rust and the dev profile, with a dependency cache 
 
 ## Measure performance
 
+- For the interface, compare instructions per frame while scrolling, on a release build: the same list gives the same number within 2 %. Milliseconds and frames per second follow the processor's frequency and vary by a third between two runs.
+- Check a drawing change by comparing screenshots before and after, pixel for pixel, at a fractional scale.
 - Link-time optimization is **not enabled**: fat LTO saves 0.1 to 0.2 ms per frame and about 4 to 9 MB, for builds two to three times longer. To try it, set `CARGO_PROFILE_RELEASE_LTO` to `thin` or `fat`.
 
 ## Split without changing behavior

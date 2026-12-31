@@ -319,7 +319,14 @@ struct ViewElementState {
     /// The entities the view accessed while it was last drawn, in any phase,
     /// restored when its prepaint is reused so the window stays subscribed.
     accessed_entities: FxHashSet<EntityId>,
+    /// Oxyde: how many of the next frames still draw the view again, see [`SETTLING_FRAMES`].
+    settling: u8,
 }
+
+/// Oxyde: what a view draws may follow measures taken while it was drawn before, such as how
+/// far its contents scroll. A change is drawn again over this many frames, as all is without
+/// a cache.
+const SETTLING_FRAMES: u8 = 2;
 
 struct ViewElementCacheKey {
     bounds: Bounds<Pixels>,
@@ -539,6 +546,8 @@ fn prepaint_view(
                 let text_style = window.text_style();
                 let opacity = window.element_opacity();
 
+                let mut settling = SETTLING_FRAMES;
+
                 // Opacity is compared by bits so that a NaN opacity still matches itself
                 // and the view keeps using its cache.
                 if let Some(mut element_state) = element_state
@@ -548,15 +557,22 @@ fn prepaint_view(
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && !window.dirty_views.contains(&entity_id)
                     && !window.refreshing
+                    // Oxyde: an entity the view read was notified.
+                    && element_state
+                        .accessed_entities
+                        .is_disjoint(&window.notified_entities)
                 {
-                    let prepaint_start = window.prepaint_index();
-                    window.reuse_prepaint(element_state.prepaint_range.clone());
-                    cx.entities
-                        .extend_accessed(element_state.accessed_entities.iter().copied());
-                    let prepaint_end = window.prepaint_index();
-                    element_state.prepaint_range = prepaint_start..prepaint_end;
+                    if element_state.settling == 0 {
+                        let prepaint_start = window.prepaint_index();
+                        window.reuse_prepaint(element_state.prepaint_range.clone());
+                        cx.entities
+                            .extend_accessed(element_state.accessed_entities.iter().copied());
+                        let prepaint_end = window.prepaint_index();
+                        element_state.prepaint_range = prepaint_start..prepaint_end;
 
-                    return (None, element_state);
+                        return (None, element_state);
+                    }
+                    settling = element_state.settling - 1;
                 }
 
                 let refreshing = mem::replace(&mut window.refreshing, true);
@@ -583,6 +599,7 @@ fn prepaint_view(
                             text_style,
                             opacity,
                         },
+                        settling,
                     },
                 )
             },

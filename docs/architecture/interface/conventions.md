@@ -139,4 +139,15 @@ An animation never delays an action. Animate only elements appearing at the marg
 - The settings tab (`settings://`, `workspace/settings.rs`) is one per window, in its own pane that never becomes active and opens at the far right, after the Viewer's. Width follows its widest row, with some room (`settings/measure.rs`); one row unfolds at a time.
 - No I/O or heavy computation at render. Asynchronous answers check owner and revision before publishing.
 
+## Drawing cost
+
+At 240 Hz a frame has 4.17 ms, preparation and GPU together. A frame just over it takes two refreshes, so halving a cost can change nothing on screen, and a small addition can halve the frame rate.
+
+- **Sections** (`app/layout/section.rs`): the sidebar, tab strips, navigation bars, actions bar and file lists are cached views, drawn again only when something they read is notified. Scrolling a list or moving the pointer over it notifies that list alone (`list_view`), never the application.
+- State that a section shows must be notified when it changes (`cx.notify()`), or be changed with `window.refresh()`. A value read from a `static`, a clock or a `Cell` does not redraw anything by itself.
+- The title bar is never a section: GPUI does not replay the areas of the window buttons and of the window's drag for a cached view. Menus, prompts and cards stay in the root view too.
+- An item and the container that tracks its tooltip belong to the same section.
+- **Rows and cards** paint their text and icons themselves, at places computed once per list (`elements/painted.rs`, `file_list/row_content.rs`, `file_list/card_face.rs`), instead of one element for each. Only what is seldom there or takes the pointer is an element laid over them: checkbox, rename field, thumbnail, loading dots.
+- Round each length to device pixels, then add them, as the layout engine does. Rounding the sum shifts by one pixel at fractional scales.
+
 Check the result with [visual checks](../../guides/visual-checks.md).

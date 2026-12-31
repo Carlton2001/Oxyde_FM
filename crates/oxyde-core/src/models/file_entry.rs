@@ -169,15 +169,19 @@ impl FileEntry {
     fn has_system_path(&self) -> bool {
         self.archive_path.is_none() && crate::utils::portable_path::segments(&self.path).is_none()
     }
+    /// The format of an archive of the system, by its name.
+    pub fn archive_format(&self) -> Option<crate::utils::archive::ArchiveFormat> {
+        if self.is_dir || !self.has_system_path() {
+            return None;
+        }
+        crate::utils::archive::ArchiveFormat::from_path(Path::new(&self.path))
+    }
     pub fn is_navigable_archive(&self) -> bool {
-        !self.is_dir
-            && self.has_system_path()
-            && crate::utils::archive::navigable_format(Path::new(&self.path))
+        self.archive_format().is_some()
     }
     pub fn is_writable_archive(&self) -> bool {
-        !self.is_dir
-            && self.has_system_path()
-            && crate::utils::archive::writable_format(Path::new(&self.path))
+        self.archive_format()
+            .is_some_and(crate::utils::archive::ArchiveFormat::writable)
     }
     pub fn is_disk_image(&self) -> bool {
         !self.is_dir
@@ -189,7 +193,7 @@ impl FileEntry {
         self.is_disk_image() && crate::utils::disk_image::mountable(Path::new(&self.path))
     }
     pub fn needs_mount_for_browsing(&self) -> bool {
-        self.is_disk_image() && crate::utils::disk_image::mount_format(Path::new(&self.path))
+        crate::utils::disk_image::mount_format(Path::new(&self.path)) && self.is_disk_image()
     }
     /// The entry's own name is not UTF-8; `name` shows it with U+FFFD.
     pub fn has_invalid_name(&self) -> bool {

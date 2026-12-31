@@ -87,22 +87,24 @@ pub(super) fn may_be_program(file: &FileEntry) -> bool {
     ) {
         return true;
     }
+    if file.mode.is_none_or(|mode| mode & 0o111 == 0) {
+        return false;
+    }
     // Every file has the permission on some volumes: a photo stays a photo there.
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let family = FileFamily::for_file(&FileEntry {
         name: name.into_owned(),
         ..Default::default()
     });
-    file.mode.is_some_and(|mode| mode & 0o111 != 0)
-        && !matches!(
-            family,
-            FileFamily::Archives
-                | FileFamily::DiskImages
-                | FileFamily::Documents
-                | FileFamily::Images
-                | FileFamily::Video
-                | FileFamily::Audio
-        )
+    !matches!(
+        family,
+        FileFamily::Archives
+            | FileFamily::DiskImages
+            | FileFamily::Documents
+            | FileFamily::Images
+            | FileFamily::Video
+            | FileFamily::Audio
+    )
 }
 
 /// The command as a shell would read it: each argument whole, and nothing hidden.

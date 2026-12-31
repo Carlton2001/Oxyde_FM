@@ -1,11 +1,13 @@
 use super::card_body::{self, CardBody};
 use super::cells::Slot;
+use super::label_area::LabelArea;
 use super::presentation::{action_target_border, selection_checkbox};
 use crate::app::{
     may_take_files, FileDragData, FileDragPreview, FileDropTargetExt, OxydeApp, ProgramDropExt,
 };
 use crate::components::tooltip::hover::SharedTooltipExt;
 use crate::components::tooltip::Tooltip;
+use crate::elements::painted::ListFonts;
 use crate::scale::rem_pixels;
 use crate::style::{CardLayout, CARD_BORDER, CARD_MARGIN};
 use crate::theme::OxydeTheme;
@@ -25,12 +27,15 @@ pub(super) struct GridCardParams<'a> {
     /// The entry Rename and F2 act on within the selection: the only outlined card.
     pub(super) is_action_target: bool,
     pub(super) h: Entity<OxydeApp>,
+    /// The view that draws the list.
+    pub(super) list_view: EntityId,
     pub(super) pid: String,
     pub(super) paths: std::rc::Rc<Vec<String>>,
     pub(super) icon: crate::components::icons::IconType,
     pub(super) editing_view: Option<Entity<crate::components::input::TextInput>>,
     pub(super) has_rename_error: bool,
     pub(super) theme: OxydeTheme,
+    pub(super) fonts: ListFonts,
     pub(super) calculating_sizes: bool,
     pub(super) provisional_size: bool,
     pub(super) histogram_total: u64,
@@ -54,6 +59,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         file,
         found_in,
         path,
+        list_view,
         name,
         is_dir,
         has_subdirectories,
@@ -66,6 +72,7 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         editing_view,
         has_rename_error,
         theme,
+        fonts,
         calculating_sizes,
         provisional_size,
         histogram_total,
@@ -97,10 +104,12 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
     } else {
         theme.border.opacity(0.0)
     };
-    let can_browse = is_dir || file.is_navigable_archive() || file.needs_mount_for_browsing();
-    let can_drop = is_dir || file.is_writable_archive();
+    let archive = file.archive_format();
+    let can_browse = is_dir || archive.is_some() || file.needs_mount_for_browsing();
+    let can_drop = is_dir || archive.is_some_and(|format| format.writable());
     let loading_size =
         calculating_sizes && crate::workspace::measurable_folder(file) && !file.is_calculated;
+    let area = LabelArea::default();
     let mut card = div()
         .id(SharedString::from(format!("file-card-{path}")))
         .relative()
@@ -152,12 +161,14 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
             let path = path.clone();
             let h = h.clone();
             let pid = pid.clone();
+            let area = area.clone();
             move |e, _, cx| {
                 cx.stop_propagation();
                 let path = path.clone();
                 let is_dir = is_dir;
                 h.update(cx, |this, cx| {
                     this.activate_pane(&pid, cx);
+                    area.note_press(e, this);
                     this.begin_item_press(&pid, e);
                     let preserve_multi_selection = !e.modifiers.control
                         && !e.modifiers.shift
@@ -184,8 +195,12 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
             let h = h.clone();
             let path = path.clone();
             let pid = pid.clone();
-            move |event, _, cx| {
+            let area = area.clone();
+            move |event, window, cx| {
                 h.update(cx, |this, cx| {
+                    if area.name_clicked(event) {
+                        this.handle_slow_rename_click(path.clone(), is_dir, event, window, cx);
+                    }
                     this.finish_item_selection_click(&pid, &path, event, cx);
                 });
             }
@@ -231,7 +246,9 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
             },
         )
         .external_drag_payload(crate::app::outgoing_drag(h.clone()))
-        .when(grid, |card| card.child(hover_tracker(&h, &pid, &path)));
+        .when(grid, |card| {
+            card.child(hover_tracker(&h, list_view, &pid, &path))
+        });
     let body = CardBody {
         file,
         found_in,
@@ -245,6 +262,8 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
         icon,
         editing_view,
         theme,
+        fonts,
+        area,
         loading_size,
         provisional_size,
         show_grid_thumbnails,
@@ -323,15 +342,22 @@ pub(super) fn render_grid_card(params: GridCardParams<'_>, cx: &mut App) -> Stat
 
 /// Notes the card under the pointer, whose whole name then shows. GPUI keeps one hover
 /// listener per element and the card's own holds its tooltip.
-fn hover_tracker(h: &Entity<OxydeApp>, pane_id: &str, path: &str) -> Stateful<Div> {
+fn hover_tracker(
+    h: &Entity<OxydeApp>,
+    list_view: EntityId,
+    pane_id: &str,
+    path: &str,
+) -> Stateful<Div> {
     let (h, pane_id, path) = (h.clone(), pane_id.to_string(), path.to_string());
     div()
         .id(SharedString::from(format!("file-card-hover-{path}")))
         .absolute()
         .inset_0()
         .on_hover(move |hovered, _, cx| {
-            h.update(cx, |this, cx| {
-                this.set_hovered_card(&pane_id, &path, *hovered, cx)
-            });
+            if h.update(cx, |this, _| {
+                this.set_hovered_card(&pane_id, &path, *hovered)
+            }) {
+                cx.notify(list_view);
+            }
         })
 }

@@ -189,24 +189,21 @@ impl OxydeApp {
         cx.notify();
     }
 
-    pub(crate) fn set_hovered_card(
-        &mut self,
-        pane_id: &str,
-        path: &str,
-        hovered: bool,
-        cx: &mut Context<Self>,
-    ) {
+    /// Whether another card is the one under the pointer: only the list that shows it is to
+    /// be drawn again.
+    pub(crate) fn set_hovered_card(&mut self, pane_id: &str, path: &str, hovered: bool) -> bool {
         let current = self
             .hovered_card
             .as_ref()
             .is_some_and(|(pane, card)| pane == pane_id && card == path);
         if hovered && !current {
             self.hovered_card = Some((pane_id.to_string(), path.to_string()));
-            cx.notify();
         } else if !hovered && current {
             self.hovered_card = None;
-            cx.notify();
+        } else {
+            return false;
         }
+        true
     }
 
     /// Applies the preferences' size before anything lays cards out.

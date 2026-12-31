@@ -152,10 +152,15 @@ pub(crate) fn close_for(window: &mut Window, cx: &mut App) {
 pub(crate) fn dismiss(window: &mut Window, cx: &mut App) {
     let id = window.window_handle().window_id();
     native_window::hide(id, cx);
-    if let Some(session) = cx.default_global::<Sessions>().windows.get_mut(&id) {
-        session.clear();
+    let Some(session) = cx.default_global::<Sessions>().windows.get_mut(&id) else {
+        return;
+    };
+    let shown = session.tooltip.is_some() || session.ghost.is_some();
+    session.clear();
+    // Each step of a scroll comes here: with no tooltip, nothing is to be drawn again.
+    if shown {
+        window.refresh();
     }
-    window.refresh();
 }
 
 fn clear(window: &mut Window, cx: &mut App) {

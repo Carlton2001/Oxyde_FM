@@ -52,8 +52,6 @@ impl Render for OxydeApp {
             self.handle_selection_drag(p_id, pos, cx);
         }
         self.shift_delete = _window.modifiers().shift;
-        // After the selection drag and Shift, which its buttons follow.
-        self.prepare_action_bar(cx);
         self.measure_metadata_columns(_window, cx);
         self.prepare_results_fields(_window, cx);
         self.prepare_duplicate_tabs(_window, cx);
@@ -437,13 +435,21 @@ impl Render for OxydeApp {
                     .flex_1()
                     .w_full()
                     .overflow_hidden()
-                    .child(
-                        div()
-                            .w(px(self.sidebar_display_width()))
-                            .h_full()
-                            .flex_none()
-                            .child(render_sidebar(self, handle.clone(), _window, cx)),
-                    )
+                    .child({
+                        let handle = handle.clone();
+                        self.section(
+                            "sidebar",
+                            div()
+                                .w(px(self.sidebar_display_width()))
+                                .h_full()
+                                .flex_none(),
+                            _window,
+                            cx,
+                            move |this, window, cx| {
+                                render_sidebar(this, handle.clone(), window, cx).into_any_element()
+                            },
+                        )
+                    })
                     .child(
                         resize_separator("sidebar-resize", Axis::Horizontal)
                             .dragging(matches!(self.drag_target, Some(DragTarget::SidebarResize)))
@@ -472,10 +478,20 @@ impl Render for OxydeApp {
                             .overflow_hidden()
                             // One actions bar over every pane, for the active one.
                             .when(self.action_bar_shown(), |panes| {
-                                panes.child(crate::components::action_bar::render_action_bar(
-                                    self,
-                                    handle.clone(),
+                                let handle = handle.clone();
+                                panes.child(self.section(
+                                    "action-bar",
+                                    div().w_full().flex_none().h(px(self.action_bar_height())),
+                                    _window,
                                     cx,
+                                    move |this, _, cx| {
+                                        this.prepare_action_bar(cx);
+                                        crate::components::action_bar::render_action_bar(
+                                            this,
+                                            handle.clone(),
+                                            cx,
+                                        )
+                                    },
                                 ))
                             })
                             .child(div().flex_1().min_h_0().w_full().overflow_hidden().child(

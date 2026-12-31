@@ -182,7 +182,7 @@ fn name(body: &CardBody<'_>, height: Pixels, inset: Rems, radius: Rems) -> Div {
                                     .overflow_hidden()
                             }
                         })
-                        .child(body.name(true)),
+                        .child(body.name()),
                 ),
         )
 }
