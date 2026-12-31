@@ -120,7 +120,7 @@ pub fn render_top_bar(
     let active_tab = pane.active_tab();
     let current_path = active_tab.path.clone();
     let breadcrumb_scroll = active_tab.breadcrumb_scroll.clone();
-    let breadcrumb_viewport_width = active_tab.breadcrumb_viewport_width.clone();
+    let breadcrumb_widths = active_tab.breadcrumb_widths.clone();
     let root_icon = breadcrumb_root_icon(&current_path, view);
     let is_trash_path = current_path == "trash://" || current_path.starts_with("trash:\\\\");
     let is_network_neighborhood = current_path == "__network_vincinity__";
@@ -693,7 +693,7 @@ pub fn render_top_bar(
                     let wheel_scroll = breadcrumb_scroll.clone();
                     let wheel_handle = handle.clone();
                     let measure_handle = handle.clone();
-                    let viewport_width = breadcrumb_viewport_width.clone();
+                    let widths = breadcrumb_widths.clone();
                     let resize_scroll = breadcrumb_scroll.clone();
                     let auto_scroll_to_end = breadcrumb_path_changed;
                     let glide = active_tab.breadcrumb_glide.clone();
@@ -716,19 +716,18 @@ pub fn render_top_bar(
                         .min_w_0()
                         .h_full()
                         .child(canvas(|bounds, _, _| bounds, move |_, bounds: Bounds<Pixels>, window, cx| {
-                            measure_handle.update(cx, |_, cx| {
-                                {
-                                    let available = bounds.size.width.as_f32().max(0.0);
-                                    if !breadcrumb_glide::advance(&glide, &resize_scroll, window) && auto_scroll_to_end {
-                                        resize_scroll.set_offset(point(-resize_scroll.max_offset().x, px(0.0)));
-                                    }
-                                    if (viewport_width.get() - available).abs() > 1.0 {
-                                        viewport_width.set(available);
-                                        // Up to the end, so the editable blank after the
-                                        // final segment shows whole, not only that segment.
-                                        resize_scroll.set_offset(point(-resize_scroll.max_offset().x, px(0.0)));
-                                        cx.notify();
-                                    }
+                            measure_handle.update(cx, |_, _| {
+                                let gliding = breadcrumb_glide::advance(&glide, &resize_scroll, window);
+                                let room = bounds.size.width.as_f32().max(0.0);
+                                let now = (room, room + resize_scroll.max_offset().x.as_f32());
+                                let moved = breadcrumb_glide::end_moved(widths.replace(now), now, gliding);
+                                if moved || (auto_scroll_to_end && !gliding) {
+                                    // Up to the end, so the editable blank after the
+                                    // final segment shows whole, not only that segment.
+                                    resize_scroll.set_offset(point(-resize_scroll.max_offset().x, px(0.0)));
+                                }
+                                if moved {
+                                    crate::elements::redraw::at_next_frame(window);
                                 }
                             });
                         }).absolute().size_full())

@@ -152,8 +152,8 @@ pub(super) fn render_details_file_list(
             canvas(|bounds, _, _| bounds, {
                 let h = handle.clone();
                 let p_id = pane_id.clone();
-                move |_, bounds: Bounds<Pixels>, _, cx| {
-                    let b = Bounds {
+                move |_, bounds: Bounds<Pixels>, window, cx| {
+                    let bounds = Bounds {
                         origin: Point {
                             x: bounds.origin.x.as_f32(),
                             y: bounds.origin.y.as_f32(),
@@ -164,9 +164,7 @@ pub(super) fn render_details_file_list(
                                 .max(1.0),
                         },
                     };
-                    h.update(cx, |this, _| {
-                        this.list_bounds.insert(p_id.clone(), b);
-                    });
+                    super::record_bounds(&h, &p_id, bounds, window, cx);
                 }
             })
             .absolute()

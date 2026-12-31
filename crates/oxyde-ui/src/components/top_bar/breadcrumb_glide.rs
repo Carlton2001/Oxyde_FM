@@ -48,6 +48,14 @@ pub(crate) fn advance(glide: &Glide, scroll: &ScrollHandle, window: &Window) -> 
     true
 }
 
+/// Whether the end of the path left its place between two frames, given the room and the width
+/// of the path in each: the room changed, or the path did by itself, as when the name of its
+/// drive arrives after the first frame. A glide already goes to the end of a new path.
+pub(crate) fn end_moved(before: (f32, f32), now: (f32, f32), gliding: bool) -> bool {
+    let changed = |before: f32, now: f32| (before - now).abs() > 1.0;
+    changed(before.0, now.0) || (!gliding && changed(before.1, now.1))
+}
+
 /// Whether `current` is exactly one folder below `previous`.
 fn entered_child(previous: &str, current: &str) -> bool {
     // `\` is a name character outside Windows.

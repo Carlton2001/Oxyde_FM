@@ -9,6 +9,7 @@ pub(crate) mod painted;
 pub(crate) mod pointer_click;
 pub(crate) mod progress_bar;
 pub(crate) mod radio;
+pub(crate) mod redraw;
 pub(crate) mod resize_separator;
 pub(crate) mod rounded_fill;
 pub(crate) mod segmented;

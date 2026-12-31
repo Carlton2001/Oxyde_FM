@@ -11,7 +11,6 @@ struct ScrollAreaState {
     scroll: ScrollHandle,
     viewport: Size<Pixels>,
     maximum: Point<Pixels>,
-    offset: Point<Pixels>,
     origins: HashMap<String, Point<f32>>,
     grab: f32,
     drag: Option<(ScrollbarAxis, String, f32, f32)>,
@@ -80,7 +79,11 @@ pub(crate) fn scroll_area(
     let scroll = data.scroll.clone();
     let metrics = data.viewport;
     let maximum = data.maximum;
-    let offset = data.offset;
+    // The wheel moves the handle past the ends, until the viewport bounds it at prepaint.
+    let drawn = point(
+        scroll.offset().x.clamp(-maximum.x, px(0.0)),
+        scroll.offset().y.clamp(-maximum.y, px(0.0)),
+    );
     let dragging = data.drag.as_ref().map(|drag| drag.0);
     let overflow_v = maximum.y > px(0.0);
     let overflow_h = horizontal && maximum.x > px(0.0);
@@ -109,9 +112,9 @@ pub(crate) fn scroll_area(
             continue;
         }
         let (viewport, maximum, offset) = if axis == ScrollbarAxis::Vertical {
-            (metrics.height, maximum.y, offset.y)
+            (metrics.height, maximum.y, drawn.y)
         } else {
-            (metrics.width, maximum.x, offset.x)
+            (metrics.width, maximum.x, drawn.x)
         };
         let owner = window.window_handle();
         let rail = render_scrollbar_with_pointer(
@@ -152,17 +155,14 @@ pub(crate) fn scroll_area(
             |_, _, _| (),
             move |_, _, window, cx| {
                 let changed = measure.update(cx, |state, _| {
-                    let metrics = (
-                        state.scroll.bounds().size,
-                        state.scroll.max_offset(),
-                        state.scroll.offset(),
-                    );
-                    let changed = metrics != (state.viewport, state.maximum, state.offset);
-                    (state.viewport, state.maximum, state.offset) = metrics;
+                    let metrics = (state.scroll.bounds().size, state.scroll.max_offset());
+                    let changed = metrics != (state.viewport, state.maximum)
+                        || state.scroll.offset() != drawn;
+                    (state.viewport, state.maximum) = metrics;
                     changed
                 });
                 if changed {
-                    window.refresh();
+                    crate::elements::redraw::at_next_frame(window);
                 }
                 let movement = measure.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {

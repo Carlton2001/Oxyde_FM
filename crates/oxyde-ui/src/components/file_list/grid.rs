@@ -262,22 +262,18 @@ pub(super) fn render_grid_file_list(
                 canvas(|bounds, _, _| bounds, {
                     let h = handle.clone();
                     let pid = pane_id.clone();
-                    move |_, bounds: Bounds<Pixels>, _, cx| {
-                        h.update(cx, |this, _| {
-                            this.list_bounds.insert(
-                                pid.clone(),
-                                Bounds {
-                                    origin: Point {
-                                        x: bounds.origin.x.as_f32(),
-                                        y: bounds.origin.y.as_f32(),
-                                    },
-                                    size: Size {
-                                        width: bounds.size.width.as_f32(),
-                                        height: bounds.size.height.as_f32(),
-                                    },
-                                },
-                            );
-                        });
+                    move |_, bounds: Bounds<Pixels>, window, cx| {
+                        let bounds = Bounds {
+                            origin: Point {
+                                x: bounds.origin.x.as_f32(),
+                                y: bounds.origin.y.as_f32(),
+                            },
+                            size: Size {
+                                width: bounds.size.width.as_f32(),
+                                height: bounds.size.height.as_f32(),
+                            },
+                        };
+                        super::record_bounds(&h, &pid, bounds, window, cx);
                     }
                 })
                 // Insets place it on the padding box, where the rectangle overlay and

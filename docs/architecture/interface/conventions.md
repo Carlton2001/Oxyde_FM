@@ -145,6 +145,7 @@ At 240 Hz a frame has 4.17 ms, preparation and GPU together. A frame just over i
 
 - **Sections** (`app/layout/section.rs`): the sidebar, tab strips, navigation bars, actions bar and file lists are cached views, drawn again only when something they read is notified. Scrolling a list or moving the pointer over it notifies that list alone (`list_view`), never the application.
 - State that a section shows must be notified when it changes (`cx.notify()`), or be changed with `window.refresh()`. A value read from a `static`, a clock or a `Cell` does not redraw anything by itself.
+- While a window is drawn, `window.refresh()` is dropped and `cx.notify()` waits for a frame that nothing requests. What a frame measures and the next one must show goes through `elements::redraw::at_next_frame`, only when the measure changed. Scrollbars do it for the content they follow.
 - The title bar is never a section: GPUI does not replay the areas of the window buttons and of the window's drag for a cached view. Menus, prompts and cards stay in the root view too.
 - An item and the container that tracks its tooltip belong to the same section.
 - While a window is drawn, do not read the entity of another one, such as a menu's root: each change of it would draw the window again, which updates the menu in turn. An open menu kept both redrawing at every refresh. `components/popup/window.rs` keeps the facts the parent asks for beside the windows (`Surfaces::shown`).

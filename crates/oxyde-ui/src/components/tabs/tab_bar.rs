@@ -267,7 +267,7 @@ impl RenderOnce for TabBar {
                                     }));
                                 if overflow_state.replace(needs_arrows) != needs_arrows {
                                     measure_scroll.scroll_to_item(active_index);
-                                    window.refresh();
+                                    crate::elements::redraw::at_next_frame(window);
                                 }
                             },
                         )

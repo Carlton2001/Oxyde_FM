@@ -246,7 +246,8 @@ pub struct TabState {
     pub list_scroll_h: ScrollHandle,
     pub breadcrumb_scroll: ScrollHandle,
     pub breadcrumb_scroll_path: std::cell::RefCell<String>,
-    pub breadcrumb_viewport_width: std::rc::Rc<std::cell::Cell<f32>>,
+    /// The room and the width of the breadcrumb, when last drawn.
+    pub breadcrumb_widths: std::rc::Rc<std::cell::Cell<(f32, f32)>>,
     /// Last position of the scroll-to-top button, kept while it fades out.
     pub scroll_top_anchor: std::rc::Rc<std::cell::Cell<f32>>,
     /// Start time, start offset and target of a breadcrumb glide; no target means its end.

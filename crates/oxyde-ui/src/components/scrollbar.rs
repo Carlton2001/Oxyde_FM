@@ -102,6 +102,39 @@ pub(crate) fn scrolled_from_top(handle: &ScrollHandle) -> bool {
     (-handle.offset().y).min(handle.max_offset().y) >= px(0.5)
 }
 
+/// What an owner reads of its content to draw a rail, before the content is laid out: the
+/// measures of the frame before.
+fn measures(handle: &ScrollHandle) -> (Bounds<Pixels>, Point<Pixels>, Point<Pixels>) {
+    let (maximum, offset) = (handle.max_offset(), handle.offset());
+    // The wheel moves the handle past the ends, until its content bounds it at prepaint.
+    let offset = point(
+        offset.x.clamp(-maximum.x, px(0.0)),
+        offset.y.clamp(-maximum.y, px(0.0)),
+    );
+    (handle.bounds(), maximum, offset)
+}
+
+/// Draws the rail again when this frame measured the content otherwise than the rail was drawn
+/// from: a list just opened had no measures yet, and nothing else may ask for a frame.
+fn settle(content: &WheelTarget) -> Option<impl IntoElement> {
+    let WheelTarget::Handle(handle) = content else {
+        return None;
+    };
+    let (handle, drawn) = (handle.clone(), measures(handle));
+    Some(
+        canvas(
+            |_, _, _| (),
+            move |_, _, window, _| {
+                if measures(&handle) != drawn {
+                    crate::elements::redraw::at_next_frame(window);
+                }
+            },
+        )
+        .absolute()
+        .size_0(),
+    )
+}
+
 /// Thumb length and travel along a rail, shared by painting, hit testing and dragging.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Thumb {
@@ -234,10 +267,12 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
     on_drag: impl Fn(&mut T, String, f32, f32, Point<Pixels>, &mut App) + 'static,
 ) -> AnyElement {
     let is_v = axis == ScrollbarAxis::Vertical;
+    let wheel: WheelTarget = wheel.into();
+    let settle = settle(&wheel);
 
     // Don't render scrollbar if content fits
     if viewport_size >= content_size.max(1.0) {
-        return div().into_any_element();
+        return div().children(settle).into_any_element();
     }
 
     let usable_track = track_size.max(0.0);
@@ -299,7 +334,6 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
     let track_id_cap = track_id.clone();
     let handle_cap = handle.clone();
     let owner = handle.entity_id();
-    let wheel: WheelTarget = wheel.into();
     let jump = wheel.clone();
     let overflow = (content_size - viewport_size).max(0.0);
 
@@ -356,7 +390,7 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
                     // A rail removed while hovered, such as a closed menu's, gets no leave event.
                     if hovered(&track_id_cap) && !bounds.contains(&window.mouse_position()) {
                         HOVERED_TRACK.with(|hovered| hovered.borrow_mut().take());
-                        window.refresh();
+                        crate::elements::redraw::at_next_frame(window);
                     }
                     let origin = crate::components::popup::owner_point(window, cx, bounds.origin);
                     handle_cap.update(cx, |this, _| {
@@ -369,6 +403,7 @@ pub(crate) fn render_scrollbar_on_track<T: ScrollbarState + 'static>(
             .size_full(),
         )
         .child(thumb)
+        .children(settle)
         .on_mouse_down(MouseButton::Left, {
             let h = handle.clone();
             let track_id_for_drag = track_id.clone();

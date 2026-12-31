@@ -115,6 +115,22 @@ fn measured_rail(view: &OxydeApp, pane_id: &str, scroll: &ScrollHandle) -> Optio
     (height > 0.0).then_some((top, height))
 }
 
+/// Keeps where the list of a pane was drawn. Its rail is placed from it, one frame later.
+fn record_bounds(
+    view: &Entity<OxydeApp>,
+    pane_id: &str,
+    bounds: Bounds<f32>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let before = view.update(cx, |this, _| {
+        this.list_bounds.insert(pane_id.to_owned(), bounds)
+    });
+    if before != Some(bounds) {
+        crate::elements::redraw::at_next_frame(window);
+    }
+}
+
 pub fn render_file_list(
     view: &OxydeApp,
     pane_id: String,
