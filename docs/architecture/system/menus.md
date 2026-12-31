@@ -50,7 +50,7 @@ Opening in the default application (`Platform::open_item`) goes through `explore
 
 ## More options (Windows)
 
-The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`).
+The Shell's menu of the selection or background, drawn by Oxyde (`app/context_menu_render/native.rs`). A server or a network device has none: Oxyde does not read the Shell's menu of a place without files.
 
 Commands every menu of Oxyde has are removed (`windows_shell/menu_read.rs`). Those it offers on some items only (format, eject, disconnect, mount, extract, cloud availability) are removed where its own menu shows them (`app/own_shell_commands.rs`), and the commands an extension adds twice are shown once.
 

@@ -1,4 +1,7 @@
-use super::{context_menu_sections, dropdown, without_writing_actions, GROUPS, HISTORY};
+use super::{
+    context_menu_sections, dropdown, without_place_actions, without_writing_actions, GROUPS,
+    HISTORY,
+};
 use crate::i18n::{I18n, Message};
 
 #[test]
@@ -280,4 +283,26 @@ fn a_protected_folder_keeps_only_what_an_administrator_can_be_asked_for() {
             text(Message::Delete),
         ]
     );
+}
+
+/// The Windows menu could only be refused for them.
+#[cfg(windows)]
+#[test]
+fn a_server_or_a_network_device_offers_neither_copy_nor_more_options() {
+    let i18n = I18n::for_language(crate::i18n::Language::English);
+    let left = |path: &str| {
+        let messages = [Message::Open, Message::Copy, Message::MoreOptions];
+        let mut items: Vec<_> = messages
+            .map(|message| dropdown::DropdownItem::new(i18n.text(message).to_string(), |_, _| {}))
+            .into();
+        without_place_actions(&mut items, path, &i18n);
+        items.len()
+    };
+    let device = "::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}";
+    for place in [r"\\server", device, "__network_vincinity__"] {
+        assert_eq!(left(place), 1, "{place}");
+    }
+    for folder in [r"\\server\share", r"C:\folder"] {
+        assert_eq!(left(folder), 3, "{folder}");
+    }
 }

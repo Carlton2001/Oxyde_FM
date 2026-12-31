@@ -206,6 +206,15 @@ fn without_writing_actions(
     });
 }
 
+/// Hides what reads files where `path` holds none, as a server or a network device: neither a
+/// paste nor the Windows menu takes it.
+fn without_place_actions(items: &mut Vec<dropdown::DropdownItem>, path: &str, i18n: &I18n) {
+    if crate::paths::is_network_place(path) {
+        let hidden = [Message::Copy, Message::MoreOptions].map(|message| i18n.text(message));
+        items.retain(|item| !hidden.iter().any(|label| item.label == label.as_ref()));
+    }
+}
+
 /// Hides what needs a path other programs, the archive engine or the Shell can read: a
 /// phone has none.
 fn without_path_actions(items: &mut Vec<dropdown::DropdownItem>, i18n: &I18n) {
@@ -614,11 +623,7 @@ pub(crate) fn item_actions(
     if crate::platform::platform().is_portable_path(&path) {
         without_path_actions(&mut items, i18n);
     }
-    // Nothing a paste could read: a server, a device or a share by URI.
-    if crate::paths::is_network_place(&path) {
-        let copy = i18n.text(Message::Copy);
-        items.retain(|item| item.label != copy.as_ref());
-    }
+    without_place_actions(&mut items, &path, i18n);
     // A terminal has one working directory: like Nautilus, no entry for a multiple selection.
     let in_trash = view
         .state
@@ -763,6 +768,7 @@ pub(crate) fn pane_actions(
     if crate::platform::platform().is_portable_path(path) {
         without_path_actions(&mut items, i18n);
     }
+    without_place_actions(&mut items, path, i18n);
     context_menu_sections(items, i18n)
 }
 
