@@ -42,7 +42,7 @@ The right button drags too (`SECONDARY_DRAG`): items select on press and open th
 
 ## Links
 
-Ctrl and Shift held together make the drop create [links or shortcuts](../files/links.md#creating) in the target, as in Explorer and Nautilus, and the ghost names that action. Alt does nothing. Dropping on the folder that holds the items does nothing, as with Ctrl.
+Ctrl and Shift held together make the drop create [links or shortcuts](../files/links.md#creating) in the target, as in Explorer and Nautilus; the ghost then names that action alone. Alt does nothing. Dropping on the folder that holds the items does nothing, as with Ctrl.
 
 - Drops from another application are answered with the link effect, on Windows only.
 - On Wayland the compositor reads the keys and offers copy or move alone, so Ctrl+Shift cannot ask for links there: Mutter then moves, and the ghost names that move.

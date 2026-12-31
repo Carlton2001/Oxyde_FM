@@ -374,13 +374,13 @@ fn ghost_content(
         return files_ghost(paths, single_is_dir, cx)
             .child(ghost_actions().child(drag_op_pill("", &label, true, &theme)));
     }
-    // A target linking to the items (Explorer with Alt, the taskbar pinning a program)
-    // shows that alone: the keys choose between copy and move only.
-    let link = link && !unavailable;
-    let choice = !unavailable && !link;
     // Held where no link can be made, the drop is refused: neither Copy nor Move is named.
     let linking = link_keys.is_some_and(|(asked, _)| asked);
-    let linkable = link_keys.is_some_and(|(_, linkable)| linkable);
+    let asked = link_keys == Some((true, true)) && !secondary && !new_tab;
+    // Links are named only once asked for, or made by the target (Explorer with Alt, the
+    // taskbar pinning a program), and alone.
+    let link = (link || asked) && !unavailable;
+    let choice = !unavailable && !link;
     let theme = *cx.theme();
 
     files_ghost(paths, single_is_dir, cx).child(
@@ -388,7 +388,12 @@ fn ghost_content(
             .when(link, |row| {
                 row.child(drag_op_pill(
                     "",
-                    cx.i18n().text(Message::DragLink).as_ref(),
+                    cx.i18n()
+                        .text(super::new_link::per_system(
+                            Message::CreateLink,
+                            Message::CreateShortcut,
+                        ))
+                        .as_ref(),
                     true,
                     &theme,
                 ))
@@ -431,19 +436,6 @@ fn ghost_content(
                     &cx.i18n().text(Message::KeyShift),
                     cx.i18n().text(Message::DragMove).as_ref(),
                     !is_copy && !linking,
-                    &theme,
-                ))
-            })
-            .when(!secondary && !new_tab && choice && linkable, |row| {
-                let keys = format!(
-                    "{}+{}",
-                    cx.i18n().text(Message::KeyCtrl),
-                    cx.i18n().text(Message::KeyShift)
-                );
-                row.child(drag_op_pill(
-                    &keys,
-                    cx.i18n().text(Message::DragLink).as_ref(),
-                    linking,
                     &theme,
                 ))
             }),

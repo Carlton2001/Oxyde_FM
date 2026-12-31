@@ -337,7 +337,6 @@ prepare-failed = Préparation impossible : { $detail }
 transfer-failed = Échec du transfert : { $detail }
 drag-copy = Copier
 drag-move = Déplacer
-drag-link = Lier
 drag-choose-on-drop = Choisir au dépôt
 drop-copy-here = Copier ici
 drop-move-here = Déplacer ici
