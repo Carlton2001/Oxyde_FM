@@ -124,7 +124,7 @@ pub(crate) enum Command {
     ReopenClosedTab,
     NextTab,
     PreviousTab,
-    /// Tab and F6: the sidebar, the settings, then each pane's path and files.
+    /// Tab and F6: the sidebar, each pane's path and files, then the settings.
     NextRegion,
     PreviousRegion,
     Refresh,

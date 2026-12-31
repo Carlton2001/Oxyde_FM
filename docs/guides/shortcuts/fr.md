@@ -6,7 +6,7 @@ Oxyde reprend les touches des gestionnaires de fichiers habituels : Nautilus sou
 
 | Action | Touches |
 | --- | --- |
-| Zone suivante : barre latérale, préférences, chemin, fichiers, opération en attente de réponse | `F6` · `Tab` |
+| Zone suivante : barre latérale, chemin, fichiers, préférences, opération en attente de réponse | `F6` · `Tab` |
 | Zone précédente | `Maj+F6` · `Maj+Tab` |
 | Revenir aux fichiers | `Échap` |
 | Ouvrir cette liste | `F1` |

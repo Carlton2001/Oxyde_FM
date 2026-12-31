@@ -24,6 +24,8 @@ const COLUMN_MIN: f32 = 17.5;
 /// The pane's margins around the column (`panel::PADDING` on each side) and the
 /// scrollbar's rail, which the column keeps once it overflows.
 const PANE_CHROME: f32 = super::panel::PADDING * 2.0 + 0.75;
+/// Room left between the widest row's label and its control, so the column breathes.
+const EASE: f32 = 2.5;
 /// Settings text: 0.8125 rem.
 const TEXT_SIZE: f32 = 0.8125;
 
@@ -89,11 +91,12 @@ impl<'a> Measure<'a> {
         ROW_LEAD + self.text(self.i18n.text(label)) + end
     }
 
-    /// The pane's width in rems: its widest row and its margins.
+    /// The pane's width in rems: its widest row, some room and its margins.
     pub(super) fn pane(&self, rows: &[(Message, Trailing)]) -> f32 {
         rows.iter()
             .map(|(label, trailing)| self.row(*label, trailing))
             .fold(COLUMN_MIN, f32::max)
+            + EASE
             + PANE_CHROME
     }
 }

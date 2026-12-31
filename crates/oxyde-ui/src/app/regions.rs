@@ -1,6 +1,6 @@
 //! The main window's regions, which F6 and Tab go through as Explorer's and GTK's do:
-//! the sidebar, the settings when open, then each pane's location and files, a duplicates
-//! tab's groups between them, and the operations of this window waiting for an answer. Each
+//! the sidebar, then the panes from left to right, each with its location and files, a
+//! duplicates tab's groups between them, or the settings, and the operations of this window waiting for an answer. Each
 //! region is one stop, its arrows moving within it.
 use super::OxydeApp;
 use crate::components::popup::keyboard;
@@ -93,11 +93,10 @@ impl OxydeApp {
         if !self.sidebar_collapsed {
             regions.push(Region::Sidebar);
         }
-        if self.settings_open() {
-            regions.push(Region::Settings);
-        }
         self.state.layout.visit_panes(&mut |pane| {
-            if !pane.active_tab().is_tool() {
+            if pane.active_tab().is_settings() {
+                regions.push(Region::Settings);
+            } else if !pane.active_tab().is_tool() {
                 regions.push(Region::Location(pane.id.clone()));
                 if pane.active_tab().duplicate_groups().is_some() {
                     regions.push(Region::Groups(pane.id.clone()));

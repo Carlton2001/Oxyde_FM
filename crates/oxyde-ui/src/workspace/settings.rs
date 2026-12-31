@@ -1,4 +1,4 @@
-//! The settings' tab, alone in a pane at the left of the panes, one per main window.
+//! The settings' tab, alone in a pane at the right of the panes, one per main window.
 use super::{new_tab_id, LayoutAxis, LayoutNode, PaneState, TabState, WorkspaceState};
 
 pub(crate) const SETTINGS_PATH: &str = "settings://";
@@ -14,7 +14,7 @@ impl TabState {
 }
 
 impl WorkspaceState {
-    /// Opens the settings in a pane of their own before every other, taking `share` of
+    /// Opens the settings in a pane of their own after every other, the Viewer's included, taking `share` of
     /// the panes' width; the active pane stays. A second request is ignored.
     pub(crate) fn add_settings(&mut self, share: f32) -> Option<String> {
         if self.settings_tab_id().is_some() {
@@ -56,8 +56,8 @@ impl WorkspaceState {
         } = &mut self.layout
         {
             let total: f32 = weights.iter().sum();
-            children.insert(0, node);
-            weights.insert(0, total * share / (1.0 - share));
+            children.push(node);
+            weights.push(total * share / (1.0 - share));
         }
         Some(id)
     }

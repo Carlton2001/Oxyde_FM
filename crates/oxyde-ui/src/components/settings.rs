@@ -1,5 +1,5 @@
-//! The settings, in a pane of their own at the left of the panes, opened from the title
-//! bar's logo: one column of settings, a row with choices unfolding them under it.
+//! The settings, in a pane of their own at the right of the panes, opened from the title
+//! bar: one column of settings, a row with choices unfolding them under it.
 mod about;
 mod columns;
 mod compression;
@@ -38,7 +38,7 @@ pub(crate) fn render_settings_pane(
     panel::render(view, handle, window, cx).into_any_element()
 }
 
-/// The width the settings open at: their widest row in the language shown.
+/// The width the settings open at, from their widest row in the language shown.
 pub(crate) fn settings_width(window: &Window, cx: &App) -> Pixels {
     let measure = measure::Measure::new(window, cx.i18n(), *cx.theme());
     crate::scale::rem_pixels(rems(measure.pane(&columns::rows(cx))))

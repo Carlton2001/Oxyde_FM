@@ -33,6 +33,16 @@ fn the_questions_come_after_the_files_in_their_order() {
 }
 
 #[::core::prelude::v1::test]
+fn the_settings_come_where_their_pane_is_after_the_files() {
+    with_app(|app, _| {
+        app.state.add_settings(0.25).unwrap();
+        let regions = app.regions(Vec::new());
+        assert_eq!(regions.last(), Some(&Region::Settings));
+        assert!(matches!(regions[regions.len() - 2], Region::Files(_)));
+    });
+}
+
+#[::core::prelude::v1::test]
 fn only_what_waits_in_this_window_is_a_stop() {
     with_app(|app, cx| {
         let here = main_window(app, 7, cx);

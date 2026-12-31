@@ -6,7 +6,7 @@ Oxyde verwendet die Tasten der üblichen Dateimanager: Nautilus unter Linux, den
 
 | Aktion | Tasten |
 | --- | --- |
-| Nächster Bereich: Seitenleiste, Einstellungen, Pfad, Dateien, Vorgang, der auf eine Antwort wartet | `F6` · `Tab` |
+| Nächster Bereich: Seitenleiste, Pfad, Dateien, Einstellungen, Vorgang, der auf eine Antwort wartet | `F6` · `Tab` |
 | Vorheriger Bereich | `Umschalt+F6` · `Umschalt+Tab` |
 | Zurück zu den Dateien | `Esc` |
 | Diese Liste öffnen | `F1` |

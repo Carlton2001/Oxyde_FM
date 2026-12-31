@@ -115,7 +115,7 @@ An animation never delays an action. Animate only elements appearing at the marg
 ## Preferences and responsiveness
 
 - `AppConfig` holds settings, saved in order in the background. Old files stay readable through defaults; an unreadable one is not overwritten. Reset keeps session, geometry and duplicate preferences.
-- The settings tab (`settings://`, `workspace/settings.rs`) is one per window, in its own left pane that never becomes active. Width follows its widest row (`settings/measure.rs`); one row unfolds at a time.
+- The settings tab (`settings://`, `workspace/settings.rs`) is one per window, in its own pane that never becomes active and opens at the far right, after the Viewer's. Width follows its widest row, with some room (`settings/measure.rs`); one row unfolds at a time.
 - No I/O or heavy computation at render. Asynchronous answers check owner and revision before publishing.
 
 Check the result with [visual checks](../../guides/visual-checks.md).

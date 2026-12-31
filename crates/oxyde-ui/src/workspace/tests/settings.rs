@@ -15,21 +15,21 @@ fn workspace() -> WorkspaceState {
     }
 }
 
-fn first_pane(layout: &LayoutNode) -> &PaneState {
+fn last_pane(layout: &LayoutNode) -> &PaneState {
     match layout {
         LayoutNode::Pane(pane) => pane,
-        LayoutNode::Split { children, .. } => first_pane(&children[0]),
+        LayoutNode::Split { children, .. } => last_pane(children.last().unwrap()),
     }
 }
 
 #[test]
-fn settings_open_left_of_every_pane_at_their_share_and_keep_the_active_pane() {
+fn settings_open_right_of_every_pane_at_their_share_and_keep_the_active_pane() {
     let mut state = workspace();
     let explorer = state.active_pane_id.clone();
     let viewer = state.add_viewer().unwrap();
     let settings = state.add_settings(0.25).unwrap();
     assert_eq!(state.active_pane_id, explorer);
-    assert_eq!(first_pane(&state.layout).active_tab().id, settings);
+    assert_eq!(last_pane(&state.layout).active_tab().id, settings);
     let LayoutNode::Split {
         children, weights, ..
     } = &state.layout
@@ -38,9 +38,18 @@ fn settings_open_left_of_every_pane_at_their_share_and_keep_the_active_pane() {
     };
     assert_eq!(children.len(), 3);
     let total: f32 = weights.iter().sum();
-    assert!((weights[0] / total - 0.25).abs() < 1e-4);
+    assert!((weights[2] / total - 0.25).abs() < 1e-4);
     assert!(state.add_settings(0.25).is_none());
     assert!(state.pane_of_tab(&viewer).is_some());
+}
+
+#[test]
+fn a_viewer_or_a_panel_opened_later_stays_left_of_the_settings() {
+    let mut state = workspace();
+    let settings = state.add_settings(0.25).unwrap();
+    state.add_viewer().unwrap();
+    state.add_panel_right().unwrap();
+    assert_eq!(last_pane(&state.layout).active_tab().id, settings);
 }
 
 #[test]
@@ -59,7 +68,7 @@ fn settings_wrap_a_vertical_layout_into_a_row() {
         panic!("a row of panes");
     };
     assert!(matches!(
-        children[1],
+        children[0],
         LayoutNode::Split {
             axis: LayoutAxis::Vertical,
             ..
@@ -93,7 +102,7 @@ fn settings_survive_session_restore_once() {
     let saved = state.saved_snapshot(260.0);
     let (restored, _) = WorkspaceState::from_saved_snapshot(saved).unwrap();
     assert!(!restored.is_tool_pane(&restored.active_pane_id));
-    let tab = first_pane(&restored.layout).active_tab();
+    let tab = last_pane(&restored.layout).active_tab();
     assert_eq!(tab.id, settings);
     assert!(tab.is_settings());
     assert!(matches!(tab.load_status, TabLoadStatus::Ready));

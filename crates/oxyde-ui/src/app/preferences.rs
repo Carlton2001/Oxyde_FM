@@ -40,8 +40,8 @@ impl OxydeApp {
         self.state.settings_tab_id().is_some()
     }
 
-    /// The title bar's button opens the settings in a pane at the left of the panes,
-    /// as wide as their widest row, or closes it.
+    /// The title bar's button opens the settings in a pane at the right of the
+    /// panes, near the button, or closes it. Their widest row sets their width.
     pub(crate) fn toggle_settings(&mut self, window: &gpui::Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
         self.close_settings_list();

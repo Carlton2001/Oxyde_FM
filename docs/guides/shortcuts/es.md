@@ -6,7 +6,7 @@ Oxyde usa las teclas de los gestores de archivos habituales: Nautilus en Linux, 
 
 | Acción | Teclas |
 | --- | --- |
-| Zona siguiente: barra lateral, preferencias, ruta, archivos, operación que espera una respuesta | `F6` · `Tab` |
+| Zona siguiente: barra lateral, ruta, archivos, preferencias, operación que espera una respuesta | `F6` · `Tab` |
 | Zona anterior | `Mayús+F6` · `Mayús+Tab` |
 | Volver a los archivos | `Esc` |
 | Abrir esta lista | `F1` |

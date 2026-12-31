@@ -6,7 +6,7 @@ Oxyde usa i tasti dei file manager abituali: Nautilus su Linux, Esplora file su 
 
 | Azione | Tasti |
 | --- | --- |
-| Zona successiva: barra laterale, preferenze, percorso, file, operazione in attesa di risposta | `F6` · `Tab` |
+| Zona successiva: barra laterale, percorso, file, preferenze, operazione in attesa di risposta | `F6` · `Tab` |
 | Zona precedente | `Maiusc+F6` · `Maiusc+Tab` |
 | Tornare ai file | `Esc` |
 | Aprire questo elenco | `F1` |
