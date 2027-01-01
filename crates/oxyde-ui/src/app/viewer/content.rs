@@ -4,9 +4,12 @@
 use super::{large_image::ImageContent, Viewer};
 use crate::components::{icons::PreviewType, tooltip::PreviewTask};
 use gpui::*;
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc, sync::Arc};
 
 const LIST_OVERDRAW: Pixels = px(800.0);
+/// Above this, counting three per block and one per cell, a document is not laid out
+/// whole at each width: about a tenth of a second.
+const MEASURED_DOCUMENT: usize = 6_000;
 /// Office Open XML and OpenDocument formats rendered as complete documents.
 const DOCUMENT_EXTENSIONS: &[&str] = &[
     "docx", "docm", "dotx", "dotm", "xlsx", "xlsm", "xltx", "xltm", "pptx", "pptm", "potx", "potm",
@@ -22,7 +25,8 @@ pub(super) enum Content {
     Image(ImageContent),
     Audio(super::audio::Audio),
     Pdf(super::pdf::Pdf),
-    Document(Arc<Vec<Block>>, ListState),
+    /// A large one also keeps the width its rows' height hints were given for.
+    Document(Arc<Vec<Block>>, ListState, Option<Rc<Cell<Pixels>>>),
     Text(super::text::TextFile),
     Markdown(super::markdown::Markdown),
     /// Folders and archives: a read-only tree of their content.
@@ -92,6 +96,24 @@ pub(super) fn parse_document(text: &str) -> Vec<Block> {
 }
 
 impl Content {
+    /// A small document is measured once per width, and its rail keeps its size
+    /// while scrolling. A large one, whose layout would block the window, is
+    /// measured as it scrolls, over height hints that make the rail approximate.
+    pub(super) fn document(blocks: Vec<Block>) -> Self {
+        let list = ListState::new(blocks.len(), ListAlignment::Top, LIST_OVERDRAW);
+        let large = blocks
+            .iter()
+            .map(|block| 3 + block.cells.len())
+            .sum::<usize>()
+            > MEASURED_DOCUMENT;
+        let (list, hinted) = if large {
+            (list, Some(Default::default()))
+        } else {
+            (list.measure_all(), None)
+        };
+        Self::Document(Arc::new(blocks), list, hinted)
+    }
+
     fn images(&self) -> Vec<Arc<RenderImage>> {
         match self {
             Self::Image(picture) => picture.images(),
@@ -165,17 +187,7 @@ impl Viewer {
                     .office_document(path)
                     .map(|text| parse_document(&text))
             });
-            self.finish(
-                generation,
-                work,
-                |blocks| {
-                    // Measured once per width: the rail keeps its size while scrolling.
-                    let list = ListState::new(blocks.len(), ListAlignment::Top, LIST_OVERDRAW)
-                        .measure_all();
-                    Content::Document(Arc::new(blocks), list)
-                },
-                cx,
-            );
+            self.finish(generation, work, Content::document, cx);
             return;
         };
         match kind {

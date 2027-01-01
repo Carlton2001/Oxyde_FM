@@ -6,7 +6,7 @@ use crate::app::{
     },
     OxydeApp,
 };
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc};
 
 struct Probe {
     viewer: Entity<Viewer>,
@@ -173,13 +173,7 @@ fn native_viewer_scroll_top_follows_proximity_and_returns_to_start() {
                         cells: Vec::new(),
                     })
                     .collect::<Vec<_>>();
-                viewer.replace_content(
-                    Content::Document(
-                        Arc::new(blocks),
-                        ListState::new(200, ListAlignment::Top, px(800.0)).measure_all(),
-                    ),
-                    cx,
-                );
+                viewer.replace_content(Content::document(blocks), cx);
             });
             let handle = cx
                 .open_window(

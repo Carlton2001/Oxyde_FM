@@ -55,7 +55,7 @@ impl Viewer {
             Content::Markdown(document) => Some(&document.list),
             Content::Pdf(pdf) => Some(&pdf.list),
             Content::Tree(tree) => Some(&tree.list),
-            Content::Document(_, list) => Some(list),
+            Content::Document(_, list, _) => Some(list),
             _ => None,
         }
     }

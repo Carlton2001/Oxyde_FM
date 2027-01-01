@@ -49,7 +49,7 @@ Loaded by `app/viewer/content`.
 - Image labels (format, pixels, megapixels, frames) sit below the image, at the bottom when zoomed, and are absent in fullscreen (`viewer/media_labels.rs`).
 - PDF renders only pages near the view, with PDFium on Windows (`windows_pdfium`). A stalled or crashed request fails alone; a restart is refused if the page count changed.
 - Text wraps at spaces (JetBrains Mono, 4-column tabs, wide characters count double), computed in the background, keeping the initial indent.
-- Long contents are virtualized with the shared scrollbar.
+- Long contents are virtualized with the shared scrollbar. A large Office document is not measured whole: rows are laid out as they scroll, over height hints, so its thumb is approximate.
 
 ### Large pictures
 

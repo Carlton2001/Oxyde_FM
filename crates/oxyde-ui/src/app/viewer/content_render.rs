@@ -10,6 +10,7 @@ use crate::{
     theme::ThemeContext,
 };
 use gpui::{prelude::*, *};
+use std::{cell::Cell, rc::Rc};
 
 /// A centered message that wraps in a narrow Viewer instead of overflowing:
 /// a flex item otherwise keeps the width of its unbroken text.
@@ -91,6 +92,24 @@ fn block(block: &Block, cx: &App) -> AnyElement {
             .child(block.text.clone()),
     }
     .into_any_element()
+}
+
+/// Painted after a large document's list: GPUI forgets the height hints when the
+/// width changes, and the rail of the next frame needs them.
+fn hint_heights(list: ListState, hinted: Rc<Cell<Pixels>>) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let width = list.viewport_bounds().size.width;
+            if hinted.replace(width) != width {
+                let height = rems(1.75).to_pixels(window.rem_size());
+                list.clone().with_uniform_item_height(height);
+                crate::elements::redraw::at_next_frame(window);
+            }
+        },
+    )
+    .absolute()
+    .size_0()
 }
 
 impl Viewer {
@@ -326,15 +345,22 @@ impl Viewer {
                     )
                     .into_any_element()
             }
-            Content::Document(blocks, state) => {
+            Content::Document(blocks, state, hinted) => {
                 let blocks = blocks.clone();
-                list(state.clone(), move |index, _, cx| match blocks.get(index) {
+                let body = list(state.clone(), move |index, _, cx| match blocks.get(index) {
                     Some(item) => block(item, cx),
                     None => div().into_any_element(),
                 })
                 .size_full()
-                .py(rems(1.0))
-                .into_any_element()
+                .py(rems(1.0));
+                match hinted {
+                    Some(hinted) => div()
+                        .size_full()
+                        .child(body)
+                        .child(hint_heights(state.clone(), hinted.clone()))
+                        .into_any_element(),
+                    None => body.into_any_element(),
+                }
             }
             Content::Pdf(pdf) => self.render_pdf(pdf, cx),
         }
