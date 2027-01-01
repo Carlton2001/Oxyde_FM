@@ -14,7 +14,7 @@ fn delayed_validation_does_not_block_the_executor_and_old_owners_are_rejected() 
             started.send(()).unwrap();
             wait.recv_timeout(std::time::Duration::from_secs(5))
                 .unwrap();
-            false
+            TypedLocation::Missing
         }));
         ready.await.unwrap();
         let owner = Owner {
@@ -39,19 +39,21 @@ fn delayed_validation_does_not_block_the_executor_and_old_owners_are_rejected() 
         tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         assert!(!validation.is_finished());
         release.send(()).unwrap();
-        assert!(!validation.await.unwrap());
-        assert!(
+        assert_eq!(validation.await.unwrap(), TypedLocation::Missing);
+        assert_eq!(
             validate_path_in_background("__network_vincinity__".into(), |_| panic!(
                 "virtual root must not access disk"
             ))
-            .await
+            .await,
+            TypedLocation::Found
         );
         if cfg!(target_os = "windows") {
-            assert!(
+            assert_eq!(
                 validate_path_in_background(r"\\server".into(), |_| panic!(
                     "UNC server must not access disk"
                 ))
-                .await
+                .await,
+                TypedLocation::Found
             );
         }
     });
@@ -111,14 +113,20 @@ fn a_typed_archive_or_folder_in_an_archive_is_a_location() {
         .unwrap();
     writer.finish().unwrap();
     let text = |path: &std::path::Path| path.to_string_lossy().into_owned();
-    assert!(typed_location_exists(&text(directory.path())));
-    assert!(typed_location_exists(&text(&archive)));
-    assert!(typed_location_exists(&text(&archive.join("inner"))));
-    assert!(!typed_location_exists(&text(
-        &directory.path().join("missing.zip")
-    )));
+    let exists = |path: &std::path::Path| typed_location(&text(path)) == TypedLocation::Found;
+    assert!(exists(directory.path()));
+    assert!(exists(&archive));
+    assert!(exists(&archive.join("inner")));
+    assert!(!exists(&directory.path().join("missing.zip")));
     std::fs::write(directory.path().join("notes.txt"), b"text").unwrap();
-    assert!(!typed_location_exists(&text(
-        &directory.path().join("notes.txt")
-    )));
+    assert!(!exists(&directory.path().join("notes.txt")));
+}
+
+#[test]
+fn a_server_out_of_reach_is_not_a_wrong_path() {
+    let reason = |code| unreachable_reason(&std::io::Error::from_raw_os_error(code));
+    // ERROR_BAD_NETPATH; EHOSTDOWN, which a CIFS mount gives once its server stopped.
+    let (network, missing) = if cfg!(windows) { (53, 3) } else { (112, 2) };
+    assert_eq!(reason(network), Some(Message::SystemErrorNetwork));
+    assert_eq!(reason(missing), None);
 }

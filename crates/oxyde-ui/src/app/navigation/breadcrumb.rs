@@ -228,11 +228,13 @@ impl OxydeApp {
                     return;
                 };
                 let check = path.clone();
-                let validation = validate_path_in_background(check, typed_location_exists);
+                let validation = validate_path_in_background(check, typed_location);
                 // A share that does not answer: the field says no rather than waiting.
-                let valid = match futures::future::select(Box::pin(validation), timer).await {
-                    futures::future::Either::Left((valid, _)) => valid,
-                    futures::future::Either::Right(_) => false,
+                let typed = match futures::future::select(Box::pin(validation), timer).await {
+                    futures::future::Either::Left((typed, _)) => typed,
+                    futures::future::Either::Right(_) => {
+                        TypedLocation::Unreachable(Message::PathServerNoAnswer)
+                    }
                 };
                 handle.update(&mut cx, |this, cx| {
                     if !this.return_to_window(task_window)
@@ -241,8 +243,19 @@ impl OxydeApp {
                         return;
                     }
                     this.breadcrumb_validation_task = None;
-                    if !valid {
+                    if typed != TypedLocation::Found {
                         this.reject_breadcrumb_text(cx);
+                        // The red field tells a wrong path: this one may be right.
+                        if let TypedLocation::Unreachable(reason) = typed {
+                            log::warn!("Cannot reach the typed path {path}: {reason:?}");
+                            this.toast(
+                                super::super::ToastKind::Error,
+                                reason,
+                                String::new(),
+                                0,
+                                cx,
+                            );
+                        }
                     } else {
                         this.breadcrumb_pane_id = None;
                         this.breadcrumb_editing = false;
@@ -349,32 +362,66 @@ fn resolved_path(typed: &str, location: &str) -> Option<String> {
     Some(resolved.to_string_lossy().into_owned())
 }
 
+/// What a typed path leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TypedLocation {
+    Found,
+    Missing,
+    /// Nobody can tell: the network or the server does not answer, as the message says.
+    Unreachable(Message),
+}
+
 /// A folder, or an archive or a folder in one, opened as a folder like a double click does.
 /// A share that asks to sign in is one too: its tab asks.
-fn typed_location_exists(path: &str) -> bool {
-    let folder = match std::fs::metadata(path) {
+fn typed_location(path: &str) -> TypedLocation {
+    let found = match std::fs::metadata(path) {
         Ok(metadata) => metadata.is_dir(),
-        Err(error) => crate::platform::platform().sign_in_may_help(
-            path,
-            error.raw_os_error(),
-            std::time::Duration::ZERO,
-        ),
+        Err(error) => {
+            if crate::platform::platform().sign_in_may_help(
+                path,
+                error.raw_os_error(),
+                std::time::Duration::ZERO,
+            ) {
+                return TypedLocation::Found;
+            }
+            // Looking for an archive on the way would wait for the same server again.
+            if let Some(reason) = unreachable_reason(&error) {
+                return TypedLocation::Unreachable(reason);
+            }
+            false
+        }
     };
-    folder || oxyde_core::utils::archive::resolve_virtual_path(std::path::Path::new(path)).is_some()
+    if found
+        || oxyde_core::utils::archive::resolve_virtual_path(std::path::Path::new(path)).is_some()
+    {
+        TypedLocation::Found
+    } else {
+        TypedLocation::Missing
+    }
+}
+
+/// Why `error` says nothing of the path itself, when it comes from the network.
+fn unreachable_reason(error: &std::io::Error) -> Option<Message> {
+    crate::format::system_error(&error.to_string())
+        .filter(|reason| *reason == Message::SystemErrorNetwork)
 }
 
 async fn validate_path_in_background(
     path: String,
-    is_dir: impl FnOnce(&str) -> bool + Send + 'static,
-) -> bool {
+    look: impl FnOnce(&str) -> TypedLocation + Send + 'static,
+) -> TypedLocation {
     tokio::task::spawn_blocking(move || {
-        path == "__network_vincinity__"
+        if path == "__network_vincinity__"
             || oxyde_archive::commands::io::is_network_server(&path)
             || crate::platform::platform().is_remote_uri(&path)
-            || is_dir(&path)
+        {
+            TypedLocation::Found
+        } else {
+            look(&path)
+        }
     })
     .await
-    .unwrap_or(false)
+    .unwrap_or(TypedLocation::Missing)
 }
 #[cfg(test)]
 #[path = "breadcrumb/tests/has_path.rs"]
