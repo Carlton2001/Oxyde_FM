@@ -6,7 +6,7 @@ use super::{left_out, portable, FileOpType, FileOperation, FileOperationManager}
 use super::{ItemOutcome, OpStatus};
 use crate::models::error::{MemberLeft, PORTABLE_DEVICE_GONE};
 use crate::utils::device_media;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -66,16 +66,19 @@ impl FileOperationManager {
         }
         let mut taken: HashSet<PathBuf> = sources.iter().cloned().collect();
         let (mut found, mut missing) = (Vec::new(), Vec::new());
-        let mut operation = op.lock().unwrap();
+        let mut renamed = HashMap::new();
         for (source, name) in sources.into_iter().zip(names) {
             match name {
                 Some(name) if name == source => found.push(source),
                 Some(name) if taken.insert(name.clone()) => {
-                    operation.renamed(&source, &name);
-                    found.push(name);
+                    found.push(name.clone());
+                    renamed.insert(source, name);
                 }
                 _ => missing.push(source),
             }
+        }
+        if !renamed.is_empty() {
+            op.lock().unwrap().renamed(renamed);
         }
         Ok((found, missing))
     }
@@ -206,9 +209,10 @@ impl FileOperation {
             // It stopped before its end: the files it did not reach are missing too.
             return None;
         };
+        let settled: HashSet<&PathBuf> = self.left_out.settled.iter().collect();
         let missing: Vec<_> = missing
             .into_iter()
-            .filter(|(source, _)| !self.left_out.settled.contains(source))
+            .filter(|(source, _)| !settled.contains(source))
             .collect();
         if missing.is_empty() || !matches!(self.op_type, FileOpType::Copy | FileOpType::Move) {
             return None;
@@ -222,14 +226,23 @@ impl FileOperation {
     /// The same operation for `remaining` only.
     fn again(&self, remaining: Vec<PathBuf>) -> FileOperation {
         // Decisions are keyed by path: those of the sources done would be dead weight.
+        let sources: HashSet<&Path> = remaining.iter().map(PathBuf::as_path).collect();
+        let mut holding = HashSet::new();
+        for source in &remaining {
+            for folder in source.ancestors() {
+                // Those above are then known too.
+                if !holding.insert(folder) {
+                    break;
+                }
+            }
+        }
         let resolutions = self.resolutions.as_ref().map(|resolutions| {
             resolutions
                 .iter()
                 .filter(|(path, _)| {
                     let path = &crate::utils::path_text::decode(path);
-                    remaining
-                        .iter()
-                        .any(|source| path.starts_with(source) || source.starts_with(path))
+                    holding.contains(path.as_path())
+                        || path.ancestors().any(|path| sources.contains(path))
                 })
                 .map(|(path, action)| (path.clone(), *action))
                 .collect()
@@ -250,18 +263,22 @@ impl FileOperation {
         retry
     }
 
-    /// Source `path` goes on as `name`, at the same place in the list.
-    fn renamed(&mut self, path: &Path, name: &Path) {
-        for source in self.sources.iter_mut().filter(|source| *source == path) {
-            *source = name.to_path_buf();
+    /// The sources `names` holds go on under the name it gives, at the same place in the list.
+    fn renamed(&mut self, names: HashMap<PathBuf, PathBuf>) {
+        for source in &mut self.sources {
+            if let Some(name) = names.get(source) {
+                source.clone_from(name);
+            }
         }
         self.first_sources =
             super::overview::first_by_name(&self.sources, super::overview::PREVIEW_LEN);
-        if let Some(progress) = self.item_progress.remove(path) {
-            self.item_progress.insert(name.to_path_buf(), progress);
-        }
-        if let Some(folder) = self.folders.remove(path) {
-            self.folders.insert(name.to_path_buf(), folder);
+        for (path, name) in names {
+            if let Some(progress) = self.item_progress.remove(&path) {
+                self.item_progress.insert(name.clone(), progress);
+            }
+            if let Some(folder) = self.folders.remove(&path) {
+                self.folders.insert(name, folder);
+            }
         }
     }
 

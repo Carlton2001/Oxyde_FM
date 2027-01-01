@@ -558,15 +558,21 @@ impl OxydeApp {
                         OpStatus::Error(error) => {
                             // What a deletion left on disk is read off the UI thread:
                             // a share that stopped answering is what makes it fail.
-                            let outcomes = operations.operation_item_outcomes(&op_id);
+                            // So are the thousands of files an unplugged phone did not give.
                             let work = {
                                 let (op_type, error) = (op_type.clone(), error.clone());
-                                let transfer = operations.left_out_retry(&op_id);
-                                tokio::task::spawn_blocking(move || match transfer {
-                                    Some(transfer) => {
-                                        Some(RetriedWork::Transfer(Box::new(transfer)))
+                                let (operations, op_id) = (operations.clone(), op_id.clone());
+                                tokio::task::spawn_blocking(move || {
+                                    match operations.left_out_retry(&op_id) {
+                                        Some(transfer) => {
+                                            Some(RetriedWork::Transfer(Box::new(transfer)))
+                                        }
+                                        None => {
+                                            let outcomes =
+                                                operations.operation_item_outcomes(&op_id)?;
+                                            delete_retry(outcomes, &op_type, &error)
+                                        }
                                     }
-                                    None => delete_retry(outcomes?, &op_type, &error),
                                 })
                                 .await
                                 .ok()

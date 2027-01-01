@@ -61,6 +61,54 @@ fn a_retry_keeps_the_decisions_below_a_name_that_is_no_text() {
 }
 
 #[test]
+fn a_retry_keeps_the_decisions_above_and_below_what_remains() {
+    let paths = [
+        "a", "a/b", "a/b/c", "a/bc", "a-", "b", "b/a", "B", "c/d/e", "c/d", "c",
+    ];
+    for remaining in 1..1 << paths.len() {
+        let chosen = |index: &usize| remaining & (1 << index) != 0;
+        let sources: Vec<PathBuf> = (0..paths.len())
+            .filter(chosen)
+            .map(|index| paths[index].into())
+            .collect();
+        let mut op = failed_copy(&["first"]);
+        let decisions = paths.map(|path| (path.to_string(), ConflictAction::Skip));
+        op.resolutions = Some(HashMap::from(decisions));
+        let kept = op.again(sources.clone()).resolutions.unwrap();
+        for path in paths {
+            let concerns =
+                |source: &PathBuf| Path::new(path).starts_with(source) || source.starts_with(path);
+            let expected = sources.iter().any(concerns);
+            assert_eq!(kept.contains_key(path), expected, "{path} of {sources:?}");
+        }
+    }
+}
+
+#[test]
+fn a_retry_of_thousands_of_files_is_prepared_at_once() {
+    let name = |kind: &str, index: usize| format!("phone/DCIM/Camera/{kind}-{index}.jpg");
+    let mut op = failed_copy(&["phone/DCIM"]);
+    op.op_type = FileOpType::Copy;
+    op.status = OpStatus::Error("gone".into());
+    op.left_out.gone = true;
+    op.left_out.files = (0..20_000)
+        .map(|index| (name("left", index).into(), "DCIM/Camera".into()))
+        .collect();
+    op.left_out.settled = (0..10_000)
+        .map(|index| name("left", index).into())
+        .collect();
+    let skipped = (0..20_000).map(|index| (name("done", index), ConflictAction::Skip));
+    op.resolutions = Some(skipped.collect());
+    let started = std::time::Instant::now();
+    let retry = op.left_out_retry().unwrap();
+    println!("prepared in {:?}", started.elapsed());
+    // Minutes when each was compared with each.
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    assert_eq!(retry.sources.len(), 10_000);
+    assert!(retry.resolutions.unwrap().is_empty());
+}
+
+#[test]
 fn retry_is_refused_while_a_source_may_hold_part_of_the_work() {
     let mut op = failed_copy(&["first", "second"]);
     op.item_plan(Path::new("first"), "target/first".into(), 2, false, false);
