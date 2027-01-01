@@ -66,7 +66,7 @@ pub(super) struct TextFile {
     rows: Arc<Vec<Offset>>,
     columns: usize,
     /// Width requested while a rewrap runs in the background.
-    wrapping: Option<(usize, Task<()>)>,
+    wrapping: Option<Task<()>>,
     pub(super) truncated: bool,
     pub(super) list: ListState,
     pub(super) row_height: Pixels,
@@ -380,12 +380,9 @@ impl Viewer {
         text.advance = advance;
         let usable = width - TEXT_PADDING.to_pixels(rem) * 2.0 - text.gutter_width().to_pixels(rem);
         let columns = ((usable / advance).floor() as usize).max(1);
-        if text.columns == columns
-            || text
-                .wrapping
-                .as_ref()
-                .is_some_and(|(pending, _)| *pending == columns)
-        {
+        // One rewrap at a time: one started is not stopped by dropping it, and the next
+        // starts for the width of the frame that follows this one's end.
+        if text.columns == columns || text.wrapping.is_some() {
             return;
         }
         let (source, lines) = (text.text.clone(), text.lines.clone());
@@ -422,7 +419,7 @@ impl Viewer {
                 cx.notify();
             });
         });
-        text.wrapping = Some((columns, task));
+        text.wrapping = Some(task);
     }
 }
 
