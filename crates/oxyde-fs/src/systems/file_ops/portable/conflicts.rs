@@ -2,7 +2,9 @@
 use super::names::local;
 use super::{is_portable, text, Devices};
 use crate::models::{get_file_entry_from_path, CommandError, ConflictEntry, FileEntry};
+use crate::platform::TrashTransferEntry;
 use crate::utils::portable_path;
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -13,14 +15,12 @@ pub(crate) fn check_conflicts(
     let trash_entries = crate::platform::platform()
         .trash_transfer_entries(sources)
         .map_err(CommandError::TrashError)?;
+    let named = trashed(&trash_entries);
     let mut devices = Devices::default();
     let mut conflicts = Vec::new();
     for source in sources {
-        let name = trash_entries
-            .iter()
-            .find(|entry| entry.path == *source)
-            .map_or(source.as_path(), |entry| entry.original_path.as_path())
-            .file_name();
+        let name = named.get(source.as_path()).copied().unwrap_or(source);
+        let name = name.file_name();
         let Some(name) = name.map(|name| name.to_string_lossy().into_owned()) else {
             continue;
         };
@@ -55,6 +55,14 @@ pub(crate) fn check_conflicts(
         }
     }
     Ok(conflicts)
+}
+
+/// The path each item taken out of the trash had, by its path there.
+pub(super) fn trashed(entries: &[TrashTransferEntry]) -> HashMap<&Path, &Path> {
+    entries
+        .iter()
+        .map(|entry| (entry.path.as_path(), entry.original_path.as_path()))
+        .collect()
 }
 
 fn child(folder: &Path, name: &str) -> PathBuf {

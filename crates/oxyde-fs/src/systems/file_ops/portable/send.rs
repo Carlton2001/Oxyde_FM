@@ -227,13 +227,14 @@ pub(super) fn run(
     };
     let failures = Failures::new(&run.op, Path::new(target), None, Asked::Room);
     let retried = run.op.lock().unwrap().folders.clone();
+    let named = super::conflicts::trashed(trash_entries);
     let mut destinations = Vec::with_capacity(sources.len());
     for source in &sources {
         // An item of the trash takes back the name it had.
-        let name = trash_entries
-            .iter()
-            .find(|entry| entry.path == *source)
-            .map_or(source.as_path(), |entry| entry.original_path.as_path())
+        let name = named
+            .get(source.as_path())
+            .copied()
+            .unwrap_or(source)
             .file_name()
             .ok_or("Invalid source name")?
             .to_string_lossy();

@@ -1,5 +1,5 @@
 use super::{FileOpType, FileOperation, FileOperationManager, OpStatus};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -252,6 +252,8 @@ impl FileOperation {
     pub(super) fn item_states(&self) -> Vec<ItemOutcome> {
         let terminal = FileOperationManager::is_final(&self.status);
         let archive = self.item_tracking_atomic;
+        let left = self.left_out.files.iter().filter(|_| archive);
+        let left: HashSet<&PathBuf> = left.map(|(source, _)| source).collect();
         self.sources
             .iter()
             .map(|path| {
@@ -263,7 +265,7 @@ impl FileOperation {
                             && (self.archive_publication_finished
                                 || self.status == OpStatus::Completed)
                         {
-                            if self.left_out.files.iter().any(|(source, _)| source == path) {
+                            if left.contains(path) {
                                 ItemOutcome::Failed
                             } else if progress.failed {
                                 ItemOutcome::Partial
