@@ -133,6 +133,7 @@ const MAX_SHORTCUT: u64 = 1024 * 1024;
 pub(super) fn new_shortcut(target: &std::path::Path) -> std::io::Result<std::sync::Arc<[u8]>> {
     use std::io::{Error, ErrorKind};
     use windows::core::{Interface, PCWSTR};
+    use windows::Win32::Foundation::MAX_PATH;
     use windows::Win32::Storage::FileSystem::WIN32_FIND_DATAW;
     use windows::Win32::System::Com::{
         CoCreateInstance, IPersistStream, CLSCTX_INPROC_SERVER, STREAM_SEEK_CUR, STREAM_SEEK_SET,
@@ -167,7 +168,8 @@ pub(super) fn new_shortcut(target: &std::path::Path) -> std::io::Result<std::syn
         set.map_err(com)?;
         // A link to a folder is taken for one: no folder to start in.
         if !std::fs::metadata(target).is_ok_and(|metadata| metadata.is_dir()) {
-            // The folder as the shortcut names it, short where the whole path does not fit.
+            // The folder as the shortcut names it, short where the whole path does not fit. A
+            // volume without short names has it cut, which leads nowhere: better none then.
             let mut written = [0_u16; 32768];
             let mut found = WIN32_FIND_DATAW::default();
             let named = link
@@ -180,12 +182,15 @@ pub(super) fn new_shortcut(target: &std::path::Path) -> std::io::Result<std::syn
                             &written[..length],
                         ),
                     );
+                    std::fs::symlink_metadata(&path).ok()?;
                     path.parent().map(std::path::Path::to_path_buf)
                 });
             if let Some(folder) = named.or_else(|| target.parent().map(Into::into)) {
                 let folder = crate::utils::path_text::hstring(folder)?;
-                link.SetWorkingDirectory(PCWSTR(folder.as_ptr()))
-                    .map_err(com)?;
+                if folder.len() < MAX_PATH as usize {
+                    link.SetWorkingDirectory(PCWSTR(folder.as_ptr()))
+                        .map_err(com)?;
+                }
             }
         }
         // Saved in memory: the file is then created under a name that is free.
