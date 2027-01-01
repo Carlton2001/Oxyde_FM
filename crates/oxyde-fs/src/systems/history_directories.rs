@@ -21,6 +21,12 @@ fn kept(file: File) -> KeptFile {
     KeptFile::new(file, HandleRoom::unbounded().keep_unbounded())
 }
 
+/// The deepest root that holds `path`, or is it.
+fn deepest<'a, T>(roots: &'a HashMap<PathBuf, T>, path: &Path) -> Option<(&'a PathBuf, &'a T)> {
+    path.ancestors()
+        .find_map(|folder| roots.get_key_value(folder))
+}
+
 pub(crate) enum Removal {
     Deleted,
     Missing,
@@ -172,11 +178,7 @@ impl Directories {
     }
 
     pub fn resolved(&self, path: &Path) -> io::Result<PathBuf> {
-        let (root, parents) = self
-            .roots
-            .iter()
-            .filter(|(root, _)| path.starts_with(root))
-            .max_by_key(|(root, _)| root.components().count())
+        let (root, parents) = deepest(&self.roots, path)
             .ok_or_else(|| io::Error::other("Path is outside journal roots"))?;
         Ok(parents
             .resolved_directory()
@@ -189,12 +191,8 @@ impl Directories {
             .ok_or_else(|| io::Error::other("File has no parent"))?;
         let directory = self.directory(parent)?.try_clone()?;
         let resolved = self.resolved(parent)?;
-        let (_, root) = self
-            .roots
-            .iter()
-            .filter(|(root, _)| parent.starts_with(root))
-            .max_by_key(|(root, _)| root.components().count())
-            .ok_or_else(|| io::Error::other("Unbound file parent"))?;
+        let (_, root) =
+            deepest(&self.roots, parent).ok_or_else(|| io::Error::other("Unbound file parent"))?;
         root.with_bound_directory(std::sync::Arc::new(directory.into()), vec![], resolved)
     }
 
@@ -352,6 +350,10 @@ impl Directories {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "history_directories/tests/roots.rs"]
+mod roots_tests;
 
 #[cfg(all(test, target_os = "windows"))]
 mod tests {

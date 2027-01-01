@@ -532,10 +532,9 @@ impl Journal {
         ops: &impl UndoIo,
         path: PathBuf,
         proof: Proof,
-        remove_dirs: &[PathBuf],
+        parent: PathBuf,
         identity: Option<HistoryFileIdentity>,
     ) -> io::Result<()> {
-        let parent = staging_parent(&path, remove_dirs)?.to_path_buf();
         // The outputs of one folder share its staging folder: one each held two
         // descriptors per output, 100 000 for the undo of a 50 000-file copy (M58).
         let saved = match self.staged_in.get_mut(&parent) {
@@ -884,9 +883,13 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
             .iter()
             .filter_map(|effect| effect.from.parent().map(Path::to_path_buf)),
     );
-    for (path, _) in &plan.discard {
-        paths.push(staging_parent(path, &plan.remove_dirs)?.to_path_buf());
-    }
+    let removed: HashSet<&Path> = plan.remove_dirs.iter().map(PathBuf::as_path).collect();
+    let staged_in = plan
+        .discard
+        .iter()
+        .map(|(path, _)| staging_parent(path, &removed).map(Path::to_path_buf))
+        .collect::<io::Result<Vec<_>>>()?;
+    paths.extend(staged_in.iter().cloned());
     paths.extend(
         plan.links
             .iter()
@@ -934,9 +937,9 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
         for directory in plan.source_dirs {
             journal.ensure_dir(ops, &directory)?;
         }
-        for (path, proof) in plan.discard {
+        for ((path, proof), parent) in plan.discard.into_iter().zip(staged_in) {
             let identity = plan.identities.get(&path).copied();
-            journal.stage(ops, path, proof, &plan.remove_dirs, identity)?;
+            journal.stage(ops, path, proof, parent, identity)?;
         }
         for link in plan.links {
             journal.remove_link(link)?;
@@ -987,21 +990,26 @@ fn apply_plan(ops: &impl UndoIo, plan: Plan) -> io::Result<Vec<PathBuf>> {
     Ok(journal.commit())
 }
 
-fn staging_parent<'a>(path: &'a Path, remove_dirs: &[PathBuf]) -> io::Result<&'a Path> {
-    let mut parent = path
+/// The nearest folder above `path` that is neither one of the `removed` ones nor below one.
+fn staging_parent<'a>(path: &'a Path, removed: &HashSet<&Path>) -> io::Result<&'a Path> {
+    let parent = path
         .parent()
         .ok_or_else(|| io::Error::other("Output has no parent"))?;
-    while remove_dirs
-        .iter()
-        .any(|directory| parent.starts_with(directory))
-    {
-        parent = parent
+    let topmost = parent
+        .ancestors()
+        .filter(|folder| removed.contains(folder))
+        .last();
+    match topmost {
+        None => Ok(parent),
+        Some(folder) => folder
             .parent()
-            .ok_or_else(|| io::Error::other("Cannot stage output outside removed directories"))?;
+            .ok_or_else(|| io::Error::other("Cannot stage output outside removed directories")),
     }
-    Ok(parent)
 }
 
+#[cfg(test)]
+#[path = "history_file_undo/tests/staging_parents.rs"]
+mod staging_parents_tests;
 #[cfg(test)]
 #[path = "history_file_undo/tests/tests.rs"]
 mod tests;
