@@ -78,6 +78,7 @@ fn source_revision_distinguishes_replacements_with_the_same_file_list() {
     let source = Source {
         tab: "explorer".into(),
         selected: Arc::new(["first".into()].into()),
+        stamp: 0,
         focus: None,
         files: Arc::new(vec![FileEntry {
             path: "first".into(),
@@ -117,5 +118,29 @@ fn a_viewer_in_each_window_follows_its_own() {
         app.enter_window(first);
         assert_eq!(follows(app, &second_viewer), second_viewer);
         assert_eq!(follows(app, &first_viewer), first_viewer);
+    });
+}
+
+#[test]
+fn an_unchanged_selection_stamp_reuses_the_captured_paths() {
+    use crate::app::headless_tests::{main_window, with_app};
+    with_app(|app, cx| {
+        main_window(app, 1, cx);
+        let pane = app.state.active_pane_id.clone();
+        let tab = app.state.find_pane_mut(&pane).unwrap().active_tab_mut();
+        tab.selected_paths.insert("a".into());
+        let first = Source::capture(app, &Source::default());
+        // The stamp alone answers: these paths are not compared.
+        let previous = Source {
+            selected: Arc::new(["other".into()].into()),
+            ..first.clone()
+        };
+        let next = Source::capture(app, &previous);
+        assert!(Arc::ptr_eq(&next.selected, &previous.selected));
+        let tab = app.state.find_pane_mut(&pane).unwrap().active_tab_mut();
+        tab.selected_paths.insert("b".into());
+        let changed = Source::capture(app, &first);
+        assert_ne!(changed.stamp, first.stamp);
+        assert_eq!(changed.selected.len(), 2);
     });
 }

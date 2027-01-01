@@ -45,6 +45,8 @@ const WINDOW_VIEWER: &str = "viewer-window";
 struct Source {
     tab: String,
     selected: Arc<HashSet<String>>,
+    /// The tab's selection stamp `selected` was taken at.
+    stamp: u64,
     /// Keyboard cursor, then anchor: the selected file the Viewer shows.
     focus: Option<String>,
     files: Arc<Vec<FileEntry>>,
@@ -402,11 +404,16 @@ impl Source {
     fn capture_in(owner: &OxydeApp, state: &WorkspaceState, previous: &Source) -> Self {
         let from_tab = |tab: &crate::workspace::TabState| Self {
             tab: tab.id.clone(),
-            selected: if previous.tab == tab.id && *previous.selected == *tab.selected_paths {
+            // Comparing the sets is long with everything selected, at each notification
+            // of the app: an unchanged stamp spares it.
+            selected: if previous.stamp == tab.selected_paths.stamp()
+                || (previous.tab == tab.id && *previous.selected == *tab.selected_paths)
+            {
                 previous.selected.clone()
             } else {
                 Arc::new((*tab.selected_paths).clone())
             },
+            stamp: tab.selected_paths.stamp(),
             focus: tab
                 .keyboard_cursor
                 .clone()
@@ -567,8 +574,10 @@ impl Viewer {
 
     fn set_source(&mut self, source: Source, cx: &mut Context<Self>) {
         if self.source.same_revision(&source) {
-            // Sort and visibility are not part of the selection's revision.
+            // Sort and visibility are not part of the selection's revision, nor is the
+            // stamp of a selection that stayed the same.
             self.source.listing = source.listing;
+            self.source.stamp = source.stamp;
             return;
         }
         self.external_open_pauses.clear();
