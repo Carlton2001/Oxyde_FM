@@ -1,5 +1,5 @@
 pub(crate) mod tool_geometry;
-use crate::scale::{logical, rem_pixels};
+use crate::scale::rem_pixels;
 pub use crate::theme::{OxydeTheme, ThemeContext};
 pub use crate::workspace::WorkspaceState;
 pub use gpui::prelude::*;
@@ -24,6 +24,7 @@ mod sizes;
 pub(crate) mod subfolder_checks;
 pub(crate) mod trash_settings;
 pub(crate) use group_selection::GroupSelection;
+mod kept_places;
 mod keyboard;
 mod keyboard_menu;
 mod open_elsewhere;

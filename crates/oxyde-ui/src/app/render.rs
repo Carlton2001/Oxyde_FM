@@ -37,9 +37,8 @@ impl Render for OxydeApp {
         let win_w = size.width.as_f32();
         let win_h = size.height.as_f32();
 
-        self.list_width = (win_w - self.sidebar_display_width() - logical(1.0)).max(1.0);
-        self.list_height = (win_h - crate::components::title_bar::titlebar_h()).max(1.0);
-        self.sync_layout_sizes();
+        self.fit_lists(gpui::size(win_w, win_h));
+        self.sync_layout_sizes(true);
 
         if let Some(DragTarget::SelectionRectangle {
             ref pane_id,

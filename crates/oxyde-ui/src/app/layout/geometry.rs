@@ -1,4 +1,6 @@
 use crate::app::OxydeApp;
+use crate::components::title_bar::titlebar_h;
+use crate::scale::logical;
 use crate::workspace::{LayoutAxis, LayoutNode};
 use gpui::Size;
 use std::collections::HashMap;
@@ -56,9 +58,24 @@ impl OxydeApp {
         (self.list_height - self.action_bar_height()).max(1.0)
     }
 
-    /// The viewport and split weights are available before rendering. Derive
-    /// pane geometry now instead of painting with the preceding frame's sizes.
-    pub(in crate::app) fn sync_layout_sizes(&mut self) {
+    /// Gives the panes what the title bar and the sidebar leave of a window this large.
+    pub(in crate::app) fn fit_lists(&mut self, window: Size<f32>) {
+        self.list_width = (window.width - self.sidebar_display_width() - logical(1.0)).max(1.0);
+        self.list_height = (window.height - titlebar_h()).max(1.0);
+    }
+
+    /// The size of the window `fit_lists` was last given.
+    pub(in crate::app) fn fitted_window(&self) -> Size<f32> {
+        Size {
+            width: self.list_width + self.sidebar_display_width() + logical(1.0),
+            height: self.list_height + titlebar_h(),
+        }
+    }
+
+    /// The sizes of the panes and of the splits, from the window's and the split weights.
+    pub(in crate::app) fn measure_panes(
+        &self,
+    ) -> (HashMap<String, Size<f32>>, HashMap<String, f32>) {
         let mut panes = HashMap::new();
         let mut splits = HashMap::new();
         collect_sizes(
@@ -70,9 +87,17 @@ impl OxydeApp {
             &mut panes,
             &mut splits,
         );
+        (panes, splits)
+    }
+
+    /// The viewport and split weights are available before rendering. Derive
+    /// pane geometry now instead of painting with the preceding frame's sizes.
+    /// `resized`, the cursor is kept in view in the panes whose height changed.
+    pub(in crate::app) fn sync_layout_sizes(&mut self, resized: bool) {
+        let (panes, splits) = self.measure_panes();
         for (id, size) in &panes {
             let previous = self.pane_sizes.get(id);
-            if previous.is_some_and(|old| (old.height - size.height).abs() > 1.0) {
+            if resized && previous.is_some_and(|old| (old.height - size.height).abs() > 1.0) {
                 // The copies of a duplicates tab only have a part of the pane.
                 if let Some(pane) = self
                     .state

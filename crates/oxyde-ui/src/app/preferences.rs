@@ -315,8 +315,10 @@ impl OxydeApp {
         if self.config.ui_rem_size == value {
             return;
         }
-        self.config.ui_rem_size = value;
-        crate::scale::set_reference(value);
+        self.keep_places(cx, |this| {
+            this.config.ui_rem_size = value;
+            crate::scale::set_reference(value);
+        });
         window.set_rem_size(gpui::px(value as f32));
         // Pointer drag snapshots belong to the previous layout geometry.
         self.finish_pointer_drag(cx);

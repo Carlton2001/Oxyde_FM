@@ -113,6 +113,7 @@ pub fn row_height(row: &DisplayRow, cards: Option<crate::style::CardLayout>) -> 
     }
 }
 
+#[cfg(test)]
 pub fn content_height(rows: &[DisplayRow], cards: Option<crate::style::CardLayout>) -> f32 {
     rows.iter().map(|row| row_height(row, cards)).sum()
 }

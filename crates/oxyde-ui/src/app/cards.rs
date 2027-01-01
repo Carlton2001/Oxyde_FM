@@ -1,8 +1,7 @@
 //! The grid's card size, changed with Ctrl and the wheel over a grid, and the card
 //! under the pointer, whose whole name shows.
 use super::OxydeApp;
-use crate::date_groups::{content_height, display_rows, row_height, DisplayRow};
-use crate::style::{grid_size, set_grid_size, CardLayout, GridSize};
+use crate::style::{grid_size, set_grid_size, GridSize};
 use crate::workspace::ViewMode;
 use gpui::*;
 
@@ -137,53 +136,10 @@ impl OxydeApp {
         if previous == size {
             return;
         }
-        let widths: Vec<(String, f32)> = self
-            .list_bounds
-            .iter()
-            .map(|(pane, bounds)| (pane.clone(), bounds.size.width))
-            .collect();
-        let mut anchors = Vec::new();
-        for (pane_id, width) in &widths {
-            let Some(pane) = self.state.find_pane(pane_id) else {
-                continue;
-            };
-            let tab = pane.active_tab();
-            // The gallery keeps its place by itself.
-            if tab.view_mode != ViewMode::Grid || tab.shows_gallery() {
-                continue;
-            }
-            anchors.push((
-                pane_id.clone(),
-                *width,
-                first_visible_entry(tab, CardLayout::Grid(previous), *width),
-            ));
-        }
-        self.config.grid_size = size.config_value().to_string();
-        set_grid_size(size);
-        for (pane_id, width, anchor) in anchors {
-            let Some(index) = anchor else { continue };
-            let Some(pane) = self.state.find_pane(&pane_id) else {
-                continue;
-            };
-            let tab = pane.active_tab();
-            let layout = CardLayout::Grid(size);
-            let rows = display_rows(
-                tab.filtered_files(),
-                tab.grouping(),
-                &tab.collapsed_groups,
-                tab.card_columns(width),
-            );
-            if let Some(row) = rows.iter().position(
-                |row| matches!(row, DisplayRow::Files(indices) if indices.contains(&index)),
-            ) {
-                let top = content_height(&rows[..row], Some(layout));
-                tab.list_scroll
-                    .0
-                    .borrow()
-                    .base_handle
-                    .set_offset(point(px(0.0), px(-top)));
-            }
-        }
+        self.keep_places(cx, |this| {
+            this.config.grid_size = size.config_value().to_string();
+            set_grid_size(size);
+        });
         self.hovered_card = None;
         self.save_preferences(cx);
         cx.notify();
@@ -213,39 +169,4 @@ impl OxydeApp {
             set_grid_size(size);
         }
     }
-}
-
-/// The first entry of the first line of cards still in view, before the size changes.
-fn first_visible_entry(
-    tab: &crate::workspace::TabState,
-    layout: CardLayout,
-    width: f32,
-) -> Option<usize> {
-    let offset = -tab.list_scroll.0.borrow().base_handle.offset().y.as_f32();
-    if offset <= 0.0 {
-        return None;
-    }
-    let columns = crate::style::GridGeometry::for_viewport(
-        layout,
-        width,
-        crate::components::scrollbar::track_width(),
-    )
-    .columns;
-    let rows = display_rows(
-        tab.filtered_files(),
-        tab.grouping(),
-        &tab.collapsed_groups,
-        columns,
-    );
-    let mut top = 0.0;
-    for row in &rows {
-        let height = row_height(row, Some(layout));
-        if top + height > offset {
-            if let DisplayRow::Files(indices) = row {
-                return indices.first().copied();
-            }
-        }
-        top += height;
-    }
-    None
 }

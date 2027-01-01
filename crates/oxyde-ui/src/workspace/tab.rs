@@ -5,6 +5,7 @@ mod action_target;
 pub(super) mod created_items;
 pub(super) mod gallery;
 mod scroll;
+pub(crate) use scroll::Place;
 
 #[cfg(test)]
 mod prepared_sort_tests;

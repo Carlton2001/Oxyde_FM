@@ -1,4 +1,4 @@
-use super::{display_rows, rem_pixels, TabState};
+use super::{display_rows, rem_pixels, Place, TabState};
 use crate::date_groups::{row_height, DisplayRow};
 use crate::workspace::ViewMode;
 use gpui::{point, px, rems, size};
@@ -25,7 +25,7 @@ fn fixture(mode: ViewMode) -> TabState {
 
 #[test]
 fn shrinking_details_pane_keeps_focused_row_above_status_bar() {
-    let mut tab = fixture(ViewMode::Details);
+    let tab = fixture(ViewMode::Details);
     tab.keep_cursor_visible(size(800.0, 300.0));
     let bottom = 91.0 * crate::style::row_height();
     let visible_height = 300.0
@@ -83,4 +83,33 @@ fn shrinking_grouped_grid_reveals_focus_with_variable_row_heights() {
         - rem_pixels(rems(2.0)).as_f32();
     let visible_top = -tab.list_scroll.0.borrow().base_handle.offset().y.as_f32();
     assert!(top >= visible_top - 0.1 && bottom <= visible_top + viewport + 0.1);
+}
+
+#[test]
+fn a_list_zoomed_keeps_what_it_shows_at_its_top() {
+    for mode in [ViewMode::Details, ViewMode::Tiles, ViewMode::Grid] {
+        let tab = fixture(mode);
+        assert_eq!(tab.place_shown(800.0), None, "the top stays the top");
+        tab.show_at_top(40, 800.0);
+        let place = match mode {
+            ViewMode::Details => Place::Row(40.5),
+            _ => tab.place_shown(800.0).unwrap(),
+        };
+        tab.show_place(place, 800.0);
+        assert_eq!(tab.place_shown(800.0), Some(place));
+        // Larger, in a pane that leaves more to the sidebar.
+        crate::scale::set_reference(24);
+        tab.show_place(place, 700.0);
+        let Some(shown) = tab.place_shown(700.0) else {
+            panic!("back at the top")
+        };
+        match (place, shown) {
+            (Place::Row(before), Place::Row(after)) => assert!((before - after).abs() < 0.01),
+            (Place::Entry(before), Place::Entry(after)) => {
+                assert!(after <= before && before < after + tab.card_columns(700.0));
+            }
+            _ => panic!("{place:?} became {shown:?}"),
+        }
+    }
+    crate::scale::set_reference(16);
 }

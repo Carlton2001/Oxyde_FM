@@ -31,6 +31,7 @@ pub(crate) use presentation::Presentation;
 pub(crate) use selected_paths::SelectedPaths;
 pub(crate) use sorting::sort_files;
 pub(crate) use tab::created_items::CreatedItems;
+pub(crate) use tab::Place;
 pub(crate) use tab::SelectionSnapshot;
 pub(crate) use tool_panes::is_tool_path;
 mod tree;
