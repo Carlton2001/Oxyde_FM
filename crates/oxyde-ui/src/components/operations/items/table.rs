@@ -537,13 +537,14 @@ impl OperationsPanelView {
                     },
                 )),
         );
-        let empty = if self.items.loading {
-            Some(Message::OpsItemsLoading)
-        } else if self.items.shown.is_empty() {
-            Some(Message::OpsNoMatchingItems)
-        } else {
-            None
-        };
+        // Read again once the operation ended, the rows stay meanwhile.
+        let empty = self.items.shown.is_empty().then(|| {
+            if self.items.loading {
+                Message::OpsItemsLoading
+            } else {
+                Message::OpsNoMatchingItems
+            }
+        });
         if let Some(message) = empty {
             table = table.child(
                 div()

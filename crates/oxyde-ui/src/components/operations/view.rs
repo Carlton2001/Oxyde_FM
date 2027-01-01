@@ -204,6 +204,21 @@ impl OperationsPanelView {
     }
 }
 
+/// Whether the footer has the button of stop `index` (`footer_focus`) for the selected
+/// operation, `running` or ended, `None` without one.
+fn footer_shows(index: usize, asking: bool, running: Option<bool>) -> bool {
+    match index {
+        1 => asking,
+        2 => running.is_some(),
+        3 | 4 => running == Some(true),
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/footer.rs"]
+mod footer_tests;
+
 impl Render for OperationsPanelView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(app) = self.app.upgrade() else {
@@ -231,9 +246,17 @@ impl Render for OperationsPanelView {
         if let Some(operation) = &operation {
             self.follow_items(operation, cx);
         }
-        // The answer given, its button goes, and the keyboard with it.
+        // The answer given or the operation ended, a button goes, and the keyboard with it.
         let asking = operation.as_ref().is_some_and(|operation| operation.asking);
-        if !asking && self.footer_focus[1].is_focused(window) {
+        let running = operation
+            .as_ref()
+            .map(|operation| !super::is_final(&operation.status));
+        let gone = self.footer_focus.iter().enumerate().any(|(index, focus)| {
+            !footer_shows(index, asking, running) && focus.is_focused(window)
+        });
+        if summaries.is_empty() && (gone || self.list_focus.is_focused(window)) {
+            window.focus(&self.focus, cx);
+        } else if gone {
             window.focus(&self.list_focus, cx);
         }
         app.update(cx, |app, cx| app.ask_over_operations(window, cx));
