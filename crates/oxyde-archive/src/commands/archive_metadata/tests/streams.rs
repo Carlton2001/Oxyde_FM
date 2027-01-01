@@ -87,3 +87,30 @@ fn lz4_and_lzma_tars_list_their_members() {
         );
     }
 }
+
+/// GNU tar stores a negative date in binary.
+#[test]
+fn a_tar_member_dated_before_1970_is_listed_without_a_date() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("old.tar");
+    let mut builder = tar::Builder::new(File::create(&path).unwrap());
+    for (name, old) in [("old.txt", true), ("new.txt", false)] {
+        let mut header = tar::Header::new_gnu();
+        header.set_path(name).unwrap();
+        header.set_size(4);
+        header.set_mode(0o644);
+        header.set_mtime(1_234_567_890);
+        if old {
+            header.as_old_mut().mtime = [0xff; 12];
+        }
+        header.set_cksum();
+        builder.append(&header, &b"data"[..]).unwrap();
+    }
+    builder.into_inner().unwrap();
+    let index = indexed_files(&path, &|| Ok(())).unwrap();
+    let dates = index.iter().map(|it| (it.name.as_str(), it.modified));
+    assert_eq!(
+        dates.collect::<Vec<_>>(),
+        [("old.txt", 0), ("new.txt", 1_234_567_890_000)]
+    );
+}

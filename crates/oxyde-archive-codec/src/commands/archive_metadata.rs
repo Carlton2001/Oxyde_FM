@@ -272,11 +272,8 @@ fn tar_files<R: Read>(
         let name = name
             .to_str()
             .ok_or_else(|| invalid("Invalid archive entry encoding"))?;
-        let modified = entry
-            .header()
-            .mtime()?
-            .checked_mul(1000)
-            .ok_or_else(|| invalid("Invalid archive modification time"))?;
+        // A date before 1970 reads as a huge one: none is shown, as for the other formats.
+        let modified = entry.header().mtime()?.checked_mul(1000).unwrap_or(0);
         if let Some(entry) = member(
             archive_path,
             name,
