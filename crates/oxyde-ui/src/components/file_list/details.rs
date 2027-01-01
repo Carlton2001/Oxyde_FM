@@ -412,6 +412,10 @@ pub(super) fn render_details_file_list(
                                 });
                             }
                         })
+                        // The list builds the item it measures at each frame: the trailing
+                        // space, of the height of a row, not the first group header or file,
+                        // which would be counted and followed by the tooltip off screen.
+                        .with_width_from_item(Some(rows.len()))
                         .track_scroll(&active_tab.list_scroll)
                         .w_full()
                         .flex_1()
