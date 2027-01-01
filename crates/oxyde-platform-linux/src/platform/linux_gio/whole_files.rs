@@ -10,8 +10,13 @@ use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 const LARGEST: u64 = 64 << 20;
+/// How many times a file just sent is asked for, and how long between two: GVfs may not know
+/// it at once.
+const ASKED: usize = 5;
+const ASKED_AGAIN: Duration = Duration::from_millis(200);
 
 /// Sends `source`, `size` bytes of this computer opened as `input`, to a new file of a phone.
 /// None where it goes by parts: elsewhere, for a larger file, or when GVfs could not. With
@@ -36,9 +41,31 @@ pub(in super::super) fn send(
         log::debug!("{} not sent whole: {message}", destination.display());
         return Ok(None);
     }
-    let output = File::open(destination)?;
-    ask_size(&output)?;
-    Ok(Some(output))
+    sent(destination, &mut || {
+        let output = File::open(destination)?;
+        ask_size(&output)?;
+        Ok(output)
+    })
+    .map(Some)
+}
+
+/// The file sent whole to `destination`. One that cannot be opened stays there: nothing proves
+/// then that it is the one sent, and the error names it.
+fn sent(destination: &Path, open: &mut dyn FnMut() -> io::Result<File>) -> io::Result<File> {
+    for _ in 1..ASKED {
+        match open() {
+            Ok(output) => return Ok(output),
+            Err(error) => log::debug!("{} not opened yet: {error}", destination.display()),
+        }
+        std::thread::sleep(ASKED_AGAIN);
+    }
+    open().map_err(|error| {
+        let detail = format!(
+            "{} was sent and left there, but cannot be opened: {error}",
+            destination.display()
+        );
+        io::Error::new(error.kind(), detail)
+    })
 }
 
 /// Sends an empty file to a folder of a phone, for a device that lets nobody create one.
