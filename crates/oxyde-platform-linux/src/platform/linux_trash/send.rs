@@ -154,9 +154,9 @@ fn trash_for(folder: &Path, place: Place) -> io::Result<Trash> {
 /// Whether `folder`, resolved, lies in the home trash: its path may go through a link, as
 /// where `/home` leads to `/var/home`.
 fn in_home_trash(folder: &Path) -> bool {
-    dirs::data_dir()
-        .and_then(|data| std::fs::canonicalize(data).ok())
-        .is_some_and(|data| folder.starts_with(data.join("Trash/files")))
+    home_trash()
+        .and_then(|trash| std::fs::canonicalize(trash.join("files")).ok())
+        .is_some_and(|files| folder.starts_with(files))
 }
 
 /// The record of an item deleted from `original`, now. In the trash of a mount, its path
@@ -239,7 +239,8 @@ pub(in crate::platform) fn send(
     };
     let folder = std::fs::canonicalize(folder).map_err(|error| located(folder, error))?;
     let original = folder.join(name);
-    if super::inside_trash(path) || super::inside_trash(&original) || in_home_trash(&folder) {
+    // The resolved folder alone tells: a link lying in the trash may lead out of it.
+    if super::inside_trash(&original) || in_home_trash(&folder) {
         return Err(
             io::Error::other(format!("{}: already in the trash", original.display())).into(),
         );

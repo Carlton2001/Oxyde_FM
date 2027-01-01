@@ -259,6 +259,29 @@ fn names_keep_room_for_their_number_and_record() {
 }
 
 #[test]
+fn an_item_reached_past_a_link_that_lies_in_the_trash_is_trashed_from_its_own_folder() {
+    let root = folder();
+    let ordinary = root.path().join("ordinary");
+    std::fs::create_dir(&ordinary).unwrap();
+    std::fs::write(ordinary.join("item"), b"x").unwrap();
+    let link = root.path().join("link");
+    std::os::unix::fs::symlink(&ordinary, &link).unwrap();
+    let link = send(&link, None).unwrap();
+    let sent = send(&link.content.join("item"), None).unwrap();
+    assert!(!ordinary.join("item").exists());
+    let original = std::fs::canonicalize(&ordinary).unwrap().join("item");
+    let record = record_of(&sent.content);
+    assert!(
+        record.contains(&format!("Path={}\n", original.display())),
+        "{record}"
+    );
+    discard(&sent.content);
+    // The link itself, and an item of the trash, stay where they are.
+    assert!(send(&link.content, None).is_err());
+    discard(&link.content);
+}
+
+#[test]
 fn an_item_reached_past_a_link_to_the_home_trash_is_refused() {
     let root = folder();
     let path = root.path().join("once");
