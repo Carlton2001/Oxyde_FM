@@ -78,3 +78,28 @@ fn common_unix_errors_are_named() {
         Some(Message::SystemErrorNameRefused)
     );
 }
+
+#[test]
+fn errors_without_a_code_are_named_by_their_kind() {
+    let named = |kind: ErrorKind| message(&format!("Cannot copy \"C:\\a\": {kind}"));
+    assert_eq!(
+        named(ErrorKind::NotFound),
+        Some(Message::SystemErrorNotFound)
+    );
+    assert_eq!(
+        named(ErrorKind::PermissionDenied),
+        Some(Message::SystemErrorAccessDenied)
+    );
+    assert_eq!(
+        named(ErrorKind::StorageFull),
+        Some(Message::SystemErrorDiskFull)
+    );
+    assert_eq!(
+        message(&ErrorKind::AlreadyExists.to_string()),
+        Some(Message::SystemErrorAlreadyExists)
+    );
+    assert_eq!(named(ErrorKind::Other), None);
+    assert_eq!(message("The folder entity not found"), None);
+    // The code keeps the last word, even one without a message.
+    assert_eq!(message("entity not found (os error 4390)"), None);
+}

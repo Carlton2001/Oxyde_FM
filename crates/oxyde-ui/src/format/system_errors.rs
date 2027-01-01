@@ -1,5 +1,8 @@
 //! System errors that reach a notice as raw text: `… (os error N)`. The common ones are
-//! named in the interface language; the raw text stays in the log.
+//! named in the interface language; the raw text stays in the log. An error built from its
+//! kind alone, without a code, ends with the kind's fixed English text instead.
+use std::io::ErrorKind;
+
 use crate::i18n::Message;
 
 #[cfg(test)]
@@ -53,7 +56,32 @@ fn message_for(code: i32) -> Option<Message> {
     })
 }
 
+/// The interface message of an error that carries no code: std then writes its kind, which
+/// must end the detail or follow the path it concerns.
+fn message_for_kind(detail: &str) -> Option<Message> {
+    [
+        (ErrorKind::NotFound, Message::SystemErrorNotFound),
+        (
+            ErrorKind::PermissionDenied,
+            Message::SystemErrorAccessDenied,
+        ),
+        (ErrorKind::AlreadyExists, Message::SystemErrorAlreadyExists),
+        (ErrorKind::DirectoryNotEmpty, Message::SystemErrorNotEmpty),
+        (ErrorKind::StorageFull, Message::SystemErrorDiskFull),
+        (ErrorKind::FileTooLarge, Message::SystemErrorTooLarge),
+        (ErrorKind::ReadOnlyFilesystem, Message::SystemErrorReadOnly),
+    ]
+    .into_iter()
+    .find_map(|(kind, message)| {
+        let before = detail.strip_suffix(kind.to_string().as_str())?;
+        (before.is_empty() || before.ends_with(": ")).then_some(message)
+    })
+}
+
 /// The interface message for a raw system error, if it is a common one.
 pub(crate) fn message(detail: &str) -> Option<Message> {
-    message_for(code(detail)?)
+    match code(detail) {
+        Some(code) => message_for(code),
+        None => message_for_kind(detail),
+    }
 }
