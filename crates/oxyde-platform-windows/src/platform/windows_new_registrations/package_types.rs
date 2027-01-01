@@ -2,15 +2,23 @@
 
 use super::{display_string, registered_extension};
 use roxmltree::Document;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use windows::core::HSTRING;
 use windows::Management::Deployment::{PackageManager, PackageTypes};
 
 const UAP: &str = "http://schemas.microsoft.com/appx/manifest/uap/windows10";
 const UAP4: &str = "http://schemas.microsoft.com/appx/manifest/uap/windows10/4";
 const UAP10: &str = "http://schemas.microsoft.com/appx/manifest/uap/windows10/10";
+/// A label, its extension, and whether creating the file launches the package.
+type Declared = (String, String, bool);
+
+/// What each package declares, by its full name, which changes with its version.
+static READ: Mutex<Option<HashMap<String, Vec<Declared>>>> = Mutex::new(None);
+
 const MAX_MANIFEST_BYTES: u64 = 8 * 1024 * 1024;
 
 /// Visits each label and extension, and whether creating the file launches the package.
@@ -22,11 +30,24 @@ pub(super) fn visit_installed(
         &HSTRING::new(),
         PackageTypes::Main | PackageTypes::Optional,
     )?;
+    let mut known = READ.lock().unwrap().take().unwrap_or_default();
+    let mut read = HashMap::with_capacity(known.len());
     for package in packages {
-        let (Ok(id), Ok(path)) = (package.Id(), package.InstalledPath()) else {
+        let Ok(id) = package.Id() else {
             continue;
         };
         let (Ok(name), Ok(full_name)) = (id.Name(), id.FullName()) else {
+            continue;
+        };
+        let full_name = full_name.to_string_lossy();
+        if let Some(declared) = known.remove(&full_name) {
+            for (label, extension, program) in &declared {
+                visit(label, extension, *program);
+            }
+            read.insert(full_name, declared);
+            continue;
+        }
+        let Ok(path) = package.InstalledPath() else {
             continue;
         };
         let path = PathBuf::from(path.to_os_string());
@@ -43,13 +64,25 @@ pub(super) fn visit_installed(
             continue;
         }
         let name = name.to_string_lossy();
-        let full_name = full_name.to_string_lossy();
-        visit_manifest(&manifest, |label, extension, program| {
-            if let Some(label) = package_display_name(&name, &full_name, label) {
-                visit(&label, extension, program);
-            }
-        });
+        let mut declared = Vec::new();
+        let mut complete = true;
+        visit_manifest(
+            &manifest,
+            |label, extension, program| match package_display_name(&name, &full_name, label) {
+                Some(label) => {
+                    visit(&label, extension, program);
+                    declared.push((label, extension.to_owned(), program));
+                }
+                None => complete = false,
+            },
+        );
+        // A label not found yet, as while the package is updated, is looked for again.
+        if complete {
+            read.insert(full_name, declared);
+        }
     }
+    // The packages gone since are forgotten.
+    *READ.lock().unwrap() = Some(read);
     Ok(())
 }
 

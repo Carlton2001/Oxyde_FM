@@ -33,3 +33,21 @@ fn reads_the_new_label_or_association_name_only_for_registered_new_types() {
         ]
     );
 }
+
+/// Reads this machine's packages, as the New menu does.
+#[test]
+fn packages_known_already_declare_the_same_types() {
+    let installed = || {
+        let started = std::time::Instant::now();
+        let mut types = Vec::new();
+        visit_installed(|label, extension, program| {
+            types.push((label.to_owned(), extension.to_owned(), program))
+        })
+        .unwrap();
+        types.sort();
+        eprintln!("{} types in {:?}", types.len(), started.elapsed());
+        types
+    };
+    let first = installed();
+    assert_eq!(installed(), first);
+}
