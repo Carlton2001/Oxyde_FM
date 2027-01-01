@@ -213,7 +213,8 @@ pub async fn rename_item_controlled_with_identity(
         return oxyde_fs::commands::portable::rename(&old_path, &new_path).map(|()| None);
     }
     // Renaming is how a name that is not UTF-8 gets fixed, so both sides keep its bytes.
-    let old_pb = validate_path(&old_path)?;
+    // The item as listed: on Windows `notes.` is not its neighbour `notes`.
+    let old_pb = crate::utils::path_security::validate_item(&old_path)?;
     let old_pb = crate::utils::path_text::decode(&old_pb.to_string_lossy());
     let new_pb = validate_path(&new_path)?;
     let new_pb = crate::utils::path_text::decode(&new_pb.to_string_lossy());
@@ -491,3 +492,6 @@ mod new_folder_history_tests;
 #[cfg(test)]
 #[path = "io/tests/rename_history_tests.rs"]
 mod rename_history_tests;
+#[cfg(all(test, target_os = "windows"))]
+#[path = "io/tests/twin_names.rs"]
+mod twin_name_tests;
