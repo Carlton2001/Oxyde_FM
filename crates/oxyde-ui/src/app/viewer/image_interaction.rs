@@ -251,6 +251,12 @@ impl Viewer {
                         window.with_content_mask(
                             Some(ContentMask { bounds: available }),
                             |window| {
+                                let tiled = handle.update(cx, |this, cx| {
+                                    this.paint_large_image(available, target, window, cx)
+                                });
+                                if matches!(tiled, Ok(true)) {
+                                    return;
+                                }
                                 let _ = window.paint_image(
                                     available,
                                     target,

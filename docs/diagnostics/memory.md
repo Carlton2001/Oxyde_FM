@@ -32,7 +32,7 @@ In a fresh session: wait a few seconds, browse the same images, close the Viewer
 
 - Values are bytes, measured sequentially. Scopes overlap: do not add or subtract them.
 - `None` means unavailable, not zero. `untracked_registrations > 0` means a zero proves nothing.
-- Tracked: full images, PDF pages, Markdown images, audio covers. Not every GPUI object.
+- Tracked: full images, the overview and tiles of [large ones](../architecture/content/viewer.md#large-pictures), PDF pages, Markdown images, audio covers. Not every GPUI object.
 - If Viewer pixels are zero and caches small, a native profile is needed to attribute the rest.
 
 ## Grammar initialization

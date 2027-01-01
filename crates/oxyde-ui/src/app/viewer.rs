@@ -9,6 +9,7 @@ mod fullscreen_controls;
 mod image_copy;
 mod image_interaction;
 mod keys;
+mod large_image;
 mod markdown;
 mod media;
 mod media_bar;

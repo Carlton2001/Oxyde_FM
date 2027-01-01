@@ -40,7 +40,7 @@ Loaded by `app/viewer/content`.
 
 | Type | How | Limits |
 | --- | --- | --- |
-| Image | LPAC session of its own (`image_session`), reused, freed when the content changes | 1 GiB job, 30 s, side 16384 px, 256 MiB of pixels; never enlarged |
+| Image | LPAC session of its own (`image_session`), reused, freed when the content changes; [large ones](#large-pictures) are painted from tiles | 1 GiB job, 30 s, side 16384 px, 256 MiB of pixels; never enlarged |
 | PDF | All pages, in a `pdf-session` self-worker keeping the document open | 1 GiB job, 15 s per page; 6 decoded pages; 3 restarts per document |
 | Text | Whole file in memory (`viewer/text`) | 512 MiB |
 | Office | `office-document` in the Office worker: Word, each sheet, each slide, as `tag<TAB>text` | Stored values, no formats or formulas; doc, xls, ppt keep the hover preview |
@@ -49,6 +49,18 @@ Loaded by `app/viewer/content`.
 - PDF renders only pages near the view, with PDFium on Windows (`windows_pdfium`). A stalled or crashed request fails alone; a restart is refused if the page count changed.
 - Text wraps at spaces (JetBrains Mono, 4-column tabs, wide characters count double), computed in the background, keeping the initial indent.
 - Long contents are virtualized with the shared scrollbar.
+
+### Large pictures
+
+Uploading a picture to the GPU blocks the frame that first paints it, about 2.6 ms per megapixel on Windows. Still pictures above 2 megapixels are therefore painted from pieces (`viewer/large_image.rs`); smaller ones and animations are painted whole.
+
+- The whole decoded picture stays in memory, for Copy image, the labels and the zoom. It is never uploaded.
+- An overview, the first power of two reduction at most 1024 px a side, is made with the decoding and shows at once.
+- When more pixels are shown than it has, tiles of the coarsest level still as wide as the display are painted: 1022 px of the level and a one pixel border, which bilinear sampling reads (`oxyde_preview::utils::image_tiles`, box filter, colors weighted by opacity).
+- Only visible tiles are made, in the background, one at a time, nearest to the center first. At most one new texture is uploaded per frame.
+- Each cell of the picture shows one layer: its tile, else the tiles of the level just left, else the overview. Nothing is blended twice, so transparency keeps its strength.
+- Edges are computed in device pixels from their place in the source: neighbors share them exactly.
+- Tiles further than one tile from the view, of another level once covered, or of another window are given back.
 
 ### Files of a phone
 

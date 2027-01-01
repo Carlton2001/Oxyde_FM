@@ -191,8 +191,8 @@ impl Viewer {
             Content::Loading => message(self.loading_message(cx), cx),
             // GPUI's img imposes the image ratio on its layout box, so the height
             // would follow the width. Paint into the available bounds instead.
-            Content::Image(image, natural) => {
-                let (image, natural) = (image.clone(), *natural);
+            Content::Image(picture) => {
+                let (image, natural) = (picture.full.clone(), picture.natural);
                 self.render_image_with_labels(image, natural, window.is_fullscreen(), cx)
             }
             Content::Preview(preview) if preview.read(cx).file_unavailable() => {

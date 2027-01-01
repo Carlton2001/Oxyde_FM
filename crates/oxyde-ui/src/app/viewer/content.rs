@@ -1,7 +1,7 @@
 //! Complete file content for the Viewer: images, every PDF page (see `pdf`),
 //! Office and OpenDocument files and whole text files (see `text`). Decoding
 //! stays in workers or background jobs.
-use super::Viewer;
+use super::{large_image::ImageContent, Viewer};
 use crate::components::{icons::PreviewType, tooltip::PreviewTask};
 use gpui::*;
 use std::sync::Arc;
@@ -19,8 +19,7 @@ pub(super) enum Content {
     Unavailable,
     /// A video read only when asked: see `held_videos`.
     Waiting,
-    /// The picture and the source's size in pixels, when it differs from the raster.
-    Image(Arc<RenderImage>, Option<(u32, u32)>),
+    Image(ImageContent),
     Audio(super::audio::Audio),
     Pdf(super::pdf::Pdf),
     Document(Arc<Vec<Block>>, ListState),
@@ -95,7 +94,7 @@ pub(super) fn parse_document(text: &str) -> Vec<Block> {
 impl Content {
     fn images(&self) -> Vec<Arc<RenderImage>> {
         match self {
-            Self::Image(image, _) => vec![image.clone()],
+            Self::Image(picture) => picture.images(),
             Self::Audio(audio) => audio.cover.iter().cloned().collect(),
             Self::Pdf(pdf) => pdf.images().collect(),
             Self::Markdown(document) => document.images(),
@@ -190,13 +189,25 @@ impl Viewer {
                     if wanted.load(std::sync::atomic::Ordering::Acquire) != generation {
                         return Err("Viewer image no longer shown".to_string());
                     }
-                    crate::image_preview::load_viewer(std::path::Path::new(&path), &renderer)
-                        .map_err(|error| error.to_string())
+                    let preview =
+                        crate::image_preview::load_viewer(std::path::Path::new(&path), &renderer)
+                            .map_err(|error| error.to_string())?;
+                    if wanted.load(std::sync::atomic::Ordering::Acquire) != generation {
+                        return Err("Viewer image no longer shown".to_string());
+                    }
+                    // Reduced here, off the UI thread, so that it shows at once.
+                    let overview = ImageContent::overview(&preview.image);
+                    Ok((preview, overview))
                 });
                 self.finish(
                     generation,
                     work,
-                    |preview| Content::Image(preview.image, preview.natural_size),
+                    |(preview, overview)| {
+                        Content::Image(
+                            ImageContent::new(preview.image, preview.natural_size)
+                                .with_overview(overview),
+                        )
+                    },
                     cx,
                 );
             }

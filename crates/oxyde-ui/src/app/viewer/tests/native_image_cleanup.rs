@@ -1,5 +1,5 @@
 //! Verify pixel ownership ends after clearing content inside a window callback.
-use super::{Content, Viewer};
+use super::{super::large_image::ImageContent, Content, Viewer};
 use crate::app::{viewer::Source, OxydeApp};
 use gpui::{prelude::*, *};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
@@ -12,7 +12,7 @@ struct Probe {
 impl Render for Probe {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let image = match &self.viewer.read(cx).content {
-            Content::Image(image, _) => Some(image.clone()),
+            Content::Image(picture) => Some(picture.full.clone()),
             _ => None,
         };
         div()
@@ -40,7 +40,7 @@ fn native_viewer_releases_image_from_current_window() {
         let image = Arc::new(RenderImage::new(vec![image::Frame::new(
             image::RgbaImage::from_pixel(64, 64, image::Rgba([30, 60, 90, 255])),
         )]));
-        viewer.update(cx, |viewer, cx| viewer.replace_content(Content::Image(image.clone(), None), cx));
+        viewer.update(cx, |viewer, cx| viewer.replace_content(Content::Image(ImageContent::new(image.clone(), None)), cx));
         let pixels = Arc::downgrade(&image);
         drop(image);
         let handle = cx.open_window(WindowOptions {

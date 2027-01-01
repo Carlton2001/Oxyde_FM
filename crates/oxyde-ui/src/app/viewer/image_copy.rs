@@ -152,13 +152,14 @@ impl Viewer {
     }
 
     fn picture(&self) -> Option<Picture> {
-        let Content::Image(image, natural) = &self.content else {
+        let Content::Image(picture) = &self.content else {
             return None;
         };
+        let last = picture.full.frame_count().max(1) - 1;
         Some(Picture {
-            image: image.clone(),
-            frame: self.image_view.frame.min(image.frame_count().max(1) - 1),
-            natural: *natural,
+            image: picture.full.clone(),
+            frame: self.image_view.frame.min(last),
+            natural: picture.natural,
         })
     }
 
