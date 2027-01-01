@@ -335,7 +335,7 @@ fn extracted_by(
             turbo: false,
         })),
     };
-    with_worker_executable_for_tests(&worker(), || run(operation, &controls, &mut handler))?;
+    with_worker_executable_for_tests(&worker(), || run(operation, false, &controls, &mut handler))?;
     Ok(content)
 }
 
