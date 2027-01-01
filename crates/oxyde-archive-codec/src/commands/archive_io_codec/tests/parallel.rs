@@ -73,26 +73,20 @@ fn admission_bounds_jobs_and_buffers_and_propagates_cancellation() {
 
 #[test]
 fn buffered_solid_reads_still_checkpoint() {
-    struct Broker(usize);
-    impl Exchange for Broker {
-        fn exchange(&mut self, frame: Frame) -> io::Result<Frame> {
-            assert_eq!(frame.message, Message::Checkpoint);
-            self.0 += 1;
-            Err(io::Error::new(io::ErrorKind::Interrupted, "cancel"))
-        }
-    }
-    let connection = std::sync::Arc::new(std::sync::Mutex::new(Broker(0)));
+    let cancelled = std::cell::Cell::new(false);
     let mut reader = Checked {
         reader: Cursor::new(vec![0; MAX_BLOCK * 2]),
-        connection: connection.clone(),
-        since_check: 0,
+        checkpoint: &|| match cancelled.get() {
+            true => Err(io::Error::new(io::ErrorKind::Interrupted, "cancel")),
+            false => Ok(()),
+        },
     };
     reader.read_exact(&mut vec![0; MAX_BLOCK]).unwrap();
+    cancelled.set(true);
     assert_eq!(
         reader.read(&mut [0]).unwrap_err().kind(),
         io::ErrorKind::Interrupted
     );
-    assert_eq!(connection.lock().unwrap().0, 1);
 }
 
 #[test]

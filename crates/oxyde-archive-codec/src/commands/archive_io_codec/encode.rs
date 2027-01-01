@@ -233,7 +233,6 @@ pub(super) fn encode<T: Exchange>(
                         seven_methods(plan, solid_bytes),
                         std::mem::take(&mut solid),
                         &mut writer,
-                        connection,
                         checkpoint,
                     )?;
                     solid_bytes = 0;
@@ -272,7 +271,7 @@ pub(super) fn encode<T: Exchange>(
             }
             let plan = plan()?;
             let methods = seven_methods(plan, solid_bytes);
-            jobs.compress(plan, methods, solid, &mut writer, connection, checkpoint)?;
+            jobs.compress(plan, methods, solid, &mut writer, checkpoint)?;
             jobs.drain_to(0, &mut writer, checkpoint)?;
             writer.finish()?.flush()?;
         }

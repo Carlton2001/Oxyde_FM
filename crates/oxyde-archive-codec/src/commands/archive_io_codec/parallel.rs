@@ -14,20 +14,14 @@ const MIB: usize = 1024 * 1024;
 pub(super) const ZIP_BUFFER: u64 = 256 * MIB as u64;
 pub(super) const SOLID_BUFFER: u64 = 128 * MIB as u64;
 
-pub(super) struct Checked<R, T> {
+pub(super) struct Checked<'a, R> {
     pub reader: R,
-    pub connection: Connection<T>,
-    pub since_check: usize,
+    pub checkpoint: &'a dyn Fn() -> io::Result<()>,
 }
-impl<R: Read, T: Exchange> Read for Checked<R, T> {
+impl<R: Read> Read for Checked<'_, R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        if self.since_check >= MAX_BLOCK {
-            notify(&self.connection, Frame::new(Message::Checkpoint))?;
-            self.since_check = 0;
-        }
-        let count = self.reader.read(bytes)?;
-        self.since_check += count;
-        Ok(count)
+        (self.checkpoint)()?;
+        self.reader.read(bytes)
     }
 }
 
@@ -309,13 +303,12 @@ impl SolidJobs {
     }
     /// Compresses a block beside the previous ones if the plan has room for several, or
     /// straight into the archive.
-    pub(super) fn compress<W: Write + Seek, T: Exchange>(
+    pub(super) fn compress<W: Write + Seek>(
         &mut self,
         plan: SevenPlan,
         methods: Vec<sevenz_rust2::EncoderConfiguration>,
         solid: Solid,
         writer: &mut sevenz_rust2::ArchiveWriter<W>,
-        connection: &Connection<T>,
         checkpoint: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<()> {
         self.drain_to(plan.blocks - 1, writer, checkpoint)?;
@@ -330,8 +323,7 @@ impl SolidJobs {
             .map(|(entry, data)| {
                 let reader = Checked {
                     reader: Cursor::new(data),
-                    connection: connection.clone(),
-                    since_check: MAX_BLOCK,
+                    checkpoint,
                 };
                 (entry, sevenz_rust2::SourceReader::new(reader))
             })

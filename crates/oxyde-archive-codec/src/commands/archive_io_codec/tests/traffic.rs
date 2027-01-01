@@ -6,6 +6,7 @@ struct Counted {
     broker: Broker,
     reads: u32,
     writes: u32,
+    checkpoints: u32,
     chunks: Vec<usize>,
 }
 impl Exchange for Counted {
@@ -13,6 +14,7 @@ impl Exchange for Counted {
         match frame.message {
             Message::Read { .. } => self.reads += 1,
             Message::Write { .. } => self.writes += 1,
+            Message::Checkpoint => self.checkpoints += 1,
             Message::Chunk { .. } => self.chunks.push(frame.data.len()),
             _ => {}
         }
@@ -24,6 +26,7 @@ fn counted(operation: Operation, broker: Broker) -> Counted {
         broker,
         reads: 0,
         writes: 0,
+        checkpoints: 0,
         chunks: Vec::new(),
     }));
     run(connection.clone(), operation).unwrap();
@@ -154,6 +157,45 @@ fn contents_arrive_by_whole_blocks() {
     let result = decoded(stream, gzip(&text), None, Some("text.txt"), None);
     assert!(result.broker.extracted[&0] == text);
     assert_eq!(result.chunks, [MAX_BLOCK, MAX_BLOCK, 1000]);
+}
+
+/// One every 5 ms at most, and not one for each file, whose bytes are already there.
+#[test]
+fn small_files_of_a_7z_ask_for_no_checkpoint_each() {
+    const FILES: u64 = 5000;
+    let mut broker = Broker::new();
+    for id in 0..FILES {
+        let content = id.to_le_bytes().repeat(8);
+        let entry = empty_entry(id, format!("{id}.txt"), false, content.len() as u64);
+        broker.metadata.push(entry);
+        broker.sources.insert(id, content);
+    }
+    let memory = oxyde_archive_protocol::utils::archive_io_protocol::encode_memory;
+    let started = std::time::Instant::now();
+    let result = counted(
+        Operation::Encode {
+            format: Format::SevenZip,
+            quality: Quality::Fast,
+            entries: FILES,
+            output_limit: 2 * 1024 * 1024,
+            memory: memory(Format::SevenZip),
+            password: None,
+            comment: Vec::new(),
+            limits: Limits {
+                entries: FILES,
+                ..limits(FILES * 64)
+            },
+        },
+        broker,
+    );
+    // The encoder and the thread that watches it have one pace each.
+    let paced = started.elapsed().as_millis() as u32 / 5 * 2 + 10;
+    let checkpoints = result.checkpoints;
+    println!("{checkpoints} checkpoints in {:?}", started.elapsed());
+    assert!(checkpoints <= paced, "{checkpoints} for {paced}");
+    let bytes = result.broker.output.into_inner();
+    let archive = sevenz_rust2::ArchiveReader::new(Cursor::new(bytes), "".into()).unwrap();
+    assert_eq!(archive.archive().files.len() as u64, FILES);
 }
 
 #[test]
