@@ -325,6 +325,41 @@ pub fn record_created_folder_rename(
 }
 
 pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError> {
+    get_file_properties_with(path, &mut TrashItems::default())
+}
+
+/// The items of the Recycle Bin by place, listed once for all those whose properties are read.
+/// The Linux trash keeps its own listing.
+#[derive(Default)]
+pub struct TrashItems {
+    #[cfg(target_os = "windows")]
+    listed: Option<std::collections::HashMap<String, trash::TrashItem>>,
+}
+
+#[cfg(target_os = "windows")]
+impl TrashItems {
+    fn item(&mut self, path: &str, decoded: &std::path::Path) -> Option<&trash::TrashItem> {
+        use super::ops::normalize_restore_path;
+        if !path.to_lowercase().contains("$recycle.bin") {
+            return None;
+        }
+        let listed = self.listed.get_or_insert_with(|| {
+            let items = crate::platform::platform().list_trash_items();
+            let place = |item: &trash::TrashItem| normalize_restore_path(item.id.as_ref());
+            let items = items.unwrap_or_default().into_iter();
+            items.map(|item| (place(&item), item)).collect()
+        });
+        listed.get(&normalize_restore_path(decoded))
+    }
+}
+
+/// As `get_file_properties`, for one item of a selection.
+pub fn get_file_properties_with(
+    path: String,
+    trash: &mut TrashItems,
+) -> Result<FileProperties, CommandError> {
+    #[cfg(not(target_os = "windows"))]
+    let _ = trash;
     if path.starts_with("::{")
         || path.starts_with("?")
         || (path.starts_with("\\\\") && path.split('\\').filter(|s| !s.is_empty()).count() == 1)
@@ -421,34 +456,12 @@ pub fn get_file_properties(path: String) -> Result<FileProperties, CommandError>
             (Some(original), deleted)
         });
     #[cfg(target_os = "windows")]
-    let (original_path, deleted_time) = if path.to_lowercase().contains("$recycle.bin") {
-        // Try to get trash metadata
-        if let Ok(trash_items) = crate::platform::platform().list_trash_items() {
-            let normalize = |p: &std::path::Path| -> String {
-                p.to_string_lossy()
-                    .to_lowercase()
-                    .replace("/", "\\")
-                    .trim_start_matches("\\\\?\\")
-                    .to_string()
-            };
-
-            let normalized_target = normalize(&path_buf);
-
-            // Find matching trash item
-            if let Some(item) = trash_items.iter().find(|item| {
-                let item_id = normalize(&std::path::PathBuf::from(&item.id));
-                item_id == normalized_target
-            }) {
-                let (original, deleted) = trash_properties_metadata(item);
-                (Some(original), deleted)
-            } else {
-                (None, None)
-            }
-        } else {
-            (None, None)
+    let (original_path, deleted_time) = match trash.item(&path, &path_buf) {
+        Some(item) => {
+            let (original, deleted) = trash_properties_metadata(item);
+            (Some(original), deleted)
         }
-    } else {
-        (None, None)
+        None => (None, None),
     };
 
     let shortcut = get_shortcut_info(&path_buf);
@@ -722,3 +735,7 @@ mod trash_properties_tests {
         assert_eq!(deleted, Some(1_791_370_123_000));
     }
 }
+
+#[cfg(all(test, target_os = "windows"))]
+#[path = "io/tests/trash_items.rs"]
+mod trash_item_tests;

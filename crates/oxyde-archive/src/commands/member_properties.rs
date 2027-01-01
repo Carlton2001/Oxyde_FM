@@ -53,9 +53,11 @@ impl Members {
     }
 }
 
-/// The properties of several items: the index of each archive is read once.
+/// The properties of several items: the index of each archive is read once, and the Recycle
+/// Bin listed once.
 pub struct PropertiesReader<'a> {
     archives: HashMap<PathBuf, Members>,
+    trash: oxyde_fs::commands::io::TrashItems,
     checkpoint: &'a dyn Fn() -> io::Result<()>,
 }
 
@@ -64,6 +66,7 @@ impl<'a> PropertiesReader<'a> {
     pub fn new(checkpoint: &'a dyn Fn() -> io::Result<()>) -> Self {
         Self {
             archives: HashMap::new(),
+            trash: Default::default(),
             checkpoint,
         }
     }
@@ -74,7 +77,10 @@ impl<'a> PropertiesReader<'a> {
         let decoded = crate::utils::path_text::decode(path);
         let Some((archive, internal)) = crate::systems::archive_workspace::virtual_source(&decoded)
         else {
-            return oxyde_fs::commands::io::get_file_properties(path.to_owned());
+            return oxyde_fs::commands::io::get_file_properties_with(
+                path.to_owned(),
+                &mut self.trash,
+            );
         };
         let members = match self.archives.entry(archive.clone()) {
             Entry::Occupied(known) => known.into_mut(),
