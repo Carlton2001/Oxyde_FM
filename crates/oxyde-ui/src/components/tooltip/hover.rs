@@ -105,6 +105,11 @@ impl Session {
         self.refresh.take()
     }
 
+    /// Whether a tooltip shown is out of date.
+    fn awaits_refresh(&self) -> bool {
+        self.tooltip.is_some() && self.refresh.is_some()
+    }
+
     fn clear(&mut self) {
         self.timing.reset();
         self.tooltip = None;
@@ -598,6 +603,17 @@ pub(crate) fn region_container(
         move |bounds, _, window, cx| {
             // Every item of the region is built by now, wherever it stands in the tree.
             leave_vanished(&follow_region, window, cx);
+            // A list builds its rows after the canvas above has read the session: what one
+            // of them noted as changed is built again at the next frame.
+            let id = window.window_handle().window_id();
+            if cx
+                .default_global::<Sessions>()
+                .windows
+                .get(&id)
+                .is_some_and(Session::awaits_refresh)
+            {
+                crate::elements::redraw::at_next_frame(window);
+            }
             let region = follow_region.clone();
             window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble {
