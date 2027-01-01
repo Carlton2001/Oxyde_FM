@@ -464,6 +464,8 @@ pub(super) fn run(
         }
     }
     if verify_links {
+        #[cfg(not(test))]
+        crate::utils::archive_mutation_test::encoded(output)?;
         verify(format, &written, password, output, limits, budget, op)?;
     }
     Ok(())
@@ -534,6 +536,8 @@ fn verify(
                         return Err(failure());
                     }
                 }
+                // All of it is there and nothing proves it: it may replace nothing.
+                Message::Unverified => return Err(failure()),
                 message => {
                     state.accept(&frame)?;
                     match message {

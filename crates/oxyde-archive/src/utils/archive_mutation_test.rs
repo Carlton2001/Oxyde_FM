@@ -1,5 +1,5 @@
 //! Scoped fault injection for production archive mutation integration tests.
-use std::{cell::RefCell, io, path::Path};
+use std::{cell::RefCell, fs::File, io, path::Path};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     BeforeRebuild,
@@ -37,6 +37,30 @@ pub fn with_hook_for_tests<T>(
     }
     let _reset = Reset(HOOK.with(|current| current.replace(Some(Box::new(hook)))));
     run()
+}
+type OutputHook = Box<dyn FnMut(&mut File) -> io::Result<()>>;
+thread_local! { static OUTPUT: RefCell<Option<OutputHook>> = const { RefCell::new(None) }; }
+/// `hook` gets each new archive that holds links, whole and not read again yet.
+#[doc(hidden)]
+pub fn with_encoded_hook_for_tests<T>(
+    hook: impl FnMut(&mut File) -> io::Result<()> + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    struct Reset(Option<OutputHook>);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            OUTPUT.with(|hook| *hook.borrow_mut() = self.0.take());
+        }
+    }
+    let _reset = Reset(OUTPUT.with(|current| current.replace(Some(Box::new(hook)))));
+    run()
+}
+#[cfg(not(test))]
+pub(crate) fn encoded(output: &mut File) -> io::Result<()> {
+    OUTPUT.with(|hook| match hook.borrow_mut().as_mut() {
+        Some(hook) => hook(output),
+        None => Ok(()),
+    })
 }
 #[cfg(not(test))]
 pub(crate) fn checkpoint(stage: Stage, first: &Path, second: &Path) -> io::Result<()> {

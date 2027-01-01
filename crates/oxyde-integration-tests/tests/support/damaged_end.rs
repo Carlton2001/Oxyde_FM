@@ -5,13 +5,14 @@ use oxyde_archive::commands::archive::{
     extract_archive_file_to, list_archive_contents, prepare_archive_file_for_open,
     with_archive_cache_base_for_tests,
 };
+use oxyde_archive::utils::archive_mutation_test::with_encoded_hook_for_tests;
 use oxyde_core::models::error::{ArchiveUnverified, FilesNotGiven};
 use oxyde_fs::systems::file_ops::{FileOpType, FileOperationManager};
 use oxyde_platform_api::models::ConflictAction;
 use std::{
     collections::HashMap,
     fs,
-    io::Write,
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{atomic::AtomicBool, Arc},
 };
@@ -225,6 +226,55 @@ pub fn the_archive_is_never_written_again() {
             let name = entry.unwrap().file_name();
             !name.to_string_lossy().starts_with(".oxyde-")
         }));
+    });
+}
+
+/// An archive that holds links is read again before it replaces its original: one that came out
+/// damaged at its very end does not.
+pub fn a_rebuilt_archive_that_proves_nothing_replaces_no_other() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let mut tar = tar::Builder::new(Vec::new());
+        let mut header = tar::Header::new_gnu();
+        for (name, content) in [("noise.bin", &noise(100_000)[..]), ("gone.txt", b"gone")] {
+            header.set_size(content.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            tar.append_data(&mut header, name, content).unwrap();
+        }
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_size(0);
+        tar.append_link(&mut header, "link", "noise.bin").unwrap();
+        let tar = tar.into_inner().unwrap();
+        for extension in ["tar.gz", "tar.xz", "tar.bz2", "tar.zst", "tar.lz4"] {
+            let archive = temp.path().join(format!("links.{extension}"));
+            let bytes = compressed(extension, &tar);
+            fs::write(&archive, &bytes).unwrap();
+            let delete = || {
+                FileOperationManager::perform_delete(
+                    &operation(FileOpType::Delete),
+                    vec![archive.join("gone.txt")],
+                )
+            };
+            let damaged = std::rc::Rc::new(std::cell::Cell::new(0));
+            let count = damaged.clone();
+            let damage = move |output: &mut fs::File| {
+                count.set(count.get() + 1);
+                let mut byte = [0];
+                output.seek(SeekFrom::End(-2))?;
+                output.read_exact(&mut byte)?;
+                output.seek(SeekFrom::End(-2))?;
+                output.write_all(&[byte[0] ^ 0x10])
+            };
+            let refused = with_encoded_hook_for_tests(damage, delete);
+            assert_eq!(damaged.get(), 1, "{extension}");
+            refused.expect_err(extension);
+            assert!(fs::read(&archive).unwrap() == bytes, "{extension}");
+            delete().unwrap_or_else(|error| panic!("{extension}: {error}"));
+            assert!(fs::read(&archive).unwrap() != bytes, "{extension}");
+        }
+        // Neither a new archive nor the former one aside.
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 5);
     });
 }
 

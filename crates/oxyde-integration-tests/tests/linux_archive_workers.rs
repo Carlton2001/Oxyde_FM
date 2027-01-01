@@ -657,6 +657,12 @@ fn a_tar_damaged_at_its_end_is_never_written_again() {
 }
 
 #[test]
+fn a_rebuilt_tar_damaged_at_its_end_replaces_no_other() {
+    let _slot = slot();
+    damaged_end::a_rebuilt_archive_that_proves_nothing_replaces_no_other();
+}
+
+#[test]
 fn a_tar_damaged_at_its_end_replaces_no_file() {
     let _slot = slot();
     damaged_end::no_file_is_replaced();
