@@ -499,8 +499,8 @@ fn decode_seven<T: Exchange>(
     );
     let archive_error =
         |error| super::archive_seven_open::archive_error_with(error, secret.is_some());
-    let mut source = Reader::new(connection.clone(), 0, size);
-    let archive = sevenz_rust2::Archive::read(&mut source, &password).map_err(archive_error)?;
+    let mut input = source(connection, size);
+    let archive = sevenz_rust2::Archive::read(&mut input, &password).map_err(archive_error)?;
     budget.check_entry_count(archive.files.len())?;
     let members = archive.files.iter().enumerate();
     let mut members = members
@@ -564,7 +564,7 @@ fn decode_seven<T: Exchange>(
             let verify = !entry.has_crc && archive.blocks[block].has_crc;
             let mut found = false;
             let mut decoded = 0u64;
-            sevenz_rust2::BlockDecoder::new(1, block, &archive, &password, &mut source)
+            sevenz_rust2::BlockDecoder::new(1, block, &archive, &password, &mut input)
                 .for_each_entries(&mut |candidate, input| {
                     let mut input = BudgetReader {
                         reader: ReportedReader::new(input, connection),
@@ -594,9 +594,8 @@ fn decode_seven<T: Exchange>(
         }
     } else {
         // Rewind through an independent reader after preflight; no pathname reopen.
-        let mut seven =
-            sevenz_rust2::ArchiveReader::new(Reader::new(connection.clone(), 0, size), password)
-                .map_err(archive_error)?;
+        let mut seven = sevenz_rust2::ArchiveReader::new(source(connection, size), password)
+            .map_err(archive_error)?;
         seven.set_thread_count(1);
         // A name does not tell a member from another of the same: its place does.
         let first = seven.archive().files.as_ptr().addr();
@@ -997,6 +996,7 @@ mod broker;
 mod tests {
     use super::broker::*;
     use super::*;
+    use oxyde_archive_protocol::utils::archive_io_state::ExtractionState;
     use std::{
         io::Cursor,
         sync::{Arc, Mutex},
@@ -1160,4 +1160,5 @@ mod tests {
 
     mod round_trips;
     mod solid_blocks;
+    mod traffic;
 }

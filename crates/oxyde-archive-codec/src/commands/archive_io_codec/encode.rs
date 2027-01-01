@@ -158,6 +158,8 @@ pub(super) fn encode<T: Exchange>(
             writer.finish().map_err(io::Error::other)?.flush()?;
         }
         Format::SevenZip => {
+            // AES writes its blocks of 16 bytes one by one.
+            let output = io::BufWriter::with_capacity(MAX_BLOCK, output);
             let mut writer = sevenz_rust2::ArchiveWriter::new(output)
                 .map_err(super::super::archive_seven_open::archive_error)?;
             // Reassessed at each solid block or large file, when Turbo may have changed.
