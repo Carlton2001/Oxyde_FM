@@ -211,3 +211,27 @@ fn a_file_another_program_holds_is_copied_aside_or_nothing_loads() {
     let aside = themes.with_file_name("themes.json.invalid");
     assert_eq!(std::fs::read_to_string(aside).unwrap(), "{broken");
 }
+
+#[cfg(unix)]
+#[test]
+fn a_broken_file_in_a_folder_closed_to_writing_costs_no_setting() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, r#"{"show_hidden": true}"#).unwrap();
+    let themes = ConfigManager::themes_path(&path);
+    std::fs::write(&themes, "{broken").unwrap();
+    let close = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(dir.path(), mode).unwrap()
+    };
+    close(0o555);
+    // Root writes there all the same.
+    let closed = std::fs::write(dir.path().join("probe"), "").is_err();
+    let config = ConfigManager::read_from_path(&path);
+    close(0o755);
+    assert!(config.unwrap().show_hidden);
+    if closed {
+        assert_eq!(std::fs::read_to_string(themes).unwrap(), "{broken");
+    }
+}

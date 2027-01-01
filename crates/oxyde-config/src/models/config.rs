@@ -480,22 +480,45 @@ fn read_side_file<T: serde::de::DeserializeOwned>(
 }
 
 /// Keeps the file at `path`, which holds `content`, under a name ending in `.invalid`, without
-/// replacing another one set aside before.
+/// replacing another one set aside before. In a folder closed to writing it stays: nothing can
+/// be saved over it either.
 fn set_aside(path: &std::path::Path, content: &[u8]) -> std::io::Result<()> {
+    use std::io::ErrorKind;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let mut aside = path.with_file_name(format!("{name}.invalid"));
-    for number in 2.. {
+    let mut free = None;
+    // Bounded: a disk may fail to read any of them.
+    for number in 1..=100 {
+        let aside = path.with_file_name(match number {
+            1 => format!("{name}.invalid"),
+            _ => format!("{name}.{number}.invalid"),
+        });
         match fs::read(&aside) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                free = Some(aside);
+                break;
+            }
             Ok(kept) if kept == content => return Ok(()),
-            _ => aside = path.with_file_name(format!("{name}.{number}.invalid")),
+            _ => {}
         }
     }
+    let aside = free.ok_or_else(|| std::io::Error::other("No name left to set it aside"))?;
     if fs::rename(path, &aside).is_ok() {
         return Ok(());
     }
     // A program holding the file refuses its renaming, not its reading.
-    let mut copy = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(path))?;
+    let mut copy = match tempfile::NamedTempFile::new_in(path.parent().unwrap_or(path)) {
+        Ok(copy) => copy,
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+            ) =>
+        {
+            log::warn!("{} stays in place: {error}", path.display());
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
     std::io::Write::write_all(&mut copy, content)?;
     copy.as_file().sync_all()?;
     copy.persist_noclobber(&aside)?;
