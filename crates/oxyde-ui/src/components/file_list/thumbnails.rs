@@ -3,8 +3,8 @@ use crate::theme::OxydeTheme;
 use gpui::prelude::*;
 use gpui::*;
 mod lifecycle;
-pub(crate) use lifecycle::clear_grid_thumbnails;
 use lifecycle::Source;
+pub(crate) use lifecycle::{clear_grid_thumbnails, retry_failed_thumbnails};
 
 pub(super) fn is_audio(file: &oxyde_platform_api::models::FileEntry) -> bool {
     file.native_kind == Some(oxyde_platform_api::models::file_entry::NativeFileKind::Audio)

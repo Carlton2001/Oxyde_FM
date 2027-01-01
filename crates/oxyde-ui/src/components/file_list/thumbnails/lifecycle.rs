@@ -88,6 +88,14 @@ impl Owners {
         self.sources.get_mut(source)?.image.take()?.upgrade()
     }
 
+    /// The sources shown whose loading failed, no longer marked so.
+    fn take_failed(&mut self) -> Vec<Source> {
+        self.sources
+            .iter_mut()
+            .filter_map(|(source, entry)| std::mem::take(&mut entry.failed).then(|| source.clone()))
+            .collect()
+    }
+
     fn reset(&mut self) -> Vec<Source> {
         // Live leases still own the old keys until rebinding or release. Never
         // let their release remove a newly loaded generation of the same path.
@@ -298,6 +306,16 @@ fn evict(source: &Source, cx: &mut App) {
     cx.remove_asset::<GridThumbnailAsset>(source);
     if let Some(image) = image {
         drop_unshared(image, None, cx);
+    }
+}
+
+/// A refresh asked for: the thumbnails that failed are made again, and the gallery
+/// guesses the shape of their cards again. A card still on screen would otherwise keep
+/// its failed asset, and fail the gallery's picture at once.
+pub(crate) fn retry_failed_thumbnails(cx: &mut App) {
+    crate::gallery::shapes::forget_failures();
+    for source in cx.default_global::<Owners>().take_failed() {
+        cx.remove_asset::<GridThumbnailAsset>(&source);
     }
 }
 

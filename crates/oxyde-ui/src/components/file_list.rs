@@ -30,7 +30,7 @@ pub(crate) use group_header::badge;
 pub(crate) use presentation::{
     file_type_display, file_type_label, network_category, network_entry,
 };
-pub(crate) use thumbnails::{clear_grid_thumbnails, supports_thumbnail};
+pub(crate) use thumbnails::{clear_grid_thumbnails, retry_failed_thumbnails, supports_thumbnail};
 
 use crate::app::OxydeApp;
 use crate::i18n::I18nContext;

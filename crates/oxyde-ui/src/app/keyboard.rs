@@ -42,7 +42,7 @@ impl OxydeApp {
             let path = pane.active_tab().path.clone();
             let tab_id = pane.active_tab().id.clone();
             self.retry_unfinished_search(&tab_id);
-            crate::gallery::shapes::forget_failures();
+            crate::components::file_list::retry_failed_thumbnails(cx);
             self.refresh_tab_files(&id, index, path, cx);
         }
     }
