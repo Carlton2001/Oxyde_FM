@@ -7,6 +7,7 @@ Common rules:
 - The parent holds the source and passes only a read handle, or a path for native sessions.
 - Commands and responses are bounded, identified and validated.
 - An error, crash or timeout retires the session, with no local fallback and no automatic retry of the faulty file.
+- A session of the shared budget at rest for 1 s ends when another worker waits for memory or a process.
 - Reuse keeps a compromised decoder's state between files; recycling only narrows that window.
 - [Shutdown](../../diagnostics/shutdown.md) stops the supervisors before process exit.
 

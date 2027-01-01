@@ -15,6 +15,18 @@ fn framing_rejects_wrong_request_ids_and_oversized_replies() {
 }
 
 #[test]
+fn a_service_without_a_session_stops_as_soon_as_it_is_told() {
+    for pool in [Pool::Common, Pool::Grid] {
+        let (sender, requests) = mpsc::sync_channel(1);
+        let service = std::thread::spawn(move || serve_kind(requests, Kind::Icons, pool));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(!service.is_finished());
+        sender.try_send(Message::Stop).unwrap();
+        service.join().unwrap();
+    }
+}
+
+#[test]
 #[ignore = "requires OXYDE_TEST_ICON_WORKER pointing to the freshly built oxyde executable"]
 fn native_session_reuses_one_process_for_multiple_icons_and_sizes() {
     let executable =

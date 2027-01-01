@@ -152,7 +152,7 @@ struct Usage {
     large_workers: usize,
 }
 struct Budget {
-    /// Workers waiting for room: a borrowed session gives its own back to them.
+    /// Workers waiting for room: a borrowed or rested session gives its own back to them.
     waiting: AtomicUsize,
     usage: Mutex<Usage>,
     changed: Condvar,
@@ -263,6 +263,9 @@ impl Budget {
     }
 }
 impl Budget {
+    fn rested_must_yield(&self, rest: Duration) -> bool {
+        rest >= RESTED && self.waiting.load(Ordering::Acquire) > 0
+    }
     /// Takes `bytes` only when much more stays free, without waiting.
     fn borrow(self: &Arc<Self>, bytes: usize) -> io::Result<Permit> {
         let mut usage = self
@@ -345,6 +348,18 @@ pub(super) fn must_yield(pool: Pool) -> bool {
         && BUDGET
             .get()
             .is_some_and(|budget| budget.waiting.load(Ordering::Acquire) > 0)
+}
+
+/// Rest after which a session gives its room back to a worker that waits for some. Sooner,
+/// a session in use would start again at each request.
+const RESTED: Duration = Duration::from_secs(1);
+
+/// Whether a session of `pool`, unused for `rest`, must end now for another worker.
+pub(super) fn rested_must_yield(pool: Pool, rest: Duration) -> bool {
+    pool == Pool::Common
+        && BUDGET
+            .get()
+            .is_some_and(|budget| budget.rested_must_yield(rest))
 }
 
 pub(super) fn acquire(

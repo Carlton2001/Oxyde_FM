@@ -340,9 +340,12 @@ fn serve_with(
             Ok(Message::Release) => session = None,
             Ok(Message::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if session.as_mut().is_some_and(|session| !session.reusable())
-                    || checkpoint().is_err()
-                {
+                let must_end = |session: &mut Session| {
+                    let rest = session.last_used.elapsed();
+                    !session.reusable()
+                        || windows_worker_budget::rested_must_yield(envelope.pool, rest)
+                };
+                if session.as_mut().is_some_and(must_end) || checkpoint().is_err() {
                     session = None;
                 }
             }

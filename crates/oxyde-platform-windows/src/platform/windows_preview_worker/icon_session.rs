@@ -90,8 +90,12 @@ struct Request {
     large: bool,
     reply: mpsc::Sender<io::Result<Vec<u8>>>,
 }
+enum Message {
+    Request(Request),
+    Stop,
+}
 struct Service {
-    sender: mpsc::SyncSender<Request>,
+    sender: mpsc::SyncSender<Message>,
     done: Mutex<mpsc::Receiver<()>>,
 }
 
@@ -152,7 +156,7 @@ fn run_kind(path: &Path, large: bool, kind: Kind, lane: usize) -> io::Result<Vec
     let (reply, response) = mpsc::channel();
     service
         .sender
-        .send(Request { path, large, reply })
+        .send(Message::Request(Request { path, large, reply }))
         .map_err(|_| io::Error::other("Native preview session stopped"))?;
     response
         .recv()
@@ -169,11 +173,22 @@ fn checkpoint() -> io::Result<()> {
     super::super::windows_resource_pressure::check()
 }
 
-fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
+fn serve_kind(requests: mpsc::Receiver<Message>, kind: Kind, pool: Pool) {
     let mut session: Option<Session> = None;
     while !STOPPING.load(Ordering::Acquire) {
-        match requests.recv_timeout(Duration::from_millis(100)) {
-            Ok(request) => {
+        let message = if session.is_none() {
+            // `shutdown` leaves a message behind: nothing else to watch for.
+            requests
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+        } else if pool == Pool::Grid {
+            // A borrowed session gives its memory back soon after another worker asks for it.
+            requests.recv_timeout(Duration::from_millis(200))
+        } else {
+            requests.recv_timeout(Duration::from_secs(1))
+        };
+        match message {
+            Ok(Message::Request(request)) => {
                 let started = Instant::now();
                 let result = (|| {
                     checkpoint()?;
@@ -203,11 +218,15 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
                 let _ = request.reply.send(result);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                if session.as_mut().is_some_and(|session| !session.reusable(0)) {
+                let must_end = |session: &mut Session| {
+                    let rest = session.last_used.elapsed();
+                    !session.reusable(0) || windows_worker_budget::rested_must_yield(pool, rest)
+                };
+                if session.as_mut().is_some_and(must_end) {
                     session = None;
                 }
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Ok(Message::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
         }
         if windows_worker_budget::must_yield(pool) {
             session = None;
@@ -217,20 +236,22 @@ fn serve_kind(requests: mpsc::Receiver<Request>, kind: Kind, pool: Pool) {
 
 pub(super) fn shutdown() {
     STOPPING.store(true, Ordering::Release);
-    let deadline = Instant::now() + Duration::from_secs(2);
-    for cell in ICON_SERVICES
+    let services: Vec<_> = ICON_SERVICES
         .iter()
         .chain(&VIDEO_SERVICES)
         .chain([&PDF_SERVICE])
-    {
-        if let Some(Ok(service)) = cell.get() {
-            if let Ok(done) = service.done.lock() {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if done.recv_timeout(left).is_err() {
-                    log::warn!(
-                    "Native preview session shutdown exceeded deadline; resource job closes on process exit"
-                );
-                }
+        .filter_map(|cell| cell.get()?.as_ref().ok())
+        .collect();
+    for service in &services {
+        // With a request in the queue instead, the service sees STOPPING after it.
+        let _ = service.sender.try_send(Message::Stop);
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    for service in services {
+        if let Ok(done) = service.done.lock() {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if done.recv_timeout(left).is_err() {
+                log::warn!("Native preview session shutdown exceeded deadline; resource job closes on process exit");
             }
         }
     }

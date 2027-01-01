@@ -375,6 +375,31 @@ fn a_waiting_worker_is_served_by_a_borrowed_session_and_stops_new_ones() {
 }
 
 #[test]
+fn a_rested_session_gives_its_room_to_a_waiting_worker() {
+    // The Viewer on an image, a folder of PDFs and its icons, then an extraction.
+    let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE, 0);
+    let acquire = |bytes| budget.acquire(bytes, &|| Ok(()), Duration::ZERO).unwrap();
+    let viewer = acquire(GIB as usize);
+    let sessions = [512 * 1024 * 1024, ICON_SESSION_BYTES].map(acquire);
+    assert!(!budget.rested_must_yield(RESTED));
+    let waiter = budget.clone();
+    let extraction = std::thread::spawn(move || {
+        waiter.acquire(GIB as usize, &|| Ok(()), Duration::from_secs(60))
+    });
+    while budget.waiting.load(Ordering::SeqCst) == 0 {
+        std::thread::yield_now();
+    }
+    assert!(
+        !budget.rested_must_yield(RESTED / 2),
+        "a session in use stays"
+    );
+    assert!(budget.rested_must_yield(RESTED));
+    drop(viewer);
+    drop((extraction.join().unwrap().unwrap(), sessions));
+    assert!(!budget.rested_must_yield(RESTED));
+}
+
+#[test]
 fn a_borrowed_session_never_waits_and_leaves_room_for_a_document_and_a_video() {
     let budget = Budget::with_reserve(MEMORY_BYTES, MAX_WORKERS, INTERACTIVE_RESERVE, 0);
     let hover = budget
