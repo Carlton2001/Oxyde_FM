@@ -31,6 +31,31 @@ fn display_entry_reads_unicode_name_size_and_deletion_time_from_private_fixture(
 }
 
 #[test]
+fn an_extension_that_is_not_valid_utf16_keeps_its_item_listed() {
+    use std::os::windows::ffi::OsStringExt;
+    let root = tempfile::tempdir().unwrap();
+    let named = |kind: char| {
+        let name: Vec<u16> = format!("${kind}fixture.a").encode_utf16().collect();
+        let name = [name.as_slice(), &[0xD800]].concat();
+        root.path().join(std::ffi::OsString::from_wide(&name))
+    };
+    std::fs::write(named('R'), b"payload").unwrap();
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&2u64.to_le_bytes());
+    bytes.extend_from_slice(&7u64.to_le_bytes());
+    bytes.extend_from_slice(&116_444_736_000_000_000u64.to_le_bytes());
+    let original: Vec<u16> = r"C:\Data\b.a".encode_utf16().chain([0xD800, 0]).collect();
+    bytes.extend_from_slice(&(original.len() as u32).to_le_bytes());
+    for unit in original {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    std::fs::write(named('I'), bytes).unwrap();
+    let entry = super::read_entry(named('R')).unwrap().unwrap();
+    assert_eq!(entry.name, "b.a\u{FFFD}");
+    assert_eq!(entry.size, 7);
+}
+
+#[test]
 fn invalid_sidecar_requests_fallback_instead_of_publishing_an_invented_name() {
     let root = tempfile::tempdir().unwrap();
     let payload = root.path().join("$Rfixture");

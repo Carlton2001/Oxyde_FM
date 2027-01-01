@@ -7,11 +7,16 @@ pub(super) mod purge;
 
 /// The `$I…` record beside the `$R…` content `id` names.
 pub(super) fn record_of(id: &Path) -> Option<PathBuf> {
-    let name = id.file_name()?.to_string_lossy();
-    if !name.get(..2)?.eq_ignore_ascii_case("$R") || name.len() <= 2 {
-        return None;
+    use std::os::windows::ffi::OsStrExt;
+    const DOLLAR: u16 = b'$' as u16;
+    const KIND: [u16; 2] = [b'R' as u16, b'r' as u16];
+    // The extension of the item may not be valid UTF-16.
+    let mut name: Vec<u16> = id.file_name()?.encode_wide().collect();
+    match name.as_mut_slice() {
+        [DOLLAR, kind, _, ..] if KIND.contains(kind) => *kind = u16::from(b'I'),
+        _ => return None,
     }
-    Some(id.with_file_name(format!("$I{}", name.get(2..)?)))
+    Some(id.with_file_name(OsString::from_wide(&name)))
 }
 
 /// The Shell may expose an opaque `$R…` name. Its `$I…` sidecar records
@@ -100,11 +105,7 @@ pub(super) fn transfer_entries(
                     path.display()
                 ));
             }
-            let name = path
-                .file_name()
-                .ok_or("Invalid trash filename")?
-                .to_string_lossy();
-            let metadata_path = path.with_file_name(format!("$I{}", &name[2..]));
+            let metadata_path = record_of(path).ok_or("Invalid trash filename")?;
             let mut metadata_file = super::platform()
                 .open_archive_source(&metadata_path, false)
                 .map_err(|error| error.to_string())?;

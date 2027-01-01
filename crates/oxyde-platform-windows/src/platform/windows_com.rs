@@ -82,6 +82,18 @@ pub(super) unsafe fn take_string(value: PWSTR) -> Result<String, Error> {
     unsafe { Ok(value.to_string()?) }
 }
 
+/// As `take_string`, for a path: a name of Windows need not be valid UTF-16.
+/// # Safety
+/// Value must be a uniquely owned, null-terminated task-allocator string.
+pub(super) unsafe fn take_path(value: PWSTR) -> Result<std::path::PathBuf, Error> {
+    use std::os::windows::ffi::OsStringExt;
+    let _allocation = unsafe { TaskMemory::new(value.0) };
+    if value.is_null() {
+        return Err(Error::from_hresult(E_POINTER));
+    }
+    Ok(std::ffi::OsString::from_wide(unsafe { value.as_wide() }).into())
+}
+
 pub(super) struct PropertyValue(PROPVARIANT);
 impl PropertyValue {
     /// # Safety
@@ -216,6 +228,9 @@ mod tests {
         unsafe {
             assert_eq!(take_string(allocated_string(&units)).unwrap(), name);
             assert!(take_string(allocated_string(&[0xD800, 0])).is_err());
+            let path = take_path(allocated_string(&[0x61, 0xD800, 0])).unwrap();
+            let units = std::os::windows::ffi::OsStrExt::encode_wide(path.as_os_str());
+            assert!(units.eq([0x61, 0xD800]));
             assert_eq!(take_string(PWSTR::null()).unwrap_err().code(), E_POINTER);
         }
     }

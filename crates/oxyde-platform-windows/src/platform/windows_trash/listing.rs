@@ -42,13 +42,13 @@ pub(crate) fn stream(emit: &mut dyn FnMut(Vec<TrashEntry>) -> bool) -> Result<()
             }
             for item in batch.into_iter().take(fetched as usize) {
                 let item = item.ok_or("Missing recycle bin Shell item")?;
-                let path = super::super::windows_com::take_string(
+                let path = super::super::windows_com::take_path(
                     item.GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING)
                         .map_err(|error| error.to_string())?,
                 )
                 .map_err(|error| error.to_string())?;
                 let before = std::time::Instant::now();
-                let entry = read_entry(PathBuf::from(path))?;
+                let entry = read_entry(path)?;
                 enrichment += before.elapsed();
                 // Purged while the bin was being enumerated: nothing left to show.
                 let Some(entry) = entry else {
@@ -78,17 +78,7 @@ pub(crate) fn stream(emit: &mut dyn FnMut(Vec<TrashEntry>) -> bool) -> Result<()
 
 /// `None` when the item has been purged since the Shell listed it (its `$I` is gone).
 fn read_entry(path: PathBuf) -> Result<Option<TrashEntry>, String> {
-    let name = path
-        .file_name()
-        .ok_or("Missing recycle bin filename")?
-        .to_string_lossy();
-    if !name
-        .get(..2)
-        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("$R"))
-    {
-        return Err("Unexpected recycle bin payload name".into());
-    }
-    let sidecar = path.with_file_name(format!("$I{}", &name[2..]));
+    let sidecar = super::record_of(&path).ok_or("Unexpected recycle bin payload name")?;
     let mut file = match super::super::platform().open_archive_source(&sidecar, false) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
