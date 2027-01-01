@@ -167,3 +167,18 @@ fn a_broken_link_at_the_destination_is_a_conflict_on_windows_too() {
     assert_eq!(conflicts.len(), 1);
     assert!(conflicts[0].target.is_symlink);
 }
+
+#[cfg(target_os = "windows")]
+#[test]
+fn a_source_windows_reads_as_its_twin_is_refused() {
+    let folder = tempfile::tempdir().unwrap();
+    let (twin, target) = (folder.path().join("notes"), folder.path().join("target"));
+    std::fs::write(&twin, b"another file").unwrap();
+    std::fs::create_dir(&target).unwrap();
+    let source = format!("{}.", twin.to_str().unwrap());
+    let target = target.to_str().unwrap().to_owned();
+    let error = check_conflicts_real(vec![source], target)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(crate::models::error::SHELL_NAME_UNADDRESSABLE));
+}

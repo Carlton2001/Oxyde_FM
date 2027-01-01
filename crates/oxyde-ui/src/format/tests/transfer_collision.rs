@@ -183,3 +183,19 @@ fn shell_trailing_dot_refusal_is_translated_with_its_path() {
         );
     }
 }
+
+#[test]
+fn a_clipboard_held_by_another_application_is_explained_in_every_language() {
+    use crate::i18n::{I18n, Message};
+    let raw = oxyde_core::models::CommandError::SystemError(
+        oxyde_core::models::error::CLIPBOARD_BUSY.into(),
+    )
+    .to_string();
+    for language in Language::ALL {
+        let i18n = I18n::for_language(language);
+        assert_eq!(
+            error_detail(&raw, &i18n),
+            i18n.text(Message::PasteNoAnswer).to_string()
+        );
+    }
+}
