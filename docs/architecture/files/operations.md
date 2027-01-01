@@ -73,7 +73,7 @@ An operation ends, and a move removes its sources, only once their copies are on
 A crash, kill or power loss leaves partial files. `systems::staging_journal` notes each file at creation, with its identity and creation date, in `interrupted/` beside `config.json`.
 
 - The date is taken again once verified, as a native copy applies the source's date. A move removes its source only after that.
-- The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes.
+- The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes. That of a file moved from a phone is emptied on the disk itself before the phone removes its source: a power cut would otherwise cost the only copy.
 - At start, a lockable note belongs to a dead process. If the file is still the one created, it is removed and a notification names the folders; otherwise it is left and logged. Empty notes are removed silently.
 - A partial file in a folder closed to the user can only be named (`Recovered::closed`): each start does so until it is gone or written, for 90 days at most. Once named it is never removed, even if the folder opens: the user may have completed it. On Windows the system removes it itself when Oxyde ends.
 - The private folder an [extraction as administrator](administrator.md#extractions) is decoded in has a note too: it goes whole, without a word.
@@ -161,7 +161,7 @@ On Linux, only the rights of the folder count, as for `rm -f` and Nautilus.
 | Unknown | Insufficient proof, old result or uncovered virtual path |
 
 - Real receipts take priority over progress, and a final error removes none. Transfers track descendants and removal of the moved root; deletions track actual confirmation.
-- A transfer from a phone or a camera goes on without a file the device does not give (`file_ops/left_out.rs`), as an iPhone that fails to convert a video. It then ends in error with `FilesNotGiven`: counts, first cause and up to 200 names, listed by the notice. A move leaves these files on the device.
+- A transfer from a phone or a camera goes on without a file the device does not give (`file_ops/left_out.rs`), as an iPhone that fails to convert a video. It then ends in error with `FilesNotGiven`: counts, first cause and up to 200 names, listed by the notice. A move leaves these files on the device. A file the destination refuses is asked about instead.
 - It stops when the device is gone. GVfs shows the folder of an unplugged phone a moment longer, where each file fails at once: the transfer looks for its file under `/dev/bus/usb` (`Platform::device_node`), then for its folder (`device_root`).
 - Any other failure of such a file is [asked about](#items-that-fail).
 - Through the Windows portable device interface, an item that fails is asked about too, both ways and inside the device (`portable/asking.rs`), once the device has answered: gone, it stops the transfer. A move that cannot remove its source asks about the removal alone, after checking that the copy is still there. So it is after a pause: a copy on the computer stays held until its source goes, one on the device, where nothing can be held, is read again. A folder left out keeps its source, even empty; another of its name is still tried.

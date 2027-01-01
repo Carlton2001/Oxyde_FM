@@ -332,20 +332,27 @@ pub(super) fn run(
         let verified = run.stages.verified();
         let mut file = file.clone();
         let copied = loop {
-            let error = match receive(run, &mut devices, &tree, &file, is_move) {
-                Ok(copied) => break copied,
-                Err(error) => error,
-            };
+            let Refused { error, by_device } =
+                match receive(run, &mut devices, &tree, &file, is_move) {
+                    Ok(copied) => break copied,
+                    Err(refused) => refused,
+                };
             run.op.lock().unwrap().processed_bytes = before;
             run.verified_again(verified);
             if let Some(next) = another(&file.source, &file.destination, &error) {
                 file.destination = next;
                 continue;
             }
-            let what = copying(source, &file.destination);
-            let what = device_conversion::explain(what(), &error, source);
-            let after = left_out::after(&error, || devices.entry(&file.source).is_ok());
-            let message = failure(io::Error::new(error.kind(), error.to_string()), || what);
+            let mut what = copying(source, &file.destination)();
+            let (mut kind, mut after) = (error.kind(), After::Stop);
+            if by_device {
+                what = device_conversion::explain(what, &error, source);
+                after = left_out::after(&error, || devices.entry(&file.source).is_ok());
+            } else if kind == io::ErrorKind::NotConnected {
+                // A share that left, not the device.
+                kind = io::ErrorKind::Other;
+            }
+            let message = failure(io::Error::new(kind, error.to_string()), || what);
             match after {
                 // What the device does not give is only told: the rest comes meanwhile.
                 After::Others => {
@@ -364,7 +371,12 @@ pub(super) fn run(
                 reading: false,
                 size: file.size,
             };
-            if !run.again(&failures, &mut devices, stuck, error, message)? {
+            // The device may have left with the destination.
+            let again = run.again(&failures, &mut devices, stuck, error, message);
+            if !again.map_err(|error| match error == PORTABLE_DEVICE_GONE {
+                true => gone(),
+                false => error,
+            })? {
                 continue 'files;
             }
         };
@@ -470,6 +482,22 @@ impl Received {
     }
 }
 
+/// Why a file was not received.
+struct Refused {
+    error: io::Error,
+    /// The device did not give it. Otherwise the destination is at fault.
+    by_device: bool,
+}
+
+impl From<io::Error> for Refused {
+    fn from(error: io::Error) -> Self {
+        Self {
+            error,
+            by_device: false,
+        }
+    }
+}
+
 /// Copies `file`, compared with what the device gave.
 fn receive(
     run: &Run,
@@ -477,7 +505,7 @@ fn receive(
     tree: &DestinationTree,
     file: &Incoming,
     is_move: bool,
-) -> io::Result<Received> {
+) -> Result<Received, Refused> {
     let parents = tree.file_parents(
         &file.destination,
         &mut || run.checkpoint(),
@@ -494,10 +522,14 @@ fn receive(
     let output = Output::new(&parents, &destination, file.replace)?;
     let mut writer = platform().create_operation_output(parents.directory(), output.path())?;
     output.capture(&writer)?;
-    let device = devices.holding(&file.source)?;
+    let refused = |error| Refused {
+        error,
+        by_device: true,
+    };
+    let device = devices.holding(&file.source).map_err(refused)?;
     let mut hasher = blake3::Hasher::new();
     let before = run.op.lock().unwrap().processed_bytes;
-    run.read(device, &file.source, &mut |piece| {
+    let mut take = |piece: Option<&[u8]>| {
         let Some(bytes) = piece else {
             hasher.reset();
             run.op.lock().unwrap().processed_bytes = before;
@@ -507,7 +539,22 @@ fn receive(
         writer.write_all(bytes)?;
         hasher.update(bytes);
         run.advance(bytes.len() as u64);
+        #[cfg(test)]
+        {
+            let written = run.op.lock().unwrap().processed_bytes - before;
+            space::pretended::written(&destination, written)?;
+        }
         Ok(())
+    };
+    let mut kept = true;
+    let read = run.read(device, &file.source, &mut |piece| {
+        let taken = take(piece);
+        kept = taken.is_ok();
+        taken
+    });
+    read.map_err(|error| Refused {
+        error,
+        by_device: kept,
     })?;
     let expected = hasher.finalize().to_hex().to_string();
     if file.modified > 0 {
@@ -531,11 +578,14 @@ fn receive(
     };
     let (hash, _) = crate::systems::copy_hash::hash(&copied, &mut || run.checkpoint())?;
     if hash != expected {
-        return Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE));
+        return Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE).into());
     }
     drop(verifying);
     if file.replace {
         replaceable()?;
+    }
+    if is_move {
+        output.settle_note()?;
     }
     output.keep(&parents, &copied, file.replace)?;
     record(run, file, &copied, expected.clone());

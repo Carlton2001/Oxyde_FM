@@ -381,6 +381,43 @@ fn a_moved_file_the_phone_keeps_is_removed_when_tried_again() {
     }
 }
 
+/// The phone gives both files: nothing is to be blamed on it.
+#[test]
+fn a_file_the_destination_refuses_is_asked_about() {
+    use crate::systems::file_ops::space::pretended;
+    // A defect of the disk, then its departure.
+    let (defect, gone) = if cfg!(windows) { (1117, 1167) } else { (5, 19) };
+    for (code, kind) in [
+        (defect, FileOpType::Copy),
+        (defect, FileOpType::Move),
+        (gone, FileOpType::Copy),
+    ] {
+        let phone = Phone::plug();
+        let disk = tempfile::tempdir().unwrap();
+        pretended::refuse(disk.path(), 10, Some(code));
+        let first = phone.file("premier.txt", b"bien trop long");
+        let second = phone.file("second.txt", b"second");
+        let target = disk.path().to_str().unwrap();
+        let asked = run(kind.clone(), &[&first, &second], target, skip);
+        if code == gone {
+            // It stops there, without a question.
+            assert!(asked.items.is_empty());
+            let message = asked.result.unwrap_err();
+            assert!(FilesNotGiven::from_message(&message).is_none(), "{message}");
+            assert!(tree(disk.path()).is_empty());
+            continue;
+        }
+        let step = match kind {
+            FileOpType::Move => FailedStep::Move,
+            _ => FailedStep::Copy,
+        };
+        assert_eq!(asked.steps(), [(step, "premier.txt".to_owned())]);
+        assert_eq!(asked.left(), ["premier.txt"]);
+        assert_eq!(tree(disk.path()), ["second.txt"]);
+        assert!(phone.content("premier.txt").is_some());
+    }
+}
+
 /// The only copy left is the phone's.
 #[test]
 fn a_moved_file_stays_on_the_phone_when_its_copy_left_during_the_question() {

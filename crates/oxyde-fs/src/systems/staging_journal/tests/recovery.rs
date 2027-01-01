@@ -72,6 +72,19 @@ fn end(mut entry: Entry) {
 }
 
 #[test]
+fn a_file_whose_note_was_settled_stays_after_the_next_start() {
+    let root = Root::new();
+    let notes = root.path().join("notes");
+    let (path, mut entry) = partial(root.path(), &notes, "moved.jpg");
+    entry.settle().unwrap();
+    end(entry);
+    let recovered = recover_in(&notes);
+    assert!(recovered.removed.is_empty() && recovered.kept.is_empty());
+    assert_eq!(std::fs::read(path).unwrap(), b"partial copy");
+    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+}
+
+#[test]
 fn an_ended_process_leaves_nothing_after_the_next_start() {
     let root = Root::new();
     let notes = root.path().join("notes");

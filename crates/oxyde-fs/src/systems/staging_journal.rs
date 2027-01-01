@@ -179,6 +179,14 @@ impl Entry {
 }
 
 impl Entry {
+    /// Empties the note, its file being complete, and waits until the disk has it.
+    pub(crate) fn settle(&mut self) -> io::Result<()> {
+        match &self.lock {
+            Some(lock) => lock.set_len(0).and_then(|()| lock.sync_all()),
+            None => Ok(()),
+        }
+    }
+
     /// Lets the next start find the note: its file stays when this process ends.
     pub(crate) fn leave(self) {
         std::mem::forget(self);

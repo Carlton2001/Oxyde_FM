@@ -670,8 +670,9 @@ pub(super) mod pretended {
     use std::sync::Mutex;
 
     static VOLUMES: Mutex<Vec<(PathBuf, Option<VolumeSpace>)>> = Mutex::new(Vec::new());
-    /// Folders whose volume is full once a file reaches this size.
-    static FULL: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(Vec::new());
+    /// Folders where a file that exceeds this size fails, with this code unless it is for lack
+    /// of room.
+    static FULL: Mutex<Vec<(PathBuf, u64, Option<i32>)>> = Mutex::new(Vec::new());
 
     /// From here on, `folder` and what it holds are on a volume that tells `space`.
     pub(in crate::systems::file_ops) fn tell(folder: &Path, space: Option<VolumeSpace>) {
@@ -683,10 +684,15 @@ pub(super) mod pretended {
 
     /// From here on, no file of `folder` can exceed `size`, for lack of room.
     pub(in crate::systems::file_ops) fn fill(folder: &Path, size: u64) {
+        refuse(folder, size, None);
+    }
+
+    /// As `fill`, for the reason `code` tells.
+    pub(in crate::systems::file_ops) fn refuse(folder: &Path, size: u64, code: Option<i32>) {
         let folder = std::fs::canonicalize(folder).unwrap();
         let mut full = FULL.lock().unwrap();
-        full.retain(|(known, _)| *known != folder);
-        full.push((folder, size));
+        full.retain(|(known, ..)| *known != folder);
+        full.push((folder, size, code));
     }
 
     /// What the system answers once `bytes` are written in the file `path`.
@@ -694,11 +700,12 @@ pub(super) mod pretended {
         let full = FULL.lock().unwrap();
         let refused = full
             .iter()
-            .any(|(folder, size)| path.starts_with(folder) && bytes > *size);
-        if refused {
-            return Err(std::io::ErrorKind::StorageFull.into());
+            .find(|(folder, size, _)| path.starts_with(folder) && bytes > *size);
+        match refused {
+            Some((_, _, Some(code))) => Err(std::io::Error::from_raw_os_error(*code)),
+            Some(_) => Err(std::io::ErrorKind::StorageFull.into()),
+            None => Ok(()),
         }
-        Ok(())
     }
 
     pub(super) fn space(folder: &Path) -> Option<Option<VolumeSpace>> {

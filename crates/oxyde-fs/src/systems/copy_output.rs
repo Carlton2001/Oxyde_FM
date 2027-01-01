@@ -205,6 +205,17 @@ impl Output {
         writer.try_clone().map(Some)
     }
 
+    /// Empties the note of a verified output on the disk, not only in the system's cache: after
+    /// a power cut, the next start would remove the only copy of a source gone since from a
+    /// device, which no log of the volume orders with this one.
+    pub(super) fn settle_note(&self) -> io::Result<()> {
+        match self.journal.borrow_mut().as_mut() {
+            // That of a replacement names a temporary file, which is no longer there.
+            Some(journal) if !self.replacing() => journal.settle(),
+            _ => Ok(()),
+        }
+    }
+
     /// Keeps the verified output: a replacement takes the place of its target.
     pub fn keep(&self, parents: &HeldParents, file: &File, replace: bool) -> io::Result<()> {
         if self.replacing() {
