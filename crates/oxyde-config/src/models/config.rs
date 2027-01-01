@@ -454,24 +454,52 @@ impl ConfigManager {
 }
 
 /// A file kept beside the configuration, `None` when absent. The settings do not depend
-/// on it: an unreadable one is set aside, as the next write would replace it, and the
-/// settings load without its content.
+/// on it: one that holds something else is set aside, as the next write would replace it, and
+/// the settings load without its content. One that cannot be set aside is an error, after
+/// which nothing is written.
 fn read_side_file<T: serde::de::DeserializeOwned>(
     path: &std::path::Path,
 ) -> Result<Option<T>, CommandError> {
-    match fs::read_to_string(path) {
-        Ok(content) => match serde_json::from_str::<T>(&content) {
-            Ok(file) => Ok(Some(file)),
-            Err(error) => {
-                let name = path.file_name().unwrap_or_default().to_string_lossy();
-                log::warn!("{name} is unreadable and set aside: {error}");
-                let _ = fs::rename(path, path.with_file_name(format!("{name}.invalid")));
-                Ok(None)
-            }
-        },
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(CommandError::IoError(error.to_string())),
+    let content = match fs::read(path) {
+        Ok(content) => content,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(CommandError::IoError(error.to_string())),
+    };
+    // Editors may save a byte order mark, which JSON does not allow.
+    let text = content
+        .strip_prefix("\u{feff}".as_bytes())
+        .unwrap_or(&content);
+    match serde_json::from_slice::<T>(text) {
+        Ok(file) => Ok(Some(file)),
+        Err(error) => {
+            log::warn!("{} is unreadable and set aside: {error}", path.display());
+            set_aside(path, &content).map_err(|error| CommandError::IoError(error.to_string()))?;
+            Ok(None)
+        }
     }
+}
+
+/// Keeps the file at `path`, which holds `content`, under a name ending in `.invalid`, without
+/// replacing another one set aside before.
+fn set_aside(path: &std::path::Path, content: &[u8]) -> std::io::Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let mut aside = path.with_file_name(format!("{name}.invalid"));
+    for number in 2.. {
+        match fs::read(&aside) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Ok(kept) if kept == content => return Ok(()),
+            _ => aside = path.with_file_name(format!("{name}.{number}.invalid")),
+        }
+    }
+    if fs::rename(path, &aside).is_ok() {
+        return Ok(());
+    }
+    // A program holding the file refuses its renaming, not its reading.
+    let mut copy = tempfile::NamedTempFile::new_in(path.parent().unwrap_or(path))?;
+    std::io::Write::write_all(&mut copy, content)?;
+    copy.as_file().sync_all()?;
+    copy.persist_noclobber(&aside)?;
+    Ok(())
 }
 
 /// The configuration in `content`. A field of the wrong type no longer costs every setting:

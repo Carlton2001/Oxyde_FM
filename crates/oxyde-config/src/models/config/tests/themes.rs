@@ -149,3 +149,65 @@ fn only_a_new_configuration_follows_the_system() {
     assert!(!existing.theme_follows_system);
     assert_eq!(existing.theme, "github-dark");
 }
+
+#[test]
+fn a_themes_file_with_a_byte_order_mark_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let themes = ConfigManager::themes_path(&path);
+    let mut content = "\u{feff}".as_bytes().to_vec();
+    let file = serde_json::json!({"themes": [theme("theme-1")]});
+    content.extend(serde_json::to_vec(&file).unwrap());
+    std::fs::write(&themes, content).unwrap();
+    let config = ConfigManager::read_from_path(&path).unwrap();
+    assert_eq!(config.custom_themes, [theme("theme-1")]);
+    assert!(themes.exists());
+}
+
+#[test]
+fn files_in_another_encoding_are_all_set_aside_and_the_settings_still_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    std::fs::write(&path, r#"{"show_hidden": true}"#).unwrap();
+    let themes = ConfigManager::themes_path(&path);
+    // `é` and `è` as Latin-1 writes them.
+    let broken = [&b"{\"themes\": \"\xe9\"}"[..], b"{\"themes\": \"\xe8\"}"];
+    for content in broken {
+        std::fs::write(&themes, content).unwrap();
+        assert!(ConfigManager::read_from_path(&path).unwrap().show_hidden);
+        assert!(!themes.exists());
+    }
+    for (name, content) in ["themes.json.invalid", "themes.json.2.invalid"]
+        .into_iter()
+        .zip(broken)
+    {
+        assert_eq!(std::fs::read(themes.with_file_name(name)).unwrap(), content);
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_another_program_holds_is_copied_aside_or_nothing_loads() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const SHARE_READ: u32 = 1;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.json");
+    let themes = ConfigManager::themes_path(&path);
+    std::fs::write(&themes, "{broken").unwrap();
+    // Neither its renaming nor its replacement is then allowed.
+    let _held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(SHARE_READ)
+        .open(&themes)
+        .unwrap();
+    for _ in 0..2 {
+        assert!(ConfigManager::read_from_path(&path).is_ok());
+    }
+    let kept: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(kept, ["themes.json", "themes.json.invalid"]);
+    let aside = themes.with_file_name("themes.json.invalid");
+    assert_eq!(std::fs::read_to_string(aside).unwrap(), "{broken");
+}
