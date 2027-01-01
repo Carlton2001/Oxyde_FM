@@ -1,10 +1,12 @@
 //! OK on the Permissions tab: the changes go out of the UI thread, item after item.
 //! A single item reports as before; a selection names its first failure and keeps
 //! what the other items received.
+use super::Item;
 use crate::app::properties::PropertiesWindow;
 use crate::i18n::{FluentArgs, I18nContext, Message};
 use gpui::*;
-use oxyde_core::models::permissions::{PermissionChange, PermissionError};
+use oxyde_core::models::permissions::{PermissionChange, PermissionError, UnixPermissions};
+use std::collections::HashMap;
 
 /// Text of a failure, named after its item in a selection.
 fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
@@ -22,6 +24,15 @@ fn detail(path: &str, error: &PermissionError, cx: &App) -> String {
         (PermissionError::Incomplete { .. }, _) | (_, None) => text,
         (_, Some(name)) => format!("{} {text}", cx.i18n().before_value(&name)),
     }
+}
+
+/// The loaded state of each item, found by its path: searched item by item, a large
+/// selection took seconds.
+fn loaded_by_path(items: &mut [Item]) -> HashMap<&str, &mut UnixPermissions> {
+    items
+        .iter_mut()
+        .map(|item| (item.path.as_str(), &mut item.loaded))
+        .collect()
 }
 
 impl PropertiesWindow {
@@ -51,9 +62,10 @@ impl PropertiesWindow {
                 else {
                     return;
                 };
+                let mut items = loaded_by_path(&mut edit.items);
                 for (path, loaded) in fresh {
-                    if let Some(item) = edit.items.iter_mut().find(|item| item.path == path) {
-                        item.loaded = loaded;
+                    if let Some(item) = items.get_mut(path.as_str()) {
+                        **item = loaded;
                     }
                 }
                 cx.notify();
@@ -109,18 +121,16 @@ impl PropertiesWindow {
                         matches!(result, Ok(()) | Err(PermissionError::Incomplete { .. }))
                     };
                     if let Some(edit) = &mut dialog.permissions {
+                        let mut loaded = loaded_by_path(&mut edit.items);
                         for ((path, result), (_, change)) in results.iter().zip(&changes) {
-                            let Some(item) = edit
-                                .items
-                                .iter_mut()
-                                .find(|item| &item.path == path)
-                                .filter(|_| applied(result))
+                            let Some(loaded) =
+                                loaded.get_mut(path.as_str()).filter(|_| applied(result))
                             else {
                                 continue;
                             };
-                            item.loaded.mode = change.mode;
-                            item.loaded.owner.id = change.owner;
-                            item.loaded.group.id = change.group;
+                            loaded.mode = change.mode;
+                            loaded.owner.id = change.owner;
+                            loaded.group.id = change.group;
                         }
                         if results.iter().all(|(_, result)| applied(result)) {
                             edit.enclosed_apply = false;
