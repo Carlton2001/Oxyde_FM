@@ -303,20 +303,25 @@ fn numbering<S: Captured>(
     let order = numbering.order;
     let place = |unit: &Vec<usize>| unit.iter().copied().min();
     // The disc of a track, then the value itself.
-    let key = |row: usize| -> [Option<String>; 2] {
+    let key = |row: usize| -> [Option<&str>; 2] {
         let Some(entry) = &entries[row] else {
             return [None, None];
         };
         if order == Order::Name {
-            return [None, Some(entry.source.name().to_owned())];
+            return [None, Some(entry.source.name())];
         }
-        let fields = merged(entry);
-        let value = order.field().and_then(|field| fields.get(&field).cloned());
-        let disc = fields.get(&Field::Disc).cloned();
-        [
-            disc.filter(|_| order == Order::Track && value.is_some()),
-            value,
-        ]
+        // As `merged` gives them, without copying the others.
+        let read = |field: Field| {
+            let value = entry.source.fields().get(&field);
+            let media = || match entry.media.as_deref() {
+                Some(Media::Read(media)) => media.get(&field),
+                _ => None,
+            };
+            value.or_else(media).map(String::as_str)
+        };
+        let value = order.field().and_then(read);
+        let disc = (order == Order::Track && value.is_some()).then(|| read(Field::Disc));
+        [disc.flatten(), value]
     };
     let mut keyed: Vec<_> = units
         .iter_mut()
@@ -324,13 +329,13 @@ fn numbering<S: Captured>(
         .collect();
     // A missing disc comes before every other: taken for equal to each, it would leave the
     // tracks without an order.
-    let compare = |left: &Option<String>, right: &Option<String>| match (left, right) {
+    let compare = |left: Option<&str>, right: Option<&str>| match (left, right) {
         (Some(left), Some(right)) => compare_natural(left, right),
         _ => left.is_some().cmp(&right.is_some()),
     };
     keyed.sort_by(|(left, first), (right, second)| {
-        let ordered = compare(&left[0], &right[0])
-            .then_with(|| compare(&left[1], &right[1]))
+        let ordered = compare(left[0], right[0])
+            .then_with(|| compare(left[1], right[1]))
             .then_with(|| place(first).cmp(&place(second)));
         // Files without the field come last, whichever the direction.
         (left[1].is_none().cmp(&right[1].is_none())).then(match numbering.descending {
