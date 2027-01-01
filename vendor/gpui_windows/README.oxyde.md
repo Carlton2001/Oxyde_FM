@@ -123,3 +123,9 @@ counts from one again once the pointer left the place of the press before, as Qt
 compares only the places of the presses: two quick drags from one place were a double click, so
 panning a zoomed picture twice put it in full screen, and two quick selection rectangles opened
 the file they started on.
+
+Digits with Ctrl or Alt (`digit_of_shifted_row` in `src/keyboard.rs`, marked `Oxyde:`): a key of
+the top row that types its digit with Shift only, as on AZERTY, is that digit when Ctrl or Alt is
+held, as in other applications. Upstream gives the sign it types alone: Ctrl+0 was Ctrl+à. Keys
+that type a sign shortcuts use keep it: "-" is on the key of 6 in French. AltGr, which Windows
+reports as Ctrl+Alt, changes nothing.

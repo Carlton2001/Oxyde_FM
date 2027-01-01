@@ -154,9 +154,29 @@ pub(crate) fn get_keystroke_key(
         get_shifted_key(vkey, scan_code).inspect(|_| {
             modifiers.shift = false;
         })
+    } else if !modifiers.shift
+        && modifiers.control != modifiers.alt
+        && let Some(digit) = digit_of_shifted_row(vkey, scan_code)
+    {
+        Some(digit)
     } else {
         get_key_from_vkey(vkey)
     }
+}
+
+/// Oxyde: the digit of a key that types it with Shift only, as the top row of AZERTY does. Held
+/// with Ctrl or Alt, such a key is its digit, as in other applications. The signs shortcuts use
+/// themselves stay what they are: the key of 6 types "-" in French.
+fn digit_of_shifted_row(vkey: VIRTUAL_KEY, scan_code: u32) -> Option<String> {
+    if !(VK_0.0..=VK_9.0).contains(&vkey.0) {
+        return None;
+    }
+    let digit = char::from(vkey.0 as u8).to_string();
+    let alone = get_key_from_vkey(vkey)?;
+    (alone != digit && !matches!(alone.as_str(), "-" | "+" | "=" | "," | "."))
+        .then(|| get_shifted_key(vkey, scan_code))
+        .flatten()
+        .filter(|shifted| *shifted == digit)
 }
 
 fn get_key_from_vkey(vkey: VIRTUAL_KEY) -> Option<String> {

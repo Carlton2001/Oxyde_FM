@@ -262,6 +262,9 @@ compare both copies to the new upstream.
   last handle drops, counted apart: a source or a reading thread also holds it. The module's
   `oxyde_tests` need an X server; to run them, make the crate a workspace member for the run
   and use `--features x11,wayland,test-support` under `xvfb-run`.
+- `digit_of_shifted_row` (`src/linux/platform.rs`): with Ctrl or Alt, a key of the top row that
+  types its digit with Shift only (AZERTY) is that digit, unless it types a sign shortcuts use,
+  as "-" on the key of 6. Upstream did so for the accented letters alone (`guess_ascii`).
 - `gpui/src/{view,window}.rs`, on every platform: a cached view is drawn again when an entity it
   read was notified (`Window::notified_entities`), not only when it holds a notified view, and
   for two more frames after a change (`SETTLING_FRAMES`), since what it draws may follow

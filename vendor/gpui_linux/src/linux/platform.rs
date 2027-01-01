@@ -1542,6 +1542,37 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
     Some(c)
 }
 
+/// Oxyde: the digit of a key that types it with Shift only, as the top row of AZERTY does. Held
+/// with Ctrl or Alt, such a key is its digit, as in other applications. The signs shortcuts use
+/// themselves stay what they are: the key of 6 types "-" in French.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+fn digit_of_shifted_row(
+    state: &State,
+    modifiers: gpui::Modifiers,
+    keycode: Keycode,
+    alone: &str,
+) -> Option<String> {
+    if modifiers.shift
+        || modifiers.control == modifiers.alt
+        || matches!(alone, "-" | "+" | "=" | "," | ".")
+    {
+        return None;
+    }
+    // The evdev codes of the top row: 1 to 9, then 0.
+    let digit = match keycode.raw() {
+        code @ 10..=18 => code - 9,
+        19 => 0,
+        _ => return None,
+    };
+    let digit = char::from_digit(digit, 10)?;
+    let layout = state.key_get_layout(keycode);
+    let keymap = state.get_keymap();
+    keymap
+        .key_get_syms_by_level(keycode, layout, 1)
+        .contains(&Keysym::from_char(digit))
+        .then(|| digit.to_string())
+}
+
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn keystroke_from_xkb(
     state: &State,
@@ -1646,6 +1677,7 @@ pub(super) fn keystroke_from_xkb(
             }
         }
     };
+    let key = digit_of_shifted_row(state, modifiers, keycode, &key).unwrap_or(key);
 
     if modifiers.shift {
         // we only include the shift for upper-case letters by convention,
