@@ -13,7 +13,7 @@ In a folder the user's rights do not reach: New folder, New file, a [pasted imag
 - Declined, nothing was done: a name being typed stays in its field. Clicking elsewhere then abandons it instead of asking again.
 - The first name of an item just created uses the agreement of its creation (`NamingAgreement`): in the same window, within two minutes. Any other change asks again.
 - One question shows at a time, each over its own window. A question about Undo or Redo holds the history until it is answered.
-- An elevated side silent for a minute is given up, and a system prompt after five: the history is free again, and Oxyde says that the folder must be checked, as the change may have been made. In a batch on Linux, the prompt can come back with any item, once the system has forgotten the answer: its copy or its deletion waits five minutes too.
+- An elevated side silent for a minute is given up, and a system prompt after five: the history is free again, and Oxyde says that the folder must be checked, as the change may have been made. In a batch on Linux, the prompt can come back with any item, once the system has forgotten the answer: its copy waits five minutes too, and a deletion has it asked before its file is checked. The mode and the date of a copy wait one minute: silence leaves them out.
 - Into and out of the Recycle Bin, silence lasts up to an hour, or a minute once cancelled: Windows rewrites the rights of all a folder holds without a word. A process that ends is noticed at once.
 - File choosers never ask: they belong to another application (`with_the_users_rights`). Nor does a rename inside an archive, whose file is written anew.
 

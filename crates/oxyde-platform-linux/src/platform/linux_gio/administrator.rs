@@ -48,9 +48,9 @@ const PROMPT_PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// How long one change, or one block written, may go unanswered.
 const CHANGE_PATIENCE: Duration = Duration::from_secs(60);
 
-/// How long the change of an item may go unanswered. GVfs has polkit agree to each, which asks
+/// How long the copy of an item may go unanswered. GVfs has polkit agree to each, which asks
 /// again once the system has forgotten the answer: in the middle of a batch, the question then
-/// comes from the change itself. `asked` when it has just been agreed to.
+/// comes from the copy itself. `asked` when it has just been agreed to.
 fn patience(asked: bool) -> Duration {
     if asked {
         CHANGE_PATIENCE
@@ -261,24 +261,16 @@ impl Gvfs {
         &self,
         run: impl FnOnce(Object, *mut *mut GError) -> i32,
     ) -> Result<(), AdministratorError> {
-        self.change_within(CHANGE_PATIENCE, run)
-    }
-
-    fn change_within(
-        &self,
-        patience: Duration,
-        run: impl FnOnce(Object, *mut *mut GError) -> i32,
-    ) -> Result<(), AdministratorError> {
-        match self.call(patience, run)? {
+        match self.call(CHANGE_PATIENCE, run)? {
             (done, _) if done != 0 => Ok(()),
             (_, Some(failure)) => Err(changed(failure)),
             (_, None) => Err(io::Error::other("Unknown failure").into()),
         }
     }
 
-    fn delete(&self, file: &Owned, patience: Duration) -> Result<(), AdministratorError> {
+    fn delete(&self, file: &Owned) -> Result<(), AdministratorError> {
         // SAFETY: a live file.
-        self.change_within(patience, |cancellable, error| unsafe {
+        self.change(|cancellable, error| unsafe {
             (self.gio.g_file_delete)(file.1, cancellable, error)
         })
     }
@@ -473,12 +465,7 @@ impl Gvfs {
     }
 
     /// Removes the item of `folder`, already checked, if it is still the one expected.
-    fn remove(
-        &self,
-        removal: &ProtectedRemoval,
-        folder: &Path,
-        patience: Duration,
-    ) -> Result<(), AdministratorError> {
+    fn remove(&self, removal: &ProtectedRemoval, folder: &Path) -> Result<(), AdministratorError> {
         let name = removal.path.file_name();
         let name = name.ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let path = folder.join(name);
@@ -489,7 +476,7 @@ impl Gvfs {
         {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         }
-        self.delete(&self.file(&path)?, patience)
+        self.delete(&self.file(&path)?)
     }
 
     /// Renamed in its folder, neither copied nor followed: `flags` tell whether over a taken
@@ -621,7 +608,7 @@ impl Administrator for Gvfs {
             return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
         }
         let file = side.file(&path)?;
-        side.delete(&file, CHANGE_PATIENCE)
+        side.delete(&file)
     }
 
     fn copy_files(
@@ -650,14 +637,12 @@ impl Administrator for Gvfs {
         let mut known = None;
         Self::each(files, control, |removal| {
             let (folder, again) = side.folder_of(&mut known, &removal.path)?;
-            match side.remove(removal, &folder, patience(!again)) {
-                // Nothing was done: the agreement may have ended since the first of them.
-                Err(AdministratorError::Refused(_)) if again => {
-                    side.authorized(&folder)?;
-                    side.remove(removal, &folder, patience(true))?;
-                }
-                removed => removed?,
+            // Once the system has forgotten the agreement, the question would come from the
+            // deletion itself, and the file checked before it could change until the answer.
+            if again {
+                side.authorized(&folder)?;
             }
+            side.remove(removal, &folder)?;
             Ok(removal.path.clone())
         })
     }
