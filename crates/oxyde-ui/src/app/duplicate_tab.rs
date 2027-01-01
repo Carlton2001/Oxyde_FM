@@ -127,11 +127,25 @@ impl DuplicateResults {
     }
 
     /// A renamed file is still a copy unless names are compared. Its former name stays
-    /// known too, for the renaming to be undone.
-    fn follow_renamed_file(&mut self, old_path: &str, new_path: &str) {
-        if let Stage::Found { files, .. } = &mut self.stage {
-            let Some(index) = files.iter().position(|file| file.path == old_path) else {
-                return;
+    /// known too, for the renaming to be undone. `renames` are followed in their order.
+    fn follow_renamed_files<'a>(&mut self, renames: &'a [(String, String)]) {
+        let Stage::Found { files, .. } = &mut self.stage else {
+            return;
+        };
+        // Where the files list the paths of the batch, read once for all of it.
+        let named: HashSet<&'a str> = renames
+            .iter()
+            .flat_map(|(old, new)| [old.as_str(), new.as_str()])
+            .collect();
+        let mut places: HashMap<&'a str, usize> = HashMap::new();
+        for (index, file) in files.iter().enumerate() {
+            if let Some(path) = named.get(file.path.as_str()) {
+                places.entry(*path).or_insert(index);
+            }
+        }
+        for (old_path, new_path) in renames {
+            let Some(&index) = places.get(old_path.as_str()) else {
+                continue;
             };
             // Names are compared without their case.
             let same_name = old_path.to_lowercase() == new_path.to_lowercase();
@@ -139,15 +153,18 @@ impl DuplicateResults {
             // serves to undo the renaming.
             if cfg!(windows) && same_name {
                 Arc::make_mut(files)[index].path = new_path.to_owned();
-                return;
+                places.remove(old_path.as_str());
+                places.insert(new_path, index);
+                continue;
             }
             let mut renamed = files[index].clone();
             self.renamed.insert(old_path.to_owned());
             if self.options.by_name && !same_name {
-                return;
+                continue;
             }
-            if !files.iter().any(|file| file.path == new_path) {
+            if !places.contains_key(new_path.as_str()) {
                 renamed.path = new_path.to_owned();
+                places.insert(new_path, files.len());
                 Arc::make_mut(files).push(renamed);
             }
         }
@@ -228,8 +245,14 @@ impl TabState {
     }
 
     pub(crate) fn follow_renamed_duplicate(&mut self, old_path: &str, new_path: &str) {
+        if self.duplicates.is_some() {
+            self.follow_renamed_duplicates(&[(old_path.to_owned(), new_path.to_owned())]);
+        }
+    }
+
+    pub(crate) fn follow_renamed_duplicates(&mut self, renames: &[(String, String)]) {
         if let Some(results) = &mut self.duplicates {
-            results.follow_renamed_file(old_path, new_path);
+            results.follow_renamed_files(renames);
         }
     }
 

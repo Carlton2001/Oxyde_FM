@@ -165,12 +165,7 @@ impl OxydeApp {
             state.layout.visit_panes_mut(&mut |pane| {
                 let active = pane.active_tab_index;
                 for (index, tab) in pane.tabs.iter_mut().enumerate() {
-                    let mut first = None;
-                    for (from, to) in renames {
-                        if tab.follow_renamed_item(from, to) && first.is_none() {
-                            first = Some(to);
-                        }
-                    }
+                    let first = tab.follow_renamed_items(renames);
                     if let Some(first) = first.filter(|path| index == active && tab.can_list(path))
                     {
                         tab.pending_rename_reveal = Some(first.clone());

@@ -67,6 +67,26 @@ impl TabState {
     /// Returns whether it was selected.
     pub(crate) fn follow_renamed_item(&mut self, old_path: &str, new_path: &str) -> bool {
         self.follow_renamed_duplicate(old_path, new_path);
+        self.follow_renamed_selection(old_path, new_path)
+    }
+
+    /// Follows the renames of a batch, and gives the first new name that was selected.
+    pub(crate) fn follow_renamed_items<'a>(
+        &mut self,
+        renames: &'a [(String, String)],
+    ) -> Option<&'a String> {
+        // The duplicates listed are read once for the whole batch.
+        self.follow_renamed_duplicates(renames);
+        let mut first = None;
+        for (from, to) in renames {
+            if self.follow_renamed_selection(from, to) && first.is_none() {
+                first = Some(to);
+            }
+        }
+        first
+    }
+
+    fn follow_renamed_selection(&mut self, old_path: &str, new_path: &str) -> bool {
         for path in [&mut self.selection_anchor, &mut self.keyboard_cursor]
             .into_iter()
             .flatten()

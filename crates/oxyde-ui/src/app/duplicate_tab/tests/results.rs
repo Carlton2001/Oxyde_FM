@@ -164,6 +164,28 @@ fn a_renamed_file_stays_a_copy_unless_names_are_compared() {
 }
 
 #[test]
+fn a_batch_of_renames_is_followed_in_its_order() {
+    let mut by_size = tab(
+        vec![entry("a/photo.jpg", 0), entry("b/photo.jpg", 0)],
+        DuplicateSearchOptions {
+            by_size: true,
+            ..Default::default()
+        },
+    );
+    let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+    // The second rename moves what the first one listed, the last one something else.
+    by_size.follow_renamed_items(&[
+        pair("a/photo.jpg", "a/other.jpg"),
+        pair("a/other.jpg", "a/third.jpg"),
+        pair("c/photo.jpg", "c/other.jpg"),
+    ]);
+    assert_eq!(
+        known(&by_size),
+        ["a/photo.jpg", "b/photo.jpg", "a/other.jpg", "a/third.jpg"]
+    );
+}
+
+#[test]
 fn another_tab_takes_finished_results_only() {
     let tab = two_groups();
     let copied = tab.duplicates.as_ref().unwrap().for_another_tab().unwrap();
