@@ -91,8 +91,13 @@ fn outcome(
         )
     };
     // The view an error names is never the same.
-    let told = match told.split_once(".oxyde-work-") {
-        Some((before, after)) => format!("{before}{}", &after[36..]),
+    let (prefix, random) = if cfg!(windows) {
+        (".oxyde-work-", 36)
+    } else {
+        (".tmp", 6)
+    };
+    let told = match told.split_once(prefix) {
+        Some((before, after)) => format!("{before}{}", &after[random..]),
         None => told,
     };
     let all = format!("{told} {:#?}", on_disk(target));
