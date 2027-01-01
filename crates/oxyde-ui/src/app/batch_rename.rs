@@ -202,16 +202,22 @@ impl OxydeApp {
 
     /// F2 and the pencil on several entries: nothing opens where none can be renamed.
     pub(super) fn batch_rename_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.batch_offer(), Offer::Paths(paths) if !paths.is_empty()) {
-            self.open_batch_rename(window, cx);
+        // Read once: it checks every selected path.
+        let offer = self.batch_offer();
+        if matches!(&offer, Offer::Paths(paths) if !paths.is_empty()) {
+            self.open_with_offer(offer, window, cx);
         }
     }
 
     pub(crate) fn open_batch_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let offer = self.batch_offer();
+        self.open_with_offer(offer, window, cx);
+    }
+
+    fn open_with_offer(&mut self, offer: Offer, window: &mut Window, cx: &mut Context<Self>) {
         self.context_menus.clear();
         self.close_settings_list();
         cx.notify();
-        let offer = self.batch_offer();
         let owner = cx.entity().downgrade();
         let rules_width = self.config.batch_rename_rules_width;
         let title = cx.i18n().text(Message::BatchHeading);
