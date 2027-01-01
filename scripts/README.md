@@ -2,6 +2,7 @@
 
 | Script | Purpose |
 | --- | --- |
+| `check-before-push.py` | The quick checks of CI, in about half a minute: format, Clippy, RustSec audit, license notices, crate boundaries, `mden-syntax`, documentation. Run it before every push |
 | `test-windows.ps1` | Full native Windows suite, also used by CI |
 | `test-linux.sh` | Full native Linux suite: the passes of CI, plus the media tests its runner cannot run |
 | `test-linux-prerequisites.sh` | Linux tests that return early where a tool is missing, failing if one did |
