@@ -2,6 +2,7 @@ use super::confirmation::SHOWN_NAMES;
 use super::deletion_policy::{deletion_of, Deletion};
 use super::*;
 use crate::app::administered::AdministeredWork;
+use crate::app::duplicate_tab::CopiesToKeep;
 use oxyde_platform_api::models::FileEntry;
 use std::collections::HashSet;
 
@@ -44,6 +45,7 @@ impl OxydeApp {
         &mut self,
         target: DeleteTarget,
         paths: Vec<String>,
+        copies: Option<CopiesToKeep>,
         names: Vec<String>,
         count: u64,
         permanent_prompt: bool,
@@ -52,6 +54,7 @@ impl OxydeApp {
         self.pending_trash_delete = Some(PendingDelete {
             target,
             paths,
+            copies,
             names,
             count,
             permanent_prompt,
@@ -61,12 +64,27 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// The prompt closes; once confirmed, what it asked about runs.
+    pub(in crate::app) fn answer_delete(&mut self, confirm: bool, cx: &mut Context<Self>) {
+        let Some(pending) = self.pending_trash_delete.take().filter(|_| confirm) else {
+            return;
+        };
+        match pending.target {
+            DeleteTarget::Files { permanent, .. } => {
+                self.queue_deletion(pending.paths, permanent, pending.copies, cx)
+            }
+            DeleteTarget::TrashItems { .. } => self.run_trash_action(false, pending.paths, cx),
+            DeleteTarget::WholeTrash => self.empty_trash_confirmed(cx),
+        }
+    }
+
     /// Ask before emptying every volume's trash from its Properties.
     pub(super) fn prompt_empty_trash(&mut self, count: u64, cx: &mut Context<Self>) {
         if self.pending_trash_delete.is_none() {
             self.prompt_delete(
                 DeleteTarget::WholeTrash,
                 Vec::new(),
+                None,
                 Vec::new(),
                 count,
                 true,
@@ -106,6 +124,7 @@ impl OxydeApp {
             self.prompt_delete(
                 DeleteTarget::TrashItems { all },
                 paths,
+                None,
                 names,
                 count,
                 true,
@@ -256,7 +275,7 @@ impl OxydeApp {
             if paths.is_empty() {
                 return;
             }
-            let last_copies = self.last_copy_check(pane.active_tab());
+            let copies = CopiesToKeep::of(pane.active_tab());
             if paths
                 .iter()
                 .any(|path| self.refuses_changes(&pane_id, path) && !self.only_deletes(path))
@@ -268,15 +287,6 @@ impl OxydeApp {
             let administrator = self.offers_administrator();
             self.trash_delete_check_pending = true;
             cx.spawn(async move |this, cx| {
-                if let Some(check) = last_copies {
-                    if let Some(refusal) = check.refusal(&paths, cx).await {
-                        let _ = this.update(cx, |this, cx| {
-                            this.trash_delete_check_pending = false;
-                            this.report_refusal(refusal, cx);
-                        });
-                        return;
-                    }
-                }
                 let snapshot = paths.clone();
                 // Where nothing can be recycled, ask for the permanent deletion at
                 // once rather than failing to recycle and asking again.
@@ -298,14 +308,30 @@ impl OxydeApp {
                     }
                 };
                 let permanent = deletion != Deletion::Recycled;
+                // Without confirmation, only Shift may destroy unasked.
+                let asked = confirm || (permanent && !shift);
+                // Queuing checks the last copies by itself. Nothing refused is asked about.
+                if let Some(copies) = copies.as_ref().filter(|_| asked) {
+                    let check = this.update(cx, |this, _| this.last_copy_check(copies, &paths));
+                    let refusal = match check {
+                        Ok(check) => check.refusal(&paths, cx).await,
+                        Err(_) => return,
+                    };
+                    if let Some(refusal) = refusal {
+                        let _ = this.update(cx, |this, cx| {
+                            this.trash_delete_check_pending = false;
+                            this.report_refusal(refusal, cx);
+                        });
+                        return;
+                    }
+                }
                 let _ = this.update(cx, |this, cx| {
                     this.trash_delete_check_pending = false;
                     if this.pending_trash_delete.is_some() {
                         return;
                     }
-                    // Without confirmation, only Shift may destroy unasked.
-                    if !confirm && (shift || !permanent) {
-                        this.queue_trash_delete(paths, shift, cx);
+                    if !asked {
+                        this.queue_deletion(paths, shift, copies, cx);
                         return;
                     }
                     let names = paths.iter().take(SHOWN_NAMES).map(|path| display_name(path)).collect();
@@ -314,16 +340,18 @@ impl OxydeApp {
                         permanent,
                         administered: deletion == Deletion::Administered,
                     };
-                    this.prompt_delete(target, paths, names, count, permanent, cx);
+                    this.prompt_delete(target, paths, copies, names, count, permanent, cx);
                 });
             }).detach();
         }
     }
 
-    pub(crate) fn queue_trash_delete(
+    /// Once [`Self::queue_deletion`] has checked what `copies` must keep.
+    pub(in crate::app) fn queue_trash_delete(
         &mut self,
         paths: Vec<String>,
         permanent: bool,
+        copies: Option<CopiesToKeep>,
         cx: &mut Context<Self>,
     ) {
         let Some(handle) = self.handle.clone() else {
@@ -357,6 +385,9 @@ impl OxydeApp {
                     let id = this
                         .file_ops
                         .queue_operation_on(&runtime, this.history.clone(), op);
+                    if let Some(copies) = copies {
+                        this.copies_to_keep.insert(id.clone(), copies);
+                    }
                     this.watch_file_operation(id, cx);
                 });
             }

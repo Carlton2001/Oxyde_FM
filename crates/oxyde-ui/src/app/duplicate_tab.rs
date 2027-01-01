@@ -13,6 +13,7 @@ mod view;
 pub(crate) use consulted::LostFiles;
 pub(crate) use groups::{Group, GroupColumn};
 pub(crate) use keys::{group_size_text, group_types_text};
+pub(crate) use last_copy::{CheckedDeletions, CopiesToKeep};
 pub(crate) use view::{GroupWidths, GroupsView};
 
 use super::search::{QuickSearchState, SearchCancellation};

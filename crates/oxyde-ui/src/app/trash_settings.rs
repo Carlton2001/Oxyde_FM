@@ -112,6 +112,8 @@ pub(crate) enum DeleteTarget {
 pub(crate) struct PendingDelete {
     pub target: DeleteTarget,
     pub paths: Vec<String>,
+    /// The duplicates tab the files are deleted from.
+    pub copies: Option<duplicate_tab::CopiesToKeep>,
     /// Names shown in the prompt, in the order of `paths`.
     pub names: Vec<String>,
     pub count: u64,

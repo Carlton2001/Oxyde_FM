@@ -19,6 +19,8 @@ pub(crate) struct Retry {
     pub(crate) work: RetriedWork,
     /// Where the files dropped by another program wait to be copied.
     pub(super) staging: Option<std::rc::Rc<crate::platform::DropStaging>>,
+    /// The duplicates tab a deletion came from.
+    pub(super) copies: Option<super::duplicate_tab::CopiesToKeep>,
 }
 
 #[derive(Clone)]
@@ -609,6 +611,7 @@ impl OxydeApp {
                                         detail: error.clone(),
                                         work,
                                         staging: this.drop_stagings.get(&op_id).cloned(),
+                                        copies: this.copies_to_keep.remove(&op_id),
                                     });
                                     this.report_notice(
                                         (
@@ -676,6 +679,7 @@ impl OxydeApp {
                 handle.update(&mut cx, |this, cx| {
                     this.follow_failed_item(&op_id, false, cx);
                     this.drop_stagings.remove(&op_id);
+                    this.copies_to_keep.remove(&op_id);
                     this.operation_windows.remove(&op_id);
                 });
                 cx.update(|cx| {
@@ -860,10 +864,16 @@ impl OxydeApp {
     pub(crate) fn retry_from_notice(&mut self, cx: &mut Context<Self>) {
         let retry = self.notice_retry.take();
         self.dismiss_notice();
-        if let Some(Retry { work, staging, .. }) = retry {
+        if let Some(Retry {
+            work,
+            staging,
+            copies,
+            ..
+        }) = retry
+        {
             match work {
                 RetriedWork::Deletion { paths, permanent } => {
-                    self.queue_trash_delete(paths, permanent, cx)
+                    self.queue_deletion(paths, permanent, copies, cx)
                 }
                 RetriedWork::Transfer(operation) => {
                     self.requeue_operation(*operation, staging, None, cx)

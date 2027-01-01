@@ -39,19 +39,7 @@ pub(crate) fn render_delete_confirmation(
     let answer =
         move |handle: &Entity<OxydeApp>, confirm: bool, window: &mut Window, cx: &mut App| {
             handle.update(cx, |this, cx| {
-                if let Some(pending) = this.pending_trash_delete.take() {
-                    if confirm {
-                        match pending.target {
-                            DeleteTarget::Files { permanent, .. } => {
-                                this.queue_trash_delete(pending.paths, permanent, cx)
-                            }
-                            DeleteTarget::TrashItems { .. } => {
-                                this.run_trash_action(false, pending.paths, cx)
-                            }
-                            DeleteTarget::WholeTrash => this.empty_trash_confirmed(cx),
-                        }
-                    }
-                }
+                this.answer_delete(confirm, cx);
                 window.focus(&this.focus_handle, cx);
                 cx.notify();
             });

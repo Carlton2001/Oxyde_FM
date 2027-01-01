@@ -9,10 +9,36 @@ use oxyde_fs::systems::file_ops::OpStatus;
 use oxyde_search::commands::duplicates::{last_copies, FoundFile};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 /// Longest wait for the disks holding the copies.
 const CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Where a deletion from a duplicates tab comes from, for the check that precedes it to be
+/// made again after any wait: a question, or a Retry.
+#[derive(Clone)]
+pub(crate) struct CopiesToKeep {
+    tab: String,
+    path: String,
+    found: Arc<Vec<FoundFile>>,
+    by_size: bool,
+}
+
+impl CopiesToKeep {
+    /// `None` outside a duplicates tab.
+    pub(crate) fn of(tab: &TabState) -> Option<Self> {
+        let results = tab.shown_duplicates()?;
+        Some(Self {
+            tab: tab.id.clone(),
+            path: tab.path.clone(),
+            found: results.found()?.clone(),
+            by_size: results.options.by_size,
+        })
+    }
+}
+
+/// The files of deletions being checked, until they are queued or given up.
+pub(crate) type CheckedDeletions = Vec<Weak<Vec<String>>>;
 
 /// What a deletion from a duplicates tab is checked against.
 pub(crate) struct LastCopyCheck {
@@ -72,29 +98,76 @@ pub(super) fn is_leaving(path: &str, leaving: &HashSet<PathBuf>) -> bool {
             .any(|ancestor| leaving.contains(ancestor))
 }
 
-impl TabState {
-    fn found_duplicates(&self) -> Option<(Arc<Vec<super::FoundFile>>, bool)> {
-        let results = self.shown_duplicates()?;
-        Some((results.found()?.clone(), results.options.by_size))
-    }
-}
-
 impl OxydeApp {
-    /// The check a deletion from `tab` goes through; `None` outside a duplicates tab.
-    pub(crate) fn last_copy_check(&self, tab: &TabState) -> Option<LastCopyCheck> {
-        let (found, by_size) = tab.found_duplicates()?;
+    /// The check the deletion of `paths` goes through, as things are now.
+    pub(crate) fn last_copy_check(
+        &mut self,
+        copies: &CopiesToKeep,
+        paths: &[String],
+    ) -> LastCopyCheck {
+        // The same search may know more since: files renamed, contents compared. Another one,
+        // or results that leave some of `paths` out, would say nothing of their copies.
+        let now = self
+            .workspaces_mut()
+            .find_map(|state| state.find_tab_mut(&copies.tab))
+            .and_then(|tab| tab.duplicates.as_ref())
+            .filter(|results| results.path == copies.path)
+            .and_then(|results| results.found())
+            .filter(|found| {
+                let known: HashSet<&str> = found.iter().map(|file| file.path.as_str()).collect();
+                paths.iter().all(|path| known.contains(path.as_str()))
+            });
+        let found = now.unwrap_or(&copies.found).clone();
         let under_way = self.file_ops.list_operations().into_iter().filter(|op| {
             !matches!(
                 op.status,
                 OpStatus::Completed | OpStatus::Cancelled | OpStatus::Error(_)
             )
         });
-        let leaving = taken_by(under_way);
-        Some(LastCopyCheck {
+        let mut leaving = taken_by(under_way);
+        // Neither those about to be queued, nor those checked at the same time.
+        leaving.extend(self.viewer_deletions.values().flatten().cloned());
+        for paths in self.deletions_checked.iter().filter_map(Weak::upgrade) {
+            leaving.extend(paths.iter().map(PathBuf::from));
+        }
+        LastCopyCheck {
             found,
-            by_size,
+            by_size: copies.by_size,
             leaving,
+        }
+    }
+
+    /// Queues a deletion, unless it would take the last copy of a file of the duplicates tab
+    /// it comes from: what the disks hold is read now, whatever was read before a question.
+    pub(crate) fn queue_deletion(
+        &mut self,
+        paths: Vec<String>,
+        permanent: bool,
+        copies: Option<CopiesToKeep>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(copies) = copies else {
+            self.queue_trash_delete(paths, permanent, None, cx);
+            return;
+        };
+        let window = self.reporting_window();
+        let check = self.last_copy_check(&copies, &paths);
+        let paths = Arc::new(paths);
+        self.deletions_checked
+            .retain(|paths| paths.strong_count() > 0);
+        self.deletions_checked.push(Arc::downgrade(&paths));
+        self.trash_delete_check_pending = true;
+        cx.spawn(async move |this, cx| {
+            let refusal = check.refusal(&paths, cx).await;
+            let _ = this.update(cx, |this, cx| {
+                this.trash_delete_check_pending = false;
+                this.reporting_from(window, |this| match refusal {
+                    Some(refusal) => this.report_refusal(refusal, cx),
+                    None => this.queue_trash_delete(paths.to_vec(), permanent, Some(copies), cx),
+                });
+            });
         })
+        .detach();
     }
 
     pub(crate) fn report_refusal(&mut self, refusal: Refusal, cx: &mut Context<Self>) {
@@ -122,21 +195,10 @@ impl OxydeApp {
         tab_id: Option<&str>,
         cx: &mut Context<Self>,
     ) {
-        let check = tab_id
-            .and_then(|id| self.tab_mut(id).cloned())
-            .and_then(|tab| self.last_copy_check(&tab));
-        let Some(check) = check else {
-            self.queue_trash_delete(paths, false, cx);
-            return;
-        };
-        cx.spawn(async move |this, cx| {
-            let refusal = check.refusal(&paths, cx).await;
-            let _ = this.update(cx, |this, cx| match refusal {
-                Some(refusal) => this.report_refusal(refusal, cx),
-                None => this.queue_trash_delete(paths, false, cx),
-            });
-        })
-        .detach();
+        let copies = tab_id
+            .and_then(|id| self.tab_mut(id))
+            .and_then(|tab| CopiesToKeep::of(tab));
+        self.queue_deletion(paths, false, copies, cx);
     }
 }
 

@@ -450,6 +450,9 @@ pub struct OxydeApp {
     /// Mounts that refuse writes, from the last drive survey.
     pub(super) write_protection: crate::platform::WriteProtection,
     pub(super) trash_delete_check_pending: bool,
+    deletions_checked: duplicate_tab::CheckedDeletions,
+    /// Deletions started from a duplicates tab, by operation, for their Retry.
+    copies_to_keep: std::collections::HashMap<String, duplicate_tab::CopiesToKeep>,
     pub(crate) pending_trash_delete: Option<trash_settings::PendingDelete>,
     pub(crate) trash_settings: Option<trash_settings::TrashSettings>,
     dialog_windows_open: std::collections::HashSet<dialog_windows::DialogSlot>,
@@ -940,6 +943,8 @@ impl OxydeApp {
             trash_delete_policy: Default::default(),
             write_protection: Default::default(),
             trash_delete_check_pending: false,
+            deletions_checked: Default::default(),
+            copies_to_keep: Default::default(),
             network_dialog_revision: 0,
             network_force_confirmation: None,
             open_many: None,
