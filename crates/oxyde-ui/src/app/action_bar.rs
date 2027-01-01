@@ -476,6 +476,7 @@ impl OxydeApp {
                     pinned,
                     target.clone(),
                     self,
+                    false,
                 );
                 Some(
                     items

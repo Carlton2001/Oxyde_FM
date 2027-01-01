@@ -589,12 +589,14 @@ pub fn oxyde_context_menu_items(
     path: String,
     view: &crate::app::OxydeApp,
 ) -> Vec<dropdown::DropdownItem> {
-    let items = item_actions(i18n, h, is_dir, is_pinned, path.clone(), view);
+    let items = item_actions(i18n, h, is_dir, is_pinned, path.clone(), view, true);
     prefetch_more_options(&items, i18n, || view.context_action_paths(&path), false);
     items
 }
 
 /// An item's menu without reading the Windows one ahead, as the actions bar lists it.
+/// The bar has no place for the cloud's availability (`cloud` false), which is read from
+/// the whole selection.
 pub(crate) fn item_actions(
     i18n: &I18n,
     h: Entity<crate::app::OxydeApp>,
@@ -602,6 +604,7 @@ pub(crate) fn item_actions(
     is_pinned: bool,
     path: String,
     view: &crate::app::OxydeApp,
+    cloud: bool,
 ) -> Vec<dropdown::DropdownItem> {
     // Only a folder can become a drive.
     let mut actions = if is_dir {
@@ -611,7 +614,15 @@ pub(crate) fn item_actions(
     };
     actions.extend(network::recent_server_action(i18n, h.clone(), &path, view));
     let mut items = network::insert_after_open(
-        oxyde_context_menu_items_raw(i18n, h.clone(), is_dir, is_pinned, path.clone(), view),
+        oxyde_context_menu_items_raw(
+            i18n,
+            h.clone(),
+            is_dir,
+            is_pinned,
+            path.clone(),
+            view,
+            cloud,
+        ),
         actions,
         i18n,
     );

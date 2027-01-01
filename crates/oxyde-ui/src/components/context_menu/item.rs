@@ -12,6 +12,7 @@ pub(super) fn oxyde_context_menu_items_raw(
     is_pinned: bool,
     path: String,
     view: &crate::app::OxydeApp,
+    cloud: bool,
 ) -> Vec<crate::components::dropdown::DropdownItem> {
     use crate::components::dropdown::IconName;
 
@@ -250,7 +251,7 @@ pub(super) fn oxyde_context_menu_items_raw(
         );
     }
 
-    if entry.cloud_status.is_some() {
+    if cloud && entry.cloud_status.is_some() {
         let paths = view.context_action_paths(&path);
         if let Some(availability) = view.cloud_availability_action(&paths) {
             items.push(crate::app::OxydeApp::cloud_availability_menu_item(
