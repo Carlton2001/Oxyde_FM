@@ -1,5 +1,6 @@
 //! Transformations of a name that need no data from the file.
 use super::Numbers;
+use oxyde_core::utils::char_is_mark;
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -29,7 +30,8 @@ pub(super) fn title_case(text: &str) -> String {
         .flat_map(|character| {
             let word = character.is_alphanumeric();
             let first = word && !inside;
-            inside = word || inside && matches!(character, '\'' | '’');
+            // Nor does an accent that is a character of its own, as macOS writes them.
+            inside = word || inside && (matches!(character, '\'' | '’') || char_is_mark(character));
             cased(character, first)
         })
         .collect()

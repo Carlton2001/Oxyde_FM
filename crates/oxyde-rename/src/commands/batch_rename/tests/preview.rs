@@ -275,6 +275,11 @@ fn names_are_cut_and_cased_by_visible_characters() {
         preview(&title, "l'été à LA mer.jpg", &[]).unwrap().name,
         "L'été À La Mer.jpg"
     );
+    let decomposed = "l'e\u{301}te\u{301} a\u{300} la mer.jpg";
+    assert_eq!(
+        preview(&title, decomposed, &[]).unwrap().name,
+        "L'e\u{301}te\u{301} A\u{300} La Mer.jpg"
+    );
 }
 
 #[test]
