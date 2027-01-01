@@ -1,13 +1,42 @@
-use crate::date_groups::display_rows;
+use crate::date_groups::{display_rows, DisplayRow};
 use crate::scale::rem_pixels;
 use crate::workspace::TabState;
 use gpui::*;
+
+#[cfg(test)]
+#[path = "scroll/tests/drawn_rows.rs"]
+mod drawn_rows_tests;
 
 #[cfg(test)]
 #[path = "scroll/tests/resize.rs"]
 mod resize_tests;
 
 impl TabState {
+    /// A length of the details list as it is drawn: the layout snaps it to device pixels.
+    fn drawn(&self, length: f32) -> f32 {
+        match self.drawn_scale.get() {
+            scale if scale > 0.0 => crate::scale::device_snapped(length, scale),
+            _ => length,
+        }
+    }
+
+    /// The height of each row of the details list, which places row `i` at `i` times it.
+    pub(crate) fn details_row_height(&self) -> f32 {
+        self.drawn(crate::style::row_height())
+    }
+
+    pub(crate) fn details_header_height(&self) -> f32 {
+        self.drawn(crate::style::column_header_height())
+    }
+
+    /// The height `row` takes in the view of this tab.
+    pub(crate) fn drawn_row_height(&self, row: &DisplayRow) -> f32 {
+        match self.view_mode.cards() {
+            None => self.details_row_height(),
+            cards => crate::date_groups::row_height(row, cards),
+        }
+    }
+
     pub(crate) fn keep_cursor_visible(&mut self, pane_size: Size<f32>) {
         let Some(path) = self
             .keyboard_cursor

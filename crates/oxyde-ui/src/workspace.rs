@@ -247,6 +247,8 @@ pub struct TabState {
     pub back_stack: Vec<String>,
     pub forward_stack: Vec<String>,
     pub list_scroll: UniformListScrollHandle,
+    /// The scale factor the details list was last drawn at, zero before that.
+    pub(crate) drawn_scale: std::cell::Cell<f32>,
     pub list_scroll_h: ScrollHandle,
     pub breadcrumb_scroll: ScrollHandle,
     pub breadcrumb_scroll_path: std::cell::RefCell<String>,

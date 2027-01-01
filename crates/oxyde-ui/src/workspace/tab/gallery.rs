@@ -1,6 +1,6 @@
 //! The gallery of a tab, laid out once for what it shows, and the place of an entry in any
 //! of the views, for scrolling.
-use crate::date_groups::{display_rows, row_height, DisplayRow};
+use crate::date_groups::{display_rows, DisplayRow};
 use crate::gallery::{measuring::Measuring, Frame, Gallery};
 use crate::workspace::{TabState, ViewMode};
 use gpui::{point, px, ScrollStrategy};
@@ -84,10 +84,9 @@ impl TabState {
             let gallery = self.gallery_layout(None)?;
             return gallery.place(index).map(|place| (place.top, place.height));
         }
-        let cards = self.view_mode.cards();
         let mut top = 0.0;
         for row in rows {
-            let height = row_height(row, cards);
+            let height = self.drawn_row_height(row);
             if matches!(row, DisplayRow::Files(indices) if indices.contains(&index)) {
                 return Some((top, height));
             }

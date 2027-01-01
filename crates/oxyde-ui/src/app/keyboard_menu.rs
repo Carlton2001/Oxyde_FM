@@ -2,22 +2,19 @@
 use super::selection::scroll_row_into_view;
 use super::{ContextMenuContent, ContextMenuInstance, OxydeApp};
 use crate::components::{oxyde_context_menu_items, pane_context_menu_items, with_grid_sort};
-use crate::date_groups::{display_rows, row_height, DisplayRow};
+use crate::date_groups::{display_rows, DisplayRow};
 use crate::i18n::I18nContext;
 use crate::paths::paths_match;
 use crate::scale::logical;
 use crate::style::GridGeometry;
+use crate::workspace::TabState;
 use gpui::*;
 
 /// The top, height and column of the row holding a file.
-fn file_place(
-    rows: &[DisplayRow],
-    index: usize,
-    cards: Option<crate::style::CardLayout>,
-) -> Option<(f32, f32, usize)> {
+fn file_place(tab: &TabState, rows: &[DisplayRow], index: usize) -> Option<(f32, f32, usize)> {
     let mut top = 0.0;
     for row in rows {
-        let height = row_height(row, cards);
+        let height = tab.drawn_row_height(row);
         if let DisplayRow::Files(indices) = row {
             if let Some(column) = indices.iter().position(|file| *file == index) {
                 return Some((top, height, column));
@@ -65,7 +62,7 @@ impl OxydeApp {
             Some(gallery) => gallery
                 .place(index)
                 .map(|place| (place.top, place.height, place.column)),
-            None => file_place(&rows, index, cards),
+            None => file_place(tab, &rows, index),
         });
         if let Some(index) = target {
             scroll_row_into_view(tab, &rows, index);

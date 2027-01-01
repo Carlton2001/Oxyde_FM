@@ -152,6 +152,6 @@ At 240 Hz a frame has 4.17 ms, preparation and GPU together. A frame just over i
 - **Frames of windows** (`client_decorations::frame`) are declared opaque to the Wayland compositor inside their rounded corners, which spares it from drawing what lies behind. Every window using it must fill it with an opaque background.
 - **Large folders**: a key or a click must not read the whole list. `TabState::position_of` and `selection_snapshot` find the selected files without it.
 - **Rows and cards** paint their text and icons themselves, at places computed once per list (`elements/painted.rs`, `file_list/row_content.rs`, `file_list/card_face.rs`), instead of one element for each. Only what is seldom there or takes the pointer is an element laid over them: checkbox, rename field, thumbnail, loading dots.
-- Round each length to device pixels, then add them, as the layout engine does. Rounding the sum shifts by one pixel at fractional scales.
+- Round each length to device pixels, then add them, as the layout engine does. Rounding the sum shifts by one pixel at fractional scales. The details list counts its rows with `TabState::details_row_height`, not `style::row_height`: a fraction of a pixel per row is rows away at the end of a long list.
 
 Check the result with [visual checks](../../guides/visual-checks.md).

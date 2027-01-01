@@ -26,9 +26,11 @@ pub(super) fn render_details_file_list(
     theme: OxydeTheme,
     language: Language,
     pane: &PaneState,
+    scale_factor: f32,
     cx: &mut Context<OxydeApp>,
 ) -> AnyElement {
     let active_tab = pane.active_tab();
+    active_tab.drawn_scale.set(scale_factor);
     let search_results = active_tab.quick_search.is_some();
     let calculating_sizes = active_tab.size_calculation.is_some()
         || active_tab.folder_sizes.has_pending()
@@ -79,7 +81,7 @@ pub(super) fn render_details_file_list(
         - status_bar_height()
         - h_track)
         .max(1.0);
-    let content_h = (count * crate::style::row_height()).max(1.0);
+    let content_h = (count * active_tab.details_row_height()).max(1.0);
     let network_panel = active_tab.path == "__network_vincinity__";
     let name_w = if network_panel {
         columns.total() * 0.34

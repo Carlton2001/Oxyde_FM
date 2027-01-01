@@ -281,7 +281,7 @@ impl OxydeApp {
             let header = if grid_mode {
                 0.0
             } else {
-                crate::style::column_header_height()
+                tab.details_header_height()
             };
             let list_top = bounds.origin.y + header;
             let list_bottom = bounds.origin.y + bounds.size.height;
@@ -335,11 +335,15 @@ impl OxydeApp {
                 let visible_list_h = if grid_mode {
                     bounds.size.height.max(1.0)
                 } else {
-                    (bounds.size.height - crate::style::column_header_height()).max(1.0)
+                    (bounds.size.height - header).max(1.0)
                 };
-                let trailing_height = crate::style::row_height();
+                let trailing_height = if grid_mode {
+                    crate::style::row_height()
+                } else {
+                    tab.details_row_height()
+                };
                 let content = gallery.as_ref().map_or_else(
-                    || crate::date_groups::content_height(rows, cards),
+                    || rows.iter().map(|row| tab.drawn_row_height(row)).sum(),
                     |gallery| gallery.height,
                 );
                 let content_h = (content + trailing_height).max(1.0);
@@ -387,13 +391,8 @@ impl OxydeApp {
                 // and each card body sits within its margin: hit what is painted.
                 let card_margin = rem_pixels(crate::style::CARD_MARGIN).as_f32();
                 let rows_left = bounds.origin.x + logical(8.0);
-                let mut top = bounds.origin.y
-                    + scroll_y
-                    + if grid_mode {
-                        logical(4.0)
-                    } else {
-                        crate::style::column_header_height()
-                    };
+                let mut top =
+                    bounds.origin.y + scroll_y + if grid_mode { logical(4.0) } else { header };
                 let mut current_rect = match &gallery {
                     Some(gallery) => gallery.meeting(
                         rect_left - rows_left,
@@ -405,7 +404,7 @@ impl OxydeApp {
                 };
                 let lines = if gallery.is_some() { &[] } else { rows };
                 for row in lines {
-                    let height = crate::date_groups::row_height(row, cards);
+                    let height = tab.drawn_row_height(row);
                     if let crate::date_groups::DisplayRow::Files(indices) = row {
                         let (body_top, body_bottom) = if grid_mode {
                             (top + card_margin, top + height - card_margin)

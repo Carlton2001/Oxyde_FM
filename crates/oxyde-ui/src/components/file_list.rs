@@ -146,5 +146,8 @@ pub fn render_file_list(
         return grid::render_grid_file_list(view, pane_id, handle, window.current_view(), cx)
             .into_any_element();
     }
-    details::render_details_file_list(view, pane_id, handle, p_id_cap, theme, language, pane, cx)
+    let scale = window.scale_factor();
+    details::render_details_file_list(
+        view, pane_id, handle, p_id_cap, theme, language, pane, scale, cx,
+    )
 }
