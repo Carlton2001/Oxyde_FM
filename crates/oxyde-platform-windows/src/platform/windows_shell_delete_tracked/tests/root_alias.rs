@@ -33,6 +33,7 @@ fn sink(
         path: path.to_path_buf(),
         proof: Some(proof),
         receipt: receipt.clone(),
+        folder: Default::default(),
         control: None,
     }
     .into()

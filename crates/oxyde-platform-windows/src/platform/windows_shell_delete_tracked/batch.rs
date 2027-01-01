@@ -140,6 +140,7 @@ fn perform(
         }
     }
     let mut sinks = Vec::new();
+    let folder = Rc::new(RefCell::new(SharedParents::default()));
     for &index in pending {
         let ((path, file_recycle, proof), receipt) = (&files[index], &receipts[index]);
         if control.cancel.load(Ordering::Relaxed) {
@@ -159,6 +160,7 @@ fn perform(
                 path: path.clone(),
                 proof: Some(*proof),
                 receipt: receipt.clone(),
+                folder: folder.clone(),
                 control: Some(control.clone()),
             }
             .into();
@@ -184,6 +186,7 @@ fn perform(
     let performed = unsafe { operation.PerformOperations() };
     let aborted = unsafe { operation.GetAnyOperationsAborted() };
     timing.native += native_started.elapsed();
+    drop(folder.take());
     performed?;
     Ok(aborted?.as_bool())
 }

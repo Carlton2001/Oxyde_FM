@@ -1,7 +1,9 @@
 //! Root-item receipts for Delete history; Shell lookup is still path based.
 use super::ShellDeleteOutcome;
 use crate::models::transaction::HistoryFileIdentity;
+#[cfg(test)]
 use crate::systems::path_parents::HeldParents;
+use crate::systems::path_parents::SharedParents;
 use std::{
     cell::RefCell,
     path::{Path, PathBuf},
@@ -133,12 +135,16 @@ fn same_object(first: &Path, second: &Path) -> bool {
     matches!((open(first), open(second)), (Ok(first), Ok(second)) if first == second)
 }
 
-fn check_source(path: &Path, proof: Option<HistoryFileIdentity>) -> Result<(), String> {
+fn check_source(
+    path: &Path,
+    proof: Option<HistoryFileIdentity>,
+    folder: &mut SharedParents,
+) -> Result<(), String> {
     let Some(proof) = proof else {
         return Ok(());
     };
-    let check = || -> std::io::Result<bool> {
-        let parents = HeldParents::new(path)?;
+    let mut check = || -> std::io::Result<bool> {
+        let parents = folder.of(path)?;
         let file = super::platform()
             .track_source_item(parents.directory(), &parents.resolved_path(path)?)?;
         proof.matches(&file)
@@ -161,6 +167,8 @@ struct DeleteSink {
     path: PathBuf,
     proof: Option<HistoryFileIdentity>,
     receipt: Rc<RefCell<Receipt>>,
+    /// The guards the files of a batch share, for as long as it runs.
+    folder: Rc<RefCell<SharedParents>>,
     control: Option<super::ShellDeleteControl>,
 }
 impl DeleteSink_Impl {
@@ -239,7 +247,7 @@ impl IFileOperationProgressSink_Impl for DeleteSink_Impl {
                 )));
             }
             let started = std::time::Instant::now();
-            let checked = check_source(&self.path, self.proof);
+            let checked = check_source(&self.path, self.proof, &mut self.folder.borrow_mut());
             self.receipt.borrow_mut().proof_time += started.elapsed();
             checked.map_err(|e| {
                 self.receipt.borrow_mut().refused = true;
@@ -412,6 +420,7 @@ fn delete(
                 path: path.to_path_buf(),
                 proof,
                 receipt: receipt.clone(),
+                folder: Default::default(),
                 control,
             }
             .into();
@@ -565,6 +574,7 @@ mod tests {
                     path: path.clone(),
                     proof: Some(proof),
                     receipt: receipt.clone(),
+                    folder: Default::default(),
                     control: None,
                 }
                 .into();
@@ -615,6 +625,7 @@ mod tests {
                 path: path.clone(),
                 proof: Some(proof),
                 receipt: receipt.clone(),
+                folder: Default::default(),
                 control: None,
             }
             .into();
@@ -652,6 +663,7 @@ mod tests {
                 path: path.clone(),
                 proof: Some(proof),
                 receipt: receipt.clone(),
+                folder: Default::default(),
                 control: None,
             }
             .into();

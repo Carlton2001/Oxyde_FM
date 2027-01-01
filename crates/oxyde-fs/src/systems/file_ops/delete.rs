@@ -406,9 +406,10 @@ impl FileOperationManager {
             // A root that cannot be opened (access denied, in use) must not block the others.
             let mut selected = Vec::new();
             let mut refused = Vec::new();
+            let mut folders = crate::systems::history_delete::Folders::default();
             for path in &real_sources {
                 Self::archive_checkpoint(op)?;
-                match crate::systems::history_delete::PreparedDelete::new(path) {
+                match crate::systems::history_delete::PreparedDelete::new_in(path, &mut folders) {
                     Ok(entry) => selected.push(entry),
                     Err(error) => {
                         log::warn!(target: super::FILE_OPS_LOG_TARGET, "trash_prepare_failed path={path:?} error={error}");

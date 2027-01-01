@@ -1,5 +1,6 @@
 //! Delete history verifies the object; Shell deletion itself still uses a path.
-use super::path_parents::HeldParents;
+use super::kept_handles::{HandleRoom, KeptFile};
+use super::path_parents::{HeldParents, SharedParents};
 pub(crate) use crate::models::error::history_delete_failure as failure;
 #[cfg(test)]
 use crate::models::error::HistoryDeleteFailure;
@@ -11,10 +12,31 @@ use crate::{
     },
     platform::{platform, Administrator, AdministratorError, ProtectedChange},
 };
-use std::{fs::File, path::Path};
+#[cfg(test)]
+use std::fs::File;
+use std::{
+    collections::HashMap,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+/// The guards the items of one operation share, a folder at a time. To drop before the first
+/// one goes: a folder may be an item too.
+#[derive(Default)]
+pub(super) struct Folders(HashMap<PathBuf, SharedParents>);
+impl Folders {
+    fn of(&mut self, path: &Path) -> io::Result<Arc<HeldParents>> {
+        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let folder = self.0.entry(folder.to_owned());
+        folder
+            .or_insert_with(SharedParents::counted)
+            .of(path)
+            .cloned()
+    }
+}
 struct SelectedSource {
-    _parents: HeldParents,
-    file: File,
+    _parents: Arc<HeldParents>,
+    file: KeptFile,
 }
 #[cfg(test)]
 #[path = "history_delete/tests/closed.rs"]
@@ -22,19 +44,28 @@ mod closed_tests;
 #[cfg(test)]
 #[path = "history_delete/tests/partial_effects.rs"]
 mod partial_effect_tests;
+#[cfg(test)]
+#[path = "history_delete/tests/shared_folders.rs"]
+mod shared_folder_tests;
 impl SelectedSource {
     fn new(path: &Path) -> Result<Self, CommandError> {
-        let parents = HeldParents::new(path)?;
+        Self::new_in(path, &mut Folders::default())
+    }
+    /// One per item of a selection that may be large: its handle is counted.
+    fn new_in(path: &Path, folders: &mut Folders) -> Result<Self, CommandError> {
+        let parents = folders.of(path)?;
+        let count = HandleRoom::counted().keep_or_leave();
         let file =
             platform().track_source_item(parents.directory(), &parents.resolved_path(path)?)?;
         Ok(Self {
             _parents: parents,
-            file,
+            file: KeptFile::new(file, count),
         })
     }
-    fn expected(entry: &HistoryDeletedItem) -> Result<Self, CommandError> {
+    fn expected(entry: &HistoryDeletedItem, folders: &mut Folders) -> Result<Self, CommandError> {
         let proof = entry.identity.ok_or_else(|| failure(&entry.path, false))?;
-        let selected = Self::new(Path::new(&entry.path)).map_err(|_| failure(&entry.path, true))?;
+        let selected = Self::new_in(Path::new(&entry.path), folders)
+            .map_err(|_| failure(&entry.path, true))?;
         if !proof
             .matches(&selected.file)
             .map_err(|_| failure(&entry.path, false))?
@@ -42,6 +73,12 @@ impl SelectedSource {
             return Err(failure(&entry.path, true));
         }
         Ok(selected)
+    }
+    /// Whether it is an ordinary folder, or an ordinary file.
+    fn ordinary(&self) -> io::Result<(bool, bool)> {
+        let metadata = self.file.metadata()?;
+        let link = platform().file_attributes(&metadata, "").2;
+        Ok((metadata.is_dir() && !link, metadata.is_file() && !link))
     }
 }
 fn source_failure(path: &Path, changed: bool) -> CommandError {
@@ -76,8 +113,12 @@ pub(super) struct PreparedDelete {
     ordinary_file: bool,
 }
 impl PreparedDelete {
+    #[cfg(test)]
     pub(super) fn new(path: &Path) -> Result<Self, CommandError> {
-        let source = SelectedSource::new(path)?;
+        Self::new_in(path, &mut Folders::default())
+    }
+    pub(super) fn new_in(path: &Path, folders: &mut Folders) -> Result<Self, CommandError> {
+        let source = SelectedSource::new_in(path, folders)?;
         let identity = HistoryFileIdentity::from_file(&source.file)
             .map_err(|error| {
                 log::warn!(
@@ -91,9 +132,7 @@ impl PreparedDelete {
             .resolved_path(path)?
             .to_string_lossy()
             .replace('/', "\\");
-        let metadata = source.file.metadata()?;
-        let ordinary_directory = metadata.is_dir() && !platform().file_attributes(&metadata, "").2;
-        let ordinary_file = metadata.is_file() && !platform().file_attributes(&metadata, "").2;
+        let (ordinary_directory, ordinary_file) = source.ordinary()?;
         Ok(Self {
             path: path.to_path_buf(),
             source,
@@ -424,14 +463,16 @@ fn redo_reporting(
     ) -> crate::platform::ShellDeleteOutcome,
 ) -> Result<(), CommandError> {
     // Preflight the whole remaining batch and keep metadata/parents retained.
+    let mut folders = Folders::default();
     let selected = entries
         .iter()
         .filter(|entry| entry.is_restored())
-        .map(|entry| SelectedSource::expected(entry).map(|source| (entry, source)))
+        .map(|entry| SelectedSource::expected(entry, &mut folders).map(|source| (entry, source)))
         .collect::<Result<Vec<_>, _>>()?;
+    drop(folders);
     for (entry, source) in selected {
         // The path-based Shell call has a residual race after this check.
-        let current = SelectedSource::expected(entry)?;
+        let current = SelectedSource::expected(entry, &mut Folders::default())?;
         entry.discard_restored_partial();
         let outcome = delete(Path::new(&entry.path), entry.identity);
         entry.remember_partial(outcome.effects);

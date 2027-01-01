@@ -115,6 +115,7 @@ fn callback_cancellation_keeps_an_earlier_success_receipt() {
             path: files[0].0.clone(),
             proof: Some(files[0].2),
             receipt: receipt.clone(),
+            folder: Default::default(),
             control: Some(control.clone()),
         }
         .into();
