@@ -472,7 +472,7 @@ undo-copy-identity-changed = Questo elemento non corrisponde più all’oggetto 
 undo-copy-unverified = La cronologia non consente di verificare l’identità di questa copia: { $detail }. I file sono stati conservati.
 undo-copy-last = L’origine non esiste più o è cambiata, questa copia è l’ultima: { $detail }. È stata conservata.
 
-undo-overwrite-unavailable = Questa copia non può essere annullata perché ha sostituito file esistenti.
+undo-overwrite-unavailable = Questa azione non può essere annullata perché ha sostituito file esistenti.
 undo-archive-unavailable = Questa operazione su un archivio non può essere annullata.
 undo-portable-unavailable = I trasferimenti verso un telefono e le eliminazioni al suo interno non possono essere annullati.
 undo-closed-unavailable = Questo trasferimento non può essere annullato: include una cartella che ora solo un amministratore può aprire.

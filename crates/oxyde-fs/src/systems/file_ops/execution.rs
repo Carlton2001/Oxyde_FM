@@ -172,6 +172,8 @@ impl FileOperationManager {
                             || !locked.created_links.is_empty()
                             || !locked.moved_links.is_empty()
                             || !locked.renamed_dirs.is_empty()
+                            // As a copy: what replaced a file whose source stayed.
+                            || !locked.overwritten_files.is_empty()
                     }
                     // Only what reached the trash is journaled.
                     FileOpType::Trash => !locked.deleted_items.is_empty(),

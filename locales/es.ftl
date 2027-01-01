@@ -472,7 +472,7 @@ undo-copy-identity-changed = Este elemento ya no corresponde al objeto copiado o
 undo-copy-unverified = El historial no permite verificar la identidad de esta copia: { $detail }. Se han conservado sus archivos.
 undo-copy-last = El origen ya no existe o ha cambiado, esta copia es la última: { $detail }. Se ha conservado.
 
-undo-overwrite-unavailable = Esta copia no se puede deshacer porque ha reemplazado archivos existentes.
+undo-overwrite-unavailable = Esta acción no se puede deshacer porque ha reemplazado archivos existentes.
 undo-archive-unavailable = Esta operación con un archivo comprimido no se puede deshacer.
 undo-portable-unavailable = Las transferencias a un teléfono y las eliminaciones en él no se pueden deshacer.
 undo-closed-unavailable = Esta transferencia no se puede deshacer: incluye una carpeta que ahora solo un administrador puede abrir.

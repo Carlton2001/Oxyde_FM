@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn summary_preserves_operation_labels_and_copy_overwrite_blocking() {
+    fn summary_preserves_operation_labels_and_overwrite_blocking() {
         let history = HistoryManager::new();
         assert_eq!(history.summary(), HistorySummary::default());
         for kind in [
@@ -421,7 +421,8 @@ mod tests {
             assert_eq!(history.summary().undo, Some(kind));
             assert_eq!(
                 history.summary().undo_blocked,
-                (kind == TransactionType::Copy).then_some(UndoBlock::Overwrite)
+                matches!(kind, TransactionType::Copy | TransactionType::Move)
+                    .then_some(UndoBlock::Overwrite)
             );
             history.begin_undo().unwrap().unwrap().complete();
             assert_eq!(
@@ -437,6 +438,23 @@ mod tests {
             assert_eq!(history.summary().redo, None);
             assert!(history.clear());
             assert_eq!(history.summary(), HistorySummary::default());
+        }
+    }
+
+    #[test]
+    fn a_move_that_replaced_files_is_undone_as_long_as_something_goes_back() {
+        let moved = |details: &mut crate::models::TransactionDetails| {
+            details.moved_files = Some(vec![("source".into(), "existing file".into())]);
+        };
+        let left_beside = |details: &mut crate::models::TransactionDetails| {
+            details.created_files = Some(vec!["new file".into()]);
+        };
+        for change in [moved, left_beside] {
+            let mut entry = transaction();
+            entry.op_type = TransactionType::Move;
+            entry.details.overwritten_files = Some(vec!["existing file".into()]);
+            change(&mut entry.details);
+            assert_eq!(entry.undo_block(), None);
         }
     }
 

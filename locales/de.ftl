@@ -472,7 +472,7 @@ undo-copy-identity-changed = Dieses Element entspricht nicht mehr dem ursprüngl
 undo-copy-unverified = Der Verlauf kann die Identität dieser Kopie nicht überprüfen: { $detail }. Ihre Dateien bleiben erhalten.
 undo-copy-last = Die Quelle ist nicht mehr vorhanden oder wurde geändert, diese Kopie ist die letzte: { $detail }. Sie bleibt erhalten.
 
-undo-overwrite-unavailable = Diese Kopie kann nicht rückgängig gemacht werden, da vorhandene Dateien ersetzt wurden.
+undo-overwrite-unavailable = Diese Aktion kann nicht rückgängig gemacht werden, da vorhandene Dateien ersetzt wurden.
 undo-archive-unavailable = Dieser Archivvorgang kann nicht rückgängig gemacht werden.
 undo-portable-unavailable = Übertragungen auf ein Telefon und Löschvorgänge darauf können nicht rückgängig gemacht werden.
 undo-closed-unavailable = Diese Übertragung kann nicht rückgängig gemacht werden: Sie enthält einen Ordner, den nur noch ein Administrator öffnen kann.

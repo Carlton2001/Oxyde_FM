@@ -379,7 +379,7 @@ pub async fn undo_last_action_report(history: &HistoryManager) -> Result<UndoRep
         match tx.undo_block() {
             Some(crate::models::transaction::UndoBlock::Overwrite) => {
                 return Err(CommandError::Other(
-                    "This copy overwrote existing files and cannot be undone".to_string(),
+                    "This action overwrote existing files and cannot be undone".to_string(),
                 ))
             }
             Some(crate::models::transaction::UndoBlock::Archive) => {

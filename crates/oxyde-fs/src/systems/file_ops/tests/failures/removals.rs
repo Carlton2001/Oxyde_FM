@@ -289,6 +289,12 @@ mod unix {
         let history = run.history.get_state();
         let overwritten = history.undo_stack[0].details.overwritten_files.as_ref();
         assert_eq!(*overwritten.unwrap(), [replaced.to_string_lossy()]);
+        // Undo stops there instead of reaching the action before.
+        let block = history.undo_stack[0].undo_block();
+        assert_eq!(
+            block,
+            Some(crate::models::transaction::UndoBlock::Overwrite)
+        );
         assert_eq!(run.left().names, ["over", "plain"]);
         let retry = run.operation.left_out_retry().unwrap();
         assert_eq!(retry.sources, [links[1].clone()]);

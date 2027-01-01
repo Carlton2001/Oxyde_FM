@@ -164,13 +164,32 @@ impl Transaction {
             HistoryReach::ClosedBarrier => return Some(UndoBlock::Closed),
             HistoryReach::UndoAndRedo | HistoryReach::UndoOnly => {}
         }
-        (matches!(&self.op_type, TransactionType::Copy)
-            && self
-                .details
-                .overwritten_files
-                .as_ref()
-                .is_some_and(|files| !files.is_empty()))
-        .then_some(UndoBlock::Overwrite)
+        let overwrote = some(&self.details.overwritten_files);
+        let blocked = match self.op_type {
+            TransactionType::Copy => overwrote,
+            // What was moved goes back; a copy that replaced a file, its source left there,
+            // does not.
+            TransactionType::Move => overwrote && !self.details.moves_back(),
+            _ => false,
+        };
+        blocked.then_some(UndoBlock::Overwrite)
+    }
+}
+
+fn some<T>(items: &Option<Vec<T>>) -> bool {
+    items.as_ref().is_some_and(|items| !items.is_empty())
+}
+
+impl TransactionDetails {
+    /// Whether the Undo of a move has anything to take back.
+    fn moves_back(&self) -> bool {
+        some(&self.moved_files)
+            || some(&self.moved_dirs)
+            || some(&self.moved_links)
+            || some(&self.renamed_dirs)
+            || some(&self.created_files)
+            || some(&self.created_dirs)
+            || some(&self.created_links)
     }
 }
 pub use oxyde_platform_api::models::transaction::*;
