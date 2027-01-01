@@ -48,6 +48,9 @@ mod closed_tests;
 #[path = "history_delete/tests/partial_effects.rs"]
 mod partial_effect_tests;
 #[cfg(test)]
+#[path = "history_delete/tests/redo_batches.rs"]
+mod redo_batch_tests;
+#[cfg(test)]
 #[path = "history_delete/tests/shared_folders.rs"]
 mod shared_folder_tests;
 impl SelectedSource {
@@ -469,9 +472,20 @@ fn restore_entries(
     }
     Ok(())
 }
+/// Files one Shell operation recycles, as in the first deletion.
+const BATCH: usize = 256;
+
 pub(crate) fn redo(details: &TransactionDetails) -> Result<(), CommandError> {
-    redo_reporting(entries(details)?, &mut |path, proof| {
-        platform().shell_delete_tracked(path, proof)
+    redo_batches(entries(details)?, BATCH, &mut |entries| {
+        if let [(path, proof)] = entries {
+            return vec![platform().shell_delete_tracked(path, Some(*proof))];
+        }
+        let control = crate::platform::ShellDeleteControl {
+            cancel: Default::default(),
+            pause: Default::default(),
+            turbo: Default::default(),
+        };
+        platform().shell_delete_files_tracked(entries, control)
     })
 }
 #[cfg(test)]
@@ -483,6 +497,7 @@ fn redo_with(
         crate::platform::ShellDeleteOutcome::from_result(delete(path).map_err(|e| e.to_string()))
     })
 }
+#[cfg(test)]
 fn redo_reporting(
     entries: &[HistoryDeletedItem],
     delete: &mut dyn FnMut(
@@ -490,41 +505,81 @@ fn redo_reporting(
         Option<HistoryFileIdentity>,
     ) -> crate::platform::ShellDeleteOutcome,
 ) -> Result<(), CommandError> {
+    redo_batches(entries, 1, &mut |entries| {
+        let delete = entries
+            .iter()
+            .map(|(path, proof)| delete(path, Some(*proof)));
+        delete.collect()
+    })
+}
+/// `delete` takes one item of any kind, or up to `batch` ordinary files.
+fn redo_batches(
+    entries: &[HistoryDeletedItem],
+    batch: usize,
+    delete: &mut dyn FnMut(
+        &[(PathBuf, HistoryFileIdentity)],
+    ) -> Vec<crate::platform::ShellDeleteOutcome>,
+) -> Result<(), CommandError> {
     // Preflight the whole remaining batch and keep metadata/parents retained.
     let mut folders = Folders::default();
-    let selected = entries
-        .iter()
-        .filter(|entry| entry.is_restored())
-        .map(|entry| SelectedSource::expected(entry, &mut folders).map(|source| (entry, source)))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut selected = Vec::new();
+    for entry in entries.iter().filter(|entry| entry.is_restored()) {
+        let source = SelectedSource::expected(entry, &mut folders)?;
+        let (_, file) = source.ordinary()?;
+        selected.push((entry, source, file));
+    }
     drop(folders);
-    for (entry, source) in selected {
+    let mut selected = selected.into_iter().peekable();
+    while let Some(first) = selected.next() {
+        let files = first.2;
+        let mut group = vec![first];
+        while files && group.len() < batch {
+            let Some(next) = selected.next_if(|(_, _, file)| *file) else {
+                break;
+            };
+            group.push(next);
+        }
         // The path-based Shell call has a residual race after this check.
-        let current = SelectedSource::expected(entry, &mut Folders::default())?;
-        entry.discard_restored_partial();
-        let outcome = delete(Path::new(&entry.path), entry.identity);
-        entry.remember_partial(outcome.effects);
-        // Preserve the native item receipt even if the operation later failed.
-        if outcome.completed {
-            entry.set_restored(false);
+        let mut folders = Folders::default();
+        let mut current = Vec::with_capacity(group.len());
+        let mut sent = Vec::with_capacity(group.len());
+        for (entry, ..) in &group {
+            current.push(SelectedSource::expected(entry, &mut folders)?);
+            let proof = entry.identity.ok_or_else(|| failure(&entry.path, false))?;
+            sent.push((PathBuf::from(&entry.path), proof));
         }
-        if let Some(error) = outcome.error {
-            return Err(dispatch_failure(
-                Path::new(&entry.path),
-                outcome.completed,
-                error,
-            ));
+        drop(folders);
+        for (entry, ..) in &group {
+            entry.discard_restored_partial();
         }
-        if !outcome.completed {
-            return Err(dispatch_failure(
-                Path::new(&entry.path),
-                false,
-                "Missing completion receipt".into(),
-            ));
+        let mut outcomes = delete(&sent).into_iter();
+        let mut stopped = Ok(());
+        // Every receipt is recorded before the first failure stops the others.
+        for (entry, ..) in &group {
+            stopped = stopped.and(record_redone(entry, outcomes.next()));
         }
-        drop((current, source));
+        stopped?;
+        drop((current, group));
     }
     Ok(())
+}
+fn record_redone(
+    entry: &HistoryDeletedItem,
+    outcome: Option<crate::platform::ShellDeleteOutcome>,
+) -> Result<(), CommandError> {
+    let path = Path::new(&entry.path);
+    let missing = || dispatch_failure(path, false, "Missing completion receipt".into());
+    let outcome = outcome.ok_or_else(missing)?;
+    entry.remember_partial(outcome.effects);
+    // Preserve the native item receipt even if the operation later failed.
+    if outcome.completed {
+        entry.set_restored(false);
+    }
+    match outcome.error {
+        Some(error) => Err(dispatch_failure(path, outcome.completed, error)),
+        None if !outcome.completed => Err(missing()),
+        None => Ok(()),
+    }
 }
 
 #[cfg(test)]

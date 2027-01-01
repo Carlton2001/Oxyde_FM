@@ -1,6 +1,6 @@
 # Diagnosing deletion and the Trash
 
-On Windows, ordinary files with a captured identity go through Shell batches of at most 256; folders and special objects keep individual tracking. Batches are split by the volume's trash policy. Each item keeps its checks and receipt, even if the batch ends in error or cancellation.
+On Windows, ordinary files with a captured identity go through Shell batches of at most 256; folders and special objects keep individual tracking. Batches are split by the volume's trash policy. Each item keeps its checks and receipt, even if the batch ends in error or cancellation. The Redo of a deletion sends the same batches.
 
 Progress is published when a batch returns. Pause and cancel are checked before batches and in callbacks; a Windows call already blocked stays system-dependent. Priorities follow Turbo. No artificial per-item wait is added.
 
