@@ -30,6 +30,7 @@ The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.
 
 - VMware Tools needs this: a host folder arrives as a staging path filled only when the shell pastes.
 - A selection only partly missing stays Oxyde's paste, which reports it. Items copied inside an archive do too.
+- The shell does not know Oxyde's paths of a phone: pasting such files there is refused, with the advice to paste them in a folder first.
 
 - A clipboard another application keeps open is tried again for one second, to copy files as to paste files and images, then Oxyde says that it is held. It is never taken for an empty one. A paste asked before a copy or cut failed is dropped (`clipboard::Gate`): it would take what an earlier one left.
 - A name ending with a dot or a space is refused: Windows would give its twin without them. Renames, deletions and drops reach the item itself (`path_security::validate_item` and `literal`).
