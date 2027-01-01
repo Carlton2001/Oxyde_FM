@@ -38,6 +38,18 @@ fn a_partial_file_is_told_from_those_of_other_programs() {
 }
 
 #[test]
+fn a_larger_file_than_what_was_given_is_another_programs() {
+    // An Android phone asked: a photo it took meanwhile, and a size it does not tell.
+    assert!(fits(Some(0), 0, None));
+    assert!(fits(Some(300), 300, None));
+    assert!(!fits(Some(301), 300, None));
+    assert!(!fits(None, 300, None));
+    // Another device, whose driver still tells the announced size.
+    assert!(fits(Some(1_000), 300, Some(1_000)));
+    assert!(!fits(Some(999), 300, Some(1_000)));
+}
+
+#[test]
 fn a_file_is_read_part_by_part_to_its_end() {
     let file: Vec<u8> = (0..10).collect();
     let read = |size: u64, stop: usize| {

@@ -394,7 +394,12 @@ impl Session {
         }
         .map_err(failure)?;
         let stream = stream.ok_or_else(missing)?;
-        let sent = send_all(&stream, file.size, piece(suggested), send);
+        let mut given = 0;
+        let sent = send_all(&stream, file.size, piece(suggested), &mut |buffer| {
+            let length = send(buffer)?;
+            given += length as u64;
+            Ok(length)
+        });
         let created = sent.and_then(|()| {
             unsafe { stream.Commit(STGC_DEFAULT) }.map_err(failure)?;
             created_object(&stream).map_err(failure)
@@ -406,7 +411,7 @@ impl Session {
                     let _ = unsafe { data.Cancel() };
                 }
                 drop(stream);
-                self.remove_partial(folder, &parent, file.name);
+                self.remove_partial(folder, &parent, file, given);
                 return Err(error);
             }
         };
@@ -414,9 +419,16 @@ impl Session {
     }
 
     /// A stopped transfer may leave the beginning of its file in `folder`, whose identifier is
-    /// `parent`. Its name was free just before: it is the only object that came under it since.
-    /// In doubt, nothing is removed: a phone has no trash.
-    fn remove_partial(&mut self, folder: &[String], parent: &str, name: &str) {
+    /// `parent`. Its name was free just before: it is the only object that came under it since,
+    /// and holds no more than the bytes `given`. In doubt, nothing is removed: a phone has no
+    /// trash.
+    fn remove_partial(
+        &mut self,
+        folder: &[String],
+        parent: &str,
+        file: &NewPortableFile<'_>,
+        given: u64,
+    ) {
         let new = match self.list_new(folder, parent) {
             Ok(new) => new,
             Err(error) => {
@@ -424,9 +436,18 @@ impl Session {
                 return;
             }
         };
-        match partial(&new, name) {
+        match partial(&new, file.name) {
             Ok(Some(item)) => {
-                if let Err(error) = self.remove_object(item) {
+                // The driver may keep the announced size, which an Android phone tells better.
+                let (size, announced) = match self.is_android() {
+                    true => (self.size_now(&item.id), None),
+                    false => (Some(item.size), Some(file.size)),
+                };
+                if !fits(size, given, announced) {
+                    log::warn!(
+                        "File left on the device: of {size:?} bytes, it is not the one begun"
+                    );
+                } else if let Err(error) = self.remove_object(item) {
                     log::warn!("Partial file left on the device: {error}");
                 }
             }
@@ -592,6 +613,12 @@ fn partial<'a>(new: &'a [Item], name: &str) -> Result<Option<&'a Item>, usize> {
         (Some(_), others @ 1..) => Err(others + 1),
         (item, _) => Ok(item),
     }
+}
+
+/// Whether a file of this `size`, when known, may be what a transfer stopped after `given` bytes
+/// left. The driver may tell the size `announced` for it.
+fn fits(size: Option<u64>, given: u64, announced: Option<u64>) -> bool {
+    size.is_some_and(|size| size <= given || Some(size) == announced)
 }
 
 /// The strictest of what the storage says, and of the commands the device lacks.

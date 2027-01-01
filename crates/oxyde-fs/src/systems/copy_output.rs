@@ -207,12 +207,12 @@ impl Output {
 
     /// Empties the note of a verified output on the disk, not only in the system's cache: after
     /// a power cut, the next start would remove the only copy of a source gone since from a
-    /// device, which no log of the volume orders with this one.
+    /// device, which no log of the volume orders with this one. That of a replacement too: the
+    /// disk may still have the file under its temporary name.
     pub(super) fn settle_note(&self) -> io::Result<()> {
         match self.journal.borrow_mut().as_mut() {
-            // That of a replacement names a temporary file, which is no longer there.
-            Some(journal) if !self.replacing() => journal.settle(),
-            _ => Ok(()),
+            Some(journal) => journal.settle(),
+            None => Ok(()),
         }
     }
 
@@ -382,6 +382,10 @@ pub(super) fn shortened(name: &OsStr, budget: usize) -> OsString {
 #[cfg(test)]
 #[path = "copy_output/tests/naming.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "copy_output/tests/settled.rs"]
+mod settled_tests;
 
 #[cfg(all(test, target_os = "linux"))]
 #[path = "copy_output/tests/cleanup.rs"]

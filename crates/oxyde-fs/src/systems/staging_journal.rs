@@ -282,6 +282,14 @@ fn write_file(
     write(folder, &format!("file-{}", uuid::Uuid::new_v4()), &record)
 }
 
+/// The note of `file`, created at `path`, among those of a test.
+#[cfg(test)]
+pub(super) fn note_in(notes: &Path, path: &Path, file: &File) -> Entry {
+    let identity = platform().file_identity(file).unwrap();
+    let created = file.metadata().unwrap().created().ok();
+    write_file(notes, path, identity, created).unwrap()
+}
+
 /// The note of an earlier version's staging folder.
 #[cfg(test)]
 fn write_folder(folder: &Path, staging: &Path, directory: &File, pin: &File) -> io::Result<Entry> {

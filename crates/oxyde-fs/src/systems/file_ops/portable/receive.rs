@@ -588,6 +588,13 @@ fn receive(
         output.settle_note()?;
     }
     output.keep(&parents, &copied, file.replace)?;
+    if is_move && file.replace {
+        // Its new name too, before the source goes: until then only the temporary one leads to
+        // the file after a power cut. Not every volume allows it through this handle.
+        if let Err(error) = copied.sync_all() {
+            log::debug!("Name of {} not flushed: {error}", destination.display());
+        }
+    }
     record(run, file, &copied, expected.clone());
     Ok(Received {
         hash: expected,
