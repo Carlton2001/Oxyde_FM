@@ -30,6 +30,10 @@ pub(super) fn shutdown_image_session() {
 pub(super) fn warm_thumbnails() {
     image_session::warm_thumbnails();
 }
+/// Whether Oxyde closes or the computer lacks memory.
+pub(super) fn checkpoint() -> io::Result<()> {
+    image_session::checkpoint()
+}
 pub(super) fn warm_viewer_images() {
     image_session::warm_viewer();
 }

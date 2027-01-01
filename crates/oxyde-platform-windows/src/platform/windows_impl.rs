@@ -75,6 +75,9 @@ impl Platform for WindowsPlatform {
     fn warm_thumbnails(&self) {
         super::windows_preview_worker::warm_thumbnails()
     }
+    fn warm_archive_listings(&self) {
+        super::windows_archive_worker::warm()
+    }
     fn warm_viewer_images(&self) {
         super::windows_preview_worker::warm_viewer_images()
     }

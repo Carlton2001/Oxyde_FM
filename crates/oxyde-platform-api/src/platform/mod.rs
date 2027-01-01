@@ -1906,6 +1906,8 @@ pub trait Platform: Send + Sync {
 
     /// Starts a thumbnail decoder ahead of the first folder of images.
     fn warm_thumbnails(&self) {}
+    /// Prepares the reader of archive listings ahead of the first archive.
+    fn warm_archive_listings(&self) {}
     /// Starts the Viewer's image decoder ahead of its first image.
     fn warm_viewer_images(&self) {}
     /// Ends the Viewer's image decoder while it shows other content.

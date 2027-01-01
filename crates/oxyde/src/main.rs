@@ -432,6 +432,9 @@ fn main() {
                         native::platform().warm_thumbnails();
                         let now = std::time::SystemTime::now();
                         updates::remove_old_downloads(&std::env::temp_dir(), now);
+                        // Once that first one, longer to prepare, is likely ready.
+                        executor.timer(std::time::Duration::from_secs(4)).await;
+                        native::platform().warm_archive_listings();
                     })
                     .detach();
                 if let Ok(mut unopened) = UNOPENED.lock() {

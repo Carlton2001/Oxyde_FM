@@ -267,7 +267,7 @@ impl Service {
     }
 }
 
-fn checkpoint() -> io::Result<()> {
+pub(super) fn checkpoint() -> io::Result<()> {
     if STOPPING.load(Ordering::Acquire) {
         return Err(io::Error::new(
             io::ErrorKind::Interrupted,

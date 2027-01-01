@@ -15,6 +15,32 @@ fn failed() -> CommandError {
     CommandError::ArchiveError(ArchiveListingFailure::WorkerFailed.to_string())
 }
 
+/// Has the worker's executable copied and scanned by the antivirus before the first archive,
+/// which waited about half a second for it. Gives up rather than take memory in use.
+pub(super) fn warm() {
+    let started = std::thread::Builder::new()
+        .name("archive-listing-warm-up".into())
+        .spawn(|| {
+            let warmed = executable()
+                .map_err(std::io::Error::other)
+                .and_then(|path| warm_in(&path, &super::windows_preview_worker::checkpoint));
+            if let Err(error) = warmed {
+                log::debug!("Archive listing worker not prepared: {error}");
+            }
+        });
+    if let Err(error) = started {
+        log::debug!("Archive listing worker not prepared: {error}");
+    }
+}
+fn warm_in(executable: &Path, checkpoint: &dyn Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    let mut command = Command::new(executable);
+    command.arg(archive_listing_protocol::HANDLE_FLAG);
+    // The grid's pool: in the common one, waiting for room would end sessions at rest.
+    let pool = super::windows_worker_budget::Pool::Grid;
+    super::windows_worker_sandbox::Worker::start_duplex_in(command, pool, MEMORY_BYTES, checkpoint)
+        .map(drop)
+}
+
 /// Navigation stops waiting, and stops its worker, when `checkpoint` refuses:
 /// a listing the user left no longer holds the slot for the next one.
 pub(super) fn run(
@@ -253,6 +279,22 @@ pub(super) fn supervise_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_prepared_worker_then_lists_an_archive() {
+        let folder = tempfile::tempdir().unwrap();
+        let worker = folder.path().join("worker.exe");
+        let built = super::super::built_binary::path("oxyde-archive-list-worker");
+        std::fs::copy(built, &worker).unwrap();
+        let archive = folder.path().join("empty.zip");
+        // The end of central directory of a ZIP without entries.
+        std::fs::write(&archive, [b"PK\x05\x06".as_slice(), &[0; 18]].concat()).unwrap();
+        warm_in(&worker, &|| Ok(())).unwrap();
+        let listed = run_in(&worker, &archive, None, "", DEADLINE, &|| Ok(()));
+        super::super::windows_worker_sandbox::release_runtimes_from(folder.path());
+        assert!(listed.unwrap().is_empty());
+    }
+
     // Both tests check the availability of the same process-wide slots.
     static ADMISSION_TEST: Mutex<()> = Mutex::new(());
     #[test]
