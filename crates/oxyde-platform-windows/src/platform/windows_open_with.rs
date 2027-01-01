@@ -233,7 +233,9 @@ fn file_icon(location: &str, index: i32) -> Option<image::RgbaImage> {
     if large.is_invalid() {
         return None;
     }
-    super::windows_icon_bitmap::into_image(large, side).ok()
+    let mut image = super::windows_icon_bitmap::into_image(large, side).ok()?;
+    super::windows_icon_bitmap::unpremultiply(&mut image);
+    Some(image)
 }
 
 /// The handler's icon, in the BGRA order the interface draws.

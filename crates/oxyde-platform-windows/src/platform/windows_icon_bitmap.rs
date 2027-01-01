@@ -234,8 +234,22 @@ impl Drop for DibSurface {
     }
 }
 
-// Consumes an owned, non-shared HICON, returning native RGBA pixels for the
-// existing crop/resampling pipeline. The caller's display size is checked first.
+/// `DrawIconEx` blends over black: a half transparent pixel comes out half as bright. Gives
+/// it back its own color, which the interface multiplies by the alpha itself. Once resized:
+/// filters need the blended colors.
+pub(super) fn unpremultiply(image: &mut RgbaImage) {
+    for pixel in image.pixels_mut() {
+        let alpha = u32::from(pixel.0[3]);
+        if alpha != 0 && alpha != 255 {
+            for channel in &mut pixel.0[..3] {
+                *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
+// Consumes an owned, non-shared HICON, returning native RGBA pixels, multiplied by their
+// alpha, for the existing crop/resampling pipeline. The caller's display size is checked first.
 pub(super) fn into_image(icon: HICON, target: i32) -> Result<RgbaImage, String> {
     let icon = OwnedIcon(icon);
     validate_target(target)?;

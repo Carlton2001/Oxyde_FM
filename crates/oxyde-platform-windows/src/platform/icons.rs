@@ -33,7 +33,8 @@ fn shell_icon_path(path: &str) -> String {
 /// new icon instead of the remembered one, even across restarts.
 pub(super) fn cache_key(path: &str, size: &str) -> String {
     let path = shell_icon_path(path);
-    let identity = format!("{}|{}", path.to_lowercase(), own_icon_stamp(&path));
+    // v2: earlier icons have their soft edges darkened.
+    let identity = format!("v2|{}|{}", path.to_lowercase(), own_icon_stamp(&path));
     format!("{}_{}", blake3::hash(identity.as_bytes()).to_hex(), size)
 }
 
@@ -252,12 +253,14 @@ fn icon_to_bitmap(hicon: HICON, target_size: i32) -> Result<RgbaImage, String> {
 
     // Step C: Downscale to Final Target with high-precision Lanczos3
     // This is the "magic" for smooth corners.
-    Ok(image::imageops::resize(
+    let mut image = image::imageops::resize(
         &canvas_2x,
         target_size as u32,
         target_size as u32,
         image::imageops::FilterType::Lanczos3,
-    ))
+    );
+    super::windows_icon_bitmap::unpremultiply(&mut image);
+    Ok(image)
 }
 
 #[cfg(test)]
@@ -290,6 +293,10 @@ mod tests {
     use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, GetIconInfo, ICONINFO};
 
     fn color_icon(width: i32, height: i32) -> HICON {
+        filled_icon(width, height, [17, 43, 201, 255])
+    }
+
+    fn filled_icon(width: i32, height: i32, bgra: [u8; 4]) -> HICON {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
@@ -311,7 +318,7 @@ mod tests {
                 width as usize * height as usize * 4,
             );
             for pixel in pixels.as_chunks_mut::<4>().0 {
-                *pixel = [17, 43, 201, 255];
+                *pixel = bgra;
             }
             let mask_data = vec![0u8; ((width as usize).div_ceil(16) * 2) * height as usize];
             let mask = CreateBitmap(width, height, 1, 1, Some(mask_data.as_ptr().cast()));
@@ -375,6 +382,14 @@ mod tests {
                 "{pixel:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_half_transparent_icon_keeps_its_color() {
+        let image = icon_to_bitmap(filled_icon(16, 16, [0, 40, 255, 128]), 32).unwrap();
+        let [red, green, blue, alpha] = image.get_pixel(16, 16).0;
+        assert!(alpha.abs_diff(128) <= 2, "{alpha}");
+        assert!(red >= 250 && green.abs_diff(40) <= 4 && blue <= 4);
     }
 
     #[test]

@@ -238,10 +238,13 @@ fn icon_to_bitmap(hicon: HICON, target_size: i32) -> Result<RgbaImage, String> {
 
     // Step C: Downscale to Final Target with high-precision Lanczos3
     // This is the "magic" for smooth corners.
-    Ok(image::imageops::resize(
+    let mut image = image::imageops::resize(
         &canvas_2x,
         target_size as u32,
         target_size as u32,
         image::imageops::FilterType::Lanczos3,
-    ))
+    );
+    // Not in the original: a correction of the pixels, the same in both versions.
+    super::windows_icon_bitmap::unpremultiply(&mut image);
+    Ok(image)
 }
