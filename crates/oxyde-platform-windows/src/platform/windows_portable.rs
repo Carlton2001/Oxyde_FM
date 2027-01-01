@@ -25,7 +25,7 @@ use crate::platform::{
 };
 use crate::utils::change_signal::ChangeSignal;
 use crate::utils::portable_path;
-use contents::{by_parts, in_turn};
+use contents::{by_parts, in_turn, whole};
 use parts::PART;
 use session::{Access, Item, Session};
 use std::collections::HashMap;
@@ -363,11 +363,44 @@ pub(super) fn read(
 ) -> io::Result<()> {
     let (device, names) = located(path)?;
     let item = worker::ask(device.id.clone(), cancel.clone(), move |session| {
-        session.item(&names, &AtomicBool::new(false))
+        let mut item = session.item(&names, &AtomicBool::new(false))?;
+        // A video may have grown since its folder was read.
+        if matches!(content, PortableContent::Whole) && !item.is_dir && session.is_android() {
+            item.size = session.size_now(&item.id).unwrap_or(item.size);
+        }
+        Ok(item)
     })?;
     if item.is_dir {
         return Err(io::ErrorKind::IsADirectory.into());
     }
+    let mut received = 0;
+    read_item(&device.id, &item, content, limit, &cancel, &mut |piece| {
+        received += piece.len() as u64;
+        receive(piece)
+    })?;
+    // An iPhone that converts a photo gives another size.
+    if !matches!(content, PortableContent::Whole) || made_by_apple(&device.id) {
+        return Ok(());
+    }
+    whole(received, item.size, || {
+        let id = item.id.clone();
+        worker::ask(device.id.clone(), cancel, move |session| {
+            Ok(session.size_now(&id))
+        })
+        .ok()
+        .flatten()
+    })
+}
+
+/// `read`, for `item` of the device `id`.
+fn read_item(
+    id: &str,
+    item: &Item,
+    content: PortableContent,
+    limit: u64,
+    cancel: &Arc<AtomicBool>,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
     // Given nothing while the device is busy: see `in_turn`.
     let receive: &mut dyn FnMut(&[u8]) -> io::Result<()> = &mut |piece| {
         if cancel.load(Ordering::Acquire) {
@@ -389,10 +422,10 @@ pub(super) fn read(
     }
     if some || size > u64::from(PART) {
         let mut part = |offset: u64| {
-            let id = item.id.clone();
+            let file = item.id.clone();
             let length = (size - offset).min(u64::from(PART)) as u32;
-            worker::ask(device.id.clone(), cancel.clone(), move |session| {
-                session.part(&id, start + offset, length)
+            worker::ask(id.to_owned(), cancel.clone(), move |session| {
+                session.part(&file, start + offset, length)
             })
         };
         if by_parts(size, &mut part, receive)? {
@@ -402,15 +435,15 @@ pub(super) fn read(
     if some {
         return Err(io::ErrorKind::Unsupported.into());
     }
-    if size > u64::from(PART) && made_by_apple(&device.id) {
-        return stream_apart(&device.id, &item, limit, receive);
+    if size > u64::from(PART) && made_by_apple(id) {
+        return stream_apart(id, item, limit, receive);
     }
     if size > IN_ONE_TRANSFER {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
     let mut ask = || {
         let item = item.clone();
-        worker::ask(device.id.clone(), cancel.clone(), move |session| {
+        worker::ask(id.to_owned(), cancel.clone(), move |session| {
             let mut bytes = Vec::with_capacity(size as usize);
             session.stream(&item, resource, &mut |piece| {
                 bytes.extend_from_slice(piece);

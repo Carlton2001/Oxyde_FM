@@ -139,7 +139,7 @@ pub(super) fn by_parts(
 
 /// Refuses a file that ends before its size, which would pass for a whole one: a move would
 /// then remove it. `now` asks the device again, which may have shortened it since.
-fn whole(received: u64, size: u64, now: impl FnOnce() -> Option<u64>) -> io::Result<()> {
+pub(super) fn whole(received: u64, size: u64, now: impl FnOnce() -> Option<u64>) -> io::Result<()> {
     if received >= size {
         return Ok(());
     }
