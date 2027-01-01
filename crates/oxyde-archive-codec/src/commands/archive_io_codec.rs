@@ -308,6 +308,8 @@ struct ReportedReader<'a, R, T> {
     pending: u64,
     /// What was read failed, and not what was reported.
     damaged: bool,
+    /// Its end was met.
+    ended: bool,
 }
 impl<'a, R, T> ReportedReader<'a, R, T> {
     fn new(reader: R, connection: &'a Connection<T>) -> Self {
@@ -316,6 +318,7 @@ impl<'a, R, T> ReportedReader<'a, R, T> {
             connection,
             pending: 0,
             damaged: false,
+            ended: false,
         }
     }
 }
@@ -324,6 +327,7 @@ impl<R: Read, T: Exchange> Read for ReportedReader<'_, R, T> {
         let read = self.reader.read(bytes);
         self.damaged = read.is_err();
         let count = read?;
+        self.ended |= count == 0 && !bytes.is_empty();
         self.pending += count as u64;
         while self.pending >= MAX_BLOCK as u64 || (count == 0 && self.pending != 0) {
             let reported = self.pending.min(MAX_BLOCK as u64);
@@ -689,12 +693,14 @@ fn check_stream<T: Exchange>(
     archive: tar::Archive<BudgetReader<'_, ReportedReader<'_, Box<dyn Stream>, T>>>,
 ) -> io::Result<bool> {
     let mut left = archive.into_inner();
+    // Without the zeros that end a TAR, nothing tells its last member from one before a cut.
+    let endless = left.reader.ended;
     left.reader.reader.end_with_member();
     let mut padding = Padding { only: true };
     match io::copy(&mut left, &mut padding) {
         Ok(_) => Ok(true),
-        // Anything but the zeros that end a TAR may be members the damage hides.
-        Err(_) if left.reader.damaged && padding.only => Ok(false),
+        // Anything but those zeros may be members the damage hides.
+        Err(_) if left.reader.damaged && padding.only && !endless => Ok(false),
         Err(error) => Err(error),
     }
 }

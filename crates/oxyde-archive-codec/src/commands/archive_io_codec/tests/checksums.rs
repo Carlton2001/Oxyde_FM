@@ -174,6 +174,43 @@ fn a_stream_cut_before_its_last_member_or_past_other_data_is_refused() {
     }
 }
 
+/// The decoder takes an LZ4 frame cut between two blocks for a whole one. Where a member ends
+/// with a block, what is left has the look of a whole TAR without the zeros that end it.
+#[test]
+fn a_frame_cut_where_a_block_and_a_member_end_together_is_refused() {
+    const BLOCK: usize = 64 * 1024;
+    let content = noise(BLOCK - 512);
+    let tar = tar_of(&content);
+    let info = lz4_flex::frame::FrameInfo::new().block_size(lz4_flex::frame::BlockSize::Max64KB);
+    let mut encoder = lz4_flex::frame::FrameEncoder::with_frame_info(info, Vec::new());
+    encoder.write_all(&tar).unwrap();
+    let bytes = encoder.finish().unwrap();
+    extracted(Format::TarLz4, bytes.clone(), &content);
+    // Its header, then the length of the first block, whose high bit tells how it is stored.
+    let length = u32::from_le_bytes(bytes[7..11].try_into().unwrap()) & 0x7fff_ffff;
+    let cut = bytes[..7 + 4 + length as usize].to_vec();
+    let decoded = {
+        let mut decoded = Vec::new();
+        let mut decoder = lz4_flex::frame::FrameDecoder::new(&cut[..]);
+        decoder.read_to_end(&mut decoded).unwrap();
+        decoded
+    };
+    assert!(decoded == tar[..BLOCK]);
+    let (result, broker) = decoding(Format::TarLz4, cut, None, false);
+    assert!(result.is_err() && !broker.finished);
+}
+
+/// One that gives all of its members without the zeros that end a TAR is whole.
+#[test]
+fn a_tar_without_its_end_is_still_given() {
+    let content = noise(100_000);
+    let tar = tar_of(&content);
+    let endless = &tar[..tar.len() - 1024];
+    for format in FORMATS {
+        extracted(format, compressed(format, endless), &content);
+    }
+}
+
 /// A stream that never ends stops at the limits, and is no damaged end.
 #[test]
 fn a_stream_past_the_limits_after_its_members_is_refused() {
