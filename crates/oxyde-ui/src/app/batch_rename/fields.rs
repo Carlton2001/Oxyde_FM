@@ -6,7 +6,7 @@ use crate::components::input::{TextInput, TextInputOptions};
 use crate::i18n::{I18nContext, Language};
 use gpui::*;
 use oxyde_fs::commands::batch_rename::{Action, DateFormat, Missing, Part, Rule};
-use std::path::PathBuf;
+use std::collections::HashSet;
 
 /// The template a rule writes, or the one written where its conditions do not hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -573,7 +573,7 @@ impl BatchRenameWindow {
             return;
         }
         if let Some(path) = self.paths.get(row).cloned() {
-            self.forget_linked(row);
+            self.forget_linked(&[row]);
             self.manual.insert(path, name);
             self.refresh(cx);
             self.correcting = true;
@@ -582,25 +582,22 @@ impl BatchRenameWindow {
 
     /// Gives rows back to the rules.
     pub(super) fn recompute(&mut self, rows: &[usize], cx: &mut Context<Self>) {
-        for row in rows {
-            self.forget_linked(*row);
-        }
+        self.forget_linked(rows);
         self.refresh(cx);
     }
 
     /// Linked files share one correction: the last one typed.
-    fn forget_linked(&mut self, row: usize) {
+    fn forget_linked(&mut self, rows: &[usize]) {
         let states = &self.evaluation.rows;
-        let group = states.get(row).and_then(|state| state.group);
-        let linked = states.iter().zip(self.paths.iter()).enumerate();
-        let linked: Vec<PathBuf> = linked
-            .filter(|(index, (state, _))| {
-                *index == row || (group.is_some() && state.group == group)
-            })
-            .map(|(_, (_, path))| path.clone())
+        let rows: HashSet<usize> = rows.iter().copied().collect();
+        let groups: HashSet<usize> = rows
+            .iter()
+            .filter_map(|row| states.get(*row)?.group)
             .collect();
-        for path in linked {
-            self.manual.remove(&path);
+        for (index, (state, path)) in states.iter().zip(self.paths.iter()).enumerate() {
+            if rows.contains(&index) || state.group.is_some_and(|group| groups.contains(&group)) {
+                self.manual.remove(path);
+            }
         }
     }
 }
