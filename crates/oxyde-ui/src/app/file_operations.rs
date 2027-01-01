@@ -630,6 +630,7 @@ impl OxydeApp {
                                         ),
                                         retry,
                                     );
+                                    this.tell_kept_unverified(&op_id);
                                     cx.notify();
                                 })
                             });
@@ -674,6 +675,7 @@ impl OxydeApp {
                                 app.archive_folder_cancelled(&op_id);
                                 app.refresh_portable_tabs(cx);
                                 app.resume_viewers_after_deletion(&op_id, true, cx);
+                                app.reporting_from(origin, |app| app.tell_kept_unverified(&op_id));
                                 cx.notify();
                             });
                             break;
@@ -694,6 +696,14 @@ impl OxydeApp {
             }
         })
         .detach();
+    }
+
+    /// What `op_id`, stopped or failed, leaves from a damaged archive is told as a whole copy
+    /// would be.
+    fn tell_kept_unverified(&mut self, op_id: &str) {
+        if let Some(kept) = self.file_ops.kept_unverified(op_id) {
+            self.report_notice((Message::TransferFailed, kept.to_string()), None);
+        }
     }
 
     /// The tabs show what `op_id` left in them, and select what it created.

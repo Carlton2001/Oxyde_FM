@@ -123,6 +123,8 @@ impl FileOperationManager {
                 .destination
                 .as_ref()
                 .is_some_and(|p| archives.virtual_destination(p));
+            locked.kept_unverified =
+                locked.archive_unverified && !into_archive && !locked.created_files.is_empty();
             // A copy out of an archive into a folder is undone like any copy, but its
             // sources were a temporary view of the archive. History reverses no other
             // transfer touching an archive: its entry only keeps Undo from going further.

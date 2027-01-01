@@ -22,6 +22,7 @@ fn finalization_keeps_speed_samples_after_success_cancellation_and_late_error() 
             None,
         )));
         let id = operation.lock().unwrap().id.clone();
+        operation.lock().unwrap().archive_unverified = outcome != "success";
         let (arrived, wait) = mpsc::channel();
         let (resume, release) = mpsc::channel();
         PAUSES.lock().unwrap().insert(
@@ -83,6 +84,10 @@ fn finalization_keeps_speed_samples_after_success_cancellation_and_late_error() 
         resume.send(()).unwrap();
         worker.join().unwrap();
         let operation = operation.lock().unwrap();
+        // The first file stays: if its archive proves nothing, no other notice tells it.
+        let kept = operation.kept_unverified();
+        assert_eq!(kept.is_some(), outcome != "success", "{outcome}");
+        assert!(kept.is_none_or(|kept| kept.unverified && kept.failed == 0));
         match outcome {
             "success" => assert_eq!(operation.status, OpStatus::Completed),
             "cancel" => assert_eq!(operation.status, OpStatus::Cancelled),

@@ -4,7 +4,7 @@
 use super::archives::archive_operations;
 use super::{left_out, portable, FileOpType, FileOperation, FileOperationManager};
 use super::{ItemOutcome, OpStatus};
-use crate::models::error::{MemberLeft, PORTABLE_DEVICE_GONE};
+use crate::models::error::{FilesNotGiven, MemberLeft, PORTABLE_DEVICE_GONE};
 use crate::utils::device_media;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -28,6 +28,14 @@ impl FileOperationManager {
         let operations = self.operations.lock().unwrap();
         let operation = operations.get(id)?.lock().unwrap();
         operation.left_out_retry()
+    }
+
+    /// What to tell of the files that transfer `id`, stopped or failed, leaves from a damaged
+    /// archive.
+    pub fn kept_unverified(&self, id: &str) -> Option<FilesNotGiven> {
+        let operations = self.operations.lock().unwrap();
+        let operation = operations.get(id)?.lock().unwrap();
+        operation.kept_unverified()
     }
 
     /// Whether transfer `id` ended having copied all but links that its archives hold, or what

@@ -1,7 +1,7 @@
 //! What a transfer goes on without, then names. A phone or a camera may fail to give a file,
 //! such as a video an iPhone does not manage to convert. Elsewhere, the user skips an item
 //! that failed (`failures`).
-use super::{FileOpType, FileOperation};
+use super::{FileOpType, FileOperation, OpStatus};
 use crate::models::error::{
     FilesNotGiven, COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE,
 };
@@ -123,6 +123,25 @@ pub(super) fn folder_in<'a>(target: &Path, destination: &'a Path) -> &'a Path {
 }
 
 impl FileOperation {
+    /// Once stopped or failed: that the files it leaves come from a damaged archive. None when
+    /// its end tells it, or when it leaves none.
+    pub(super) fn kept_unverified(&self) -> Option<FilesNotGiven> {
+        let untold = match &self.status {
+            OpStatus::Cancelled => true,
+            OpStatus::Error(error) => !FilesNotGiven::reported_by(error),
+            _ => false,
+        };
+        (untold && self.kept_unverified).then(|| FilesNotGiven {
+            failed: 0,
+            total: self.total_files,
+            skipped: false,
+            names: Vec::new(),
+            first: String::new(),
+            archived: Vec::new(),
+            unverified: true,
+        })
+    }
+
     /// Goes on without `source`, planned for `size` bytes, that `cause` kept from being copied
     /// into `folder` of the destination.
     pub(super) fn leave_out(&mut self, source: &Path, folder: &Path, size: u64, cause: String) {
