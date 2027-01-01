@@ -28,8 +28,34 @@ pub(super) fn mount(id: &str) -> Result<String, VolumeError> {
     let blocks = udisks::blocks().map_err(volume_error)?;
     match blocks.iter().find(|block| block.object == id) {
         Some(block) if layers::is_locked(block, &blocks) => unlock_with_kept(block, &blocks),
-        _ => udisks::mount(id).map_err(mount_error),
+        Some(block) => mount_filesystem(block),
+        None => mount_block(id),
     }
+}
+
+/// Mounts a filesystem, unless it is: the desktop may have mounted it first.
+fn mount_filesystem(block: &Block) -> Result<String, VolumeError> {
+    mounted_point(block).map_or_else(|| mount_block(&block.object), Ok)
+}
+
+fn mounted_point(block: &Block) -> Option<String> {
+    block.mount_points.as_ref()?.first().cloned()
+}
+
+fn mount_block(id: &str) -> Result<String, VolumeError> {
+    let error = match udisks::mount(id) {
+        Err(error) => error,
+        Ok(point) => return Ok(point),
+    };
+    // Mounted since it was listed.
+    if matches!(&error, zbus::Error::MethodError(name, ..) if name.as_str() == ALREADY_MOUNTED) {
+        let blocks = udisks::blocks().map_err(volume_error)?;
+        let point = blocks.iter().find(|block| block.object == id);
+        if let Some(point) = point.and_then(mounted_point) {
+            return Ok(point);
+        }
+    }
+    Err(mount_error(error))
 }
 
 fn unlock_with_kept(block: &Block, blocks: &[Block]) -> Result<String, VolumeError> {
@@ -135,17 +161,7 @@ fn mount_unlocked(volume: &str, before: &[Block]) -> Result<String, VolumeError>
     loop {
         let blocks = udisks::blocks().map_err(volume_error)?;
         match content(volume, before, &blocks) {
-            Content::Filesystem(block) => {
-                // The desktop may have mounted it first.
-                return match block
-                    .mount_points
-                    .as_ref()
-                    .and_then(|points| points.first())
-                {
-                    Some(point) => Ok(point.clone()),
-                    None => udisks::mount(&block.object).map_err(mount_error),
-                };
-            }
+            Content::Filesystem(block) => return mount_filesystem(block),
             Content::Awaited if Instant::now() < deadline => std::thread::sleep(PROBE_INTERVAL),
             Content::Awaited | Content::Nothing => return Err(VolumeError::NoFileSystem),
         }
@@ -317,6 +333,7 @@ fn mounted_at<'a>(blocks: &'a [Block], path: &str) -> Result<&'a Block, VolumeEr
 }
 
 const NOT_MOUNTED: &str = "org.freedesktop.UDisks2.Error.NotMounted";
+const ALREADY_MOUNTED: &str = "org.freedesktop.UDisks2.Error.AlreadyMounted";
 
 pub(super) fn volume_error(error: zbus::Error) -> VolumeError {
     let zbus::Error::MethodError(name, detail, _) = &error else {

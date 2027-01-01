@@ -248,3 +248,28 @@ fn a_hibernated_windows_volume_is_recognised() {
         Err(VolumeError::Other(_))
     ));
 }
+
+/// As when the desktop mounts a drive before it is clicked: `sudo` with UDisks2 running,
+/// `mkfs.vfat` installed.
+#[test]
+#[ignore = "needs UDisks2, mkfs.vfat and the right to set up loop devices"]
+fn a_volume_already_mounted_opens_where_it_is() {
+    use super::super::images;
+    let root = tempfile::tempdir().unwrap();
+    let image = root.path().join("card.img");
+    let file = std::fs::File::create(&image).unwrap();
+    file.set_len(8 << 20).unwrap();
+    let made = std::process::Command::new("mkfs.vfat")
+        .arg(&image)
+        .output()
+        .unwrap();
+    assert!(made.status.success());
+    let points = images::mount(&image).unwrap();
+    let blocks = udisks::blocks().unwrap();
+    let object = mounted_at(&blocks, &points[0]).map(|block| block.object.clone());
+    let opened = object.map(|object| [mount(&object), mount_block(&object)]);
+    images::unmount(&image).unwrap();
+    for opened in opened.unwrap() {
+        assert_eq!(opened.unwrap(), points[0]);
+    }
+}
