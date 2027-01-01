@@ -41,6 +41,7 @@ impl ArchiveWorkspace {
             crate::systems::archive_io::watch_io(Some(op), ArchiveLimits::WORKSPACE.max_duration)
                 .map_err(|error| error.to_string())?;
         check_writable(&self.archive)?;
+        let original_hash = self.original_hash.ok_or(NOT_REBUILT)?;
         hook(Stage::BeforeRebuild, self.root(), &self.archive).map_err(|e| e.to_string())?;
         let archive = self
             ._parents
@@ -156,7 +157,7 @@ impl ArchiveWorkspace {
                 &ArchiveBudget::new(ArchiveLimits::WORKSPACE),
             )
             .map_err(|e| e.to_string())?
-                != self.original_hash
+                != original_hash
             || platform()
                 .read_archive_output_provenance(self._parents.directory(), &original, &archive)
                 .map_err(|e| e.to_string())?

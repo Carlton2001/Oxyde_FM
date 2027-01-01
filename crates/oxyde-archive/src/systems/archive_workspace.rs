@@ -253,7 +253,8 @@ pub(crate) struct ArchiveWorkspace {
     length: u64,
     modified: Option<std::time::SystemTime>,
     original_identity: crate::platform::FileIdentity,
-    original_hash: blake3::Hash,
+    /// None for a view that its archive is never rebuilt from.
+    original_hash: Option<blake3::Hash>,
     original_provenance: Option<Vec<u8>>,
     // Keep the original object's identity alive without blocking later edits.
     _original_file: std::fs::File,
@@ -369,7 +370,7 @@ impl ArchiveWorkspace {
         directory: WorkspaceDirectory,
         _op: Option<&Arc<Mutex<FileOperation>>>,
         _durability: Durability,
-        (_usage, held): (ViewUse, Arc<HeldLinks>),
+        (usage, held): (ViewUse, Arc<HeldLinks>),
     ) -> Result<Self, String> {
         let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
             .map_err(|e| e.to_string())?;
@@ -400,8 +401,17 @@ impl ArchiveWorkspace {
         let original_identity = crate::platform::platform()
             .file_identity(&source)
             .map_err(|e| e.to_string())?;
-        let original_hash =
-            fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())?;
+        // A rebuild replaces the archive, so its content is proved then. What is only copied out
+        // is guarded as an extraction is.
+        let rebuilt = matches!(usage, ViewUse::Moved | ViewUse::Rebuilt);
+        let original_hash = rebuilt
+            .then(|| fingerprint(&mut source, checkpoint, &budget))
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let unchanged = (!rebuilt)
+            .then(|| super::archive_unchanged::Unchanged::since_now(&archive, [&source]))
+            .transpose()
+            .map_err(|e| e.to_string())?;
         let original_provenance = crate::platform::platform()
             .read_archive_output_provenance(parents.directory(), &source, &archive)
             .map_err(|e| e.to_string())?;
@@ -417,7 +427,7 @@ impl ArchiveWorkspace {
         )
         .map_err(|e| e.to_string())?;
         #[cfg(not(test))]
-        let policy = LinkPolicy::Hold(_usage, held.clone());
+        let policy = LinkPolicy::Hold(usage, held.clone());
         #[cfg(all(target_os = "windows", not(test)))]
         let super::archive_io::Decoded { left, records, .. } = super::archive_io::decode(
             &archive,
@@ -475,9 +485,15 @@ impl ArchiveWorkspace {
         // validate it again before accepting the temporary view.
         let reread =
             !cfg!(target_os = "windows") || crate::platform::platform().is_network_path(&archive);
-        if (reread
-            && fingerprint(&mut source, checkpoint, &budget).map_err(|e| e.to_string())?
-                != original_hash)
+        let holds = match &unchanged {
+            Some(unchanged) => unchanged.holds().map_err(|e| e.to_string())?,
+            None if reread => {
+                let now = fingerprint(&mut source, checkpoint, &budget);
+                Some(now.map_err(|e| e.to_string())?) == original_hash
+            }
+            None => true,
+        };
+        if !holds
             || crate::platform::platform()
                 .read_archive_output_provenance(parents.directory(), &source, &archive)
                 .map_err(|e| e.to_string())?
@@ -662,6 +678,7 @@ impl ArchiveWorkspace {
         #[cfg(any(not(target_os = "windows"), test))]
         {
             check_writable(&self.archive)?;
+            let original_hash = self.original_hash.ok_or(NOT_REBUILT)?;
             let archive = &self.real_archive;
             let parent = archive.parent().ok_or("Invalid archive path")?;
             let output = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
@@ -730,9 +747,9 @@ impl ArchiveWorkspace {
                     &ArchiveBudget::new(ArchiveLimits::WORKSPACE),
                 )
                 .map_err(|e| e.to_string())?
-                    != self.original_hash
+                    != original_hash
                 || crate::platform::platform()
-                    .read_file_provenance(&self.archive)
+                    .read_file_provenance(archive)
                     .map_err(|e| e.to_string())?
                     != self.original_provenance
             {
@@ -818,6 +835,9 @@ impl ArchiveWorkspace {
         }
     }
 }
+
+/// A rebuild asked from a view that was opened to copy or to compare its items.
+const NOT_REBUILT: &str = "This view of an archive was not opened to rebuild it";
 
 /// Streaming, cancellable fingerprinting on the same opened file used for
 /// verification. Hashing never allocates proportionally to archive size.
@@ -1432,6 +1452,34 @@ mod tests {
             b"before"
         );
         std::fs::write(&archive, zip_bytes(b"edited")).unwrap();
+    }
+
+    #[test]
+    fn only_a_view_opened_to_rebuild_its_archive_proves_it_and_writes_it() {
+        let base = tempfile::tempdir().unwrap();
+        let archive = base.path().join("archive.zip");
+        std::fs::write(&archive, zip_bytes(b"before")).unwrap();
+        let before = std::fs::read(&archive).unwrap();
+        for usage in [ViewUse::Copied, ViewUse::Compared] {
+            let mut views = ArchiveWorkspaces::new(Durability::default(), usage);
+            let member = views.resolve(&archive.join("document.txt"), false).unwrap();
+            assert_eq!(std::fs::read(&member).unwrap(), b"before");
+            let view = views.0.values().next().unwrap();
+            assert!(view.original_hash.is_none());
+            std::fs::write(&member, b"edited").unwrap();
+            let error = view.commit(&mutation_operation("fast")).unwrap_err();
+            assert_eq!(error, NOT_REBUILT);
+            assert_eq!(std::fs::read(&archive).unwrap(), before);
+            assert_eq!(std::fs::read_dir(base.path()).unwrap().count(), 1);
+        }
+        // The archive a copy goes to, and the one a move leaves, are written.
+        let mut target = ArchiveWorkspaces::new(Durability::default(), ViewUse::Copied);
+        target.resolve(&archive, true).unwrap();
+        let mut moved = ArchiveWorkspaces::new(Durability::default(), ViewUse::Moved);
+        moved.resolve(&archive.join("document.txt"), false).unwrap();
+        for views in [target, moved] {
+            assert!(views.0.values().all(|view| view.original_hash.is_some()));
+        }
     }
 
     #[test]
