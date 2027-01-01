@@ -41,6 +41,9 @@ pub(super) const ICON_SESSION_BYTES: usize = 256 * 1024 * 1024;
 /// Video thumbnail sessions, where the grid has memory of its own.
 pub(super) const MAX_VIDEO_SESSIONS: usize = 2;
 pub(super) const VIDEO_SESSION_BYTES: usize = 512 * 1024 * 1024;
+/// PDF sessions, the second one only where the grid has memory of its own.
+pub(super) const PDF_SESSIONS: usize = 2;
+pub(super) const PDF_SESSION_BYTES: usize = 512 * 1024 * 1024;
 /// What a borrowed session leaves free: a document, a video or an archive starts at once.
 const SPARE_BYTES: usize = 1024 * 1024 * 1024;
 const SPARE_WORKERS: usize = 2;
@@ -79,6 +82,7 @@ fn grid_ceiling(total_physical: u64, thumbnail_sessions: usize) -> usize {
     } else {
         thumbnail_sessions * THUMBNAIL_SESSION_BYTES
             + (ICON_SESSIONS - 1) * ICON_SESSION_BYTES
+            + (PDF_SESSIONS - 1) * PDF_SESSION_BYTES
             + video_sessions_for(thumbnail_sessions) * VIDEO_SESSION_BYTES
     }
 }
@@ -94,7 +98,8 @@ fn installed_grid_ceiling() -> usize {
 pub(super) fn grid_has_own_memory() -> bool {
     installed_grid_ceiling() != 0
 }
-const GRID_WORKERS: usize = MAX_THUMBNAIL_SESSIONS + ICON_SESSIONS - 1 + MAX_VIDEO_SESSIONS;
+const GRID_WORKERS: usize =
+    MAX_THUMBNAIL_SESSIONS + ICON_SESSIONS - 1 + MAX_VIDEO_SESSIONS + PDF_SESSIONS - 1;
 
 /// The most the encoder pool may hold, or 0 where encoders share the common pool.
 fn encoder_ceiling(total_physical: u64) -> u64 {

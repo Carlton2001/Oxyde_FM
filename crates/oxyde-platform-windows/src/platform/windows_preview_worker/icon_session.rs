@@ -2,7 +2,8 @@
 //! thumbnails use separate processes.
 use super::{lanes::Lanes, native, Worker, DEADLINE};
 use crate::platform::windows_worker_budget::{
-    self, Pool, ICON_SESSIONS, ICON_SESSION_BYTES, MAX_VIDEO_SESSIONS, VIDEO_SESSION_BYTES,
+    self, Pool, ICON_SESSIONS, ICON_SESSION_BYTES, MAX_VIDEO_SESSIONS, PDF_SESSIONS,
+    PDF_SESSION_BYTES, VIDEO_SESSION_BYTES,
 };
 use oxyde_preview_protocol::modes::icon::{FLAG, MAX_INPUT, MAX_REPLY, MAX_REQUESTS};
 use oxyde_preview_protocol::modes::PREVIEW_FLAG;
@@ -29,7 +30,10 @@ static ICON_LANES: Lanes = Lanes::new();
 static VIDEO_SERVICES: [OnceLock<Result<Service, String>>; MAX_VIDEO_SESSIONS] =
     [const { OnceLock::new() }; MAX_VIDEO_SESSIONS];
 static VIDEO_LANES: Lanes = Lanes::new();
-static PDF_SERVICE: OnceLock<Result<Service, String>> = OnceLock::new();
+/// The first also serves hovering: the grid takes the second one first.
+static PDF_SERVICES: [OnceLock<Result<Service, String>>; PDF_SESSIONS] =
+    [const { OnceLock::new() }; PDF_SESSIONS];
+static PDF_LANES: Lanes = Lanes::new();
 const IDLE: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,7 +58,7 @@ impl Kind {
     fn memory(self) -> usize {
         match self {
             Self::Icons => ICON_SESSION_BYTES,
-            Self::Pdf => 512 * 1024 * 1024,
+            Self::Pdf => PDF_SESSION_BYTES,
             Self::Video => VIDEO_SESSION_BYTES,
         }
     }
@@ -113,7 +117,11 @@ pub(super) fn run(path: &Path, large: bool) -> io::Result<Vec<u8>> {
 pub(super) fn run_pdf(path: &Path, thumbnail: bool) -> io::Result<Vec<u8>> {
     // Retain a read-only source while the native renderer opens its path.
     let _source = crate::platform::platform().retain_archive_source(path)?;
-    run_kind(path, !thumbnail, Kind::Pdf, 0)
+    if !thumbnail || !windows_worker_budget::grid_has_own_memory() {
+        return run_kind(path, !thumbnail, Kind::Pdf, 0);
+    }
+    let lane = PDF_LANES.take(PDF_SESSIONS, &checkpoint)?;
+    run_kind(path, false, Kind::Pdf, PDF_SESSIONS - 1 - lane.index)
 }
 
 pub(super) fn run_video(path: &Path) -> io::Result<Vec<u8>> {
@@ -132,7 +140,7 @@ fn run_kind(path: &Path, large: bool, kind: Kind, lane: usize) -> io::Result<Vec
     }
     let cell = match kind {
         Kind::Icons => &ICON_SERVICES[lane],
-        Kind::Pdf => &PDF_SERVICE,
+        Kind::Pdf => &PDF_SERVICES[lane],
         Kind::Video => &VIDEO_SERVICES[lane],
     };
     let service = cell
@@ -239,7 +247,7 @@ pub(super) fn shutdown() {
     let services: Vec<_> = ICON_SERVICES
         .iter()
         .chain(&VIDEO_SERVICES)
-        .chain([&PDF_SERVICE])
+        .chain(&PDF_SERVICES)
         .filter_map(|cell| cell.get()?.as_ref().ok())
         .collect();
     for service in &services {

@@ -337,7 +337,7 @@ fn thumbnail_sessions_follow_the_computer_within_their_bounds() {
     let sixteen = 16 * GIB - GIB / 2;
     assert_eq!(thumbnail_sessions_for(sixteen, 4), 2);
     assert_eq!(thumbnail_sessions_for(sixteen, 16), 3);
-    assert_eq!(grid_ceiling(sixteen, 3), 5 * GIB as usize / 2);
+    assert_eq!(grid_ceiling(sixteen, 3), 3 * GIB as usize);
     assert_eq!(thumbnail_sessions_for(32 * GIB, 32), MAX_THUMBNAIL_SESSIONS);
     assert_eq!(
         thumbnail_sessions_for(1024 * GIB, 256),

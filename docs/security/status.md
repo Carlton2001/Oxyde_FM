@@ -68,7 +68,7 @@ In a folder the user may not write in, New folder, New file, Rename, copies, mov
 | Job | Limit |
 | --- | --- |
 | Shared workers | 2.5 GiB, 7 processes, 70 % CPU |
-| Grid thumbnails and icons, from 15 GiB of memory | Own job of 1.5 to 3.5 GiB, 8 processes ([sessions](../architecture/content/preview-sessions.md#grid-thumbnails)) |
+| Grid thumbnails and icons, from 15 GiB of memory | Own job of 2.5 to 4 GiB, 9 processes ([sessions](../architecture/content/preview-sessions.md#grid-thumbnails)) |
 | Archive encoder, from 15 GiB | Own job of 2 to 6 GiB ([limits](../architecture/content/archive-performance.md#memory)) |
 | Retained pixels | 256 MiB, 256 images |
 

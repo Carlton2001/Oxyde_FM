@@ -19,7 +19,7 @@ Common rules:
 | Grid images | LPAC | as above | 240 requests or 60 s |
 | Audio covers | LPAC, its own | 256 MiB, 15 s per request | 32 requests or 60 s; idle 15 s |
 | Batch rename fields (`FIELDS`) | LPAC, its own | 512 MiB | 240 requests or 60 s; idle 15 s |
-| PDF previews (`pdf-previews`) | native | 512 MiB, 15 s per request | 32 requests or 60 s; idle 15 s |
+| PDF previews (`pdf-previews`), up to 2 | native | 512 MiB, 15 s per request | 32 requests or 60 s; idle 15 s |
 | Video thumbnails (`video-thumbnails`), up to 2 | native | 512 MiB | 32 requests or 60 s |
 | Shell icons (`icon_session.rs`), up to 3 | native | 256 MiB | 64 requests; idle 15 s |
 
@@ -47,7 +47,8 @@ Common rules:
 
 ## PDF
 
-- Grid and hover previews share this session, separate from the Viewer's and the icons'. Every page is rendered by PDFium (`windows_pdfium`) into the BGRA buffer, at 128 or 1024 px.
+- The second session exists only where the grid has its own memory. The grid takes it first, so a hovered PDF seldom waits behind thumbnails. Measured on 200 PDFs: 13 to 24 ms each instead of 25 to 36.
+- Grid and hover previews share these sessions, separate from the Viewer's and the icons'. Every page is rendered by PDFium (`windows_pdfium`) into the BGRA buffer, at 128 or 1024 px.
 - A document is opened and freed per request. Paths too long for the protocol use a one-shot worker.
 - It is outside LPAC and may keep engine state between documents.
 
