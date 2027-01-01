@@ -3,11 +3,13 @@ use super::super::failures::{Failure, Failures, Next, Refusal};
 use super::super::questions::FailedStep;
 use super::super::{FileOperation, FileOperationManager};
 use super::out_of_trash::OutOfTrash;
-use crate::platform::ProtectedChange;
+use crate::platform::{platform, ProtectedChange};
 use crate::systems::copy_stages::CopyStages;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::given_names::GivenNames;
 use crate::systems::source_selection::SelectedFile;
+use std::collections::HashSet;
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -22,6 +24,41 @@ fn closed(error: &io::Error, source: &Path, destination: &Path, failures: &Failu
             .parent()
             .is_some_and(|folder| failures.closed(ProtectedChange::AddFile { folder }))
             || failures.closed(ProtectedChange::Remove { item: source }))
+}
+
+/// The volumes between which the system refused a rename: the other files of the same move that
+/// go from one to the other are not tried. Nothing is concluded from one volume that refuses
+/// within itself, as two mounts of it do: each file is tried there.
+#[derive(Default)]
+struct Boundaries {
+    refused: HashSet<(u64, u64)>,
+    /// The last destination folder, with its volume if known.
+    last: Option<(PathBuf, Option<u64>)>,
+}
+
+impl Boundaries {
+    /// The volume of the held `folder` that `destination` goes into.
+    fn volume_of(&mut self, destination: &Path, folder: &File) -> Option<u64> {
+        let parent = destination.parent()?;
+        match &self.last {
+            Some((known, volume)) if known == parent => *volume,
+            _ => {
+                let volume = platform().file_identity(folder).ok().map(|it| it.volume());
+                self.last = Some((parent.to_path_buf(), volume));
+                volume
+            }
+        }
+    }
+
+    fn refused(&mut self, from: u64, into: Option<u64>) {
+        if let Some(into) = into.filter(|into| *into != from) {
+            self.refused.insert((from, into));
+        }
+    }
+
+    fn separate(&self, from: u64, into: Option<u64>) -> bool {
+        into.is_some_and(|into| self.refused.contains(&(from, into)))
+    }
 }
 
 impl FileOperationManager {
@@ -41,6 +78,7 @@ impl FileOperationManager {
         (stages, bin): (&CopyStages, &OutOfTrash),
     ) -> Result<Vec<PlannedFile>, String> {
         let mut remaining = Vec::new();
+        let mut boundaries = Boundaries::default();
         for (mut source, mut destination, replace) in files {
             Self::archive_checkpoint(op)?;
             op.lock().unwrap().item_started(source.path());
@@ -52,6 +90,11 @@ impl FileOperationManager {
                         &mut |created| Self::record_created_copy_directory(op, tree, created, true),
                     )
                     .map_err(|e| format!("Cannot hold destination {:?}: {e}", destination))?;
+                let into = boundaries.volume_of(&destination, parents.directory());
+                if boundaries.separate(source.volume(), into) {
+                    remaining.push((source, destination, replace));
+                    break;
+                }
                 match crate::systems::path_parents::move_selected_file_with_parents(
                     &source,
                     &destination,
@@ -89,6 +132,9 @@ impl FileOperationManager {
                         if error.kind() == std::io::ErrorKind::CrossesDevices
                             || closed(&error, source.path(), &destination, failures) =>
                     {
+                        if error.kind() == std::io::ErrorKind::CrossesDevices {
+                            boundaries.refused(source.volume(), into);
+                        }
                         remaining.push((source, destination, replace));
                     }
                     Err(error) => {
@@ -126,3 +172,7 @@ impl FileOperationManager {
         Ok(remaining)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/boundaries.rs"]
+mod tests;
