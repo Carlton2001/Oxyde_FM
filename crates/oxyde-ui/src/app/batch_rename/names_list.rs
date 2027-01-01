@@ -4,7 +4,7 @@
 use super::banner::Banner;
 use super::BatchRenameWindow;
 use gpui::*;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 
 /// What a list of names says.
@@ -71,15 +71,18 @@ pub(super) fn assign(
             (pairs.collect(), names.len() - given, rows.len() - given)
         }
         Names::Matched(pairs) => {
-            let by_name: HashMap<&str, usize> = rows
-                .iter()
-                .map(|(row, name)| (name.as_str(), *row))
-                .collect();
+            // Entries of several folders may share a name: each takes the next line
+            // giving it, in the order shown, as the names were copied.
+            let mut by_name: HashMap<&str, VecDeque<usize>> = HashMap::new();
+            for (row, name) in rows {
+                by_name.entry(name).or_default().push_back(*row);
+            }
             let mut given = Vec::new();
             let mut ignored = 0;
             for (current, new) in pairs {
-                match by_name.get(current.as_str()) {
-                    Some(row) => given.push((*row, new)),
+                let rows = by_name.get_mut(current.as_str());
+                match rows.and_then(VecDeque::pop_front) {
+                    Some(row) => given.push((row, new)),
                     None => ignored += 1,
                 }
             }

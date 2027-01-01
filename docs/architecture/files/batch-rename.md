@@ -82,7 +82,7 @@ Both are explained in a tooltip.
 - A field opened but not typed in follows the name its row gets meanwhile.
 - Ctrl+Enter or the Rename button also takes a name still being typed: it is checked first (`keep_name`), then the rename starts only if nothing is wrong (`rename_next`).
 - A list of names corrects many rows (`names_list.rs`): pasted (Ctrl+V, row menu) or imported from a text or CSV file, on the selected rows when several are, else on those shown and checked.
-- Lines all holding a tab, or else a semicolon outside quotes, pair current and new names, matched by name. Otherwise one name per row, in the order shown. Unmatched lines and rows are told.
+- Lines all holding a tab, or else a semicolon outside quotes, pair current and new names, matched by name; lines repeating a name go to its rows in the order shown. Otherwise one name per row, in the order shown. Unmatched lines and rows are told.
 - Ctrl+C or the row menu copies current and new names, tab-separated, readable by the import.
 
 ## Publication and undo

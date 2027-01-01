@@ -46,3 +46,11 @@ fn a_spreadsheet_export_is_read_without_its_quotes() {
         Names::Ordered(vec!["a;b.txt".into(), "c.txt".into()])
     );
 }
+
+#[test]
+fn pairs_repeating_a_name_go_to_its_rows_in_the_order_shown() {
+    let text = "cover.jpg\ta.jpg\ncover.jpg\tb.jpg\ncover.jpg\tc.jpg";
+    let (given, ignored, short) = assign(parse(text), &rows(&["cover.jpg", "cover.jpg"]));
+    assert_eq!(given, [(0, "a.jpg".into()), (2, "b.jpg".into())]);
+    assert_eq!((ignored, short), (1, 0));
+}
