@@ -202,10 +202,7 @@ impl DeleteSink_Impl {
     /// mapped drive, path through a junction): the same opened object.
     fn root_alias(&self, item: &Ref<IShellItem>) -> windows::core::Result<bool> {
         let shell_item = item.ok()?;
-        let reported = unsafe { shell_item.GetDisplayName(SIGDN_FILESYSPATH) }?;
-        let path = unsafe { reported.to_string() }.map(PathBuf::from);
-        unsafe { windows::Win32::System::Com::CoTaskMemFree(Some(reported.0.cast())) };
-        let Ok(path) = path else { return Ok(false) };
+        let path = effects::system_path(shell_item)?;
         if !same_object(&path, &self.path) {
             return Ok(false);
         }

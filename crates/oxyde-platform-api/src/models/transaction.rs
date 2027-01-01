@@ -109,6 +109,7 @@ impl From<HistoryFileIdentity> for HistoryDirectoryIdentity {
 /// preserves completed effects when a batch fails and history remains reserved.
 #[derive(Debug, Clone)]
 pub struct HistoryDeletedItem {
+    /// As `path_text::encode` writes it: decoded to reach the item.
     pub path: String,
     pub identity: Option<HistoryFileIdentity>,
     #[cfg(target_os = "windows")]

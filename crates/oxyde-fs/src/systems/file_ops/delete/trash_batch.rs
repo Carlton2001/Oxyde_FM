@@ -105,11 +105,11 @@ impl FileOperationManager {
             let mut done = std::collections::HashSet::new();
             let mut completed = |deleted: crate::models::transaction::HistoryDeletedItem| {
                 let mut locked = op.lock().unwrap();
-                let path = std::path::Path::new(&deleted.path);
-                if roots.contains(path) {
+                let path = crate::utils::path_text::decode(&deleted.path);
+                if roots.contains(&path) {
                     locked.processed_files += 1;
-                    locked.item_complete(path);
-                    done.insert(path.to_path_buf());
+                    locked.item_complete(&path);
+                    done.insert(path);
                 }
                 locked.deleted_items.push(deleted);
             };

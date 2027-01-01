@@ -255,10 +255,29 @@ pub(super) fn parse_original_path(bytes: &[u8]) -> Option<PathBuf> {
 pub(super) fn list_items() -> Result<Vec<trash::TrashItem>, String> {
     std::thread::Builder::new()
         .name("oxyde-trash-list".into())
-        .spawn(|| trash::os_limited::list().map_err(|error| error.to_string()))
+        .spawn(|| match trash::os_limited::list() {
+            // The crate refuses them all for one name that is not valid Unicode.
+            Err(trash::Error::ConvertOsString { .. }) => items_by_record(),
+            listed => listed.map_err(|error| error.to_string()),
+        })
         .map_err(|error| error.to_string())?
         .join()
         .map_err(|_| "Recycle Bin listing panicked".to_string())?
+}
+
+/// Their names come from their records, which `list_items` does not read.
+fn items_by_record() -> Result<Vec<trash::TrashItem>, String> {
+    let entries = listing::list()?.into_iter();
+    let item = |entry: crate::models::TrashEntry| {
+        let original = original_path(Path::new(&entry.path))?;
+        Some(trash::TrashItem {
+            id: entry.path.into(),
+            name: original.file_name()?.to_os_string(),
+            original_parent: original.parent()?.to_path_buf(),
+            time_deleted: i64::try_from(entry.deleted_time / 1000).ok()?,
+        })
+    };
+    Ok(entries.filter_map(item).collect())
 }
 
 #[cfg(test)]

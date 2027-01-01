@@ -1080,7 +1080,7 @@ impl Platform for LinuxPlatform {
                 completed: true,
                 error: None,
                 effects: vec![crate::models::transaction::HistoryDeletedItem::trashed(
-                    path.to_string_lossy().into_owned(),
+                    crate::utils::path_text::encode(path),
                     sent.identity,
                     sent.content,
                 )],

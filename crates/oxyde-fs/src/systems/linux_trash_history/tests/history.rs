@@ -53,6 +53,32 @@ fn undo_and_redo_follow_the_entry_of_each_round() {
 }
 
 #[test]
+fn a_name_that_is_not_unicode_goes_through_every_round() {
+    use std::os::unix::ffi::OsStrExt;
+    let root = folder();
+    let name = |bytes| root.path().join(std::ffi::OsStr::from_bytes(bytes));
+    // The name the first one is shown with is that of another file.
+    let (path, shown) = (name(b"caf\xE9.txt"), name("caf\u{FFFD}.txt".as_bytes()));
+    std::fs::write(&path, b"mine").unwrap();
+    std::fs::write(&shown, b"another").unwrap();
+    let other = root.path().join("other.txt");
+    std::fs::write(&other, b"other").unwrap();
+    let entries = vec![trashed(&path), trashed(&other)];
+    run(undo(&entries)).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+    redo(&entries).unwrap();
+    assert!(!path.exists() && !other.exists());
+    assert_eq!(std::fs::read(&shown).unwrap(), b"another");
+    run(undo(&entries)).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+    std::fs::rename(&path, root.path().join("moved")).unwrap();
+    std::fs::write(&path, b"replacement").unwrap();
+    let error = redo(&entries).unwrap_err().to_string();
+    assert!(error.ends_with("caf\u{FFFD}.txt"), "{error:?}");
+    assert!(other.exists());
+}
+
+#[test]
 fn undo_leaves_another_item_trashed_from_the_same_place() {
     let root = folder();
     let path = root.path().join("emptied.txt");

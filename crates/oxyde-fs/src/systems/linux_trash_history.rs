@@ -3,22 +3,13 @@
 //! the same place is never taken for it. Redo trashes each restored object again, checked,
 //! and keeps its new entry for the next Undo.
 use crate::models::{
-    error::HistoryDeleteFailure,
+    error::history_delete_failure as failure,
     transaction::{HistoryDeletedItem, HistoryFileIdentity},
     CommandError, TransactionDetails,
 };
 use crate::platform::platform;
+use crate::utils::path_text::{decode, encode};
 use std::path::Path;
-
-fn failure(path: &str, changed: bool) -> CommandError {
-    CommandError::TrashError(
-        HistoryDeleteFailure {
-            changed,
-            path: path.into(),
-        }
-        .to_string(),
-    )
-}
 
 /// The object at `path`, never followed if it is a link.
 fn identity_at(path: &Path) -> Option<HistoryFileIdentity> {
@@ -55,7 +46,7 @@ pub(crate) async fn undo(entries: &[HistoryDeletedItem]) -> Result<(), CommandEr
         if identity_at(&content) != entry.identity {
             return Err(failure(&entry.path, true));
         }
-        contents.push(crate::utils::path_text::encode(&content));
+        contents.push(encode(&content));
     }
     let result = crate::commands::ops::restore_items(contents).await;
     for entry in entries {
@@ -73,14 +64,15 @@ pub(crate) fn redo(entries: &[HistoryDeletedItem]) -> Result<(), CommandError> {
     let restored: Vec<_> = entries
         .iter()
         .filter(|entry| entry.content().is_none())
+        .map(|entry| (entry, decode(&entry.path)))
         .collect();
-    for entry in &restored {
-        if identity_at(Path::new(&entry.path)) != entry.identity {
+    for (entry, path) in &restored {
+        if identity_at(path) != entry.identity {
             return Err(failure(&entry.path, true));
         }
     }
-    for entry in restored {
-        let outcome = platform().shell_delete_tracked(Path::new(&entry.path), entry.identity);
+    for (entry, path) in restored {
+        let outcome = platform().shell_delete_tracked(&path, entry.identity);
         match (
             outcome.error,
             outcome

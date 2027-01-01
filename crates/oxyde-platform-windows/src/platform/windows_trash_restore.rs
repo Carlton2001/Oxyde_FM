@@ -313,6 +313,7 @@ pub(super) fn restore_history(
 ) -> Result<(), String> {
     use crate::models::error::history_delete_failure as history_failure;
     use crate::models::transaction::HistoryDeletedItem;
+    use crate::utils::path_text::decode;
     // The recorded object among the items, still the one the journal names.
     let recorded = |entry: &HistoryDeletedItem,
                     item: &trash::TrashItem,
@@ -338,14 +339,15 @@ pub(super) fn restore_history(
         let identity = entry
             .identity
             .ok_or_else(|| history_failure(&entry.path, false).to_string())?;
+        let path = decode(&entry.path);
         // Put back by an administrator whose answer never came.
-        if at_home(Path::new(&entry.path), identity, &mut folders.original) {
+        if at_home(&path, identity, &mut folders.original) {
             entry.set_restored(true);
             continue;
         }
         let mut matching = Vec::new();
         let mut unreadable = None;
-        let candidates = by_path.get(&normalized(Path::new(&entry.path)));
+        let candidates = by_path.get(&normalized(&path));
         for &item in candidates.into_iter().flatten() {
             match recorded(entry, item, &mut folders) {
                 Ok(Some(_)) => matching.push(item),
@@ -522,6 +524,25 @@ mod tests {
         assert!(!first.sidecar.exists());
         second.preserved();
         assert_eq!(fs::read(&first.original).unwrap(), b"selected contents");
+    }
+    #[test]
+    fn delete_history_restore_finds_a_name_that_is_not_unicode() {
+        use std::os::windows::ffi::OsStringExt;
+        let mut fixture = Fixture::new("selected.txt", 2);
+        let units: Vec<_> = "caf".encode_utf16().chain([0xD800]).collect();
+        fixture.item.name = std::ffi::OsString::from_wide(&units);
+        fixture.original = fixture.item.original_path();
+        fs::write(&fixture.sidecar, metadata(&fixture.original, 2)).unwrap();
+        let mut entry = journal(&fixture);
+        entry.path = crate::utils::path_text::encode(&fixture.original);
+        let entries = std::slice::from_ref(&entry);
+        restore_history(vec![fixture.item.clone()], entries, None).unwrap();
+        assert!(entry.is_restored());
+        assert_eq!(fs::read(&fixture.original).unwrap(), b"selected contents");
+        // Already at its place, as an administrator who did not answer left it.
+        entry.set_restored(false);
+        restore_history(Vec::new(), entries, None).unwrap();
+        assert!(entry.is_restored());
     }
     #[test]
     fn delete_history_restore_goes_on_past_an_unreadable_item_of_the_same_original_path() {

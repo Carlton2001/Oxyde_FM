@@ -1214,7 +1214,7 @@ pub fn history_delete_failure(path: &str, changed: bool) -> CommandError {
     CommandError::TrashError(
         HistoryDeleteFailure {
             changed,
-            path: path.into(),
+            path: crate::utils::path_text::display(path),
         }
         .to_string(),
     )

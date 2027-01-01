@@ -65,6 +65,44 @@ fn failed_root_keeps_confirmed_descendant_and_excludes_skipped_and_foreign_items
     .unwrap();
 }
 
+/// Two names shown alike: only the one Windows confirmed is recorded, under its own name.
+#[test]
+fn names_that_are_not_unicode_each_have_their_receipt() {
+    use crate::utils::path_text::encode;
+    use std::os::windows::ffi::OsStringExt;
+    std::thread::spawn(|| {
+        let _apartment = Apartment::new().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("selected");
+        fs::create_dir(&path).unwrap();
+        let [skipped, deleted] = [0xD800, 0xD801].map(|unit| {
+            let units: Vec<_> = "caf".encode_utf16().chain([unit]).collect();
+            let child = path.join(std::ffi::OsString::from_wide(&units));
+            fs::write(&child, b"witness").unwrap();
+            child
+        });
+        let items = [item(&skipped), item(&deleted)];
+        let mut effects = effects::Effects::default();
+        for item in &items {
+            effects.pre(&path, Ref::from(item)).unwrap();
+        }
+        fs::rename(&deleted, temp.path().join("saved")).unwrap();
+        let results = [COPYENGINE_S_USER_IGNORED, S_OK];
+        for (item, result) in items.iter().zip(results) {
+            effects
+                .post(Ref::from(item), result, Ref::from(&None))
+                .unwrap();
+        }
+        let recorded = effects.take(false, None);
+        assert_eq!(recorded.len(), 1);
+        assert_eq!(recorded[0].path, encode(&deleted));
+        let saved = fs::File::open(temp.path().join("saved")).unwrap();
+        assert!(recorded[0].identity.unwrap().matches(&saved).unwrap());
+    })
+    .join()
+    .unwrap();
+}
+
 #[test]
 fn native_partial_permanent_delete_reports_every_observed_missing_child_on_private_fixture() {
     use std::os::windows::fs::OpenOptionsExt;

@@ -1,6 +1,7 @@
 //! Bounded descendant receipts. An absent path alone is never a delete receipt.
 use crate::models::transaction::{HistoryDeletedItem, HistoryFileIdentity};
 use crate::systems::path_parents::HeldParents;
+use crate::utils::path_text::encode;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -16,22 +17,20 @@ const MAX_ITEMS: usize = 65_536;
 const MAX_NAMES: usize = 8 * 1024 * 1024;
 
 fn key(path: &Path) -> String {
-    crate::utils::path_text::without_verbatim_prefix(&path.to_string_lossy().replace('/', "\\"))
+    crate::utils::path_text::without_verbatim_prefix(&encode(path).replace('/', "\\"))
 }
 pub(super) fn path(item: Ref<IShellItem>) -> Result<PathBuf, String> {
-    let raw = unsafe {
-        item.ok()
-            .map_err(|e| e.to_string())?
-            .GetDisplayName(SIGDN_FILESYSPATH)
-    }
-    .map_err(|e| e.to_string())?;
-    let value = unsafe { raw.to_string() }
-        .map(PathBuf::from)
-        .map_err(|e| e.to_string());
+    (item.ok().and_then(system_path)).map_err(|error| error.to_string())
+}
+/// A name that is not valid Unicode included.
+pub(super) fn system_path(item: &IShellItem) -> windows::core::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
     unsafe {
+        let raw = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let path = std::ffi::OsString::from_wide(raw.as_wide());
         CoTaskMemFree(Some(raw.0.cast()));
+        Ok(path.into())
     }
-    value
 }
 #[derive(Default)]
 pub(super) struct Effects {
@@ -102,7 +101,7 @@ impl Effects {
             self.completed.insert(
                 name,
                 (
-                    HistoryDeletedItem::new(path.to_string_lossy().into_owned(), proof),
+                    HistoryDeletedItem::new(encode(&path), proof),
                     payload.as_ref().ok().cloned().flatten(),
                     recycled,
                 ),

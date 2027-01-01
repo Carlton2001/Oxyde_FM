@@ -11,6 +11,7 @@ use crate::{
         CommandError, TransactionDetails,
     },
     platform::{platform, Administrator, AdministratorError, ProtectedChange},
+    utils::path_text::{decode, display, encode},
 };
 #[cfg(test)]
 use std::fs::File;
@@ -70,8 +71,8 @@ impl SelectedSource {
     }
     fn expected(entry: &HistoryDeletedItem, folders: &mut Folders) -> Result<Self, CommandError> {
         let proof = entry.identity.ok_or_else(|| failure(&entry.path, false))?;
-        let selected = Self::new_in(Path::new(&entry.path), folders)
-            .map_err(|_| failure(&entry.path, true))?;
+        let selected =
+            Self::new_in(&decode(&entry.path), folders).map_err(|_| failure(&entry.path, true))?;
         if !proof
             .matches(&selected.file)
             .map_err(|_| failure(&entry.path, false))?
@@ -194,10 +195,7 @@ impl PreparedDelete {
         // A destroyed item has nothing to restore: Undo must not promise it back.
         if outcome.completed {
             if !outcome.destroyed {
-                let entry = HistoryDeletedItem::new(
-                    self.path.to_string_lossy().into_owned(),
-                    self.identity,
-                );
+                let entry = HistoryDeletedItem::new(encode(&self.path), self.identity);
                 entry.remember_partial(outcome.effects);
                 completed(entry);
             }
@@ -334,7 +332,7 @@ impl Undone {
         let rights = entries.iter().flat_map(HistoryDeletedItem::rights_left);
         Self {
             left,
-            rights: rights.map(Into::into).collect(),
+            rights: rights.map(|path| decode(&path)).collect(),
         }
     }
 }
@@ -348,8 +346,7 @@ fn candidates(
     use crate::commands::ops::normalize_restore_path;
     let folders: HashSet<_> = journal
         .iter()
-        .filter_map(|entry| Path::new(&entry.path).parent())
-        .map(normalize_restore_path)
+        .filter_map(|entry| Some(normalize_restore_path(decode(&entry.path).parent()?)))
         .collect();
     let (near, others): (Vec<_>, Vec<_>) = items
         .iter()
@@ -360,7 +357,7 @@ fn candidates(
         .map(|item| normalize_restore_path(&item.original_path()))
         .collect();
     let missing = |entry: &HistoryDeletedItem| {
-        !entry.is_restored() && !found.contains(&normalize_restore_path(Path::new(&entry.path)))
+        !entry.is_restored() && !found.contains(&normalize_restore_path(&decode(&entry.path)))
     };
     if journal.iter().any(missing) {
         named.extend(others.into_iter().map(restore_name));
@@ -389,7 +386,7 @@ pub(crate) fn closed(
     let mut first = None;
     let mut folders = Folders::default();
     for entry in entries(details)?.iter().filter(waits) {
-        let path = std::path::PathBuf::from(&entry.path);
+        let path = decode(&entry.path);
         // Put back by an administrator whose answer never came.
         let home = SelectedSource::new_in(&path, &mut folders).is_ok_and(|found| {
             let known = |identity: HistoryFileIdentity| identity.matches(&found.file);
@@ -402,7 +399,7 @@ pub(crate) fn closed(
             return Err(CommandError::TrashError(
                 TrashRestoreFailure {
                     issue: TrashRestoreIssue::Conflict,
-                    path: entry.path.clone(),
+                    path: display(&entry.path),
                     detail: "the name is taken".into(),
                 }
                 .to_string(),
@@ -453,7 +450,7 @@ fn undo_with(
     restore_entries(&proven, restore)?;
     Ok(unproven
         .into_iter()
-        .map(|entry| entry.path.into())
+        .map(|entry| decode(&entry.path))
         .collect())
 }
 fn restore_entries(
@@ -546,7 +543,7 @@ fn redo_batches(
         for (entry, ..) in &group {
             current.push(SelectedSource::expected(entry, &mut folders)?);
             let proof = entry.identity.ok_or_else(|| failure(&entry.path, false))?;
-            sent.push((PathBuf::from(&entry.path), proof));
+            sent.push((decode(&entry.path), proof));
         }
         drop(folders);
         for (entry, ..) in &group {
@@ -567,7 +564,7 @@ fn record_redone(
     entry: &HistoryDeletedItem,
     outcome: Option<crate::platform::ShellDeleteOutcome>,
 ) -> Result<(), CommandError> {
-    let path = Path::new(&entry.path);
+    let path = &decode(&entry.path);
     let missing = || dispatch_failure(path, false, "Missing completion receipt".into());
     let outcome = outcome.ok_or_else(missing)?;
     entry.remember_partial(outcome.effects);

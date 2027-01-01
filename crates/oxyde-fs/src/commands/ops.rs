@@ -522,7 +522,12 @@ async fn redo(
                 match crate::systems::linux_trash_history::journal(&tx.details) {
                     Some(entries) => crate::systems::linux_trash_history::redo(entries)?,
                     None => {
-                        recycle_history_paths(tx.details.paths.iter().map(PathBuf::from).collect())?
+                        let paths = tx.details.paths.iter();
+                        recycle_history_paths(
+                            paths
+                                .map(|path| crate::utils::path_text::decode(path))
+                                .collect(),
+                        )?
                     }
                 }
             }
