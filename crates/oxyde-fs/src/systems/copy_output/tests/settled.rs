@@ -24,13 +24,15 @@ fn the_note_of_a_moved_file_is_emptied_before_its_source_goes() {
         file.write_all(b"moved").unwrap();
         output.capture(&file).unwrap();
         *output.journal.borrow_mut() = Some(note_in(&notes, output.path(), &file));
-        let noted = || {
-            let notes = std::fs::read_dir(&notes).unwrap();
-            notes.map(|note| note.unwrap().metadata().unwrap().len())
-        };
-        assert!(noted().all(|length| length > 0));
+        let mut noted = std::fs::read_dir(&notes).unwrap();
+        let note = noted.next().unwrap().unwrap().path();
+        assert!(noted.next().is_none());
+        drop(noted);
+        // Asked of the file: Windows lists an open one with an outdated length.
+        let length = || std::fs::metadata(&note).unwrap().len();
+        assert!(length() > 0);
         output.settle_note().unwrap();
-        assert!(noted().all(|length| length == 0));
+        assert_eq!(length(), 0);
         // Left with an open handle on the note, its folder could not go.
         *output.journal.borrow_mut() = None;
     }
