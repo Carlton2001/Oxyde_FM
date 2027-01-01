@@ -295,6 +295,7 @@ impl FileOperationManager {
         known: &dyn Fn(usize) -> bool,
     ) -> Option<Vec<Left>> {
         let concerned = protected.selected();
+        let counted = op.lock().unwrap().processed_files;
         let settled = protected.remove();
         let ends = match &settled {
             Settled::Stopped => true,
@@ -305,6 +306,7 @@ impl FileOperationManager {
             Settled::Stopped => Vec::new(),
             Settled::Declined(left) | Settled::Done(left) => left,
         };
+        let mut settled = 0;
         for index in concerned {
             let source = &sources[index];
             let gone = administered::gone(source);
@@ -315,7 +317,7 @@ impl FileOperationManager {
                 } else {
                     operation.item_failed(source);
                 }
-                operation.processed_files += 1;
+                settled += 1;
             }
             if !gone && !known(index) && !left.iter().any(|left| left.selected == index) {
                 left.push(Left {
@@ -326,6 +328,7 @@ impl FileOperationManager {
                 });
             }
         }
+        op.lock().unwrap().processed_files = counted + settled;
         if ends {
             op.lock()
                 .unwrap()

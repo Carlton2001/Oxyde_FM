@@ -69,6 +69,33 @@ fn the_rest_goes_first_then_one_question_for_all_that_was_refused() {
 }
 
 #[test]
+fn what_an_administrator_deleted_is_counted_when_the_user_is_asked_again() {
+    let files = Files::inside(&["a", "b", "c"]);
+    let first = Side::new(&files.closed).with(|path| path.ends_with("c").then(lost));
+    let second = Side::new(&files.closed);
+    let system = System::new(&files.closed, [Ok(Arc::new(first)), Ok(Arc::new(second))]);
+    let sources = ["a", "b", "c"].map(|name| files.there(name)).into();
+    let operation = deletes(FileOpType::Delete, sources, &system).asking_about_failures();
+    let operation = Arc::new(Mutex::new(operation));
+    let work =
+        || {
+            let history = Arc::new(HistoryManager::new());
+            tokio::runtime::Runtime::new().unwrap().block_on(
+                FileOperationManager::execute_operation(history, operation.clone()),
+            );
+        };
+    let mut counts = Vec::new();
+    answering(&operation, work, |item| {
+        counts.push((item.count, operation.lock().unwrap().processed_files));
+        Some(AGREES)
+    });
+    assert_eq!(counts, [(3, 0), (1, 2)]);
+    let operation = operation.lock().unwrap();
+    assert_eq!(operation.status, OpStatus::Completed);
+    assert_eq!(operation.processed_files, 3);
+}
+
+#[test]
 fn a_folder_stays_whole_until_the_user_agrees_and_its_links_alone_go() {
     let files = Files::new(&[]);
     let tree = tree(&files);

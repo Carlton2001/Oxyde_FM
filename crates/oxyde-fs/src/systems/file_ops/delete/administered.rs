@@ -87,6 +87,9 @@ struct Work {
     left: Vec<Left>,
     /// The folders that hold an item that stays.
     kept: HashSet<PathBuf>,
+    /// The selected items the user is asked about, in order, and those counted before them.
+    concerned: Vec<usize>,
+    counted: usize,
 }
 
 impl Work {
@@ -281,11 +284,16 @@ impl Protected {
 
     /// Asks, then removes for good what was held, and the folders this empties.
     pub(super) fn remove(&self) -> Settled<Left> {
+        let concerned = self.selected().into_iter().collect();
         let held = std::mem::take(&mut *locked(&self.held));
         if held.is_empty() {
             return Settled::Done(Vec::new());
         }
-        let mut work = Work::default();
+        let mut work = Work {
+            concerned,
+            counted: self.operation.lock().unwrap().processed_files,
+            ..Default::default()
+        };
         let Some(mut asked) = self.plan(&held, &mut work) else {
             return Settled::Stopped;
         };
@@ -527,11 +535,19 @@ impl Protected {
             for step in again.into_iter().rev() {
                 work.steps.push_front(step);
             }
+            self.counts(work);
             if let Some(detail) = gone {
                 return Some(Err(detail));
             }
         }
         Some(Ok(()))
+    }
+
+    /// Tells how many selected items are settled: the steps follow the order of the selection.
+    fn counts(&self, work: &Work) {
+        let next = (work.steps.front()).map_or(usize::MAX, |step| step.selected);
+        let settled = work.concerned.partition_point(|index| *index < next);
+        self.operation.lock().unwrap().processed_files = work.counted + settled;
     }
 
     /// The administrator to remove `path` with, if the user's rights do not reach it.
