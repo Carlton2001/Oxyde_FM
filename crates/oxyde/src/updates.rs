@@ -4,7 +4,8 @@
 use base64::Engine;
 use oxyde_platform_api::platform::{Installation, ReleaseSignature};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 const MANIFEST_URL: &str =
     "https://github.com/Carlton2001/Oxyde_FM/releases/latest/download/latest.json";
@@ -14,6 +15,10 @@ const RELEASE_PAGE_PREFIX: &str = "https://github.com/Carlton2001/Oxyde_FM/relea
 const PUBLIC_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc0RjI1QzVCNzlERkZGNzcKUldSMy85OTVXMXp5ZEJMSEIzV254Z0FhTjFBeENLVUpXbHpEVlBYdzRNY3Q0MlZmeGliYnJvQmIK";
 const MANIFEST_LIMIT: usize = 64 * 1024;
 const SETUP_LIMIT: usize = 512 * 1024 * 1024;
+/// Starts the name of the folder made for each download.
+const FOLDER_PREFIX: &str = "oxyde-update-";
+/// Long enough for any Setup still running to have ended.
+const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Update {
@@ -80,7 +85,7 @@ pub fn download(update: &Update) -> Result<PathBuf, String> {
     }
     // The directory outlives Oxyde on Windows: Setup runs after the application exits.
     let directory = tempfile::Builder::new()
-        .prefix("oxyde-update-")
+        .prefix(FOLDER_PREFIX)
         .tempdir()
         .map_err(|error| error.to_string())?
         .keep();
@@ -120,7 +125,7 @@ pub fn discard(setup: &std::path::Path) {
     let ours = directory
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with("oxyde-update-"));
+        .is_some_and(|name| name.starts_with(FOLDER_PREFIX));
     if ours {
         if let Err(error) = std::fs::remove_dir_all(directory) {
             log::warn!(
@@ -129,6 +134,66 @@ pub fn discard(setup: &std::path::Path) {
             );
         }
     }
+}
+
+/// Removes from `temporary` the releases downloaded more than a day before `now`: on Windows,
+/// Setup cannot remove its own file. A folder that holds anything else is left. Blocking.
+pub fn remove_old_downloads(temporary: &Path, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(temporary) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(FOLDER_PREFIX) {
+            continue;
+        }
+        let folder = entry.path();
+        let Some(release) = old_download(&folder, now) else {
+            continue;
+        };
+        // Neither call removes anything but these two: what came meanwhile keeps its folder.
+        let removed = std::fs::remove_file(release).and_then(|()| std::fs::remove_dir(&folder));
+        match removed {
+            Ok(()) => log::info!("Old update removed: {}", folder.display()),
+            Err(error) => log::debug!("Old update left in {}: {error}", folder.display()),
+        }
+    }
+}
+
+/// The release that is all `folder` holds, both untouched for a day.
+fn old_download(folder: &Path, now: SystemTime) -> Option<PathBuf> {
+    let old = |metadata: &std::fs::Metadata| {
+        let age = now.duration_since(metadata.modified().ok()?).ok()?;
+        (age > KEPT_FOR).then_some(())
+    };
+    // A link to a folder is none.
+    let metadata = std::fs::symlink_metadata(folder).ok()?;
+    if !metadata.is_dir() {
+        return None;
+    }
+    old(&metadata)?;
+    let mut entries = std::fs::read_dir(folder).ok()?;
+    let release = entries.next()?.ok()?;
+    if entries.next().is_some() || !is_release_name(release.file_name().to_str()?) {
+        return None;
+    }
+    let metadata = std::fs::symlink_metadata(release.path()).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
+    old(&metadata)?;
+    Some(release.path())
+}
+
+/// The name of a file the release workflow publishes for an installation that updates itself.
+fn is_release_name(name: &str) -> bool {
+    [
+        ("Oxyde_FM_", "_x64-setup.exe"),
+        ("oxyde-", "-x86_64-linux.tar.gz"),
+    ]
+    .iter()
+    .filter_map(|(start, end)| name.strip_prefix(start)?.strip_suffix(end))
+    .any(|version| is_newer(version, "0.0.0").is_ok())
 }
 
 fn parse_manifest(
@@ -209,3 +274,7 @@ fn verify(bytes: &[u8], signature: &str, public_key: &str) -> Result<(), String>
 #[cfg(test)]
 #[path = "updates/tests/manifest.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "updates/tests/old_downloads.rs"]
+mod old_download_tests;

@@ -430,6 +430,8 @@ fn main() {
                     .spawn(async move {
                         executor.timer(std::time::Duration::from_secs(1)).await;
                         native::platform().warm_thumbnails();
+                        let now = std::time::SystemTime::now();
+                        updates::remove_old_downloads(&std::env::temp_dir(), now);
                     })
                     .detach();
                 if let Ok(mut unopened) = UNOPENED.lock() {
