@@ -184,3 +184,57 @@ fn a_refused_index_never_costs_the_folder_and_errors_keep_their_type() {
     let error = decode_listed(missing, archive, "absent").err().unwrap();
     assert!(error.to_string().contains(DIRECTORY_NOT_FOUND));
 }
+
+/// A TAR updated by `tar -r` is searched, and its members have properties, as its folders show.
+#[test]
+fn an_index_of_repeated_names_gives_the_last_member_of_each() {
+    let archive = Path::new(ARCHIVE);
+    let sized = |relative: &str, size| FileEntry {
+        size,
+        ..member(relative)
+    };
+    let slashed = |path: &str| path.replace('\\', "/");
+    let folder = |modified| FileEntry {
+        is_dir: true,
+        modified,
+        size: 0,
+        ..member("docs")
+    };
+    let itself = FileEntry {
+        archive_member: Some(Box::new(ArchiveMember::HardLink("docs/b".into()))),
+        ..sized("docs/b", 0)
+    };
+    let entries = vec![
+        folder(1),
+        sized("docs/a", 1),
+        sized("docs/b", 2),
+        sized("other/a", 4),
+        sized("docs/a", 3),
+        itself,
+        folder(2),
+        sized("docs", 9),
+    ];
+    let mut reply = Vec::new();
+    encode_index(Ok(entries.clone()), archive, &mut reply).unwrap();
+    let index = decode_index(&reply, archive, &|| Ok(())).unwrap();
+    let shown: Vec<_> = index
+        .iter()
+        .map(|it| (slashed(&it.path), it.is_dir, it.size, it.modified))
+        .collect();
+    let at = |relative: &str| slashed(&member(relative).path);
+    assert_eq!(
+        shown,
+        [
+            (at("docs"), true, 0, 2),
+            (at("docs/a"), false, 3, 34),
+            (at("docs/b"), false, 2, 34),
+            (at("other/a"), false, 4, 34),
+        ]
+    );
+    for folder in ["", "docs", "other"] {
+        assert_eq!(
+            facts(&directory_entries(archive, folder, &index).unwrap()),
+            facts(&directory_entries(archive, folder, &entries).unwrap()),
+        );
+    }
+}

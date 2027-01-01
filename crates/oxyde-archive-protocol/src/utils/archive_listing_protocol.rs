@@ -214,6 +214,27 @@ fn replaces(entry: &FileEntry, known: &FileEntry, name: &str, folder: &Path) -> 
     !itself && (entry.is_dir || !known.is_dir)
 }
 
+/// Leaves one entry of each name, which is its whole path here.
+fn keep_last(entries: &mut Vec<FileEntry>) {
+    let mut places = HashMap::with_capacity(entries.len());
+    let mut kept: Vec<FileEntry> = Vec::with_capacity(entries.len());
+    for entry in entries.drain(..) {
+        match places.entry(entry.name.clone()) {
+            Entry::Vacant(vacant) => {
+                vacant.insert(kept.len());
+                kept.push(entry);
+            }
+            Entry::Occupied(place) => {
+                let known = &mut kept[*place.get()];
+                if replaces(&entry, known, &entry.name, Path::new("")) {
+                    *known = entry;
+                }
+            }
+        }
+    }
+    *entries = kept;
+}
+
 pub const DIRECTORY_NOT_FOUND: &str = "Archive directory not found";
 
 /// Validate the entire reply before writing any byte, allowing a typed error
@@ -225,18 +246,20 @@ pub fn encode(
     encode_mode(result, output, Mode::Directory)
 }
 
+/// Of several members of one name, the last is given, as in a folder.
 pub fn encode_index(
     mut result: Result<Vec<FileEntry>, CommandError>,
     archive: &Path,
     output: &mut impl Write,
 ) -> io::Result<()> {
     if let Ok(entries) = &mut result {
-        for entry in entries {
+        for entry in entries.iter_mut() {
             let relative = Path::new(&entry.path)
                 .strip_prefix(archive)
                 .map_err(|_| invalid())?;
             entry.name = relative.to_string_lossy().replace('\\', "/");
         }
+        keep_last(entries);
     }
     encode_mode(result, output, Mode::Index)
 }
