@@ -962,7 +962,7 @@ fn decode_plain_tar_selection<T: Exchange>(
     let mut members = Vec::new();
     let mut archive = tar::Archive::new(SeekBudget {
         reader: BudgetReader {
-            reader: Reader::new(connection.clone(), 0, size),
+            reader: source(connection, size),
             budget,
             checkpoint,
         },
@@ -986,7 +986,7 @@ fn decode_plain_tar_selection<T: Exchange>(
     let id = id.filter(|_| !meta.directory).ok_or_else(invalid)?;
     let mut archive = tar::Archive::new(SeekBudget {
         reader: BudgetReader {
-            reader: Reader::new(connection.clone(), 0, size),
+            reader: source(connection, size),
             budget,
             checkpoint,
         },
@@ -1145,7 +1145,8 @@ mod tests {
                 .unwrap();
         }
         let result = decoded(Format::Tar, tar.into_inner().unwrap(), Some("selected"), 4);
-        assert!(result.read_bytes < 8 * 1024);
+        // The first window after each jump.
+        assert!(result.read_bytes < 16 * 1024);
         assert_eq!(result.extracted.values().next().unwrap(), b"safe");
     }
 

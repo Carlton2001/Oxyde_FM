@@ -33,6 +33,15 @@ fn small_tar_members_share_source_and_progress_round_trips() {
 }
 
 #[test]
+fn selecting_one_small_tar_member_reads_the_others_by_blocks() {
+    let tar = small_files_tar(90);
+    let result = decoded(Format::Tar, tar, Some("file89.txt"), 100);
+    assert_eq!(result.extracted[&89], vec![89; 100]);
+    // Two passes read 90 headers each: 90 announcements are left, and a few blocks.
+    assert!(result.exchanges < 150, "{}", result.exchanges);
+}
+
+#[test]
 fn selecting_one_zip_member_reads_neighbour_headers_not_their_data() {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options =
