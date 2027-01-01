@@ -24,6 +24,33 @@ const PIECE: usize = 1 << 20;
 /// Nothing here is given up halfway: only listings are.
 static NEVER: AtomicBool = AtomicBool::new(false);
 
+/// The most kept of a file announced as short, which may have grown by gigabytes since, as a
+/// video being filmed.
+const GATHERED: usize = 2 * PART as usize;
+
+/// Keeps `piece` after the others, to be given at once at the end, or gives all to `receive`
+/// past `most` bytes. `given` counts what it was given.
+fn gather(
+    kept: &mut Vec<u8>,
+    piece: &[u8],
+    most: usize,
+    given: &mut u64,
+    receive: &mut dyn FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
+    if *given == 0 && kept.len().saturating_add(piece.len()) <= most {
+        kept.extend_from_slice(piece);
+        return Ok(());
+    }
+    let kept = std::mem::take(kept);
+    for piece in [kept.as_slice(), piece] {
+        if !piece.is_empty() {
+            *given += piece.len() as u64;
+            receive(piece)?;
+        }
+    }
+    Ok(())
+}
+
 /// A stream another thread reads while this one does not.
 struct Lent<'a>(&'a IStream);
 
@@ -192,9 +219,15 @@ impl Session {
         let (mut received, mut whole) = (0, Vec::new());
         let mut stopped = Ok(());
         let read = if short {
+            // The photo an iPhone converts may be longer than announced, and is read in time.
+            let most = if self.is_apple() {
+                usize::MAX
+            } else {
+                GATHERED
+            };
             self.pieces(&resources, item, resource, false, &mut |piece| {
-                whole.extend_from_slice(piece);
-                true
+                stopped = gather(&mut whole, piece, most, &mut received, receive);
+                stopped.is_ok()
             })
         } else {
             let watched = self.is_apple();

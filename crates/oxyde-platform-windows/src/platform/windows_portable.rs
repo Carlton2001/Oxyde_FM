@@ -414,16 +414,17 @@ pub(super) fn read(
             let mut bytes = Vec::with_capacity(size as usize);
             session.stream(&item, resource, &mut |piece| {
                 bytes.extend_from_slice(piece);
+                // It may have grown, and an iPhone that converts a photo announces the size of
+                // the original.
+                if bytes.len() as u64 > limit {
+                    return Err(io::ErrorKind::FileTooLarge.into());
+                }
                 Ok(())
             })?;
             Ok(bytes)
         })
     };
     let bytes = in_turn(&mut ask, receive)?;
-    // An iPhone that converts a photo announces the size of the original.
-    if bytes.len() as u64 > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
     receive(&bytes)
 }
 

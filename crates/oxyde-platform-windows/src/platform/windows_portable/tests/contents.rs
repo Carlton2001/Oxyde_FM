@@ -69,6 +69,38 @@ fn a_file_is_read_part_by_part_to_its_end() {
 }
 
 #[test]
+fn a_file_longer_than_announced_is_not_kept_whole() {
+    let file: Vec<u8> = (0..100).collect();
+    for (most, longest) in [(10, 10), (1000, 100)] {
+        let (mut kept, mut given, mut received) = (Vec::new(), 0, Vec::new());
+        for piece in file.chunks(3) {
+            gather(&mut kept, piece, most, &mut given, &mut |bytes| {
+                received.extend_from_slice(bytes);
+                Ok(())
+            })
+            .unwrap();
+            assert!(kept.len() <= longest);
+            assert_eq!(given, received.len() as u64);
+        }
+        assert_eq!(kept.is_empty(), most == 10);
+        received.extend(kept);
+        assert_eq!(received, file);
+    }
+    // Stopped once it is given, and not before.
+    let (mut kept, mut given) = (Vec::new(), 0);
+    let mut add = |piece: &[u8]| {
+        gather(&mut kept, piece, 4, &mut given, &mut |_| {
+            Err(super::super::session::cancelled())
+        })
+    };
+    add(&file[..4]).unwrap();
+    assert_eq!(
+        add(&file[4..5]).unwrap_err().kind(),
+        io::ErrorKind::Interrupted
+    );
+}
+
+#[test]
 fn a_file_cut_short_does_not_pass_for_a_whole_one() {
     let kept = |received, size, now: Option<u64>| whole(received, size, || now).is_ok();
     assert!(whole(10, 10, || panic!("nothing to ask")).is_ok());
