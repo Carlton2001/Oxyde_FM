@@ -375,6 +375,7 @@ operation-new-shortcut = Nouveau raccourci
 pasted-image-name = Image collée
 operation-paste-image = Collage d’image
 paste-no-answer = L’application d’où vient la copie ne répond pas.
+clipboard-busy = Une autre application occupe le presse-papiers. Réessayez.
 paste-image-too-large = L’image copiée est trop volumineuse pour être collée.
 paste-image-unreadable = L’image copiée n’a pas pu être lue. Copiez-la à nouveau.
 paste-image-refused = Impossible de coller une image ici.

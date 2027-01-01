@@ -1,4 +1,5 @@
 //! Own clipboard allocations until Windows accepts each format.
+use super::clipboard::{ATTEMPTS, PAUSE};
 use crate::models::CommandError;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL, HWND};
 use windows::Win32::System::DataExchange::{
@@ -85,16 +86,21 @@ impl ClipboardApi for NativeApi {
         }
     }
     fn open(&self, owner: HWND) -> Result<()> {
-        // Clipboard managers hold it for a moment after each change: the usual few tries.
-        let mut attempt = 0;
+        // As long as Paste waits: what it reads must not be older than a copy given up.
+        let mut attempt = 1;
         loop {
             match unsafe { OpenClipboard(Some(owner)) } {
                 Ok(()) => return Ok(()),
-                Err(_) if attempt < 10 => {
+                Err(_) if attempt < ATTEMPTS => {
                     attempt += 1;
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                    std::thread::sleep(PAUSE);
                 }
-                Err(e) => return Err(error("Cannot open clipboard", e)),
+                Err(e) => {
+                    log::warn!("The clipboard cannot be opened: {e}");
+                    return Err(CommandError::SystemError(
+                        crate::models::error::CLIPBOARD_BUSY.into(),
+                    ));
+                }
             }
         }
     }

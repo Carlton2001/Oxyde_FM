@@ -195,7 +195,7 @@ fn a_clipboard_held_by_another_application_is_explained_in_every_language() {
         let i18n = I18n::for_language(language);
         assert_eq!(
             error_detail(&raw, &i18n),
-            i18n.text(Message::PasteNoAnswer).to_string()
+            i18n.text(Message::ClipboardBusy).to_string()
         );
     }
 }

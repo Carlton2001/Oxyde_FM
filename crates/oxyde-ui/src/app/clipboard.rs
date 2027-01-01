@@ -1,6 +1,31 @@
 use super::{Coller, Copier, Couper, OxydeApp, ToastKind};
 use crate::i18n::Message;
 use gpui::*;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Whose turn it is on the clipboard.
+#[derive(Default)]
+pub(crate) struct Gate {
+    turn: tokio::sync::Mutex<()>,
+    /// The copies and cuts that failed. A paste asked before one failed is dropped: it
+    /// would take what an earlier one left.
+    failed: AtomicU64,
+}
+
+impl Gate {
+    pub(crate) async fn lock(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.turn.lock().await
+    }
+
+    /// Told during the turn of the copy.
+    pub(crate) fn copy_failed(&self) {
+        self.failed.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(super) fn failed_copies(&self) -> u64 {
+        self.failed.load(Ordering::Relaxed)
+    }
+}
 
 impl OxydeApp {
     pub fn on_action_copier(&mut self, _: &Copier, _: &mut Window, cx: &mut Context<Self>) {
@@ -93,6 +118,9 @@ impl OxydeApp {
                     .set_files(paths, cut)
             })
             .await;
+            if !matches!(result, Ok(Ok(_))) {
+                gate.copy_failed();
+            }
             let _ = this.update(cx, |this, cx| {
                 // Applications the platform cannot offer files to receive their paths.
                 if matches!(result, Ok(Ok(true))) {
@@ -283,9 +311,13 @@ impl OxydeApp {
             .map(|pane| pane.active_tab().id.clone())
             .unwrap_or_default();
         let origin = self.reporting_window();
+        let failed_copies = gate.failed_copies();
         cx.spawn(async move |this, cx| {
             // A copy or cut asked before this paste finishes writing first.
             let turn = gate.lock().await;
+            if gate.failed_copies() != failed_copies {
+                return;
+            }
             let target = target_dir.clone();
             #[cfg(not(target_os = "windows"))]
             let held = source.clone().filter(|_| read_on_worker);

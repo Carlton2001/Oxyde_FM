@@ -13,8 +13,8 @@ use windows::Win32::UI::Shell::DROPFILES;
 pub(super) mod picture;
 
 /// Clipboard managers open it for a moment after each copy.
-const ATTEMPTS: u32 = 20;
-const PAUSE: Duration = Duration::from_millis(50);
+pub(super) const ATTEMPTS: u32 = 20;
+pub(super) const PAUSE: Duration = Duration::from_millis(50);
 
 fn registered_format(name: &std::ffi::CStr) -> Result<u32, CommandError> {
     use windows::core::PCSTR;

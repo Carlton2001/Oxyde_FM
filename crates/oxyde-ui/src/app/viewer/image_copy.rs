@@ -20,7 +20,7 @@ use std::{borrow::Cow, future::Future, sync::Arc};
 /// size, or this side when they are smaller: an icon of 24 pixels would be of no use.
 const VECTOR_SIDE: u32 = 1024;
 
-type Gate = Arc<tokio::sync::Mutex<()>>;
+type Gate = Arc<crate::app::clipboard::Gate>;
 
 /// Whether « Copy image » applies to a file: a picture the Viewer shows, on disk.
 pub(crate) fn copyable_image(file: &FileEntry) -> bool {
@@ -123,6 +123,15 @@ fn publish(picture: &Picture) -> Result<Option<Vec<u8>>, String> {
     Ok(interface_writes.then_some(png))
 }
 
+async fn published(
+    load: impl Future<Output = Result<Picture, String>>,
+) -> Result<Option<Vec<u8>>, String> {
+    let picture = load.await?;
+    tokio::task::spawn_blocking(move || publish(&picture))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
 /// Copies the picture `load` gives. The gate is taken before loading, so that files
 /// copied meanwhile stay the last copy.
 async fn copy(
@@ -131,10 +140,7 @@ async fn copy(
     cx: &mut AsyncApp,
 ) -> Result<(), String> {
     let _turn = gate.lock().await;
-    let picture = load.await?;
-    let png = tokio::task::spawn_blocking(move || publish(&picture))
-        .await
-        .map_err(|error| error.to_string())??;
+    let png = published(load).await.inspect_err(|_| gate.copy_failed())?;
     if let Some(png) = png {
         cx.update(|cx| {
             cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(

@@ -512,6 +512,7 @@ operation-new-shortcut = Neue Verknüpfung
 pasted-image-name = Eingefügtes Bild
 operation-paste-image = Bild einfügen
 paste-no-answer = Die Anwendung, aus der kopiert wurde, antwortet nicht.
+clipboard-busy = Eine andere Anwendung belegt die Zwischenablage. Versuchen Sie es erneut.
 paste-image-too-large = Das kopierte Bild ist zu groß zum Einfügen.
 paste-image-unreadable = Das kopierte Bild konnte nicht gelesen werden. Kopieren Sie es erneut.
 paste-image-refused = Hier kann kein Bild eingefügt werden.

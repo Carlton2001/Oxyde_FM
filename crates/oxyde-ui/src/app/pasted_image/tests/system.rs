@@ -245,6 +245,53 @@ fn files_win_over_an_image_and_a_shortcut_takes_none() {
 }
 
 #[::core::prelude::v1::test]
+fn a_paste_asked_before_a_copy_failed_takes_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("held.txt");
+    std::fs::write(&source, b"x").unwrap();
+    let folder = root.path().join("into");
+    std::fs::create_dir(&folder).unwrap();
+    let held = || {
+        let files = vec![source.to_string_lossy().into_owned()];
+        let held = Held {
+            files,
+            ..Default::default()
+        };
+        &*Box::leak(Box::new(held))
+    };
+    let (early, late) = (held(), held());
+    let target = folder.to_string_lossy().into_owned();
+    let pasted = Rc::new(RefCell::new(Vec::new()));
+    let seen = pasted.clone();
+    let shown = folder.clone();
+    with_app_until(move |app, cx| {
+        app.handle = Some(cx.entity());
+        let gate = app.clipboard_gate.clone();
+        let app = cx.entity();
+        cx.spawn(async move |_, cx| {
+            let copying = gate.lock().await;
+            app.update(cx, |app: &mut OxydeApp, cx| {
+                app.paste_from(early, target.clone(), false, cx);
+            });
+            cx.background_executor()
+                .timer(Duration::from_millis(100))
+                .await;
+            gate.copy_failed();
+            drop(copying);
+            cx.background_executor().timer(Duration::from_secs(1)).await;
+            seen.borrow_mut().push(names(&shown));
+            // Asked again once the failure was told, it pastes what there is.
+            app.update(cx, |app: &mut OxydeApp, cx| {
+                app.paste_from(late, target, false, cx);
+            });
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            seen.borrow_mut().push(names(&shown));
+        })
+    });
+    assert_eq!(*pasted.borrow(), [vec![], vec!["held.txt".to_string()]]);
+}
+
+#[::core::prelude::v1::test]
 fn no_image_is_written_into_an_archive() {
     let root = tempfile::tempdir().unwrap();
     // The end record alone: an empty ZIP.

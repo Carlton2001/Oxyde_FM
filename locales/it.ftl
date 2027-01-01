@@ -512,6 +512,7 @@ operation-new-shortcut = Nuovo collegamento
 pasted-image-name = Immagine incollata
 operation-paste-image = Incolla immagine
 paste-no-answer = L’applicazione da cui è stata fatta la copia non risponde.
+clipboard-busy = Un’altra applicazione sta usando gli appunti. Riprovare.
 paste-image-too-large = L’immagine copiata è troppo grande per essere incollata.
 paste-image-unreadable = Impossibile leggere l’immagine copiata. Copiala di nuovo.
 paste-image-refused = Qui non è possibile incollare un’immagine.
