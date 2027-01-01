@@ -154,12 +154,16 @@ fn reduce(mut image: DynamicImage, side: u32) -> DynamicImage {
     reduced
 }
 
-fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {
-    let image = if image.width() > policy.output_side || image.height() > policy.output_side {
+fn fitted(image: DynamicImage, policy: Policy) -> DynamicImage {
+    if image.width() > policy.output_side || image.height() > policy.output_side {
         reduce(image, policy.output_side)
     } else {
         image
-    };
+    }
+}
+
+fn fitted_bgra(image: DynamicImage, policy: Policy) -> RgbaImage {
+    let image = fitted(image, policy);
     // Move an existing RGBA buffer instead of cloning every preview/frame.
     let mut image = image.into_rgba8();
     for pixel in image.as_chunks_mut::<4>().0 {
@@ -174,7 +178,9 @@ fn static_image(
 ) -> Result<Vec<Frame>, PreviewError> {
     prepare_decoder(&mut decoder, policy)?;
     let orientation = decoder.orientation().map_err(classify_decode)?;
-    let mut image = DynamicImage::from_decoder(decoder).map_err(classify_decode)?;
+    let image = DynamicImage::from_decoder(decoder).map_err(classify_decode)?;
+    // Turned once small: most photos of a phone are, which took as long as decoding them.
+    let mut image = fitted(image, policy);
     image.apply_orientation(orientation);
     Ok(vec![Frame::new(fitted_bgra(image, policy))])
 }

@@ -99,3 +99,53 @@ fn a_thin_source_keeps_at_least_one_pixel_and_transparency_does_not_darken_color
         }
     }
 }
+
+/// A picture as a decoder gives it, with the orientation its file tells.
+struct Oriented(DynamicImage, image::metadata::Orientation);
+
+impl ImageDecoder for Oriented {
+    fn dimensions(&self) -> (u32, u32) {
+        (self.0.width(), self.0.height())
+    }
+
+    fn color_type(&self) -> image::ColorType {
+        self.0.color()
+    }
+
+    fn orientation(&mut self) -> image::ImageResult<image::metadata::Orientation> {
+        Ok(self.1)
+    }
+
+    fn read_image(self, buffer: &mut [u8]) -> image::ImageResult<()> {
+        buffer.copy_from_slice(self.0.as_bytes());
+        Ok(())
+    }
+
+    fn read_image_boxed(self: Box<Self>, buffer: &mut [u8]) -> image::ImageResult<()> {
+        (*self).read_image(buffer)
+    }
+}
+
+#[test]
+fn a_reduced_photo_is_turned_as_the_whole_one_would_be() {
+    for (width, height) in [(2400, 1801), (1100, 2999), (600, 400)] {
+        // Four quarters of different colors, with some detail.
+        let source = DynamicImage::ImageRgb8(image::RgbImage::from_fn(width, height, |x, y| {
+            let side = |right: bool| if right { 220 } else { 30 };
+            let wave = ((x as f32 / 31.0).sin() * (y as f32 / 17.0).cos() * 90.0 + 128.0) as u8;
+            image::Rgb([side(x > width / 2), side(y > height / 2), wave])
+        }));
+        for exif in 1..=8 {
+            let orientation = image::metadata::Orientation::from_exif(exif).unwrap();
+            let mut whole = source.clone();
+            whole.apply_orientation(orientation);
+            let expected = fitted_bgra(whole, POLICY);
+            let decoder = Oriented(source.clone(), orientation);
+            let frame = static_image(decoder, POLICY).unwrap().remove(0);
+            assert_eq!(frame.buffer().dimensions(), expected.dimensions(), "{exif}");
+            let pairs = frame.buffer().as_raw().iter().zip(expected.as_raw());
+            let difference = pairs.map(|(left, right)| left.abs_diff(*right)).max();
+            assert!(difference <= Some(2), "{exif}: {difference:?}");
+        }
+    }
+}
