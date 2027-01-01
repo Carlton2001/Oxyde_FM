@@ -153,6 +153,7 @@ impl TabState {
             files: Default::default(),
             show_size_histogram: false,
             sizes_paused: false,
+            sizes_left: None,
             size_calculation: None,
             folder_sizes: Default::default(),
             back_stack: Vec::new(),

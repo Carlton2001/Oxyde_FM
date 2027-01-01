@@ -136,3 +136,15 @@ fn a_share_without_a_letter_is_followed_only_up_and_down() {
     assert!(follow(&[share, year]) && follow(&[year, share]));
     assert!(!follow(&[share, "\\\\other\\team"]));
 }
+
+#[::core::prelude::v1::test]
+fn crossing_the_recycle_bin_leaves_the_button_on_where_it_was_pressed() {
+    for path in COSTLY {
+        assert!(follow(&[path, "trash://", path]), "{path}");
+        assert!(
+            follow(&[path, "trash://", "__network_vincinity__", path]),
+            "{path}"
+        );
+        assert!(!follow(&[path, "trash://", CHEAP[0], path]), "{path}");
+    }
+}

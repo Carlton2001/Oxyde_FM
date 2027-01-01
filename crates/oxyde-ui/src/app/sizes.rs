@@ -44,8 +44,13 @@ async fn calculate(
 /// Servers, removable drives and hard disks cost too much to be measured unasked: the
 /// button is off there, unless it was pressed on them, and comes back on an internal SSD.
 pub(super) fn follow_sizes(tab: &mut TabState, path: &str, drives: &[DriveInfo]) {
+    let searched = super::search::parse_search_path(&tab.path).map(|(root, _)| root);
+    let left = searched.as_deref().unwrap_or(&tab.path);
     // Nothing is measured there, and the tab may come back.
     if !crate::workspace::measurable_place(path) {
+        if crate::workspace::measurable_place(left) {
+            tab.sizes_left = Some(left.to_owned());
+        }
         return;
     }
     let drive = drive_of(path, drives);
@@ -63,8 +68,11 @@ pub(super) fn follow_sizes(tab: &mut TabState, path: &str, drives: &[DriveInfo])
         tab.sizes_paused = false;
         return;
     }
-    let searched = super::search::parse_search_path(&tab.path).map(|(root, _)| root);
-    let left = searched.as_deref().unwrap_or(&tab.path);
+    // Back from the Recycle Bin or the network, the folder left before is compared.
+    let left = match tab.sizes_left.as_deref() {
+        Some(before) if !crate::workspace::measurable_place(left) => before,
+        _ => left,
+    };
     let stays = match drive {
         Some(drive) => drive_of(left, drives).is_some_and(|other| other.path == drive.path),
         None => {

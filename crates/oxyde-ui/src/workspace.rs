@@ -240,6 +240,8 @@ pub struct TabState {
     pub show_size_histogram: bool,
     /// It turned off on entering a drive costly to measure, until the tab leaves it.
     pub(crate) sizes_paused: bool,
+    /// The last folder that could be measured, while the tab is where nothing is.
+    pub(crate) sizes_left: Option<String>,
     pub size_calculation: Option<std::sync::Arc<gpui::Task<()>>>,
     pub(crate) folder_sizes: folder_sizes::FolderSizes,
     pub back_stack: Vec<String>,
