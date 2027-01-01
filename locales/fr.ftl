@@ -1460,6 +1460,7 @@ system-error-item = Élément : { $path }
 trash-restore-ambiguous = Plusieurs éléments de la { -trash } proviennent du même emplacement. Ouvrez la { -trash } et sélectionnez précisément l’élément à restaurer. Les éléments déjà restaurés sont conservés.
 invalid-encoding-name = { $name } (encodage non valide)
 unrepresentable-path = Le nom de « { $path } » n’est pas un texte UTF-8 valide. Renommez-le avant de le copier, déplacer, supprimer ou compresser ; aucun élément n’a été modifié.
+member-name = Une archive ne peut pas contenir le nom de « { $path } » tel quel. Renommez-le d’abord.
 properties-permissions = Droits d’accès
 properties-contents = Contenu
 permissions-owner = Propriétaire

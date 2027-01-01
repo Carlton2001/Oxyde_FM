@@ -280,6 +280,13 @@ pub(super) fn plan_controlled(
             if source_entry.goes_quietly(sources) {
                 continue;
             }
+            let path = source_entry.path();
+            if let Some(refused) = crate::models::error::MemberNameFailure::of(path) {
+                // Another try would read the same name: only leaving it goes on.
+                while decide(path, &named(path)?, io::Error::other(refused.clone()))? {}
+                walk.skip_current_dir();
+                continue;
+            }
             let target = source_entry.link_target();
             let link = target
                 .map(|target| storable(source_entry.path(), target))

@@ -6,8 +6,8 @@ use super::agreement::{lost, Agreement};
 use super::questions::{FailedItem, FailedStep, FailureAnswer, Prompt, Questions};
 use super::{left_out, space, FileOperation};
 use crate::models::error::{
-    SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION, FILE_IDENTITY_UNAVAILABLE,
-    LINKS_NOT_HELD, MEMBER_DAMAGED, MOVED_SOURCE_CHANGED,
+    MemberNameFailure, SourceSelectionFailure, COPY_DIFFERS_FROM_SOURCE, DEVICE_CONVERSION,
+    FILE_IDENTITY_UNAVAILABLE, LINKS_NOT_HELD, MEMBER_DAMAGED, MOVED_SOURCE_CHANGED,
 };
 use crate::platform::{platform, Administrator, AdministratorError, ProtectedChange};
 use std::io::{self, ErrorKind};
@@ -219,6 +219,7 @@ impl Failures {
         // Tried again, it would fail as surely.
         let text = error.to_string();
         let hopeless = SourceSelectionFailure::special_path(&text).is_some()
+            || MemberNameFailure::from_message(&text).is_some()
             || [LINKS_NOT_HELD, MEMBER_DAMAGED]
                 .iter()
                 .any(|cause| text.contains(cause));

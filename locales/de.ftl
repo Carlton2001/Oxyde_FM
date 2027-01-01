@@ -1792,6 +1792,7 @@ system-error-item = Element: { $path }
 trash-restore-ambiguous = Mehrere Papierkorbelemente stammen vom selben Speicherort. Öffnen Sie den Papierkorb und wählen Sie das gewünschte Element zum Wiederherstellen aus. Bereits wiederhergestellte Elemente bleiben erhalten.
 invalid-encoding-name = { $name } (ungültige Kodierung)
 unrepresentable-path = Der Name von „{ $path }“ ist kein gültiger UTF-8-Text. Benennen Sie das Element um, bevor Sie es kopieren, verschieben, löschen oder komprimieren; es wurde nichts geändert.
+member-name = Ein Archiv kann den Namen von „{ $path }“ nicht unverändert aufnehmen. Benennen Sie das Element zuerst um.
 properties-permissions = Zugriffsrechte
 properties-contents = Inhalt
 permissions-owner = Besitzer

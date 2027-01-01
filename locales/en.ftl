@@ -1454,6 +1454,7 @@ system-error-item = Item: { $path }
 trash-restore-ambiguous = Several { -trash } items came from the same location. Open the { -trash } and select the specific item to restore. Items already restored were kept.
 invalid-encoding-name = { $name } (invalid encoding)
 unrepresentable-path = The name of “{ $path }” is not valid UTF-8 text. Rename it before copying, moving, deleting or compressing it; nothing was changed.
+member-name = An archive cannot hold the name of “{ $path }” as it is. Rename it first.
 properties-permissions = Permissions
 properties-contents = Contents
 permissions-owner = Owner

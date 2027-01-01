@@ -216,6 +216,78 @@ pub fn a_new_archive_goes_without_what_the_user_skips() {
     });
 }
 
+/// Names of a file and of a folder that no archive holds as they are.
+fn names_no_archive_holds() -> [std::ffi::OsString; 2] {
+    #[cfg(windows)]
+    return [[0x61, 0xd800], [0x62, 0xd800]]
+        .map(|units| std::os::windows::ffi::OsStringExt::from_wide(&units));
+    #[cfg(unix)]
+    [&b"a\\b.txt"[..], b"caf\xe9.d"]
+        .map(|name| std::os::unix::ffi::OsStringExt::from_vec(name.to_vec()))
+}
+
+pub fn a_name_that_no_archive_holds_is_left_with_its_source() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let docs = temp.path().join("docs");
+        let [file, folder] = names_no_archive_holds();
+        let fill = || {
+            fs::create_dir_all(docs.join(&folder)).unwrap();
+            fs::write(docs.join(&file), b"odd").unwrap();
+            fs::write(docs.join(&folder).join("in.txt"), b"in").unwrap();
+            fs::write(docs.join("z.txt"), b"z").unwrap();
+        };
+        fill();
+        let odd = [docs.join(&file), docs.join(&folder)];
+        let sources = [docs.clone()];
+        let check = |case: &str, result, asked: Vec<FailedItem>| {
+            let mut names: Vec<_> = asked.iter().map(|item| item.source.clone()).collect();
+            names.sort();
+            assert_eq!(names, odd, "{case}");
+            assert!(asked.iter().all(|item| item.others && !item.retry));
+            assert_eq!(left(result).failed, 2, "{case}");
+        };
+        for name in NEW {
+            let archive = temp.path().join(name);
+            let (result, asked) = compress(&sources, &archive, |_| FailureAnswer::Skip);
+            check(name, result, asked);
+            let kept: Vec<_> = content(&archive).into_keys().collect();
+            assert_eq!(kept, ["docs/z.txt"], "{name}");
+            fs::remove_file(&archive).unwrap();
+        }
+        for archive in archives(temp.path(), &[("old.txt", b"old")]) {
+            for kind in [FileOpType::Copy, FileOpType::Move] {
+                let (is_move, case) = (kind == FileOpType::Move, format!("{kind:?} {archive:?}"));
+                // Nobody to ask: nothing changes.
+                let before = fs::read(&archive).unwrap();
+                let op = FileOperation::new(kind.clone(), sources.to_vec(), None, None);
+                let op = Arc::new(Mutex::new(op));
+                let target = Some(archive.clone());
+                FileOperationManager::perform_copy(&op, sources.to_vec(), target, is_move, None)
+                    .unwrap_err();
+                assert!(fs::read(&archive).unwrap() == before, "{case}");
+                let skip = |_: &FailedItem| FailureAnswer::Skip;
+                let (result, asked) = asked(kind, &sources, false, skip, |op| {
+                    let target = Some(archive.clone());
+                    FileOperationManager::perform_copy(op, sources.to_vec(), target, is_move, None)
+                });
+                check(&case, result, asked);
+                let kept: Vec<_> = content(&archive).into_keys().collect();
+                assert_eq!(kept, ["docs/z.txt", "old.txt"], "{case}");
+                assert_eq!(fs::read(docs.join(&file)).unwrap(), b"odd", "{case}");
+                let inside = docs.join(&folder).join("in.txt");
+                assert_eq!(fs::read(inside).unwrap(), b"in", "{case}");
+                assert_eq!(docs.join("z.txt").exists(), !is_move, "{case}");
+                fill();
+                let delete = FileOperation::new(FileOpType::Delete, Vec::new(), None, None);
+                let member = vec![archive.join("docs")];
+                FileOperationManager::perform_delete(&Arc::new(Mutex::new(delete)), member)
+                    .unwrap();
+            }
+        }
+    });
+}
+
 pub fn no_archive_is_made_of_nothing_nor_without_a_word() {
     native(|| {
         let temp = tempfile::tempdir().unwrap();

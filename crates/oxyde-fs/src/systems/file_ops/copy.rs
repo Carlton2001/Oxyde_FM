@@ -645,6 +645,36 @@ impl FileOperationManager {
                         .replace('\\', "/");
                     budget.entry(&name, entry.size())?;
                 }
+                if archive_destination {
+                    let place = places.of(entry.path())?;
+                    if let Some(mut refused) = crate::models::error::MemberNameFailure::of(&place) {
+                        refused.path = entry.path().to_string_lossy().into_owned();
+                        loop {
+                            let failure = Failure {
+                                step: planned::step(op),
+                                source: entry.path(),
+                                destination: &place,
+                                reading: true,
+                                size: 0,
+                                others: entry.path() != src || sources.len() > 1,
+                                refusal: Refusal::new(
+                                    std::io::Error::other(refused.clone()),
+                                    refused.to_string(),
+                                ),
+                                change: None,
+                            };
+                            // Another try would read the same name: only leaving it goes on.
+                            if decide(failure)? == Next::LeftOut {
+                                break;
+                            }
+                        }
+                        left_below += 1;
+                        if entry.is_dir() {
+                            walker.skip_current_dir();
+                        }
+                        continue;
+                    }
+                }
                 if entry.is_dir() {
                     let dest_path = match places.folder(entry.path())? {
                         Folder::Goes(place) => place,

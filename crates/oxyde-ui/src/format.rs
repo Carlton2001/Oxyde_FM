@@ -1166,6 +1166,11 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
             .text_with_args(Message::UnrepresentablePath, &args)
             .to_string();
     }
+    if let Some(path) = oxyde_core::models::error::MemberNameFailure::from_message(detail) {
+        let mut args = FluentArgs::new();
+        args.set("path", path);
+        return i18n.text_with_args(Message::MemberName, &args).to_string();
+    }
     if let Some(issue) = oxyde_core::models::error::TrashRestoreFailure::from_message(detail) {
         use oxyde_core::models::error::TrashRestoreIssue;
         let message = match issue {
