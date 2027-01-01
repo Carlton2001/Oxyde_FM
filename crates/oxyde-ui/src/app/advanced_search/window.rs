@@ -1,5 +1,5 @@
 use super::super::{ContextMenuContent, ContextMenuInstance};
-use super::{parse_advanced_path, AdvancedSearchDialog, AdvancedSearchWindow, OxydeApp};
+use super::{parse_advanced_path, AdvancedSearchDialog, AdvancedSearchWindow, Opened, OxydeApp};
 use crate::components::input::{InputAppearance, TextInputOptions};
 use crate::{
     components::input::TextInput,
@@ -44,18 +44,21 @@ impl OxydeApp {
         self.context_menus.clear();
         self.close_settings_list();
         let active_pane = self.state.active_pane_id.clone();
+        let tab = self.state.find_pane(&active_pane).map(|p| p.active_tab());
+        let shown = tab.map(|tab| tab.path.clone()).unwrap_or_default();
         for handle in cx.windows() {
             if let Some(handle) = handle.downcast::<AdvancedSearchWindow>() {
-                // A window opened from another pane would validate into that pane: replace it.
-                let same_pane = handle
+                // A window opened from another pane would validate into that pane, and an
+                // untouched one opened from another location would search it: replace them.
+                let current = handle
                     .update(cx, |window, _, _| {
-                        window
-                            .advanced_search
-                            .as_ref()
-                            .is_some_and(|dialog| dialog.pane == active_pane)
+                        window.advanced_search.as_ref().is_some_and(|d| {
+                            d.pane == active_pane
+                                && !d.opened.outdated(&shown, &d.values, d.flags, d.unit)
+                        })
                     })
                     .unwrap_or(false);
-                if same_pane {
+                if current {
                     cx.defer(move |cx| {
                         let _ = handle.update(cx, |_, window, _| window.activate_window());
                     });
@@ -109,7 +112,9 @@ impl OxydeApp {
                     ..Default::default()
                 },
                 move |window, cx| {
-                    cx.new(|cx| AdvancedSearchWindow::new(owner, pane, root, options, window, cx))
+                    cx.new(|cx| {
+                        AdvancedSearchWindow::new(owner, pane, shown, root, options, window, cx)
+                    })
                 },
             );
             if let Err(error) = result {
@@ -124,6 +129,7 @@ impl AdvancedSearchWindow {
     pub(super) fn new(
         owner: WeakEntity<OxydeApp>,
         pane: String,
+        tab: String,
         root: String,
         options: AdvancedSearchOptions,
         window: &mut Window,
@@ -229,17 +235,24 @@ impl AdvancedSearchWindow {
         }
         let focus = inputs[0].read(cx).focus_handle.clone();
         window.focus(&focus, cx);
+        let flags = [
+            options.regex,
+            options.content_regex,
+            options.recursive,
+            options.archives,
+            options.case_sensitive,
+            options.ignore_accents,
+        ];
         let advanced_search = Some(AdvancedSearchDialog {
+            opened: Opened {
+                tab,
+                values: values.clone(),
+                flags,
+                unit,
+            },
             inputs,
             values,
-            flags: [
-                options.regex,
-                options.content_regex,
-                options.recursive,
-                options.archives,
-                options.case_sensitive,
-                options.ignore_accents,
-            ],
+            flags,
             unit,
             error: false,
             focus: cx.focus_handle(),

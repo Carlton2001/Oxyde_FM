@@ -11,7 +11,25 @@ use super::{ContextMenuInstance, OxydeApp};
 use crate::components::input::TextInput;
 use gpui::*;
 
+/// What the window was opened with.
+struct Opened {
+    /// The location of the tab it was asked from.
+    tab: String,
+    values: Vec<String>,
+    flags: [bool; 6],
+    unit: usize,
+}
+
+impl Opened {
+    /// Whether the window no longer answers a request from `tab` and can be replaced: it
+    /// was opened from another location, and nothing was typed or chosen in it since.
+    fn outdated(&self, tab: &str, values: &[String], flags: [bool; 6], unit: usize) -> bool {
+        self.tab != tab && self.values == values && self.flags == flags && self.unit == unit
+    }
+}
+
 pub struct AdvancedSearchDialog {
+    opened: Opened,
     inputs: Vec<Entity<TextInput>>,
     values: Vec<String>,
     flags: [bool; 6], // name regex, content regex, recursive, archives, case, accents
@@ -67,3 +85,7 @@ impl crate::components::scrollbar::ScrollbarState for AdvancedSearchWindow {
         self.grab_offset = offset;
     }
 }
+
+#[cfg(test)]
+#[path = "advanced_search/tests/window.rs"]
+mod window_tests;

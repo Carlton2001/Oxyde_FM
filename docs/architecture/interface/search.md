@@ -44,6 +44,7 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - It ends with Stop while the search runs, "Show all" once the limit cut it, "Modify" and "Close", which goes back to the folder searched. Under 720 px of pane, both are icons alone. Under 560 px, what the results lack is an icon too, and the title drops the "Search for" that the tab and the history never have.
 - These controls stay under the pointer: a press on one does not fold the quick search field beside them (`render_quick_search_control`).
 - "Modify" opens the Advanced Search window on the search shown, a quick one included. File choosers do not offer it.
+- Asked again, an open window comes forward. One of another pane is replaced, as is one opened from another location with nothing typed or chosen since.
 - The bar holds a title, not a path: a press only makes the pane active, Tab and F6 pass over it, and Ctrl+L, `/` and `~` type no path there (`has_path`).
 - The strip filters what was found and never searches again, by a text and by folders. Sizes, types and dates are left to the column headers, and to "Filter by" in the context menu of the cards and the grid: the strip does not repeat them.
 - The strip has no button to clear the filters. "N hidden" does, in the status bar for a search and at the end of the strip over the groups for duplicates (`filter_status::hidden_button`): text, folders and column filters. Its tooltip lists them.
