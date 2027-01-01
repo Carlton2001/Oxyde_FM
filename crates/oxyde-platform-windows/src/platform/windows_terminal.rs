@@ -2,6 +2,8 @@
 //! File Explorer's menu: the `OpenTerminalHere` Explorer command of its package. Oxyde's own
 //! menus offer it, so More options leaves that entry out (`windows_shell/menu_read.rs`).
 use super::windows_registry;
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 use windows::core::GUID;
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::System::Registry::{HKEY_CLASSES_ROOT, HKEY_CURRENT_USER};
@@ -51,8 +53,21 @@ fn installed() -> Option<GUID> {
     })
 }
 
+/// How long an answer serves: the actions bar asks at each frame that draws it, and a
+/// Terminal installed or removed meanwhile is seen a moment later.
+const ANSWER_KEPT: Duration = Duration::from_secs(2);
+
 pub(super) fn offers() -> bool {
-    installed().is_some()
+    static ANSWER: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
+    let mut answer = ANSWER.lock().unwrap_or_else(PoisonError::into_inner);
+    match *answer {
+        Some((read, offered)) if read.elapsed() < ANSWER_KEPT => offered,
+        _ => {
+            let offered = installed().is_some();
+            *answer = Some((Instant::now(), offered));
+            offered
+        }
+    }
 }
 
 /// Runs the command on `path` as File Explorer does for the folder's entry.
