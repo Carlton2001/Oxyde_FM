@@ -65,6 +65,11 @@ impl<T> TaskMemory<T> {
     pub(super) unsafe fn new(pointer: *mut T) -> Self {
         Self(pointer)
     }
+
+    /// Valid as long as `self`.
+    pub(super) fn pointer(&self) -> *const T {
+        self.0
+    }
 }
 impl<T> Drop for TaskMemory<T> {
     fn drop(&mut self) {

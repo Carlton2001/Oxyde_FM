@@ -2,10 +2,13 @@
 use super::windows_com::TaskMemory;
 use crate::models::CommandError;
 use crate::utils::path_security::validate_path;
+use std::path::{Path, PathBuf};
 use windows::core::PCWSTR;
+use windows::Win32::Foundation::HWND;
+use windows::Win32::System::SystemServices::SFGAO_FOLDER;
 use windows::Win32::UI::Shell::{
-    BHID_SFUIObject, IContextMenu, IShellItemArray, SHCreateShellItemArrayFromIDLists,
-    SHParseDisplayName,
+    BHID_SFUIObject, Common::ITEMIDLIST, IContextMenu, ILCombine, IShellFolder, IShellItemArray,
+    SHBindToObject, SHCreateShellItemArrayFromIDLists, SHParseDisplayName,
 };
 #[path = "windows_shell_selection/controls.rs"]
 mod controls;
@@ -55,21 +58,89 @@ pub(super) fn shell_wide(path: &str) -> Result<Vec<u16>, CommandError> {
         .collect())
 }
 
-pub(super) fn shell_selection(paths: &[String]) -> Result<IShellItemArray, CommandError> {
-    unsafe {
-        let mut allocations = Vec::with_capacity(paths.len());
-        let mut pidls = Vec::with_capacity(paths.len());
-        for path in paths {
-            let wide = shell_wide(path)?;
-            let mut pidl = std::ptr::null_mut();
-            SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None)
-                .map_err(|error| CommandError::SystemError(error.to_string()))?;
-            allocations.push(TaskMemory::new(pidl));
-            pidls.push(pidl as *const _);
+type IdList = TaskMemory<ITEMIDLIST>;
+
+/// The Shell's absolute identifiers of `paths`, in their order. Items that follow one
+/// another in a folder are looked up in it if they are files, rather than each from the desktop down.
+pub(super) fn identifiers(paths: &[String]) -> Result<Vec<IdList>, CommandError> {
+    let mut lists = Vec::with_capacity(paths.len());
+    let mut previous: Option<PathBuf> = None;
+    let mut folder: Option<Folder> = None;
+    for path in paths {
+        let parent = shell_path(path)?.parent().map(Path::to_path_buf);
+        if parent.is_none() || parent != previous {
+            folder = None;
+        } else if folder.is_none() {
+            folder = parent.as_deref().and_then(Folder::open);
         }
-        SHCreateShellItemArrayFromIDLists(&pidls)
-            .map_err(|error| CommandError::SystemError(error.to_string()))
+        let wide = shell_wide(path)?;
+        let list = match folder.as_ref().and_then(|folder| folder.item(&wide)) {
+            Some(list) => list,
+            None => parse(&wide).map_err(|error| CommandError::SystemError(error.to_string()))?,
+        };
+        lists.push(list);
+        previous = parent;
     }
+    Ok(lists)
+}
+
+fn parse(path: &[u16]) -> windows::core::Result<IdList> {
+    let mut list = std::ptr::null_mut();
+    // SAFETY: a terminated path; the list is the caller's to free.
+    unsafe {
+        SHParseDisplayName(PCWSTR(path.as_ptr()), None, &mut list, 0, None)?;
+        Ok(TaskMemory::new(list))
+    }
+}
+
+struct Folder {
+    list: IdList,
+    folder: IShellFolder,
+}
+
+impl Folder {
+    fn open(path: &Path) -> Option<Self> {
+        let path = crate::utils::path_text::wide(path).ok()?;
+        let list = parse(&path).ok()?;
+        // SAFETY: the list lives through the call.
+        let folder = unsafe { SHBindToObject(None, list.pointer(), None) }.ok()?;
+        Some(Self { list, folder })
+    }
+
+    /// The absolute identifiers of the file at `path`, NUL-terminated, of this folder. None
+    /// for a folder: the Shell names Documents and its like otherwise from the desktop.
+    fn item(&self, path: &[u16]) -> Option<IdList> {
+        let start = path.iter().rposition(|unit| *unit == u16::from(b'\\'))? + 1;
+        let name = PCWSTR(path[start..].as_ptr());
+        let mut child = std::ptr::null_mut();
+        let mut attributes = SFGAO_FOLDER.0;
+        // SAFETY: a terminated name; both lists are owned, the child until the end of this.
+        unsafe {
+            self.folder
+                .ParseDisplayName(
+                    HWND::default(),
+                    None,
+                    name,
+                    None,
+                    &mut child,
+                    &mut attributes,
+                )
+                .ok()?;
+            let child = TaskMemory::new(child);
+            if attributes & SFGAO_FOLDER.0 != 0 {
+                return None;
+            }
+            let list = ILCombine(Some(self.list.pointer()), Some(child.pointer()));
+            (!list.is_null()).then(|| TaskMemory::new(list))
+        }
+    }
+}
+
+pub(super) fn shell_selection(paths: &[String]) -> Result<IShellItemArray, CommandError> {
+    let lists = identifiers(paths)?;
+    let pidls: Vec<_> = lists.iter().map(TaskMemory::pointer).collect();
+    unsafe { SHCreateShellItemArrayFromIDLists(&pidls) }
+        .map_err(|error| CommandError::SystemError(error.to_string()))
 }
 
 #[cfg(test)]
@@ -88,16 +159,11 @@ fn properties_data_object(
 }
 
 fn properties_ui_object<T: windows::core::Interface>(paths: &[String]) -> Result<T, CommandError> {
-    use windows::Win32::Foundation::HWND;
-    use windows::Win32::UI::Shell::{
-        ILFindLastID, IShellFolder, SHBindToParent, SHGetDesktopFolder,
-    };
+    use windows::Win32::UI::Shell::{ILFindLastID, SHBindToParent, SHGetDesktopFolder};
     if paths.is_empty() {
         return Err(CommandError::SystemError("Empty Shell selection".into()));
     }
     unsafe {
-        let mut allocations = Vec::with_capacity(paths.len());
-        let mut pidls = Vec::with_capacity(paths.len());
         let mut parents = Vec::with_capacity(paths.len());
         for path in paths {
             let validated = shell_path(path)?;
@@ -106,13 +172,9 @@ fn properties_ui_object<T: windows::core::Interface>(paths: &[String]) -> Result
                     .replace('/', "\\")
                     .to_lowercase()
             }));
-            let wide = shell_wide(path)?;
-            let mut pidl = std::ptr::null_mut();
-            SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut pidl, 0, None)
-                .map_err(|error| CommandError::SystemError(error.to_string()))?;
-            allocations.push(TaskMemory::new(pidl));
-            pidls.push(pidl as *const _);
         }
+        let lists = identifiers(paths)?;
+        let pidls: Vec<_> = lists.iter().map(TaskMemory::pointer).collect();
         // Ask the filesystem folder itself for sibling items. The array handler
         // may manufacture a Desktop identity that merged properties cannot resolve.
         if parents[0].is_some() && parents.iter().all(|parent| parent == &parents[0]) {

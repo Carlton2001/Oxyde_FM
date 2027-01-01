@@ -136,3 +136,91 @@ fn names_the_shell_would_trim_are_refused() {
     let plain = root.path().join("notes").to_string_lossy().into_owned();
     assert_eq!(shell_path(&plain).unwrap(), root.path().join("notes"));
 }
+
+/// The identifiers of each path, looked up from the desktop down.
+fn one_by_one(paths: &[String]) -> Vec<super::IdList> {
+    paths
+        .iter()
+        .map(|path| super::parse(&super::shell_wide(path).unwrap()).unwrap())
+        .collect()
+}
+
+fn assert_same(paths: &[String]) {
+    use windows::Win32::UI::Shell::{ILGetSize, ILIsEqual};
+    let found = super::identifiers(paths).unwrap();
+    assert_eq!(found.len(), paths.len());
+    for ((found, expected), path) in found.iter().zip(one_by_one(paths)).zip(paths) {
+        let (found, expected) = (found.pointer(), expected.pointer());
+        unsafe {
+            assert!(ILIsEqual(found, expected).as_bool(), "{path}");
+            assert_eq!(ILGetSize(Some(found)), ILGetSize(Some(expected)), "{path}");
+        }
+    }
+}
+
+#[test]
+fn items_looked_up_in_their_folder_keep_their_identifiers() {
+    use std::os::windows::ffi::OsStringExt;
+    let _com = ComApartment::sta().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let other = folder.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::create_dir(folder.path().join("sub.zip")).unwrap();
+    let surrogate = std::ffi::OsString::from_wide(&[0x61, 0xD800, 0x62]);
+    let mut paths = Vec::new();
+    for name in ["é 🦀.txt", "b.lnk", "c, d;e&f.tar.gz", "%TEMP%", "sub.zip"] {
+        let path = folder.path().join(name);
+        if !path.exists() {
+            std::fs::write(&path, b"x").unwrap();
+        }
+        paths.push(path);
+    }
+    for path in [
+        folder.path().join(&surrogate),
+        other.join("a"),
+        other.join("b"),
+    ] {
+        std::fs::write(&path, b"x").unwrap();
+        paths.push(path);
+    }
+    // Back in the first folder, and the folder itself.
+    paths.push(folder.path().join("%TEMP%"));
+    paths.push(folder.path().to_path_buf());
+    let text = |path: &std::path::PathBuf| crate::utils::path_text::encode(path);
+    assert_same(&paths.iter().map(text).collect::<Vec<_>>());
+
+    // Known folders and drives, which the Shell also shows elsewhere. Only read.
+    let windows = std::env::var("SystemRoot").unwrap();
+    let mut known = vec![
+        r"C:\Windows".to_owned(),
+        r"C:\Users".to_owned(),
+        format!(r"{windows}\System32"),
+        format!(r"{windows}\Fonts"),
+        r"C:\Users\Public\Desktop".to_owned(),
+        r"C:\Users\Public\Documents".to_owned(),
+    ];
+    if let Ok(home) = std::env::var("USERPROFILE") {
+        known.extend(["Desktop", "Documents", "Downloads"].map(|name| format!(r"{home}\{name}")));
+    }
+    known.retain(|path| std::path::Path::new(path).exists());
+    assert_same(&known);
+    for folder in &known {
+        let Ok(entries) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        let files = entries
+            .flatten()
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()));
+        // The Shell's own folders, such as Fonts, refuse some of their files either way.
+        let (files, refused): (Vec<_>, Vec<_>) = files
+            .take(4)
+            .map(|entry| text(&entry.path()))
+            .partition(|path| super::parse(&super::shell_wide(path).unwrap()).is_ok());
+        eprintln!("{folder}: {} files, refused {refused:?}", files.len());
+        assert_same(&files);
+        for path in refused {
+            assert!(super::identifiers(&[path.clone(), path]).is_err());
+        }
+    }
+    assert!(super::identifiers(&[text(&paths[0]), text(&folder.path().join("gone"))]).is_err());
+}

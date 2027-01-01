@@ -1,10 +1,7 @@
 //! The Shell's identifiers of dragged items (`Shell IDList Array`), as Explorer's drags
 //! carry them. Some targets read nothing else: the taskbar pins a program only from them.
 use crate::platform::FileDragItems;
-use windows::{
-    core::PCWSTR,
-    Win32::UI::Shell::{Common::ITEMIDLIST, ILGetSize, SHParseDisplayName},
-};
+use windows::Win32::UI::Shell::ILGetSize;
 
 /// Blocking: the Shell parses each path, which may reach a network server. `None` when
 /// one cannot be named, the drag then offering its paths alone.
@@ -14,17 +11,16 @@ pub(in crate::platform) fn read(paths: &[String]) -> FileDragItems {
 
 fn lists(paths: &[String]) -> Option<Vec<Vec<u8>>> {
     let _apartment = super::super::windows_com::ComApartment::mta_or_existing().ok()?;
-    paths
-        .iter()
-        .map(|path| {
-            let wide = super::super::windows_shell_selection::shell_wide(path).ok()?;
-            let mut list: *mut ITEMIDLIST = std::ptr::null_mut();
-            unsafe { SHParseDisplayName(PCWSTR(wide.as_ptr()), None, &mut list, 0, None) }.ok()?;
-            let _owned = unsafe { super::super::windows_com::TaskMemory::new(list) };
-            let size = unsafe { ILGetSize(Some(list)) } as usize;
-            Some(unsafe { std::slice::from_raw_parts(list.cast::<u8>(), size) }.to_vec())
-        })
-        .collect()
+    let lists = super::super::windows_shell_selection::identifiers(paths).ok()?;
+    let bytes = lists.iter().map(|list| {
+        let list = list.pointer();
+        // SAFETY: a list of the Shell, alive meanwhile, as long as it says.
+        unsafe {
+            let size = ILGetSize(Some(list)) as usize;
+            std::slice::from_raw_parts(list.cast::<u8>(), size).to_vec()
+        }
+    });
+    Some(bytes.collect())
 }
 
 /// The identifiers of an absolute list, without its terminator. `None` if malformed.
