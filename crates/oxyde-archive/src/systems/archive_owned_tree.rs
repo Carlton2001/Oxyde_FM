@@ -12,10 +12,7 @@ use std::{
     fs::File,
     io,
     path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc,
-    },
+    sync::Arc,
 };
 
 // The largest archive accepted fits alone, even if it holds nothing but folders.
@@ -42,40 +39,6 @@ impl Owned {
         }
         platform().remove_copied_file(&file, &self.path)
     }
-}
-
-/// Files removed at once: a removal mostly waits for the system, and antivirus, on Windows.
-const REMOVALS: usize = if cfg!(windows) { 4 } else { 1 };
-
-/// Removes `files`, by several threads when they are many. Those that stay are given back, to be
-/// tried again alone: two names of one file may have hindered each other.
-fn remove_together(mut files: Vec<Owned>) -> Vec<Owned> {
-    if REMOVALS == 1 || files.len() < 64 {
-        return files;
-    }
-    let next = AtomicUsize::new(0);
-    let gone: Vec<_> = files.iter().map(|_| AtomicBool::new(false)).collect();
-    let remove = || loop {
-        let at = next.fetch_add(1, Ordering::Relaxed);
-        let Some(entry) = files.get(at) else {
-            return;
-        };
-        let removed = entry.remove_file("Archive output replaced; preserving it");
-        gone[at].store(removed.is_ok(), Ordering::Relaxed);
-    };
-    std::thread::scope(|scope| {
-        // Without its threads, this one removes them all.
-        let others: Vec<_> = (1..REMOVALS)
-            .map_while(|_| std::thread::Builder::new().spawn_scoped(scope, remove).ok())
-            .collect();
-        remove();
-        for other in others {
-            let _ = other.join();
-        }
-    });
-    let mut gone = gone.into_iter();
-    files.retain(|_| !gone.next().is_some_and(AtomicBool::into_inner));
-    files
 }
 
 pub(crate) struct OwnedTree {
@@ -786,8 +749,7 @@ impl Drop for OwnedTree {
                 }
             }
         }
-        let files = self.files.drain().map(|(_, entry)| entry).collect();
-        for entry in remove_together(files) {
+        for (_, entry) in self.files.drain() {
             if let Err(error) = entry.remove_file("Archive output replaced; preserving it") {
                 if error.kind() != io::ErrorKind::NotFound {
                     preserved = true;
@@ -954,34 +916,6 @@ mod tests {
             assert_eq!(root.join(name).exists(), there, "{name}");
         }
         assert!(root.join("7").exists() && root.join("c/5").exists());
-    }
-    #[test]
-    fn many_outputs_leave_together_except_a_replaced_one() {
-        let temp = tempfile::tempdir().unwrap();
-        let mut tree = OwnedTree::temporary(temp.path()).unwrap();
-        let root = tree.path().to_path_buf();
-        for index in 0..300 {
-            drop(
-                tree.create_file(&root.join(format!("{}/{index}", index % 7)))
-                    .unwrap(),
-            );
-        }
-        // Two names of one file, side by side.
-        for index in 0..100 {
-            let path = root.join(format!("{}/{index}", index % 7));
-            tree.link_file(&path, &path.with_extension("link")).unwrap();
-        }
-        tree.release();
-        let replaced = root.join("3/101");
-        std::fs::remove_file(&replaced).unwrap();
-        std::fs::write(&replaced, b"foreign").unwrap();
-        drop(tree);
-        assert_eq!(std::fs::read(&replaced).unwrap(), b"foreign");
-        let left = walkdir::WalkDir::new(&root).into_iter().flatten().count();
-        assert_eq!(
-            left, 3,
-            "the root, one folder and the file of another program"
-        );
     }
     #[test]
     fn cleanup_preserves_foreign_children_and_removes_only_owned_outputs() {
