@@ -54,7 +54,8 @@ pub(super) fn fuse_type(directory: &File) -> Option<String> {
     if status.stx_mask & rustix::fs::StatxFlags::MNT_ID.bits() == 0 {
         return None;
     }
-    let table = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let table = std::fs::read("/proc/self/mountinfo").ok()?;
+    let table = String::from_utf8_lossy(&table);
     mount_type(&table, status.stx_mnt_id)
 }
 

@@ -47,7 +47,8 @@ fn kernel_identity(file: &File) -> Option<Identity> {
             .map(str::trim)
     };
     let (mount, ino) = (field("mnt_id:")?, field("ino:")?.parse().ok()?);
-    let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+    let mounts = std::fs::read("/proc/self/mountinfo").ok()?;
+    let mounts = String::from_utf8_lossy(&mounts);
     let device = mounts.lines().find_map(|line| {
         let mut fields = line.split(' ');
         (fields.next()? == mount).then(|| fields.nth(1))?
