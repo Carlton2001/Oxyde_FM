@@ -69,6 +69,8 @@ pub(crate) struct DuplicateResults {
     comparing: HashMap<u32, Arc<SearchCancellation>>,
     /// Files found that were renamed from Oxyde, under their former names.
     renamed: HashSet<String>,
+    /// All the renames followed, for the deletions that wait.
+    renames: last_copy::Renames,
     /// Files gone when the contents of their group were compared: one that comes back makes
     /// it a group not compared.
     missed: Vec<FoundFile>,
@@ -109,6 +111,7 @@ impl DuplicateResults {
             check: None,
             comparing: HashMap::new(),
             renamed: HashSet::new(),
+            renames: Default::default(),
             missed: Vec::new(),
             view: GroupsView::default(),
         };
@@ -126,48 +129,17 @@ impl DuplicateResults {
         matches!(&self.stage, Stage::Searching(current) if Arc::ptr_eq(current, search))
     }
 
-    /// A renamed file is still a copy unless names are compared. Its former name stays
-    /// known too, for the renaming to be undone. `renames` are followed in their order.
-    fn follow_renamed_files<'a>(&mut self, renames: &'a [(String, String)]) {
+    /// `renames` are followed in their order.
+    fn follow_renamed_files(&mut self, renames: &[(String, String)]) {
         let Stage::Found { files, .. } = &mut self.stage else {
             return;
         };
-        // Where the files list the paths of the batch, read once for all of it.
-        let named: HashSet<&'a str> = renames
-            .iter()
-            .flat_map(|(old, new)| [old.as_str(), new.as_str()])
-            .collect();
-        let mut places: HashMap<&'a str, usize> = HashMap::new();
-        for (index, file) in files.iter().enumerate() {
-            if let Some(path) = named.get(file.path.as_str()) {
-                places.entry(*path).or_insert(index);
-            }
+        let renamed = follow_renames(files, renames, self.options.by_name);
+        if !renamed.is_empty() {
+            let mut known = self.renames.lock().unwrap_or_else(|e| e.into_inner());
+            known.extend_from_slice(renames);
         }
-        for (old_path, new_path) in renames {
-            let Some(&index) = places.get(old_path.as_str()) else {
-                continue;
-            };
-            // Names are compared without their case.
-            let same_name = old_path.to_lowercase() == new_path.to_lowercase();
-            // Windows finds the file under both, which would make two copies of it; that also
-            // serves to undo the renaming.
-            if cfg!(windows) && same_name {
-                Arc::make_mut(files)[index].path = new_path.to_owned();
-                places.remove(old_path.as_str());
-                places.insert(new_path, index);
-                continue;
-            }
-            let mut renamed = files[index].clone();
-            self.renamed.insert(old_path.to_owned());
-            if self.options.by_name && !same_name {
-                continue;
-            }
-            if !places.contains_key(new_path.as_str()) {
-                renamed.path = new_path.to_owned();
-                places.insert(new_path, files.len());
-                Arc::make_mut(files).push(renamed);
-            }
-        }
+        self.renamed.extend(renamed);
     }
 
     /// What another tab on the same location takes: finished results, never a search or a
@@ -181,6 +153,53 @@ impl DuplicateResults {
             ..self.clone()
         })
     }
+}
+
+/// A renamed file is still a copy unless names are compared. Its former name stays known too,
+/// for the renaming to be undone: returns those of the files renamed.
+fn follow_renames<'a>(
+    files: &mut Arc<Vec<FoundFile>>,
+    renames: &'a [(String, String)],
+    by_name: bool,
+) -> HashSet<String> {
+    let mut former = HashSet::new();
+    // Where the files list the paths of the batch, read once for all of it.
+    let named: HashSet<&'a str> = renames
+        .iter()
+        .flat_map(|(old, new)| [old.as_str(), new.as_str()])
+        .collect();
+    let mut places: HashMap<&'a str, usize> = HashMap::new();
+    for (index, file) in files.iter().enumerate() {
+        if let Some(path) = named.get(file.path.as_str()) {
+            places.entry(*path).or_insert(index);
+        }
+    }
+    for (old_path, new_path) in renames {
+        let Some(&index) = places.get(old_path.as_str()) else {
+            continue;
+        };
+        // Names are compared without their case.
+        let same_name = old_path.to_lowercase() == new_path.to_lowercase();
+        // Windows finds the file under both, which would make two copies of it; that also
+        // serves to undo the renaming.
+        if cfg!(windows) && same_name {
+            Arc::make_mut(files)[index].path = new_path.to_owned();
+            places.remove(old_path.as_str());
+            places.insert(new_path, index);
+            continue;
+        }
+        let mut renamed = files[index].clone();
+        former.insert(old_path.to_owned());
+        if by_name && !same_name {
+            continue;
+        }
+        if !places.contains_key(new_path.as_str()) {
+            renamed.path = new_path.to_owned();
+            places.insert(new_path, files.len());
+            Arc::make_mut(files).push(renamed);
+        }
+    }
+    former
 }
 
 /// « Comparing content: 37,200 / 43,595 »

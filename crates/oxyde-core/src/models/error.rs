@@ -539,6 +539,33 @@ impl fmt::Display for FilesNotGiven {
 }
 impl std::error::Error for FilesNotGiven {}
 
+/// A deletion from the results of a search for duplicates, refused because of what it would
+/// leave.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LastCopyRefusal {
+    /// Files that would be left without a copy.
+    LastCopies(Vec<String>),
+    /// A disk did not say in time what would be left.
+    NoAnswer,
+}
+impl LastCopyRefusal {
+    const MARKER: &str = "Last copies kept: ";
+    pub fn from_message(message: &str) -> Option<Self> {
+        serde_json::from_str(message.strip_prefix(Self::MARKER)?).ok()
+    }
+}
+impl fmt::Display for LastCopyRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}{}",
+            Self::MARKER,
+            serde_json::to_string(self).map_err(|_| fmt::Error)?
+        )
+    }
+}
+impl std::error::Error for LastCopyRefusal {}
+
 /// A volume without the room a transfer needs, told before its first effect when the
 /// volume says so, or once it is full.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

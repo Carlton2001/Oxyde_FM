@@ -254,6 +254,8 @@ pub struct ShellDeleteControl {
     pub cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub pause: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub turbo: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Asked at native checkpoints whether the deletion may go on. May block.
+    pub allowed: Option<std::sync::Arc<dyn Fn() -> bool + Send + Sync>>,
 }
 impl ShellDeleteControl {
     /// Re-evaluated at native checkpoints, so Turbo also reaches folder recycling.

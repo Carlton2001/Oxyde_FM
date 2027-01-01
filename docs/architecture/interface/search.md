@@ -109,6 +109,8 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 A deletion that would empty a group is refused. `last_copy.rs` checks every deletion started from the tab before its prompt: menu, keyboard, buttons and drops on the trash.
 
 - It reads on disk which other copies remain (`last_copies`). Another path to a deleted file is none: a hard link, or the same share mounted at two places, told by the number, size and date. Nor is a file another operation is deleting or moving, or about to.
-- The check is made again once the prompt is confirmed, and by the Retry of a failed deletion (`queue_deletion`): a copy may have gone during the wait. It is not made again for a deletion queued behind other operations.
+- The check is made again once the prompt is confirmed, and by the Retry of a failed deletion (`queue_deletion`): a copy may have gone during the wait.
+- So may it while the deletion waits in the queue, paused or for the user, or while it works: the operation asks again before its first effect, after each of these waits, when another operation, an Undo or a Redo begins, and every 30 s (`check_again`, `EffectCheck`). A refusal then stops it where it is, and a card counts what was already deleted.
+- Items being deleted are compared under the path the results give too, whatever drive letter or junction they are deleted through. An Undo or a Redo under way is waited for, by the operation itself. A copy renamed from Oxyde meanwhile still counts.
 - A refusal lists the files concerned and deletes nothing. If the disk does not answer in 30 s, nothing is deleted either.
 - There is no selection by group and no "keep the newest": choosing what to delete stays with the user.

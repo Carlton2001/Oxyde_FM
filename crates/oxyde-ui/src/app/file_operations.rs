@@ -479,7 +479,7 @@ impl OxydeApp {
     /// `quiet`: whoever queued the operation reports its end, as a Redo does its copy.
     pub(super) fn watch_operation(&mut self, op_id: String, quiet: bool, cx: &mut Context<Self>) {
         use oxyde_core::models::error::FilesNotGiven;
-        use oxyde_fs::systems::file_ops::{FileOpType, OpStatus};
+        use oxyde_fs::systems::file_ops::{FileOpType, ItemOutcome, OpStatus};
         let operations = self.file_ops.clone();
         let Some(handle) = self.handle.clone() else {
             return;
@@ -559,24 +559,25 @@ impl OxydeApp {
                             // What a deletion left on disk is read off the UI thread:
                             // a share that stopped answering is what makes it fail.
                             // So are the thousands of files an unplugged phone did not give.
-                            let work = {
+                            let (work, deleted) = {
                                 let (op_type, error) = (op_type.clone(), error.clone());
                                 let (operations, op_id) = (operations.clone(), op_id.clone());
                                 tokio::task::spawn_blocking(move || {
-                                    match operations.left_out_retry(&op_id) {
-                                        Some(transfer) => {
-                                            Some(RetriedWork::Transfer(Box::new(transfer)))
-                                        }
-                                        None => {
-                                            let outcomes =
-                                                operations.operation_item_outcomes(&op_id)?;
-                                            delete_retry(outcomes, &op_type, &error)
-                                        }
+                                    if let Some(transfer) = operations.left_out_retry(&op_id) {
+                                        let transfer = RetriedWork::Transfer(Box::new(transfer));
+                                        return (Some(transfer), 0);
                                     }
+                                    let outcomes = operations
+                                        .operation_item_outcomes(&op_id)
+                                        .unwrap_or_default();
+                                    let deleted = outcomes
+                                        .values()
+                                        .filter(|outcome| **outcome == ItemOutcome::Completed)
+                                        .count();
+                                    (delete_retry(outcomes, &op_type, &error), deleted)
                                 })
                                 .await
-                                .ok()
-                                .flatten()
+                                .unwrap_or_default()
                             };
                             // It went to its end without some items: the others are there.
                             let results = if FilesNotGiven::reported_by(&error) {
@@ -610,6 +611,14 @@ impl OxydeApp {
                                         return;
                                     }
                                     this.created_items_ended(&op_id, Vec::new(), cx);
+                                    if let Some(refusal) =
+                                        oxyde_core::models::error::LastCopyRefusal::from_message(
+                                            &error,
+                                        )
+                                    {
+                                        this.report_refusal(refusal, deleted, cx);
+                                        return;
+                                    }
                                     // The alert below reports the kept files; a toast would repeat it.
                                     let recovery =
                                         this.refresh_after_archive_recovery(&error, cx).is_some();
@@ -827,6 +836,10 @@ fn delete_retry(
     error: &str,
 ) -> Option<RetriedWork> {
     use oxyde_fs::systems::file_ops::{FileOpType, ItemOutcome};
+    // It would be refused again, and its disk may not answer.
+    if oxyde_core::models::error::LastCopyRefusal::from_message(error).is_some() {
+        return None;
+    }
     // Closing programs would not help: the mount stays until unmounted.
     if oxyde_core::models::error::MountNotEntered::from_message(error).is_some() {
         return None;

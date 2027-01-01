@@ -326,7 +326,7 @@ impl OxydeApp {
                     if let Some(refusal) = refusal {
                         let _ = this.update(cx, |this, cx| {
                             this.trash_delete_check_pending = false;
-                            this.report_refusal(refusal, cx);
+                            this.report_refusal(refusal, 0, cx);
                         });
                         return;
                     }
@@ -352,7 +352,8 @@ impl OxydeApp {
         }
     }
 
-    /// Once [`Self::queue_deletion`] has checked what `copies` must keep.
+    /// Once [`Self::queue_deletion`] has checked what `copies` must keep, which is checked
+    /// again before anything is deleted.
     pub(in crate::app) fn queue_trash_delete(
         &mut self,
         paths: Vec<String>,
@@ -363,6 +364,9 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        let kept = copies
+            .as_ref()
+            .map(|copies| (copies.clone(), paths.clone()));
         let mut op = oxyde_fs::systems::file_ops::FileOperation::new(
             if permanent {
                 oxyde_fs::systems::file_ops::FileOpType::Delete
@@ -376,6 +380,10 @@ impl OxydeApp {
         .asking_about_failures();
         if !self.offers_administrator() {
             op = op.with_the_users_rights();
+        }
+        if let Some((copies, paths)) = kept {
+            let check = copies.check_again(&paths, &op, &self.file_ops, &self.history);
+            op = op.checked_before_effects(check);
         }
         let released = self.suspend_viewers_for_deletion(&op.id, &op.sources, cx);
         self.trash_delete_check_pending = true;

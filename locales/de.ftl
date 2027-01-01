@@ -1465,6 +1465,10 @@ duplicate-last-copy-more = { $count ->
     }
 
 duplicate-last-copy-unknown = Löschen verweigert: Es ließ sich nicht prüfen, ob eine Kopie übrig bliebe
+duplicate-deletion-stopped = { $count ->
+    [one] Das Löschen wurde dort beendet: { $number } Datei war bereits gelöscht
+   *[other] Das Löschen wurde dort beendet: { $number } Dateien waren bereits gelöscht
+    }
 
 folder-size-empty = Leer
 folder-size-provisional-description =

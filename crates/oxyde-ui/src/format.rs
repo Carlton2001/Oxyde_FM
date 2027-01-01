@@ -997,6 +997,22 @@ pub struct SpaceLines {
     pub missing: gpui::SharedString,
 }
 
+/// That a deletion would leave no copy of `paths`.
+pub(crate) fn no_copy_left(
+    paths: &[impl AsRef<str>],
+    i18n: &crate::i18n::I18n,
+) -> gpui::SharedString {
+    let name = paths
+        .first()
+        .and_then(|path| std::path::Path::new(path.as_ref()).file_name())
+        .map(|name| oxyde_core::utils::path_text::display(&name.to_string_lossy()));
+    let mut args = crate::i18n::FluentArgs::new();
+    args.set("count", paths.len());
+    args.set("number", format_number(paths.len() as u64, i18n.language()));
+    args.set("name", name.unwrap_or_default());
+    i18n.text_with_args(crate::i18n::Message::DuplicateLastCopy, &args)
+}
+
 pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     use crate::i18n::{FluentArgs, Message};
     use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
@@ -1028,6 +1044,13 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
                 _ => Message::AdministratorUnavailable,
             })
             .to_string();
+    }
+    if let Some(refusal) = oxyde_core::models::error::LastCopyRefusal::from_message(detail) {
+        use oxyde_core::models::error::LastCopyRefusal;
+        return match refusal {
+            LastCopyRefusal::LastCopies(paths) => no_copy_left(&paths, i18n).to_string(),
+            LastCopyRefusal::NoAnswer => i18n.text(Message::DuplicateLastCopyUnknown).to_string(),
+        };
     }
     if let Some(left) = oxyde_core::models::error::FilesNotGiven::from_message(detail) {
         let (heading, cause) = files_not_given(&left, i18n);

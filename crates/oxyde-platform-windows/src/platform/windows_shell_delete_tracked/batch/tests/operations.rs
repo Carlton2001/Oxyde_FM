@@ -7,6 +7,7 @@ fn control() -> ShellDeleteControl {
         cancel: Arc::new(AtomicBool::new(false)),
         pause: Arc::new(AtomicBool::new(false)),
         turbo: Arc::new(AtomicBool::new(true)),
+        allowed: None,
     }
 }
 

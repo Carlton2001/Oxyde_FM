@@ -481,6 +481,7 @@ pub(crate) fn redo(details: &TransactionDetails) -> Result<(), CommandError> {
             cancel: Default::default(),
             pause: Default::default(),
             turbo: Default::default(),
+            allowed: None,
         };
         platform().shell_delete_files_tracked(entries, control)
     })

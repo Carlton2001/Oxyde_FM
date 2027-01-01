@@ -49,6 +49,13 @@ impl FileOperationManager {
 
             // Each operation then follows Turbo with its own priority.
             follow_turbo_priority(initial_turbo, ThreadPriority::Normal);
+            // Asked again when it was paused meanwhile.
+            while op_clone.lock().unwrap().effect_check.is_some() {
+                Self::allowed(&op_clone)?;
+                if !Self::waited_checkpoint(&op_clone)? {
+                    break;
+                }
+            }
             if let Some(job) = redo_copy {
                 return Self::perform_redo_copy(&op_clone, job);
             }
@@ -62,7 +69,7 @@ impl FileOperationManager {
                     || destination
                         .as_ref()
                         .is_some_and(|path| archives.virtual_destination(path));
-            match op_type {
+            let result = match op_type {
                 FileOpType::Copy => {
                     Self::perform_copy(&op_clone, sources, destination, false, resolutions)
                 }
@@ -75,7 +82,8 @@ impl FileOperationManager {
                 FileOpType::Extract => archives.extract(&op_clone, sources, destination),
                 FileOpType::NewFolder => Self::perform_new_folder(&op_clone, destination),
                 FileOpType::Format => Self::perform_format(&op_clone),
-            }
+            };
+            Self::refused(&op_clone).map_or(result, Err)
         })
         .await;
 
@@ -94,6 +102,7 @@ impl FileOperationManager {
         let closed = agreement.closed_to_user();
 
         let mut locked = op.lock().unwrap();
+        locked.effect_check = None;
         let history_entries = locked.deleted_items.len();
         locked.duration_ms = locked
             .active_duration()

@@ -71,6 +71,10 @@ pub struct HistorySummary {
 struct HistoryData {
     history: HistoryState,
     active: bool,
+    /// What is under way may take files from where they are.
+    taking: bool,
+    /// How many times that began.
+    taken: u64,
     pending: Vec<Transaction>,
     clear_requested: bool,
 }
@@ -169,6 +173,7 @@ impl Drop for HistoryOperation<'_> {
                 }
             }
             data.active = false;
+            data.taking = false;
         }
         drop((transaction, left, replaced));
         for transaction in expired {
@@ -288,6 +293,11 @@ impl HistoryManager {
         .cloned();
         Ok(transaction.map(|transaction| {
             data.active = true;
+            data.taking = !matches!(
+                (direction, transaction.op_type),
+                (Direction::Redo, TransactionType::Copy)
+            );
+            data.taken += u64::from(data.taking);
             HistoryOperation {
                 manager: self,
                 transaction: Some(transaction),
@@ -304,6 +314,18 @@ impl HistoryManager {
 
     pub fn begin_redo(&self) -> Result<Option<HistoryOperation<'_>>, &'static str> {
         self.begin(Direction::Redo)
+    }
+
+    /// Whether an Undo or a Redo under way may delete or move files.
+    pub fn is_taking(&self) -> bool {
+        let data = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        data.taking
+    }
+
+    /// Changes with each Undo or Redo that may delete or move files.
+    pub fn times_taken(&self) -> u64 {
+        let data = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        data.taken
     }
 
     /// The transaction the next undo takes back.
@@ -466,6 +488,30 @@ mod tests {
             change(&mut entry.details);
             assert_eq!(entry.undo_block(), None);
         }
+    }
+
+    #[test]
+    fn only_what_may_take_files_is_told_as_taking() {
+        let history = HistoryManager::new();
+        history.push(transaction());
+        assert!(!history.is_taking());
+        let undo = history.begin_undo().unwrap().unwrap();
+        assert!(history.is_taking());
+        undo.complete();
+        assert!(!history.is_taking());
+        assert_eq!(history.times_taken(), 1);
+        // A copy made again takes nothing.
+        let redo = history.begin_redo().unwrap().unwrap();
+        assert!(!history.is_taking());
+        assert_eq!(history.times_taken(), 1);
+        drop(redo);
+        history.push(Transaction::new(
+            TransactionType::Move,
+            TransactionDetails::default(),
+        ));
+        history.begin_undo().unwrap().unwrap().complete();
+        let _redo = history.begin_redo().unwrap().unwrap();
+        assert!(history.is_taking());
     }
 
     #[test]

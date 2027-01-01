@@ -1465,6 +1465,10 @@ duplicate-last-copy-more = { $count ->
     }
 
 duplicate-last-copy-unknown = Eliminazione rifiutata: impossibile verificare che resterebbe una copia
+duplicate-deletion-stopped = { $count ->
+    [one] L’eliminazione si è fermata lì: { $number } file era già eliminato
+   *[other] L’eliminazione si è fermata lì: { $number } file erano già eliminati
+    }
 
 folder-size-empty = Vuoto
 folder-size-provisional-description =

@@ -986,6 +986,7 @@ pub enum Message {
     DuplicateLastCopyFiles,
     DuplicateLastCopyMore,
     DuplicateLastCopyUnknown,
+    DuplicateDeletionStopped,
 
     Undo,
     Redo,
@@ -2568,6 +2569,7 @@ impl Message {
             Self::DuplicateLastCopyFiles => "duplicate-last-copy-files",
             Self::DuplicateLastCopyMore => "duplicate-last-copy-more",
             Self::DuplicateLastCopyUnknown => "duplicate-last-copy-unknown",
+            Self::DuplicateDeletionStopped => "duplicate-deletion-stopped",
 
             Self::Undo => "navigation-undo",
             Self::Redo => "navigation-redo",
@@ -4363,6 +4365,7 @@ mod tests {
                 Message::DuplicateLastCopyFiles,
                 Message::DuplicateLastCopyMore,
                 Message::DuplicateLastCopyUnknown,
+                Message::DuplicateDeletionStopped,
                 Message::Undo,
                 Message::Redo,
                 Message::OpCopy,

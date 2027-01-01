@@ -79,6 +79,7 @@ impl FileOperationManager {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
+            Self::allowed(op)?;
             follow_turbo_priority(
                 control.turbo.load(Ordering::Relaxed),
                 ThreadPriority::Normal,

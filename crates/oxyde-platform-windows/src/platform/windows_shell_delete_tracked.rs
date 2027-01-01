@@ -184,6 +184,9 @@ impl DeleteSink_Impl {
                 }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
+            if control.allowed.as_ref().is_some_and(|allowed| !allowed()) {
+                return Err(self.record_failure("Operation cancelled".into()));
+            }
         }
         Ok(())
     }

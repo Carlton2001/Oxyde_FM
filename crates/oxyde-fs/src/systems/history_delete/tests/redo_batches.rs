@@ -185,6 +185,7 @@ fn native_undo_and_redo_of_a_name_that_is_not_unicode() {
                 cancel: Default::default(),
                 pause: Default::default(),
                 turbo: Default::default(),
+                allowed: None,
             },
             &mut |entry| recycled = Some(entry),
         )

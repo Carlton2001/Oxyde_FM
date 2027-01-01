@@ -1141,6 +1141,10 @@ duplicate-last-copy-more = { $count ->
    *[other] et { $number } autres
     }
 duplicate-last-copy-unknown = Suppression refusée : impossible de vérifier qu’une copie resterait
+duplicate-deletion-stopped = { $count ->
+    [one] La suppression s’est arrêtée là : { $number } fichier était déjà supprimé
+   *[other] La suppression s’est arrêtée là : { $number } fichiers étaient déjà supprimés
+    }
 folder-size-empty = Vide
 folder-size-provisional-description =
     Taille à actualiser.

@@ -91,6 +91,7 @@ impl FileOperationManager {
             let undeleted = undeleted.clone();
             let protected = protected.clone();
             let operation = op.clone();
+            let checked = op.lock().unwrap().effect_check.is_some();
 
             let handle = std::thread::spawn(move || {
                 let _working = working;
@@ -127,6 +128,10 @@ impl FileOperationManager {
                         }
                         std::thread::sleep(std::time::Duration::from_millis(100));
                     }
+                    if let Err(refusal) = Self::allowed(&operation) {
+                        idle.end();
+                        return Err(refusal);
+                    }
 
                     // Whole until the user agrees: emptied first, it would be half deleted if
                     // they do not.
@@ -155,6 +160,12 @@ impl FileOperationManager {
                                 std::io::ErrorKind::Interrupted,
                                 "Operation cancelled",
                             ));
+                        }
+                        // Paused meanwhile, or another operation began.
+                        if checked {
+                            Self::allowed(&operation).map_err(|refusal| {
+                                std::io::Error::new(std::io::ErrorKind::Interrupted, refusal)
+                            })?;
                         }
                         follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::High);
                         Ok(())
@@ -197,6 +208,13 @@ impl FileOperationManager {
                                 && cancel.load(Ordering::Relaxed) =>
                         {
                             return Ok(());
+                        }
+                        Err(error)
+                            if error.kind() == std::io::ErrorKind::Interrupted
+                                && Self::refused(&operation).is_some() =>
+                        {
+                            idle.end();
+                            return Err(error.to_string());
                         }
                         Err(error)
                             if error.kind() == std::io::ErrorKind::PermissionDenied
@@ -461,6 +479,11 @@ impl FileOperationManager {
         let protected = Protected::new(op);
         #[cfg(target_os = "windows")]
         {
+            let checked = op.lock().unwrap().effect_check.is_some();
+            let allowed = checked.then(|| {
+                let op = op.clone();
+                Arc::new(move || Self::allowed(&op).is_ok()) as _
+            });
             let result = Self::perform_selected_trash(
                 op,
                 selected,
@@ -470,6 +493,7 @@ impl FileOperationManager {
                     cancel: cancel_flag,
                     pause: pause_flag,
                     turbo: turbo_flag,
+                    allowed,
                 },
             );
             let mut locked = op.lock().unwrap();
@@ -492,6 +516,7 @@ impl FileOperationManager {
                     }
                     std::thread::sleep(std::time::Duration::from_millis(100));
                 }
+                Self::allowed(op)?;
                 follow_turbo_priority(turbo_flag.load(Ordering::Relaxed), ThreadPriority::Normal);
                 op.lock().unwrap().current_file = Some(source.to_string_lossy().into_owned());
                 op.lock().unwrap().item_started(source);

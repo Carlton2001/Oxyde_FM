@@ -4,7 +4,7 @@
 //! identity, no link is followed, and no other volume is entered.
 use super::super::agreement::{lost, Agreement};
 use super::super::questions::{FailedItem, FailedStep, FailureAnswer, Prompt, Questions};
-use super::super::{FileOpType, FileOperation};
+use super::super::{FileOpType, FileOperation, FileOperationManager};
 use crate::models::error::{MountNotEntered, SourceSelectionFailure};
 use crate::platform::{
     leads_to_system_folder, platform, Administrator, AdministratorError, BatchControl,
@@ -209,8 +209,10 @@ impl Protected {
     }
 
     /// Waits out a pause. False once the operation is stopped.
+    /// False once stopped, by the user or by what the operation checks before its effects.
     fn proceeds(&self) -> bool {
         self.control().proceeds(&mut || {})
+            && FileOperationManager::allowed(&self.operation).is_ok()
     }
 
     fn control(&self) -> Arc<BatchControl> {
@@ -278,6 +280,8 @@ impl Protected {
         match answer {
             None => Answer::Stopped,
             Some(FailureAnswer::Skip | FailureAnswer::SkipAll) => Answer::Declined,
+            // The user may have answered long after.
+            Some(_) if FileOperationManager::allowed(&self.operation).is_err() => Answer::Stopped,
             Some(_) => Answer::Agreed,
         }
     }

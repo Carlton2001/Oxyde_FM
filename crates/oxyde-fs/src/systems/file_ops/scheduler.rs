@@ -213,6 +213,11 @@ impl OperationScheduler {
 }
 
 impl FileOperationManager {
+    /// Changes with each operation queued.
+    pub fn times_queued(&self) -> u64 {
+        self.next_sequence.load(Ordering::Relaxed)
+    }
+
     pub fn queue_operation_on(
         &self,
         runtime: &tokio::runtime::Handle,

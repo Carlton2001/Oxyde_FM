@@ -144,19 +144,10 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
         args.set("number", format_number(count as u64, i18n.language()));
         args
     };
-    let mut args = counted(paths.len());
-    args.set(
-        "name",
-        paths
-            .first()
-            .and_then(|path| std::path::Path::new(path).file_name())
-            .map(|name| display(&name.to_string_lossy()))
-            .unwrap_or_default(),
-    );
     let omitted = paths.len().saturating_sub(SHOWN_LAST_COPIES);
     Notice {
         title: i18n.text(Message::DuplicateLastCopyTitle),
-        heading: i18n.text_with_args(Message::DuplicateLastCopy, &args),
+        heading: crate::format::no_copy_left(&paths, i18n),
         note: None,
         cause: None,
         locations: paths
@@ -167,7 +158,7 @@ fn last_copy(detail: &str, i18n: &I18n) -> Notice {
         locations_label: Message::DuplicateLastCopyFiles,
         more: (omitted > 0)
             .then(|| i18n.text_with_args(Message::DuplicateLastCopyMore, &counted(omitted))),
-        hint: Some(i18n.text_with_args(Message::DuplicateLastCopyHint, &args)),
+        hint: Some(i18n.text_with_args(Message::DuplicateLastCopyHint, &counted(paths.len()))),
     }
 }
 

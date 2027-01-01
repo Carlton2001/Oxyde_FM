@@ -395,3 +395,50 @@ fn verbatim_and_plain_paths_reserve_the_same_items() {
         ));
     }
 }
+
+/// The status `op` ends with.
+async fn ended(manager: &FileOperationManager, op: FileOperation) -> OpStatus {
+    let runtime = tokio::runtime::Handle::current();
+    let id = manager.queue_operation_on(&runtime, Arc::new(HistoryManager::new()), op);
+    for _ in 0..500 {
+        let status = manager.get_operation(&id).unwrap().status;
+        if FileOperationManager::is_final(&status) {
+            return status;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the operation does not end");
+}
+
+#[test]
+fn an_operation_refused_as_it_starts_touches_nothing() {
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("kept");
+    std::fs::write(&path, b"data").unwrap();
+    let manager = FileOperationManager::new();
+    let deletion = || FileOperation::new(FileOpType::Delete, vec![path.clone()], None, None);
+    let refused =
+        deletion().checked_before_effects(EffectCheck::new(|| Err("refused".into()), || 0));
+    let status = runtime.block_on(ended(&manager, refused));
+    assert_eq!(status, OpStatus::Error("refused".into()));
+    assert!(path.exists());
+    // Cancelled while it is checked.
+    let op = deletion();
+    let cancel = op.cancel_flag.clone();
+    let op = op.checked_before_effects(EffectCheck::new(
+        move || {
+            cancel.store(true, Ordering::Relaxed);
+            Ok(())
+        },
+        || 0,
+    ));
+    assert_eq!(runtime.block_on(ended(&manager, op)), OpStatus::Cancelled);
+    assert!(path.exists());
+    let allowed = deletion().checked_before_effects(EffectCheck::new(|| Ok(()), || 0));
+    assert_eq!(
+        runtime.block_on(ended(&manager, allowed)),
+        OpStatus::Completed
+    );
+    assert!(!path.exists());
+}

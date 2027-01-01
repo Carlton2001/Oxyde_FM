@@ -1135,6 +1135,10 @@ duplicate-last-copy-more = { $count ->
    *[other] and { $number } more
     }
 duplicate-last-copy-unknown = Deletion refused: unable to check that a copy would remain
+duplicate-deletion-stopped = { $count ->
+    [one] The deletion stopped there: { $number } file was already deleted
+   *[other] The deletion stopped there: { $number } files were already deleted
+    }
 folder-size-empty = Empty
 folder-size-provisional-description =
     Size awaiting an update.

@@ -18,6 +18,7 @@ mod copy;
 mod decisions;
 mod delete;
 mod device_conversion;
+mod effect_check;
 mod effects;
 mod execution;
 mod failures;
@@ -34,6 +35,7 @@ pub use crate::systems::copy_stages::CopyStage;
 pub use asking::{Asking, FailedMember};
 pub(crate) use checking::leaves_folders;
 pub use copy::with_copy_workers_for_benchmark;
+pub use effect_check::EffectCheck;
 pub use questions::{FailedItem, FailedStep, FailureAnswer};
 pub(crate) use space::room_to_move;
 pub use space::Announced;
@@ -211,6 +213,8 @@ pub struct FileOperation {
     /// What a format writes, for `FileOpType::Format`.
     volume_format: Option<Arc<crate::commands::volume_format::FormatRequest>>,
     promises: promises::Promises,
+    /// Asked before its effects.
+    effect_check: Option<EffectCheck>,
 }
 
 impl FileOperation {
@@ -325,6 +329,7 @@ impl FileOperation {
             redo_copy: None,
             volume_format: self.volume_format.clone(),
             promises: Default::default(),
+            effect_check: None,
         }
     }
 
@@ -434,6 +439,7 @@ impl FileOperation {
             redo_copy: None,
             volume_format: None,
             promises: Default::default(),
+            effect_check: None,
         }
     }
 
@@ -495,6 +501,13 @@ impl FileOperation {
     /// Keeps the operation out of the history: a copy made to open a file.
     pub fn unrecorded(mut self) -> Self {
         self.unrecorded = true;
+        self
+    }
+
+    /// Has `check` decide before the effects: as the operation leaves the queue, where it may
+    /// have waited long, then again after a pause and from time to time. Deletions only.
+    pub fn checked_before_effects(mut self, check: EffectCheck) -> Self {
+        self.effect_check = Some(check);
         self
     }
 
@@ -665,7 +678,8 @@ impl FileOperationManager {
         // So must the report of what a transfer that reached its end went without.
         let told = matches!(&result, OpStatus::Error(detail)
             if crate::models::error::ArchiveRecoveryFailure::from_message(detail).is_some()
-                || crate::models::error::FilesNotGiven::reported_by(detail));
+                || crate::models::error::FilesNotGiven::reported_by(detail)
+                || crate::models::error::LastCopyRefusal::from_message(detail).is_some());
         operation.status = if operation.cancel_flag.load(Ordering::Relaxed) && !completed && !told {
             OpStatus::Cancelled
         } else {

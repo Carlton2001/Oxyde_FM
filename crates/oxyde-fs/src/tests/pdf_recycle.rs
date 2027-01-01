@@ -69,6 +69,7 @@ fn native_pdf_recycles_after_viewer_session_closes_with_source_identity_retained
             cancel: Arc::new(AtomicBool::new(false)),
             pause: Arc::new(AtomicBool::new(false)),
             turbo: Arc::new(AtomicBool::new(true)),
+            allowed: None,
         };
         let outcomes =
             platform().shell_delete_files_tracked(&[(fixture.path.clone(), proof)], control);
