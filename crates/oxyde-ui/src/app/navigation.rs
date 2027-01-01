@@ -1,3 +1,4 @@
+use crate::app::drive_watchers::DirectoryWatcher;
 use crate::app::OxydeApp;
 use crate::components::input::{InputAppearance, TextInput, TextInputOptions};
 use crate::i18n::{I18nContext, Message};
@@ -588,7 +589,7 @@ impl OxydeApp {
                 return;
             }
             pane.active_tab_index = tab_idx;
-            if pane.active_tab().is_unlisted()
+            if pane.active_tab().awaits_listing()
                 // A listing still in flight (slow share) goes on rather than starting over.
                 && !self.pending_file_requests.contains_key(&pane.active_tab().id)
             {
@@ -630,10 +631,10 @@ impl OxydeApp {
     }
 
     /// Lists the folder of the tab of `pane_id` that a closed or departed tab left
-    /// active, if it was never listed.
+    /// active, if it still waits for a listing.
     pub(crate) fn load_uncovered_tab(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let reload = self.state.find_pane(pane_id).and_then(|pane| {
-            (pane.active_tab().is_unlisted()
+            (pane.active_tab().awaits_listing()
                 && !self
                     .pending_file_requests
                     .contains_key(&pane.active_tab().id))
@@ -644,7 +645,7 @@ impl OxydeApp {
         }
     }
 
-    /// Lists the folders of the tabs the current window shows and that were never listed:
+    /// Lists the folders of the tabs the current window shows and that wait for a listing:
     /// a tab moved between panes uncovers another one and is shown itself.
     pub(crate) fn load_unlisted_tabs(&mut self, cx: &mut Context<Self>) {
         for pane_id in self.state.panes_showing_unlisted_tabs() {
@@ -863,6 +864,14 @@ impl OxydeApp {
         self.enter_window_of_pane(pane_id);
         if crate::workspace::is_tool_path(&path) {
             return;
+        }
+        if let Some(tab) = self
+            .state
+            .find_pane_mut(pane_id)
+            .and_then(|pane| pane.tabs.get_mut(tab_idx))
+            .filter(|tab| tab.path == path)
+        {
+            tab.stale = false;
         }
         if super::duplicate_tab::is_duplicates_path(&path) {
             self.request_duplicates(pane_id, tab_idx, path, cx);
@@ -1165,10 +1174,27 @@ impl OxydeApp {
                 });
             }
         }
+        // A hidden tab waits to be shown where that loses nothing: never listed, as a
+        // listing could ask for a password, or watched, as its changes reload it.
         self.for_each_main_window(cx, |this, cx| {
             let mut requests = Vec::new();
-            this.state.layout.visit_panes(&mut |pane| {
-                for (index, tab) in pane.tabs.iter().enumerate() {
+            let (pending, watchers) = (&this.pending_file_requests, &this._path_watchers);
+            this.state.layout.visit_panes_mut(&mut |pane| {
+                let shown = pane.active_tab_index;
+                for (index, tab) in pane.tabs.iter_mut().enumerate() {
+                    if index != shown && !pending.contains_key(&tab.id) {
+                        if tab.is_unlisted() {
+                            continue;
+                        }
+                        if watchers
+                            .get(&tab.watched_path())
+                            .is_some_and(DirectoryWatcher::reports_changes)
+                        {
+                            tab.stale = true;
+                            tab.subfolder_checks.demand();
+                            continue;
+                        }
+                    }
                     requests.push((pane.id.clone(), index, tab.path.clone()));
                 }
             });

@@ -51,11 +51,11 @@ impl WorkspaceState {
         self.layout.find_pane(id)
     }
 
-    /// The panes whose shown tab still waits for its first listing.
+    /// The panes whose shown tab still waits for a listing.
     pub(crate) fn panes_showing_unlisted_tabs(&self) -> Vec<String> {
         let mut panes = Vec::new();
         self.layout.visit_panes(&mut |pane| {
-            if pane.active_tab().is_unlisted() {
+            if pane.active_tab().awaits_listing() {
                 panes.push(pane.id.clone());
             }
         });

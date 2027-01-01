@@ -217,6 +217,8 @@ pub struct TabState {
     /// Restored from the saved workspace and not listed yet: a location that
     /// vanished meanwhile, such as an unmounted volume, falls back home.
     pub restored: bool,
+    /// A refresh passed over this hidden tab: its folder is listed again once shown.
+    pub stale: bool,
     /// When the tab was created by the user, for its opening flash. Never saved.
     pub opened_at: Option<std::time::Instant>,
     pub id: String,

@@ -1223,6 +1223,10 @@ fn redirect_tabs(
 mod polling_tests;
 
 #[cfg(test)]
+#[path = "drive_watchers/tests/hidden_tabs.rs"]
+mod hidden_tabs_tests;
+
+#[cfg(test)]
 #[path = "drive_watchers/tests/protected.rs"]
 mod protected_tests;
 

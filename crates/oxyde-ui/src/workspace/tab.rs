@@ -140,6 +140,7 @@ impl TabState {
             pending_rename_reveal: None,
             pending_created_items: None,
             restored: false,
+            stale: false,
             opened_at: None,
             path: path.clone(),
             archive_root: None,
@@ -217,6 +218,11 @@ impl TabState {
         matches!(self.load_status, TabLoadStatus::Loading)
             && self.files.is_empty()
             && self.quick_search.is_none()
+    }
+
+    /// Whether showing the tab lists its folder: never listed, or left by a refresh.
+    pub(crate) fn awaits_listing(&self) -> bool {
+        self.stale || self.is_unlisted()
     }
 
     pub fn recalculate_column_widths(&mut self) {

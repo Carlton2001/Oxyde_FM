@@ -25,6 +25,10 @@ Watchers ask `notify` for core events only (`EventKindMask::CORE`): creations, m
 
 Without that mask, opens and closes from Oxyde's own listings and size scans reach the queue. Installing a recursive watch on a large tree then overflows it (`max_queued_events`) and asks to remeasure everything. With the mask, an overflow is always a real loss.
 
+## Refresh after an operation
+
+`refresh_all_tabs` lists the shown tabs, and the hidden ones that no event watcher follows. A hidden tab whose folder is watched is marked stale, and listed once shown (`TabState::awaits_listing`). A hidden tab never listed is left alone: listing it could ask for a password.
+
 ## Subfolders of a changing folder
 
 After a listing, a tab opens the listed subfolders to know which show an arrow and which refuse writes (`app/subfolder_checks.rs`). Opening them all can cost several times the listing, which a download or a build repeats twice a second.

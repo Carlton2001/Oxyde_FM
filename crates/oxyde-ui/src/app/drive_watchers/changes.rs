@@ -269,8 +269,13 @@ impl DirectoryWatcher {
         })
     }
 
+    /// Whether the system reports the changes: not a polled folder, nor a watch that failed.
+    pub(in crate::app) fn reports_changes(&self) -> bool {
+        !self.polling && !self.failed.load(Ordering::Relaxed)
+    }
+
     pub(in crate::app) fn reliable_size_events(&self) -> bool {
-        self.recursive && !self.polling && !self.failed.load(Ordering::Relaxed)
+        self.recursive && self.reports_changes()
     }
 
     pub(in crate::app) fn release(mut self, path: &str) -> Result<(), String> {
