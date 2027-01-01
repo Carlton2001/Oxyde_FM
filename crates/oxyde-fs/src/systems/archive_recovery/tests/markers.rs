@@ -37,3 +37,17 @@ fn a_copy_gone_to_its_end_without_some_items_reports_no_location() {
     assert_eq!(copy(left.to_string()), left.to_string());
     assert!(ArchiveRecoveryFailure::from_message(&copy("odd".into())).is_some());
 }
+
+#[test]
+fn what_a_stopped_copy_removed_again_is_no_remain() {
+    let stopped = |gone: &str| {
+        scope::<(), String>(|| {
+            published(Path::new("C:/destination"));
+            withdrawn(|place| Path::new(gone).starts_with(place));
+            Err("Operation cancelled".into())
+        })
+        .unwrap_err()
+    };
+    assert_eq!(stopped("C:/destination/folder"), "Operation cancelled");
+    assert!(ArchiveRecoveryFailure::from_message(&stopped("C:/other")).is_some());
+}

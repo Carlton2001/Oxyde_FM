@@ -40,6 +40,8 @@ Copies, compressions and undone moves write each file under its final name, crea
 - A file is complete only once read back and [compared with its source](#comparison-with-the-source), unless it shares its blocks; until then it is visible but partial.
 - On failure or cancel it is emptied through its creation handle, then removed if still the same object. If removal is refused (create-only drop folder), the empty file stays and the notice names it.
 - Folders are created directly and kept, like finished files; Undo removes them.
+- A cancelled transfer removes those it left empty (`copy/emptied.rs`), each proved by its identity, and forgets them. Stay: a folder another program filled, those of a selected item already transferred whole, and for a move those whose source is gone.
+- It spends 10 s at most on them: a slow share keeps the rest. Folders created on a phone or in an archive, or by a transfer that failed, are left alone.
 
 ### Comparison with the source
 

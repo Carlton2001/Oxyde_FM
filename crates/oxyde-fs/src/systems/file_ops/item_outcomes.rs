@@ -213,6 +213,21 @@ impl FileOperation {
         }
     }
 
+    /// Where the selected items transferred whole went.
+    pub(super) fn whole_places(&self) -> HashSet<&Path> {
+        let whole = self.item_progress.values().filter(|item| item.complete());
+        whole
+            .filter_map(|item| item.destination.as_deref())
+            .collect()
+    }
+
+    /// Nothing is left any more of what `path` had at its destination.
+    pub(super) fn item_withdrawn(&mut self, path: &Path) {
+        if let Some(progress) = self.item_progress.get_mut(path) {
+            progress.retained = false;
+        }
+    }
+
     pub(super) fn item_directory_removed(&mut self, path: &Path) {
         if let Some(progress) = self.item_progress.get_mut(path) {
             progress.removed = true;

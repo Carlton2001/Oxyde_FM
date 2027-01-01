@@ -72,6 +72,14 @@ pub fn published(path: &Path) {
         }
     }
 }
+/// Nothing was left at the locations published that `gone` tells.
+pub fn withdrawn(gone: impl Fn(&Path) -> bool) {
+    if let Some(context) = context() {
+        if let Ok(mut report) = context.lock() {
+            report.published.paths.retain(|path| !gone(Path::new(path)));
+        }
+    }
+}
 pub fn scope<T, E: std::fmt::Display + From<ArchiveRecoveryFailure>>(
     run: impl FnOnce() -> Result<T, E>,
 ) -> Result<T, E> {

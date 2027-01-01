@@ -3,6 +3,7 @@ mod archived_links;
 mod concurrency;
 mod destinations;
 mod directories;
+mod emptied;
 mod extracted;
 mod links;
 mod out_of_trash;
@@ -153,11 +154,11 @@ impl FileOperationManager {
             return Err(crate::models::error::PORTABLE_ARCHIVE_TRANSFER.into());
         }
         let trash_entries = platform().trash_transfer_entries(&sources)?;
-        let virtual_effects = destination
+        let into_archive = destination
             .as_ref()
-            .is_some_and(|path| archives.virtual_destination(path))
-            || sources.iter().any(|path| archives.virtual_source(path))
-            || portable;
+            .is_some_and(|path| archives.virtual_destination(path));
+        let virtual_effects =
+            into_archive || sources.iter().any(|path| archives.virtual_source(path)) || portable;
         let result = Self::perform_copy_real(
             op,
             sources,
@@ -172,6 +173,14 @@ impl FileOperationManager {
             operation.not_found_again(&missing);
             operation.without_left_out()
         });
+        // An archive keeps its own account of its folders. A move from one, or from a phone,
+        // may have removed the source of an empty folder.
+        if let Err(error) = &result {
+            if !into_archive && !(is_move && virtual_effects) && !FilesNotGiven::reported_by(error)
+            {
+                Self::remove_emptied_directories(op);
+            }
+        }
         let mut metadata_errors = Vec::new();
         if is_move {
             // Also finalize fully moved entries after a later cancellation/error.
