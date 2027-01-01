@@ -275,6 +275,34 @@ fn a_stopped_transfer_spares_the_file_of_another_program() {
     assert_eq!(content, b"abc");
 }
 
+/// Run by hand like the listing: how long a file takes to go to a folder that fills.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn a_phone_moves_many_files_to_one_folder() {
+    let mut folder = Folder::new();
+    let path = folder.path.clone();
+    folder.device.create_folder(&path, "album").unwrap();
+    let album = folder.at("album");
+    const FILES: usize = 100;
+    for number in 0..FILES {
+        folder
+            .write(&format!("{number}.bin"), 10, usize::MAX)
+            .unwrap();
+    }
+    for number in 0..FILES {
+        let started = std::time::Instant::now();
+        let file = folder.at(&format!("{number}.bin"));
+        folder.device.relocate(&file, &album).unwrap();
+        let moved = portable_path::child(&album, &format!("{number}.bin"));
+        assert_eq!(folder.device.entry(&moved).unwrap().size, 10);
+        if number % 10 == 0 {
+            println!("file {number} moved in {:?}", started.elapsed());
+        }
+    }
+    let left = folder.device.list(&album, &AtomicBool::new(false));
+    assert_eq!(left.unwrap().len(), FILES);
+}
+
 /// Run by hand, best on a phone just plugged in: Explorer, told of a deletion, has the driver
 /// read the whole phone once, and nothing else is answered before the end.
 #[test]

@@ -457,8 +457,14 @@ impl Session {
             .and_then(|()| first_error(results))
             .map_err(unsupported)?;
         self.removed(names);
-        // Its new identifier is unknown: the folder is read again when needed.
-        self.list(folder, &NEVER).map(|_| ())
+        // Its new identifier is unknown: what came in the folder tells it, without a question
+        // about each file already there. Otherwise the folder is read again.
+        let parent = self.folder(folder, &NEVER)?;
+        let new = self.list_new(folder, &parent)?;
+        if new.iter().filter(|new| new.name == item.name).count() != 1 {
+            self.list(folder, &NEVER)?;
+        }
+        Ok(())
     }
 
     pub(super) fn remove(&mut self, names: &[String]) -> io::Result<()> {
