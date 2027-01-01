@@ -127,7 +127,7 @@ If a vulnerability affects this use, switch back:
 ### Loading
 
 - The source is read off the UI thread. A file over 16 MiB shows its beginning, with a warning.
-- Blocks are published in batches of at most 32, without resetting scroll, each measured whole for a stable scrollbar. Long blocks split at 16 KiB.
+- Blocks are published in batches of at most 32, without resetting scroll, each measured whole for a stable scrollbar. Long blocks split at 16 KiB; copying joins the pieces again.
 - Changing file or mode interrupts reading and analysis between chunks; a running parser call is not preempted.
 
 ## Text selection

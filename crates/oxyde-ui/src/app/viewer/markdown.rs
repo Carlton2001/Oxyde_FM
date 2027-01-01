@@ -291,18 +291,7 @@ impl Viewer {
                     let button = header.then(|| {
                         // Assembled on the press, not at each render: a table may be long.
                         let rows = blocks_for_copy.clone();
-                        let source = move || {
-                            // Tab-separated rows paste as a table in spreadsheets.
-                            rows.borrow()[index..]
-                                .iter()
-                                .enumerate()
-                                .take_while(|(offset, row)| {
-                                    matches!(row.kind, Kind::TableRow(false, _)) || *offset == 0
-                                })
-                                .map(|(_, row)| row.text.strip_suffix('\t').unwrap_or(&row.text))
-                                .collect::<Vec<_>>()
-                                .join("\n")
-                        };
+                        let source = move || selection::table_source(&rows.borrow(), index);
                         let done = copied == Some(index);
                         panels::copy_button(index, source, done, &handle, cx)
                             .absolute()
@@ -462,12 +451,7 @@ impl Viewer {
                         Inline::new(&block.text, 0, &block.spans, &block.links, selected, &theme)
                             .build(("viewer-markdown-code-text", index), &handle);
                     let code = blocks_for_copy.clone();
-                    let source = move || {
-                        code.borrow()
-                            .get(index)
-                            .map(|block| block.text.clone())
-                            .unwrap_or_default()
-                    };
+                    let source = move || selection::code_source(&code.borrow(), index);
                     let done = copied == Some(index);
                     let copy =
                         panels::copy_button(index, source, done, &handle, cx).into_any_element();

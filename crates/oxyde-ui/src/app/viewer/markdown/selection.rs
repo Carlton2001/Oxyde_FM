@@ -1,6 +1,9 @@
 //! Selecting and copying rendered Markdown. Positions are (block, byte) pairs,
 //! hit-tested on each block's laid-out text, so selections span blocks.
-use super::{parse::Kind, Markdown};
+use super::{
+    parse::{Block, Kind},
+    Markdown,
+};
 use crate::app::viewer::{content::Content, Viewer};
 use gpui::*;
 use std::ops::Range;
@@ -36,6 +39,55 @@ impl Selection {
         };
         (from < to).then_some(from..to)
     }
+}
+
+/// What a code block's copy button copies, from any of the pieces it is split into.
+pub(super) fn code_source(blocks: &[Block], index: usize) -> String {
+    let start = blocks[..=index]
+        .iter()
+        .rposition(|block| !block.continued)
+        .unwrap_or(0);
+    blocks[start..]
+        .iter()
+        .enumerate()
+        .take_while(|(offset, block)| *offset == 0 || block.continued)
+        .map(|(_, block)| block.text.as_str())
+        .collect()
+}
+
+/// What a table's copy button copies, from its header row at `index`: tab-separated
+/// rows, which paste as a table in spreadsheets. Images among its cells are left out.
+pub(super) fn table_source(blocks: &[Block], index: usize) -> String {
+    let image = |block: &Block| matches!(block.kind, Kind::Image(_));
+    // The header's first piece, if images cut it.
+    let mut start = index;
+    while blocks[start].continued {
+        let Some(previous) = blocks[..start].iter().rposition(|block| !image(block)) else {
+            break;
+        };
+        start = previous;
+    }
+    let mut copy = String::new();
+    let end_row = |copy: &mut String| {
+        if copy.ends_with('\t') {
+            copy.pop();
+        }
+    };
+    for (offset, row) in blocks[start..].iter().enumerate() {
+        if image(row) {
+            continue;
+        }
+        if offset > 0 && !row.continued {
+            if !matches!(row.kind, Kind::TableRow(false, _)) {
+                break;
+            }
+            end_row(&mut copy);
+            copy.push('\n');
+        }
+        copy.push_str(&row.text);
+    }
+    end_row(&mut copy);
+    copy
 }
 
 /// Adds the selection's background to `highlights`, splitting the styles it crosses.
@@ -85,20 +137,30 @@ impl Markdown {
     pub(in crate::app::viewer) fn selected_text(&self) -> Option<String> {
         let selection = self.selection?;
         let blocks = self.blocks.borrow();
-        let parts: Vec<&str> = blocks
-            .iter()
-            .enumerate()
-            .filter(|(_, block)| {
-                !matches!(
-                    block.kind,
-                    Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_) | Kind::Metadata
-                ) && !self.is_hidden(block)
-            })
-            .filter_map(|(index, block)| {
-                Some(&block.text[selection.within(index, block.text.len())?])
-            })
-            .collect();
-        (!parts.is_empty()).then(|| parts.join("\n"))
+        let mut copy = None::<String>;
+        for (index, block) in blocks.iter().enumerate() {
+            if matches!(
+                block.kind,
+                Kind::Rule | Kind::Image(_) | Kind::AlertTitle(_) | Kind::Metadata
+            ) || self.is_hidden(block)
+            {
+                continue;
+            }
+            let Some(range) = selection.within(index, block.text.len()) else {
+                continue;
+            };
+            let part = &block.text[range];
+            match &mut copy {
+                Some(copy) => {
+                    if !block.continued {
+                        copy.push('\n');
+                    }
+                    copy.push_str(part);
+                }
+                None => copy = Some(part.to_owned()),
+            }
+        }
+        copy
     }
 }
 

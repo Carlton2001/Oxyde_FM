@@ -112,6 +112,9 @@ pub(super) struct Block {
     pub(super) anchors: Vec<String>,
     /// The innermost `<details>` section around the block.
     pub(super) section: Option<u32>,
+    /// Goes on the line where the previous block of text ends: a long block split
+    /// for display, or a heading or table row an image interrupts. Copies join them.
+    pub(super) continued: bool,
 }
 
 pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
@@ -223,6 +226,8 @@ struct Builder<'a> {
     notes: Vec<(usize, Block)>,
     /// Code bytes colored so far, against `MAX_HIGHLIGHTED_BYTES`.
     highlighted: usize,
+    /// The next block is `continued`.
+    continued: bool,
 }
 
 impl Builder<'_> {
@@ -239,6 +244,7 @@ impl Builder<'_> {
         {
             // A heading or code block ends: the next block starts plain.
             self.kind = Kind::Paragraph;
+            self.continued = false;
             return;
         }
         let text = std::mem::take(&mut self.text);
@@ -266,6 +272,7 @@ impl Builder<'_> {
             links: std::mem::take(&mut self.links),
             anchors: std::mem::take(&mut self.anchors),
             section: self.sections.last().copied(),
+            continued: std::mem::take(&mut self.continued),
         };
         if let Some(number) = self.footnote {
             self.notes.push((number, block));
@@ -381,6 +388,7 @@ impl Builder<'_> {
                 let kind = self.kind.clone();
                 self.flush();
                 self.kind = kind;
+                self.continued = true;
                 continue;
             }
             let start = self.text.len();
@@ -466,6 +474,7 @@ pub(super) fn parse_progressively(
         footnote: None,
         notes: Vec::new(),
         highlighted: 0,
+        continued: false,
     };
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
@@ -477,6 +486,8 @@ pub(super) fn parse_progressively(
     let mut image = None::<(Image, String)>;
     // The block an image interrupts: a heading or a table row goes on after it.
     let mut image_context = Kind::Paragraph;
+    // Whether the image cuts that heading or row after some of it.
+    let mut image_cuts = false;
     for event in Parser::new_ext(source, options) {
         if builder.stopped || cancelled() {
             return;
@@ -526,6 +537,7 @@ pub(super) fn parse_progressively(
                     builder.flush();
                     if matches!(image_context, Kind::Heading(_) | Kind::TableRow(..)) {
                         builder.kind = image_context.clone();
+                        builder.continued = image_cuts;
                     }
                 }
                 Event::Text(value) | Event::Code(value) => alt.push_str(&value),
@@ -571,6 +583,7 @@ pub(super) fn parse_progressively(
             }
             Event::Start(Tag::Image { dest_url, .. }) => {
                 image_context = builder.kind.clone();
+                image_cuts = builder.continued || !builder.text.is_empty();
                 builder.flush();
                 let picture = Image {
                     path: local_image(path, &dest_url),
@@ -735,6 +748,7 @@ pub(super) fn parse_progressively(
             links: Vec::new(),
             anchors: Vec::new(),
             section: None,
+            continued: false,
         });
         builder
             .blocks

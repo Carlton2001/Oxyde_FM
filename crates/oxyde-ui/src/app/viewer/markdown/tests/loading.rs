@@ -12,6 +12,7 @@ fn batch(count: usize) -> Vec<super::super::Block> {
             links: Vec::new(),
             anchors: Vec::new(),
             section: None,
+            continued: false,
         })
         .collect()
 }

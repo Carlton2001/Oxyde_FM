@@ -567,3 +567,41 @@ fn gfm_extensions_parse() {
     assert_eq!(destinations, ["https://example.org/path", "me@example.org"]);
     assert!(matches!(blocks[1].kind, Kind::TableRow(true, _)));
 }
+
+#[test]
+fn a_split_code_block_is_copied_whole_from_any_piece() {
+    let code = (0..4_000)
+        .map(|line| format!("line {line:05} of a long log"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (blocks, _) = parse(
+        &format!("```log\n{code}\n```\n\nafter"),
+        "C:/docs/readme.md",
+    );
+    let pieces = blocks.len() - 1;
+    assert!(pieces > 2);
+    for index in 0..pieces {
+        assert_eq!(super::super::selection::code_source(&blocks, index), code);
+    }
+    assert_eq!(
+        super::super::selection::code_source(&blocks, pieces),
+        "after"
+    );
+    assert!(blocks[1..pieces].iter().all(|block| block.continued));
+    assert!(!blocks[0].continued && !blocks[pieces].continued);
+}
+
+#[test]
+fn a_table_is_copied_past_the_images_in_its_cells() {
+    let source = "| a | b ![i](i.png) c | d |\n|---|---|---|\n| ![i](i.png) | ![i](i.png)![i](i.png) | e |\n| f | g | ![i](i.png) |\n| h | i | j |\n\n![i](i.png)\n\nend";
+    let (blocks, _) = parse(source, "C:/docs/readme.md");
+    let expected = "a\tb  c\td\n\t\te\nf\tg\t\nh\ti\tj";
+    for (index, block) in blocks.iter().enumerate() {
+        if matches!(block.kind, Kind::TableRow(true, _)) {
+            assert_eq!(
+                super::super::selection::table_source(&blocks, index),
+                expected
+            );
+        }
+    }
+}
