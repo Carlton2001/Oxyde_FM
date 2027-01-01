@@ -245,6 +245,36 @@ fn a_phone_takes_files_and_gives_them_back() {
     });
 }
 
+/// Run by hand like the listing, in a folder of its own.
+#[test]
+#[ignore = "needs a phone plugged in, and writes to it"]
+fn a_stopped_transfer_spares_the_file_of_another_program() {
+    let mut folder = Folder::new();
+    assert!(folder.names().is_empty());
+    let (path, file) = (folder.path.clone(), folder.at("x.bin"));
+    let mut other = open(&path).unwrap();
+    let given = NewPortableFile {
+        folder: &path,
+        name: "x.bin",
+        size: 3,
+        modified: None,
+    };
+    let mut left = &b"abc"[..];
+    other
+        .write(&given, &mut |buffer| io::Read::read(&mut left, buffer))
+        .unwrap();
+    // The folder was read before: only the phone knows.
+    let refused = folder.write("x.bin", 8_000_000, 3_000_000).unwrap_err();
+    assert_eq!(refused.kind(), io::ErrorKind::AlreadyExists);
+    let mut content = Vec::new();
+    let mut receive = |bytes: &[u8]| {
+        content.extend_from_slice(bytes);
+        Ok(())
+    };
+    other.read(&file, &mut receive).unwrap();
+    assert_eq!(content, b"abc");
+}
+
 /// Run by hand, best on a phone just plugged in: Explorer, told of a deletion, has the driver
 /// read the whole phone once, and nothing else is answered before the end.
 #[test]

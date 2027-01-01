@@ -333,6 +333,10 @@ impl Session {
         send: &mut dyn FnMut(&mut [u8]) -> io::Result<usize>,
     ) -> io::Result<()> {
         let parent = self.free_name(folder, file.name)?;
+        // Another program may have given it the name since the folder was read.
+        if !self.list_new(folder, &parent)?.is_empty() {
+            self.free_name(folder, file.name)?;
+        }
         let values = new_object(&parent, file.name, &WPD_CONTENT_TYPE_UNSPECIFIED)
             .and_then(|values| {
                 unsafe {
@@ -369,30 +373,36 @@ impl Session {
                     let _ = unsafe { data.Cancel() };
                 }
                 drop(stream);
-                self.remove_partial(folder, file.name);
+                self.remove_partial(folder, &parent, file.name);
                 return Err(error);
             }
         };
         self.follow(folder, id, file.name)
     }
 
-    /// A stopped transfer may leave the beginning of its file on the device. Its name was
-    /// free before: what bears it now is that file.
-    fn remove_partial(&mut self, folder: &[String], name: &str) {
-        let left = self
-            .list(folder, &NEVER)
-            .map(|items| items.into_iter().filter(|item| item.name == name));
-        match left {
-            Ok(items) => {
-                for item in items.filter(|item| !item.is_dir) {
-                    if let Err(error) = self.remove_object(&item) {
-                        log::warn!("Partial file left on the device: {error}");
-                    }
-                }
-                let _ = self.list(folder, &NEVER);
+    /// A stopped transfer may leave the beginning of its file in `folder`, whose identifier is
+    /// `parent`. Its name was free just before: it is the only object that came under it since.
+    /// In doubt, nothing is removed: a phone has no trash.
+    fn remove_partial(&mut self, folder: &[String], parent: &str, name: &str) {
+        let new = match self.list_new(folder, parent) {
+            Ok(new) => new,
+            Err(error) => {
+                log::warn!("Partial file not looked for on the device: {error}");
+                return;
             }
-            Err(error) => log::warn!("Partial file not looked for on the device: {error}"),
+        };
+        match partial(&new, name) {
+            Ok(Some(item)) => {
+                if let Err(error) = self.remove_object(item) {
+                    log::warn!("Partial file left on the device: {error}");
+                }
+            }
+            Ok(None) => {}
+            Err(several) => {
+                log::warn!("Partial file left on the device: {several} files came under its name")
+            }
         }
+        let _ = self.list(folder, &NEVER);
     }
 
     pub(super) fn create_folder(&mut self, folder: &[String], name: &str) -> io::Result<()> {
@@ -532,6 +542,16 @@ impl Session {
         }
         self.added(folder, item);
         Ok(())
+    }
+}
+
+/// The file a transfer to `name` left among the `new` objects of its folder. How many there are
+/// when it cannot be told from those of other programs.
+fn partial<'a>(new: &'a [Item], name: &str) -> Result<Option<&'a Item>, usize> {
+    let mut named = new.iter().filter(|item| !item.is_dir && item.name == name);
+    match (named.next(), named.count()) {
+        (Some(_), others @ 1..) => Err(others + 1),
+        (item, _) => Ok(item),
     }
 }
 

@@ -5,7 +5,7 @@ use super::patience::lost_step;
 use super::{bulk, contents, dates, made_by_apple};
 use crate::utils::portable_path;
 use std::cell::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -201,13 +201,36 @@ impl Session {
             false => Ok(()),
         })?;
         let mut objects = Objects::with_capacity(items.len());
-        for item in &items {
-            objects
-                .entry(object_key(&item.name))
-                .and_modify(|object| *object = None)
-                .or_insert_with(|| Some(item.clone()));
-        }
+        remember(&mut objects, &items);
         self.folders.insert(key(names), objects);
+        Ok(items)
+    }
+
+    /// The objects that came in `folder`, whose identifier is `id`, since it was read: nothing
+    /// is asked about the others, which may be thousands.
+    pub(super) fn list_new(&mut self, folder: &[String], id: &str) -> io::Result<Vec<Item>> {
+        let key = key(folder);
+        let known = self.folders.get(&key);
+        let known: HashSet<&str> = known
+            .into_iter()
+            .flat_map(HashMap::values)
+            .flatten()
+            .map(|item| item.id.as_str())
+            .collect();
+        let items = contents::in_turn(
+            &mut || {
+                let mut ids = self.identifiers(id).map_err(failure)?;
+                ids.retain(|id| !known.contains(id.as_str()));
+                self.present(id, &mut ids);
+                let mut items = Vec::with_capacity(ids.len());
+                for id in ids {
+                    items.extend(self.properties_of(id).map_err(failure)?);
+                }
+                Ok(items)
+            },
+            &mut |_| Ok(()),
+        )?;
+        remember(self.folders.entry(key).or_default(), &items);
         Ok(items)
     }
 
@@ -331,6 +354,15 @@ impl Session {
             Err(error) => return Err(error),
         };
         Ok(read_item(id, &values))
+    }
+}
+
+fn remember(objects: &mut Objects, items: &[Item]) {
+    for item in items {
+        objects
+            .entry(object_key(&item.name))
+            .and_modify(|object| *object = None)
+            .or_insert_with(|| Some(item.clone()));
     }
 }
 

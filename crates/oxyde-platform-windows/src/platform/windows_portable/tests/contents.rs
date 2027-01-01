@@ -16,6 +16,28 @@ fn a_storage_takes_what_neither_it_nor_its_device_refuses() {
 }
 
 #[test]
+fn a_partial_file_is_told_from_those_of_other_programs() {
+    let item = |id: &str, name: &str, is_dir| Item {
+        id: id.into(),
+        name: name.into(),
+        is_dir,
+        is_hidden: false,
+        is_system: false,
+        size: 0,
+        modified: None,
+        created: None,
+    };
+    let found = |new: &[Item]| partial(new, "x.bin").map(|item| item.map(|item| item.id.clone()));
+    assert_eq!(found(&[]), Ok(None));
+    let (other, folder) = (item("o1", "y.bin", false), item("o2", "x.bin", true));
+    let ours = item("o3", "x.bin", false);
+    assert_eq!(found(&[other.clone(), folder.clone()]), Ok(None));
+    let new = [other, folder, ours.clone()];
+    assert_eq!(found(&new), Ok(Some("o3".into())));
+    assert_eq!(found(&[ours, item("o4", "x.bin", false)]), Err(2));
+}
+
+#[test]
 fn a_file_is_read_part_by_part_to_its_end() {
     let file: Vec<u8> = (0..10).collect();
     let read = |size: u64, stop: usize| {
