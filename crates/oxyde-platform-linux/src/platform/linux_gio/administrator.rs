@@ -345,7 +345,7 @@ impl Gvfs {
                 gio: self.gio,
                 cancel: Default::default(),
             };
-            let Err(left) = partial.delete(file, CHANGE_PATIENCE) else {
+            let Err(left) = partial.delete(file) else {
                 return error;
             };
             log::warn!("Cannot remove the partial {}: {left}", path.display());
