@@ -32,6 +32,7 @@ pub(crate) use window::close_viewer_windows;
 
 use super::OxydeApp;
 use crate::held_videos::Held;
+use crate::workspace::WorkspaceState;
 use gpui::*;
 use oxyde_platform_api::models::FileEntry;
 use std::{collections::HashSet, sync::Arc};
@@ -232,14 +233,39 @@ impl OxydeApp {
         if ids.iter().all(|id| self.viewers.contains_key(id)) {
             return;
         }
-        let source = Source::capture(self, &Source::default());
         for id in ids {
             if self.viewers.contains_key(&id) {
                 continue;
             }
-            let viewer = self.new_viewer(id.clone(), source.clone(), cx);
+            let source = self
+                .viewer_source_state(&id, "")
+                .map(|state| Source::capture_in(self, state, &Source::default()))
+                .unwrap_or_default();
+            let viewer = self.new_viewer(id.clone(), source, cx);
             self.viewers.insert(id, viewer);
         }
+    }
+
+    /// The window whose selection the Viewer `id` follows; `None` when it keeps what it
+    /// shows. The active window's selection goes to one Viewer: the one docked there,
+    /// else the one in a window of its own, else the docked one of the window used
+    /// last. Two Viewers showing the same file would play it twice.
+    fn viewer_source_state(&self, id: &str, source_tab: &str) -> Option<&WorkspaceState> {
+        let serving = self.state.viewer_tab_id().or_else(|| {
+            if self.viewers.contains_key(WINDOW_VIEWER) {
+                Some(WINDOW_VIEWER.into())
+            } else {
+                self.last_viewer_tab()
+            }
+        });
+        if serving.is_none_or(|serving| serving == id) {
+            return Some(&self.state);
+        }
+        // Each other one stays with its own window: its tab's, or the one it came from.
+        let tab = if id == WINDOW_VIEWER { source_tab } else { id };
+        self.workspaces()
+            .skip(1)
+            .find(|state| state.pane_of_tab(tab).is_some())
     }
 
     fn new_viewer(&self, id: String, source: Source, cx: &mut Context<Self>) -> Entity<Viewer> {
@@ -369,6 +395,11 @@ impl Source {
         }
     }
     fn capture(owner: &OxydeApp, previous: &Source) -> Self {
+        Self::capture_in(owner, &owner.state, previous)
+    }
+
+    /// The selection of the active explorer tab of `state`, one window's.
+    fn capture_in(owner: &OxydeApp, state: &WorkspaceState, previous: &Source) -> Self {
         let from_tab = |tab: &crate::workspace::TabState| Self {
             tab: tab.id.clone(),
             selected: if previous.tab == tab.id && *previous.selected == *tab.selected_paths {
@@ -388,14 +419,13 @@ impl Source {
                 sort: (tab.sort_column, tab.sort_direction),
             },
         };
-        let mut tab = owner
-            .state
-            .find_pane(&owner.state.active_pane_id)
+        let mut tab = state
+            .find_pane(&state.active_pane_id)
             .map(|pane| pane.active_tab())
             .filter(|tab| !tab.is_tool())
             .map(from_tab);
         if tab.is_none() {
-            owner.state.layout.visit_panes(&mut |pane| {
+            state.layout.visit_panes(&mut |pane| {
                 if let Some(candidate) = pane
                     .tabs
                     .iter()
@@ -406,7 +436,7 @@ impl Source {
             });
         }
         if tab.is_none() {
-            owner.state.layout.visit_panes(&mut |pane| {
+            state.layout.visit_panes(&mut |pane| {
                 if tab.is_none() && !pane.active_tab().is_tool() {
                     tab = Some(from_tab(pane.active_tab()));
                 }
@@ -440,7 +470,12 @@ impl Viewer {
     ) -> Self {
         let subscription = cx.observe(&owner, |this, owner, cx| {
             let app = owner.read(cx);
-            let source = Source::capture(app, &this.source);
+            let source = app
+                .viewer_source_state(&this.tab_id, &this.source.tab)
+                .map_or_else(
+                    || this.source.clone(),
+                    |state| Source::capture_in(app, state, &this.source),
+                );
             let options = (
                 app.config.viewer_markdown_rendered,
                 app.config.viewer_syntax_highlighting,

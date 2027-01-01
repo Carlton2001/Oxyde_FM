@@ -93,3 +93,29 @@ fn source_revision_distinguishes_replacements_with_the_same_file_list() {
     assert!(!latest.same_revision(&captured));
     assert!(latest.same_revision(&latest.clone()));
 }
+
+#[test]
+fn a_viewer_in_each_window_follows_its_own() {
+    use crate::app::headless_tests::{main_window, with_app};
+    with_app(|app, cx| {
+        let first = main_window(app, 1, cx);
+        let first_viewer = app.state.add_viewer().unwrap();
+        main_window(app, 2, cx);
+        // A single docked Viewer follows whichever window is used.
+        assert!(std::ptr::eq(
+            app.viewer_source_state(&first_viewer, "").unwrap(),
+            &app.state
+        ));
+        let second_viewer = app.state.add_viewer().unwrap();
+        app.sync_viewers(cx);
+        let follows = |app: &crate::app::OxydeApp, viewer: &str| {
+            let state = app.viewer_source_state(viewer, "").unwrap();
+            state.viewer_tab_id().unwrap()
+        };
+        assert_eq!(follows(app, &second_viewer), second_viewer);
+        assert_eq!(follows(app, &first_viewer), first_viewer);
+        app.enter_window(first);
+        assert_eq!(follows(app, &second_viewer), second_viewer);
+        assert_eq!(follows(app, &first_viewer), first_viewer);
+    });
+}

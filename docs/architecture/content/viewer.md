@@ -5,6 +5,7 @@ The single view that shows one file in full, docked as a tab or in its own windo
 ## Tab and selection
 
 - The title bar's eye button opens or closes the single `viewer://` tab, alone in its panel. Tab drops never merge with it; split zones move it with its panel. The session restores it without listing or watching its location.
+- With a Viewer in several main windows, each follows its own window; a single one follows them all.
 - It follows the selection of the last active explorer tab: the cursor's (or anchor's) file if selected, else the first selected in list order. With no selection, preview and player are freed.
 - The panel never becomes active: the explorer keeps selection, keyboard and toolbar. The detached window takes keyboard focus; docked, only a click in other content than an image does, for text selection, until a click among a pane's files.
 - On media, side arrows or ←/→ go to the previous or next file of the same type in the source list, and select it there.

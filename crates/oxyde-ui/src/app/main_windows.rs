@@ -424,6 +424,18 @@ impl OxydeApp {
         }
     }
 
+    /// The docked Viewer's tab of the other window activated last that has one.
+    pub(crate) fn last_viewer_tab(&self) -> Option<String> {
+        self.main_windows
+            .iter()
+            .filter_map(|main| {
+                let tab = main.parked.as_ref()?.state().viewer_tab_id()?;
+                Some((main.activated, tab))
+            })
+            .max_by_key(|(activated, _)| *activated)
+            .map(|(_, tab)| tab)
+    }
+
     /// The main windows, the one activated or raised last first: front to back, as far
     /// as Oxyde knows.
     pub(crate) fn main_windows_front_to_back(&self) -> Vec<AnyWindowHandle> {
