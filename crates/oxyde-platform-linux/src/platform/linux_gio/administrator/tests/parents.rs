@@ -53,7 +53,8 @@ fn a_volume_the_user_can_change_for_another_is_refused() {
         /dev/sda2 / ext4 defaults 0 1\n\
         /dev/sda3 none swap user 0 0\n\
         LABEL=x /srv/my\\040disk ext4 noauto,users 0 2\n";
-    let refused = |folder| on_the_user_mount(Path::new(folder), mounts, configured);
+    let refused =
+        |folder| on_the_user_mount(Path::new(folder), mounts.as_bytes(), configured.as_bytes());
     for folder in [
         "/run/media/someone/key",
         "/media/key/folder",
@@ -72,4 +73,25 @@ fn a_volume_the_user_can_change_for_another_is_refused() {
     ] {
         assert!(!refused(folder), "{folder}");
     }
+}
+
+#[test]
+fn a_mount_whose_name_is_not_unicode_hides_neither_itself_nor_the_others() {
+    let mounts = b"40 22 8:17 / /srv/caf\xE9 rw - fuse.sshfs h\xE9: rw,user_id=1000\n\
+        41 22 0:50 / /srv/served rw shared:2 - fuse.sshfs host: rw,user_id=1000\n";
+    let configured = b"LABEL=\xE9 /srv/\xE9\\040disk ext4 noauto,users 0 2\n\
+        LABEL=x /srv/plain ext4 users 0 2\n";
+    let refused =
+        |folder: &[u8]| on_the_user_mount(Path::new(OsStr::from_bytes(folder)), mounts, configured);
+    for folder in [
+        &b"/srv/caf\xE9/folder"[..],
+        b"/srv/served",
+        b"/srv/\xE9 disk/folder",
+        b"/srv/plain",
+    ] {
+        assert!(refused(folder), "{folder:?}");
+    }
+    assert!(!refused(b"/srv/caf\xE8") && !refused("/srv/caf\u{FFFD}".as_bytes()));
+    // A line that cannot be read refuses.
+    assert!(on_the_user_mount(Path::new("/opt"), b"40 22 8:17", b""));
 }
