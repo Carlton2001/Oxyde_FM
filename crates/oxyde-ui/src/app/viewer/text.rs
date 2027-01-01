@@ -159,12 +159,26 @@ pub(super) fn wrap(text: &str, lines: &[Offset], columns: usize) -> Vec<Offset> 
     rows
 }
 
-fn read(path: &str) -> std::io::Result<(String, bool)> {
+/// Read in parts, so that a file left meanwhile does not hold the Viewer's queue to its
+/// end.
+fn read(path: &str, cancelled: &dyn Fn() -> bool) -> std::io::Result<(String, bool)> {
     use std::io::Read;
     let file = oxyde_core::utils::open_regular::open_regular(std::path::Path::new(path))?;
     let length = file.metadata()?.len();
     let mut bytes = Vec::new();
-    file.take(MAX_TEXT_BYTES).read_to_end(&mut bytes)?;
+    // Sized once: growing a large buffer copies it.
+    bytes
+        .try_reserve(length.min(MAX_TEXT_BYTES) as usize)
+        .map_err(|_| std::io::ErrorKind::OutOfMemory)?;
+    let mut reader = file.take(MAX_TEXT_BYTES);
+    loop {
+        if cancelled() {
+            return Err(std::io::Error::other("Viewer text no longer shown"));
+        }
+        if reader.by_ref().take(1024 * 1024).read_to_end(&mut bytes)? == 0 {
+            break;
+        }
+    }
     Ok((decode(bytes), length > MAX_TEXT_BYTES))
 }
 
@@ -297,8 +311,10 @@ impl Rows {
 impl Viewer {
     pub(super) fn load_text(&mut self, path: String, cx: &mut Context<Self>) {
         let generation = self.generation;
+        let wanted = self.wanted.clone();
         let work = self.load_work(move || {
-            let (text, truncated) = read(&path)?;
+            let left = || wanted.load(std::sync::atomic::Ordering::Acquire) != generation;
+            let (text, truncated) = read(&path, &left)?;
             let lines = line_starts(&text);
             Ok::<_, std::io::Error>((text, lines, path, truncated))
         });

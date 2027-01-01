@@ -153,7 +153,7 @@ fn a_named_pipe_is_refused_instead_of_blocking_the_viewer() {
     let pipe = directory.path().join("tube.txt");
     let c_path = std::ffi::CString::new(pipe.to_str().unwrap()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o644) }, 0);
-    assert!(read(pipe.to_str().unwrap()).is_err());
+    assert!(read(pipe.to_str().unwrap(), &|| false).is_err());
 }
 
 #[test]
@@ -208,4 +208,20 @@ fn a_cut_utf8_file_keeps_its_text_and_marks_the_cut() {
     let mut bytes = "abc é".as_bytes().to_vec();
     bytes.pop();
     assert_eq!(super::decode::decode(bytes), "abc \u{FFFD}");
+}
+
+#[test]
+fn a_text_left_meanwhile_is_not_read_to_its_end() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("log.txt");
+    std::fs::write(&path, vec![b'a'; 3 * 1024 * 1024]).unwrap();
+    let path = path.to_str().unwrap();
+    assert_eq!(
+        super::read(path, &|| false).unwrap().0.len(),
+        3 * 1024 * 1024
+    );
+    let parts = std::cell::Cell::new(0);
+    let left = || parts.replace(parts.get() + 1) == 1;
+    assert!(super::read(path, &left).is_err());
+    assert_eq!(parts.get(), 2);
 }

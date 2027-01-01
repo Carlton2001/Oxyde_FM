@@ -282,9 +282,15 @@ impl Viewer {
         let Some(tree) = self.tree_mut(generation) else {
             return;
         };
-        let listing = tree.listing;
+        let (listing, cancelled) = (tree.listing, tree.cancelled.clone());
         let target = path.clone();
-        let work = self.load_work(move || Ok::<_, String>(read_local(&target, listing)));
+        let work = self.load_work(move || {
+            // Left before its turn in the queue: the files selected since wait for it.
+            if cancelled.load(Ordering::Relaxed) {
+                return Err("Viewer tree no longer shown");
+            }
+            Ok(read_local(&target, listing))
+        });
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
