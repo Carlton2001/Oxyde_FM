@@ -10,7 +10,7 @@ use oxyde_fs::commands::batch_rename::{
     Action, DateFormat, Draft, Field, Missing, Order, Part, Recipe, Rule, SavedRecipe,
 };
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// A little over what a recipe may weigh: the rest is not read.
 pub(super) const MAX_FILE: u64 = 2 * 1024 * 1024;
@@ -464,13 +464,7 @@ impl BatchRenameWindow {
             path.set_extension("json");
         }
         cx.spawn(async move |this, cx| {
-            let write = async move {
-                let folder = path.parent().unwrap_or(&path);
-                let mut file = tempfile::NamedTempFile::new_in(folder)?;
-                std::io::Write::write_all(&mut file, &json)?;
-                file.persist(&path).map_err(|error| error.error)?;
-                std::io::Result::Ok(())
-            };
+            let write = async move { write_beside(&path, &json) };
             if let Err(error) = cx.background_spawn(write).await {
                 let _ = this.update(cx, |this, cx| {
                     this.banner = Some(Banner::Unsaved(error.to_string()));
@@ -481,3 +475,35 @@ impl BatchRenameWindow {
         .detach();
     }
 }
+
+/// Writes a new file, then gives it the name `path`, whose permissions it takes: a temporary
+/// file is otherwise its owner's alone.
+fn write_beside(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let folder = path.parent().unwrap_or(path);
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::PermissionsExt;
+        // The umask applies, as for any new file.
+        tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o666))
+            .tempfile_in(folder)?
+    };
+    #[cfg(not(unix))]
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    std::io::Write::write_all(&mut file, bytes)?;
+    #[cfg(unix)]
+    if let Ok(replaced) = std::fs::metadata(path) {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = replaced.permissions().mode() & 0o777;
+        // A disk without permissions of its own refuses them.
+        let _ = file
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(mode));
+    }
+    file.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+#[cfg(all(test, unix))]
+#[path = "tests/library.rs"]
+mod tests;
