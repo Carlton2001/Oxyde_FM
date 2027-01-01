@@ -154,7 +154,7 @@ impl OxydeApp {
     ) {
         self.context_menus.clear();
         self.close_settings_list();
-        if self.ejecting_drive || self.network_dialog.is_some() {
+        if self.ejecting_drive || self.mapping_drive || self.network_dialog.is_some() {
             cx.notify();
             return;
         }
@@ -412,7 +412,7 @@ impl OxydeApp {
 
     pub(crate) fn disconnect_network_drive_direct(&mut self, path: &str, cx: &mut Context<Self>) {
         self.context_menus.clear();
-        if self.ejecting_drive || self.network_dialog.is_some() {
+        if self.ejecting_drive || self.mapping_drive || self.network_dialog.is_some() {
             cx.notify();
             return;
         }
@@ -452,14 +452,17 @@ impl OxydeApp {
         cx: &mut Context<Self>,
     ) {
         self.context_menus.clear();
-        self.ejecting_drive = true;
-        self.drive_refresh_epoch = self.drive_refresh_epoch.wrapping_add(1);
-        self.drive_details_task = None;
-        self.sidebar_follow_task = None;
-        self.pending_sidebar_requests.clear();
+        // Only a disconnection releases the drive: mapping one, to a server that may
+        // take long to answer, leaves the rest running.
         let watchers = if disconnect {
+            self.ejecting_drive = true;
+            self.drive_refresh_epoch = self.drive_refresh_epoch.wrapping_add(1);
+            self.drive_details_task = None;
+            self.sidebar_follow_task = None;
+            self.pending_sidebar_requests.clear();
             self.take_all_watchers()
         } else {
+            self.mapping_drive = true;
             std::collections::HashMap::new()
         };
         cx.notify();
@@ -487,7 +490,13 @@ impl OxydeApp {
             let roots =
                 tokio::task::spawn_blocking(|| crate::platform::platform().volumes().roots()).await;
             let _ = this.update(cx, |this, cx| {
-                this.ejecting_drive = false;
+                if disconnect {
+                    this.ejecting_drive = false;
+                } else {
+                    this.mapping_drive = false;
+                    // A survey made before the drive was mapped is out of date.
+                    this.drive_refresh_epoch = this.drive_refresh_epoch.wrapping_add(1);
+                }
                 let error = match result {
                     Ok(Ok(())) => None,
                     Ok(Err(error)) => Some(error),
@@ -520,7 +529,10 @@ impl OxydeApp {
                                 .any(|drive| network_drive(drive) && drive.path == *path)
                         });
                     }
-                    this.apply_drive_roots(roots, cx);
+                    // A release in progress surveys the drives itself once over.
+                    if !this.ejecting_drive {
+                        this.apply_drive_roots(roots, cx);
+                    }
                 }
                 if direct
                     || this
