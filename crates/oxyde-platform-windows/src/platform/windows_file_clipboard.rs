@@ -9,11 +9,11 @@ impl FileClipboard for WindowsFileClipboard {
     fn set_files(&self, paths: Vec<String>, cut: bool) -> Result<bool, String> {
         super::clipboard::set_clipboard_files(paths, cut)
             .map(|()| false)
-            .map_err(|error| format!("{error:?}"))
+            .map_err(|error| error.to_string())
     }
 
     fn get_files(&self, _text: Option<String>) -> Result<(Vec<String>, bool), String> {
-        super::clipboard::get_clipboard_files().map_err(|error| format!("{error:?}"))
+        super::clipboard::get_clipboard_files().map_err(|error| error.to_string())
     }
 
     fn has_file_format(&self) -> bool {

@@ -1,6 +1,7 @@
 //! Reads a real clipboard, but one of a window station of the test's own: the user's is
 //! neither read nor changed. A process has one window station, so that the test runs
 //! again in a process of its own.
+use super::super::{get_clipboard_files, set_clipboard_files, ATTEMPTS, PAUSE};
 use super::*;
 use crate::platform::{windows_clipboard_write as write, windows_dib};
 use windows::Win32::Foundation::HANDLE;
@@ -175,6 +176,47 @@ fn an_image_is_read_from_the_clipboard_only_when_it_comes_alone() {
     });
 
     // Another application keeps it open for a moment.
+    let holder = hold(PAUSE * 3);
+    assert!(ClipboardReadSession::open().is_err());
+    assert_eq!(bitmap().unwrap(), dib);
+    holder.join().unwrap();
+
+    files_are_awaited_and_never_named_for_another();
+}
+
+/// On the clipboard of the test above, which one process at a time may use.
+fn files_are_awaited_and_never_named_for_another() {
+    let files = vec![r"C:\Windows\win.ini".to_owned()];
+    set_clipboard_files(files.clone(), true).unwrap();
+    let holder = hold(PAUSE * 3);
+    assert_eq!(get_clipboard_files().unwrap(), (files.clone(), true));
+    holder.join().unwrap();
+
+    let holder = hold(PAUSE * (ATTEMPTS + 10));
+    let error = get_clipboard_files().unwrap_err().to_string();
+    assert!(
+        error.contains(crate::models::error::CLIPBOARD_BUSY),
+        "{error}"
+    );
+    holder.join().unwrap();
+
+    let twin = vec![files[0].clone(), r"C:\Windows\win.ini.".to_owned()];
+    let error = set_clipboard_files(twin, false).unwrap_err().to_string();
+    assert!(
+        error.contains(crate::models::error::SHELL_NAME_UNADDRESSABLE),
+        "{error}"
+    );
+    assert_eq!(get_clipboard_files().unwrap(), (files, true));
+
+    // Without files, nothing is awaited.
+    write::set_text("text").unwrap();
+    let holder = hold(PAUSE * 3);
+    assert_eq!(get_clipboard_files().unwrap(), (Vec::new(), false));
+    holder.join().unwrap();
+}
+
+/// Another application keeping the clipboard open, already so on return.
+fn hold(time: std::time::Duration) -> std::thread::JoinHandle<()> {
     let (opened, wait) = std::sync::mpsc::channel();
     let holder = std::thread::spawn(move || unsafe {
         let window = CreateWindowExW(
@@ -194,12 +236,10 @@ fn an_image_is_read_from_the_clipboard_only_when_it_comes_alone() {
         let window = window.unwrap();
         OpenClipboard(Some(window)).unwrap();
         opened.send(()).unwrap();
-        std::thread::sleep(PAUSE * 3);
+        std::thread::sleep(time);
         CloseClipboard().unwrap();
         DestroyWindow(window).unwrap();
     });
     wait.recv().unwrap();
-    assert!(ClipboardReadSession::open().is_err());
-    assert_eq!(bitmap().unwrap(), dib);
-    holder.join().unwrap();
+    holder
 }

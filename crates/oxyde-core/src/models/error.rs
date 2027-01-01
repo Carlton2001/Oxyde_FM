@@ -291,6 +291,9 @@ pub const ITEM_LISTED_BUT_UNREACHABLE: &str = "the item is still listed but cann
 pub const SHELL_NAME_UNADDRESSABLE: &str =
     "The Windows Shell cannot address a name ending with a dot or a space";
 
+/// Another application keeps the clipboard open.
+pub const CLIPBOARD_BUSY: &str = "The clipboard is held by another application";
+
 /// An item recycled as administrator that is not found in the user's own bin.
 pub const NOT_IN_USERS_BIN: &str = "Not found in the Recycle Bin of the user";
 

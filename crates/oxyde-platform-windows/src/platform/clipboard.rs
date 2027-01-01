@@ -1,6 +1,7 @@
 use crate::models::CommandError;
-use crate::utils::path_security::validate_path;
+use crate::utils::path_security::{check_last_name, validate_path};
 use log::info;
+use std::time::Duration;
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
@@ -10,6 +11,10 @@ use windows::Win32::System::Ole::CF_HDROP;
 use windows::Win32::UI::Shell::DROPFILES;
 
 pub(super) mod picture;
+
+/// Clipboard managers open it for a moment after each copy.
+const ATTEMPTS: u32 = 20;
+const PAUSE: Duration = Duration::from_millis(50);
 
 fn registered_format(name: &std::ffi::CStr) -> Result<u32, CommandError> {
     use windows::core::PCSTR;
@@ -39,6 +44,18 @@ impl ClipboardReadSession {
         let turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { OpenClipboard(None) }?;
         Ok(Self { _turn: turn })
+    }
+
+    /// As `open`, waiting while another application holds the clipboard, for a second.
+    fn wait() -> windows::core::Result<Self> {
+        let mut attempt = 1;
+        loop {
+            match Self::open() {
+                Err(_) if attempt < ATTEMPTS => std::thread::sleep(PAUSE),
+                result => return result,
+            }
+            attempt += 1;
+        }
     }
 }
 impl Drop for ClipboardReadSession {
@@ -162,36 +179,56 @@ fn parse_drop_effect(bytes: &[u8]) -> Result<bool, CommandError> {
     Ok(u32::from_le_bytes(effect.try_into().unwrap()) == 2)
 }
 
+fn offers(format: u32) -> bool {
+    unsafe { IsClipboardFormatAvailable(format) }.is_ok()
+}
+
+/// The data of `format`, `None` when it is not offered. The clipboard must be open, and
+/// stay so while the data is used.
+fn offered_data(format: u32) -> Result<Option<LockedClipboardData>, CommandError> {
+    if !offers(format) {
+        return Ok(None);
+    }
+    match unsafe { GetClipboardData(format) } {
+        Ok(handle) => unsafe { LockedClipboardData::new(handle) }.map(Some),
+        // The shell's own Paste may still get files the source could not give as paths.
+        Err(_) if super::windows_system_paste::available() => Ok(None),
+        Err(error) => Err(CommandError::SystemError(format!(
+            "Cannot read the files on the clipboard: {error}"
+        ))),
+    }
+}
+
 pub(super) fn has_file_format() -> bool {
-    let offers = |format| unsafe { IsClipboardFormatAvailable(format) }.is_ok();
     offers(CF_HDROP.0 as u32)
         || registered_format(super::windows_clipboard_write::PORTABLE_FILES).is_ok_and(offers)
 }
 
 pub fn get_clipboard_files() -> Result<(Vec<String>, bool), CommandError> {
-    let Ok(session) = ClipboardReadSession::open() else {
+    if !has_file_format() {
         return Ok((Vec::new(), false));
-    };
+    }
+    // Held by another application, it is not an empty one.
+    let session = ClipboardReadSession::wait().map_err(|error| {
+        log::warn!("The clipboard cannot be opened: {error}");
+        CommandError::SystemError(crate::models::error::CLIPBOARD_BUSY.into())
+    })?;
     let portable_format = registered_format(super::windows_clipboard_write::PORTABLE_FILES)?;
     let mut portable = false;
-    let files = match unsafe { GetClipboardData(CF_HDROP.0 as u32) } {
-        Ok(handle) if !handle.is_invalid() => {
-            let data = unsafe { LockedClipboardData::new(handle) }?;
-            parse_dropfiles(data.bytes())?
-        }
-        _ => match unsafe { GetClipboardData(portable_format) } {
-            Ok(handle) if !handle.is_invalid() => {
+    let files = match offered_data(CF_HDROP.0 as u32)? {
+        Some(data) => parse_dropfiles(data.bytes())?,
+        None => match offered_data(portable_format)? {
+            Some(data) => {
                 portable = true;
-                let data = unsafe { LockedClipboardData::new(handle) }?;
                 parse_portable_files(data.bytes())
             }
-            _ => return Ok((Vec::new(), false)),
+            None => return Ok((Vec::new(), false)),
         },
     };
     let mut is_cut = false;
     if !files.is_empty() {
         let format = registered_format(c"Preferred DropEffect")?;
-        if unsafe { IsClipboardFormatAvailable(format) }.is_ok() {
+        if offers(format) {
             let handle = unsafe { GetClipboardData(format) }.map_err(|error| {
                 CommandError::SystemError(format!("Cannot read clipboard drop effect: {error}"))
             })?;
@@ -228,6 +265,8 @@ pub fn set_clipboard_files(paths: Vec<String>, is_cut: bool) -> Result<(), Comma
     {
         return super::windows_clipboard_write::set_portable_files(&paths, is_cut);
     }
+    // Refused rather than put under the name of its twin.
+    paths.iter().try_for_each(|path| check_last_name(path))?;
     let validated_paths: Vec<String> = paths
         .iter()
         .map(|p| validate_path(p).map(|pb: std::path::PathBuf| pb.to_string_lossy().to_string()))

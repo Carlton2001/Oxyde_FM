@@ -31,6 +31,9 @@ The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.
 - VMware Tools needs this: a host folder arrives as a staging path filled only when the shell pastes.
 - A selection only partly missing stays Oxyde's paste, which reports it. Items copied inside an archive do too.
 
+- A clipboard another application keeps open is tried again for one second, for files and images alike, then Paste says that it does not answer. It is never taken for an empty one.
+- A name ending with a dot or a space is refused: Windows would give its twin without them.
+
 ## Linux
 
 Under Wayland only the focused application reads or fills the clipboard, through its own connection, here GPUI's; under X11 any client does. Oxyde keeps the selection in memory for all its windows (`linux_file_clipboard.rs`).
@@ -64,6 +67,5 @@ On Windows (`pasted_image/system.rs`, `clipboard/picture.rs` in the platform cra
 - Text beside the image wins, and nothing is pasted: spreadsheets and word processors join a picture of what was copied to its text. Browsers join HTML only.
 - The file is always a PNG: the one offered as `PNG` or `image/png` once checked whole, else the bitmap (`CF_DIB` or `CF_DIBV5`, the one its owner wrote), decoded then encoded. An alpha channel left at zero throughout is dropped.
 - Whether there is an image comes from the announced formats, looked at with those of files, without opening the clipboard: opening it would make the owner render what it only promised.
-- A clipboard another application keeps open is tried again for one second.
 
 Test on an NTFS volume too, not only Btrfs: some copy defects appear only with FUSE.

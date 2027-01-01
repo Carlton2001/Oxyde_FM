@@ -1,4 +1,4 @@
-use crate::models::CommandError;
+use crate::models::{error::SHELL_NAME_UNADDRESSABLE, CommandError};
 use std::path::PathBuf;
 
 /// Validates that a path is absolute and exists (optional).
@@ -35,6 +35,22 @@ pub fn validate_path(path_str: &str) -> Result<PathBuf, CommandError> {
     };
 
     Ok(path)
+}
+
+/// Refuses an item whose name Win32 reads without its trailing dots and spaces: `notes.`
+/// would be taken for its twin `notes`, here and in `validate_path`.
+pub fn check_last_name(path: &str) -> Result<(), CommandError> {
+    let twin = cfg!(target_os = "windows")
+        && !path.starts_with(r"\\?\")
+        && std::path::Path::new(path)
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().ends_with(['.', ' ']));
+    if twin {
+        return Err(CommandError::PathError(format!(
+            "{SHELL_NAME_UNADDRESSABLE}: {path}"
+        )));
+    }
+    Ok(())
 }
 
 #[cfg(all(test, target_os = "windows"))]

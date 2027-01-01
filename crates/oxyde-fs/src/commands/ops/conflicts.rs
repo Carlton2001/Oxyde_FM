@@ -28,6 +28,8 @@ pub(super) fn check_conflicts_real(
         .collect();
     for path_str in paths {
         checkpoint()?;
+        // The transfer would read its twin too.
+        crate::utils::path_security::check_last_name(&path_str)?;
         let source_path = decoded(&validate_path(&path_str)?).into_owned();
 
         // Conflict check

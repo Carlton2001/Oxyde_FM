@@ -1,26 +1,18 @@
 //! The image another application, or Copy image, put on the clipboard, which Paste writes
 //! as a file. Only when it comes alone: a spreadsheet or a word processor joins a picture
 //! of what was copied to its text.
-use super::{has_file_format, registered_format, ClipboardReadSession, LockedClipboardData};
-use crate::platform::{windows_system_paste, ClipboardPicture};
-use std::{
-    io::{Error, ErrorKind, Result},
-    time::Duration,
+use super::{
+    has_file_format, offers, registered_format, ClipboardReadSession, LockedClipboardData,
 };
+use crate::platform::{windows_system_paste, ClipboardPicture};
+use std::io::{Error, ErrorKind, Result};
 use windows::Win32::System::{
-    DataExchange::{EnumClipboardFormats, GetClipboardData, IsClipboardFormatAvailable},
+    DataExchange::{EnumClipboardFormats, GetClipboardData},
     Ole::{CF_DIB, CF_DIBV5, CF_UNICODETEXT},
 };
 
 /// The names a PNG file is offered under. It keeps the transparency bitmaps lose.
 const PNG: [&std::ffi::CStr; 2] = [c"PNG", c"image/png"];
-/// Clipboard managers open it for a moment after each copy.
-const ATTEMPTS: u32 = 20;
-const PAUSE: Duration = Duration::from_millis(50);
-
-fn offers(format: u32) -> bool {
-    unsafe { IsClipboardFormatAvailable(format) }.is_ok()
-}
 
 fn png_format() -> Option<u32> {
     PNG.into_iter()
@@ -35,20 +27,6 @@ pub(in crate::platform) fn available() -> bool {
         && !offers(CF_UNICODETEXT.0 as u32)
         && !has_file_format()
         && !windows_system_paste::available()
-}
-
-fn open() -> Result<ClipboardReadSession> {
-    let mut attempt = 1;
-    loop {
-        match ClipboardReadSession::open() {
-            Ok(session) => return Ok(session),
-            Err(error) if attempt == ATTEMPTS => {
-                return Err(Error::new(ErrorKind::TimedOut, error));
-            }
-            Err(_) => std::thread::sleep(PAUSE),
-        }
-        attempt += 1;
-    }
 }
 
 /// The bitmap its owner wrote, listed before the one Windows makes of it.
@@ -88,7 +66,8 @@ pub(in crate::platform) fn read(limit: usize) -> Result<Option<ClipboardPicture>
     if !available() {
         return Ok(None);
     }
-    let _session = open()?;
+    let _session =
+        ClipboardReadSession::wait().map_err(|error| Error::new(ErrorKind::TimedOut, error))?;
     // Another application may have copied something else meanwhile.
     if !available() {
         return Ok(None);

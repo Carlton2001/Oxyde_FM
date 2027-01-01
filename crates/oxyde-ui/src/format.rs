@@ -1109,6 +1109,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     if oxyde_core::models::error::DeleteAccessDenied::from_message(detail) {
         return i18n.text(Message::ShellDeleteAccessDenied).to_string();
     }
+    if detail.contains(oxyde_core::models::error::CLIPBOARD_BUSY) {
+        return i18n.text(Message::PasteNoAnswer).to_string();
+    }
     if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
     {
         let mut args = FluentArgs::new();
