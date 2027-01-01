@@ -45,6 +45,23 @@ fn utf16_text_files_are_searched_by_their_text() {
 }
 
 #[test]
+fn the_first_line_starts_after_a_byte_order_mark() {
+    let root = tempfile::tempdir().unwrap();
+    let cancellation = AtomicBool::new(false);
+    let path = root.path().join("export.csv");
+    let text = "\u{feff}Name,Size\na,1\n";
+    for content in [text.into(), utf16(&text[3..], false)] {
+        std::fs::write(&path, content).unwrap();
+        for (expression, expected) in [("^Name,", true), ("^a,", true), ("^Size", false)] {
+            let (file, start) = open_text(&path).unwrap();
+            let pattern = ContentPattern::new(expression, true).unwrap();
+            let found = text_contains_content(file, start, &pattern, false, &cancellation);
+            assert_eq!(found, expected, "{expression}");
+        }
+    }
+}
+
+#[test]
 fn a_reader_split_inside_characters_still_decodes_them() {
     struct Trickle(std::io::Cursor<Vec<u8>>);
     impl Read for Trickle {

@@ -549,12 +549,16 @@ fn file_contains_content(
 /// Searches a file opened by [`open_text`], its first bytes already read.
 fn text_contains_content(
     file: impl Read,
-    start: Vec<u8>,
+    mut start: Vec<u8>,
     pattern: &ContentPattern,
     ignore_accents: bool,
     cancellation: &AtomicBool,
 ) -> bool {
     let utf16 = utf16_text::byte_order(&start);
+    // The text begins after the mark, which the UTF-16 reader leaves out too.
+    if start.starts_with("\u{feff}".as_bytes()) {
+        start.drain(.."\u{feff}".len());
+    }
     let reader = std::io::Cursor::new(start).chain(file);
     match utf16 {
         Some(big_endian) => text_reader_contains_content(
