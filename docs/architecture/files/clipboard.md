@@ -32,7 +32,7 @@ The shell's own Paste verb, with its dialogs, takes over (`windows_system_paste.
 - A selection only partly missing stays Oxyde's paste, which reports it. Items copied inside an archive do too.
 
 - A clipboard another application keeps open is tried again for one second, for files and images alike, then Paste says that it does not answer. It is never taken for an empty one.
-- A name ending with a dot or a space is refused: Windows would give its twin without them.
+- A name ending with a dot or a space is refused: Windows would give its twin without them. Renames, deletions and drops reach the item itself (`path_security::validate_item` and `literal`).
 
 ## Linux
 

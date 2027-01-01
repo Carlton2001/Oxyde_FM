@@ -15,7 +15,7 @@ Pure and tested (`volume_format.rs`): usage presets (Universal → exFAT, Device
 
 ## Writing
 
-- The probe's identity is checked again before writing: same disk number, size and volume serial number. A serial number or disk identifier missing on either side is unknown, not a refusal.
+- The probe's identity is checked again before writing: same disk number and identifier, size and volume serial number, then the first three once more before `FormatEx` opens the volume by name. A serial number or disk identifier missing on either side is unknown, not a refusal.
 - **Lock**: `FSCTL_LOCK_VOLUME`, 10 retries of 200 ms. `holders.rs` names the holders from the handle table; "Format anyway" dismounts and locks a new handle.
 - FAT32 above 32 GB is written by `volume_format/fat32.rs`; everything else by `FormatEx` (`fmifs.rs`), with a root without final backslash.
 - Unbuffered write-through access (`raw.rs`, `sectors.rs`).
@@ -29,7 +29,7 @@ Optional: 64 KiB stamped blocks written at about 24 positions, then read back, d
 For a removable, non-system disk; needs an administrator.
 
 1. `oxyde.exe --format-disk` starts elevated (`elevated.rs`), with two pipes for progress and cancel.
-2. The helper (`disk.rs`) rechecks the disk (size, MBR signature or GPT identifier, volume serial number), locks and dismounts all volumes, rechecks, wipes the first and last MiB, writes an MBR or GPT single partition.
+2. The helper (`disk.rs`) rechecks the disk (size, MBR signature or GPT identifier, the volume shown still on it with its serial number), locks and dismounts all volumes, rechecks, wipes the first and last MiB, writes an MBR or GPT single partition.
 3. It waits for the volume and formats it.
 
 ## Operation
