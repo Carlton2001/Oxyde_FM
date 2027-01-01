@@ -931,15 +931,30 @@ impl OxydeApp {
 
     pub(super) fn request_drive_details(&mut self, cx: &mut Context<Self>) {
         let epoch = self.drive_refresh_epoch;
+        // A slow reading ends rather than start over at each survey, which would never
+        // show what it finds. Another follows, for what changed since it began.
+        if let Some((_, again)) = self
+            .drive_details_reading
+            .as_mut()
+            .filter(|(reading, _)| *reading == epoch)
+        {
+            *again = true;
+            return;
+        }
+        self.drive_details_reading = Some((epoch, false));
         self.drive_details_task = Some(cx.spawn(async move |this, cx| {
-            if let Ok(details) =
+            let details =
                 tokio::task::spawn_blocking(|| crate::platform::platform().volumes().list(false))
-                    .await
-            {
-                let _ = this.update(cx, |this, cx| {
-                    if this.ejecting_drive || this.drive_refresh_epoch != epoch {
-                        return;
-                    }
+                    .await;
+            let _ = this.update(cx, |this, cx| {
+                let again = this
+                    .drive_details_reading
+                    .take_if(|(reading, _)| *reading == epoch)
+                    .is_some_and(|(_, again)| again);
+                if this.ejecting_drive || this.drive_refresh_epoch != epoch {
+                    return;
+                }
+                if let Ok(details) = details {
                     // Details may arrive late. They can enrich current mounts, never
                     // restore a disappeared drive or remove a newly discovered one.
                     let drives = this
@@ -956,8 +971,11 @@ impl OxydeApp {
                         .collect();
                     this.apply_drive_snapshot(drives, cx);
                     this.reconcile_watchers(cx);
-                });
-            }
+                }
+                if again {
+                    this.request_drive_details(cx);
+                }
+            });
         }));
     }
 

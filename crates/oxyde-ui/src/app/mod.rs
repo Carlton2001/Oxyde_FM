@@ -443,6 +443,8 @@ pub struct OxydeApp {
     browsing: bool,
     pub _drive_refresh_task: Option<Task<()>>,
     pub(super) drive_details_task: Option<Task<()>>,
+    /// The epoch of the details being read, and whether they were asked for again since.
+    pub(super) drive_details_reading: Option<(u64, bool)>,
     pub(crate) ejecting_drive: bool,
     /// A network drive is being mapped, which releases nothing.
     pub(crate) mapping_drive: bool,
@@ -929,6 +931,7 @@ impl OxydeApp {
             browsing: false,
             _drive_refresh_task: None,
             drive_details_task: None,
+            drive_details_reading: None,
             ejecting_drive: false,
             mapping_drive: false,
             mounting_volume: None,

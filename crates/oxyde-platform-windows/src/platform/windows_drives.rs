@@ -1,7 +1,9 @@
 use super::VolumeError;
 use crate::models::DriveInfo;
+use shares::{ShareDetails, SHARES};
 
 mod discs;
+mod shares;
 
 fn mounted_drive_label(volume_label: String, remote_path: Option<&str>) -> String {
     let mut parts = remote_path
@@ -550,14 +552,53 @@ pub(super) fn largest_file(folder: &std::fs::File) -> Option<u64> {
         .then_some(u64::from(u32::MAX))
 }
 
+/// The name, file system and space of the volume at `root`, NUL-terminated, and whether
+/// BitLocker keeps it locked. Asks the server of a mapped drive.
+fn volume_details(root: &[u16]) -> (ShareDetails, bool) {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeInformationW};
+    let mut details = ShareDetails::default();
+    let root = PCWSTR(root.as_ptr());
+    let mut name = [0u16; 261];
+    let mut file_system = [0u16; 261];
+    let information = unsafe {
+        GetVolumeInformationW(
+            root,
+            Some(&mut name),
+            None,
+            None,
+            None,
+            Some(&mut file_system),
+        )
+    };
+    let text = |buffer: &[u16]| {
+        String::from_utf16_lossy(buffer)
+            .trim_matches(char::from(0))
+            .to_string()
+    };
+    if information.is_ok() {
+        details.label = text(&name);
+        details.file_system = Some(text(&file_system)).filter(|name| !name.is_empty());
+    }
+    let _ = unsafe {
+        GetDiskFreeSpaceExW(
+            root,
+            Some(&mut details.free_bytes),
+            Some(&mut details.total_bytes),
+            None,
+        )
+    };
+    let locked = information.is_err_and(|error| super::windows_bitlocker::is_locked(&error));
+    (details, locked)
+}
+
 pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::ERROR_CONNECTION_UNAVAIL;
     use windows::Win32::NetworkManagement::WNet::WNetGetConnectionW;
     use windows::Win32::Storage::FileSystem::{
-        CreateFileW, GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDriveStringsW,
-        GetVolumeInformationW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        OPEN_EXISTING,
+        CreateFileW, GetDriveTypeW, GetLogicalDriveStringsW, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
     };
     use windows::Win32::System::Ioctl::{
         PropertyStandardQuery, StorageAdapterProperty, StorageDeviceProperty,
@@ -568,6 +609,8 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
     use windows::Win32::System::IO::DeviceIoControl;
 
     let mut drives = Vec::new();
+    // Mapped drives, their servers asked all at once while the local drives are read.
+    let mut asked = Vec::new();
     unsafe {
         let mut buffer = [0u16; 260];
         let len = GetLogicalDriveStringsW(Some(&mut buffer));
@@ -624,50 +667,16 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
 
                 // A disconnected mapping would make Windows try to reconnect it first,
                 // and wait for the network timeout.
-                let mut volume_name = [0u16; 261];
-                let mut file_system_name = [0u16; 261];
-                let information = (!offline).then(|| {
-                    GetVolumeInformationW(
-                        PCWSTR(root_path.as_ptr()),
-                        Some(&mut volume_name),
-                        None,
-                        None,
-                        None,
-                        Some(&mut file_system_name),
-                    )
-                });
-                let volume = matches!(information, Some(Ok(())));
-                let locked = matches!(
-                    &information,
-                    Some(Err(error)) if super::windows_bitlocker::is_locked(error)
-                );
-                let text = |buffer: &[u16]| {
-                    String::from_utf16_lossy(buffer)
-                        .trim_matches(char::from(0))
-                        .to_string()
-                };
-                let label = if volume {
-                    text(&volume_name)
+                let (details, locked) = if win_type != 4 {
+                    volume_details(&root_path)
                 } else {
-                    String::new()
+                    if !offline {
+                        let share = (drive_path.to_string(), remote_path.clone());
+                        SHARES.ask(&share, move || volume_details(&root_path).0);
+                        asked.push((drives.len(), share));
+                    }
+                    Default::default()
                 };
-                let file_system = volume
-                    .then(|| text(&file_system_name))
-                    .filter(|name| !name.is_empty());
-
-                // Get disk space information
-                let mut free_bytes_available = 0u64;
-                let mut total_bytes = 0u64;
-                let mut total_free_bytes = 0u64;
-
-                if !offline {
-                    let _ = GetDiskFreeSpaceExW(
-                        PCWSTR(root_path.as_ptr()),
-                        Some(&mut free_bytes_available),
-                        Some(&mut total_bytes),
-                        Some(&mut total_free_bytes),
-                    );
-                }
 
                 if !skip_hardware_info && (win_type == 3 || win_type == 2 || win_type == 5) {
                     // Fixed, Removable or CD-ROM
@@ -809,14 +818,14 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
 
                 drives.push(DriveInfo {
                     path: drive_path.to_string(),
-                    label: mounted_drive_label(label, remote_path.as_deref()),
+                    label: mounted_drive_label(details.label, remote_path.as_deref()),
                     drive_type,
-                    total_bytes,
-                    free_bytes: free_bytes_available,
+                    total_bytes: details.total_bytes,
+                    free_bytes: details.free_bytes,
                     media_type,
                     physical_id,
                     remote_path,
-                    file_system,
+                    file_system: details.file_system,
                     volume_bytes: 0,
                     volume_id: None,
                     device: None,
@@ -825,6 +834,15 @@ pub fn list_drives(skip_hardware_info: bool) -> Vec<DriveInfo> {
                 });
             }
         }
+    }
+
+    for (index, share) in asked {
+        let details = SHARES.answer(&share);
+        let drive = &mut drives[index];
+        drive.label = mounted_drive_label(details.label, drive.remote_path.as_deref());
+        drive.file_system = details.file_system;
+        drive.total_bytes = details.total_bytes;
+        drive.free_bytes = details.free_bytes;
     }
 
     // Sort drives alphabetically
