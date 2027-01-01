@@ -103,12 +103,7 @@ impl OxydeApp {
         self.format_prompt_revision = self.format_prompt_revision.wrapping_add(1);
         let revision = self.format_prompt_revision;
         let handle = cx.entity();
-        let (change, submit, cancel, menu) = (
-            handle.clone(),
-            handle.clone(),
-            handle.clone(),
-            handle.clone(),
-        );
+        let (change, cancel, menu) = (handle.clone(), handle.clone(), handle.clone());
         let label = cx.new(|cx| {
             TextInput::new(
                 cx,
@@ -122,7 +117,8 @@ impl OxydeApp {
                         }
                     })
                 },
-                move |_, cx| submit.update(cx, |this, cx| this.submit_format_prompt(cx)),
+                // Enter ends the name: only the Format button formats.
+                |_, _| {},
                 move |_, cx| cancel.update(cx, |this, cx| this.cancel_format_prompt(cx)),
                 move |input, selected, point, window, cx| {
                     menu.update(cx, |this, cx| {
@@ -198,6 +194,16 @@ impl OxydeApp {
         cx.notify();
     }
 
+    /// Closes the window of a drive among `gone`: another one may take its letter.
+    pub(super) fn close_format_prompt_on(&mut self, gone: &[String], cx: &mut Context<Self>) {
+        if self.format_prompt.as_ref().is_some_and(|prompt| {
+            gone.iter()
+                .any(|root| crate::paths::paths_match(root, &prompt.drive.path))
+        }) {
+            self.cancel_format_prompt(cx);
+        }
+    }
+
     /// Formats as an operation once nothing holds the volume, closing the window; when
     /// programs hold it, the window names them and Format then formats anyway. Copies to
     /// the drive wait for the operation.
@@ -252,7 +258,10 @@ impl OxydeApp {
                     return;
                 };
                 prompt.checking = false;
-                if users.busy() {
+                if prompt.request().as_ref() != Some(&request) {
+                    // Changed meanwhile: neither the format nor the consent asked for.
+                    cx.notify();
+                } else if users.busy() {
                     prompt.users = Some(users);
                     cx.notify();
                 } else {

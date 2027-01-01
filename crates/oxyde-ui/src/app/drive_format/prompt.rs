@@ -84,6 +84,10 @@ impl FormatPrompt {
 
     /// Keeps the partitions or resets the disk; the usage follows the new size.
     pub(crate) fn choose_partitions(&mut self, partitions: Option<PartitionScheme>) {
+        if self.partitions != partitions {
+            // « Format anyway » named the programs of other volumes than those now erased.
+            self.users = None;
+        }
         self.partitions = partitions;
         if !self.file_system.fits(self.volume_bytes()) {
             self.choose_usage(Usage::initial(self.volume_bytes()));
@@ -149,6 +153,8 @@ impl FormatPrompt {
             verify: self.verify,
             disk: self.partitions,
             disk_bytes: target.disk_bytes,
+            volume_serial: target.volume_serial,
+            disk_id: target.disk_id.clone(),
             owner: None,
         })
     }

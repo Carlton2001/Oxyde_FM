@@ -723,6 +723,10 @@ impl OxydeApp {
                                     })
                                     .cloned()
                                     .collect();
+                                // Still shown for a moment, but another may come back.
+                                let gone: Vec<_> =
+                                    missing.iter().map(|drive| drive.path.clone()).collect();
+                                this.close_format_prompt_on(&gone, cx);
                                 roots.extend(absences.still_shown(
                                     missing,
                                     |old| old.path.as_str(),
@@ -972,6 +976,8 @@ impl OxydeApp {
         self.forget_roots(&changed);
         // Not when only the free space moved, as it does all the time.
         let other_volumes = other_volumes(&self.places.drives, &drives);
+        self.close_format_prompt_on(&removed, cx);
+        self.close_format_prompt_on(&changed, cx);
         self.places.drives = drives;
         self.renew_returned_drives(&changed, cx);
         // Inserted media or a new drive: try the failed watchers again at once.

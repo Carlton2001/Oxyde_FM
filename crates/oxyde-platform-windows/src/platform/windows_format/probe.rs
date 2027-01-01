@@ -86,15 +86,18 @@ pub(super) fn target(
         .map(|partition| partition.PartitionLength.max(0) as u64)
         .filter(|bytes| *bytes > 0)
         .unwrap_or(drive.total_bytes);
+    let (label, volume_serial) = volume_information(letter);
     Ok(FormatTarget {
         root: format!("{letter}:\\"),
         // The list shows « Local Disk » for a volume without a name: the field starts empty.
-        label: volume_label(letter),
+        label,
         file_system: drive.file_system.clone(),
         volume_bytes,
         disk_number,
         disk_bytes: geometry.map_or(0, |geometry| geometry.DiskSize.max(0) as u64),
         sector_bytes: geometry.map_or(512, |geometry| geometry.Geometry.BytesPerSector),
+        volume_serial,
+        disk_id: disk.as_ref().and_then(super::disk::disk_id),
         disk_model: drive.disk_model.clone(),
         usb: drive.is_usb(),
         scheme,
@@ -106,29 +109,34 @@ pub(super) fn target(
     })
 }
 
-fn volume_label(letter: char) -> String {
+/// The name and the serial number of the volume at `letter`, the latter when it has one.
+pub(super) fn volume_information(letter: char) -> (String, Option<u32>) {
     use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
     let root: Vec<u16> = format!("{letter}:\\").encode_utf16().chain([0]).collect();
     let mut name = [0u16; 261];
+    let mut serial = 0u32;
     // SAFETY: a terminated root and a buffer whose length bounds the copy.
     let read = unsafe {
         GetVolumeInformationW(
             windows::core::PCWSTR(root.as_ptr()),
             Some(&mut name),
-            None,
+            Some(&mut serial),
             None,
             None,
             None,
         )
     };
     if read.is_err() {
-        return String::new();
+        return (String::new(), None);
     }
     let end = name
         .iter()
         .position(|unit| *unit == 0)
         .unwrap_or(name.len());
-    String::from_utf16_lossy(&name[..end])
+    (
+        String::from_utf16_lossy(&name[..end]),
+        (serial != 0).then_some(serial),
+    )
 }
 
 /// The other local lettered volumes on disk `number`.

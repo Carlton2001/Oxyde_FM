@@ -495,8 +495,7 @@ fn key_down(
             toggle(prompt, VERIFY);
             cx.notify();
         }
-        "enter" if prompt.controls[CANCEL].is_focused(window) => view.cancel_format_prompt(cx),
-        "enter" => view.submit_format_prompt(cx),
+        // Enter formats from the Format button alone, which takes the key itself.
         _ => return,
     }
     cx.stop_propagation();

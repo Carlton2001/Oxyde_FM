@@ -247,6 +247,12 @@ pub struct FormatRequest {
     /// The disk's size when the window read it, checked again before resetting it.
     #[serde(default)]
     pub disk_bytes: u64,
+    /// The serial number of the volume the window showed, when it has one.
+    #[serde(default)]
+    pub volume_serial: Option<u32>,
+    /// The MBR signature or GPT identifier of the disk the window showed, when it has one.
+    #[serde(default)]
+    pub disk_id: Option<String>,
     /// The window the elevation prompt of a disk reset sits over (Windows).
     #[serde(default)]
     pub owner: Option<u64>,
@@ -256,6 +262,22 @@ impl FormatRequest {
     /// Windows' own formatter stops at 32 GiB for FAT32: Oxyde writes those itself.
     pub fn writes_fat32_itself(&self) -> bool {
         self.file_system == FileSystem::Fat32 && self.volume_bytes > FAT32_SYSTEM_LIMIT
+    }
+
+    /// Whether a volume of serial number `serial` may be the one the window showed: two
+    /// sticks of a model share their size. Unknown on either side, it tells nothing.
+    pub fn same_volume(&self, serial: Option<u32>) -> bool {
+        self.volume_serial
+            .zip(serial)
+            .is_none_or(|(shown, found)| shown == found)
+    }
+
+    /// As `same_volume`, for a disk identified as `id`.
+    pub fn same_disk(&self, id: Option<&str>) -> bool {
+        self.disk_id
+            .as_deref()
+            .zip(id)
+            .is_none_or(|(shown, found)| shown == found)
     }
 }
 
@@ -269,6 +291,9 @@ pub struct FormatTarget {
     pub disk_number: Option<u32>,
     pub disk_bytes: u64,
     pub sector_bytes: u32,
+    /// As in `FormatRequest`.
+    pub volume_serial: Option<u32>,
+    pub disk_id: Option<String>,
     pub disk_model: Option<String>,
     pub usb: bool,
     pub scheme: Option<PartitionScheme>,

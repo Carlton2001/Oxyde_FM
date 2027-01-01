@@ -106,3 +106,22 @@ fn a_disk_reset_leaves_a_mebibyte_at_each_end() {
     assert!(offset + length > disk - (2 << 20));
     assert_eq!(disk_partition(1 << 20), (1 << 20, 0));
 }
+
+#[test]
+fn a_twin_stick_is_not_the_one_shown() {
+    // As an earlier elevation request was written, without what identifies the media.
+    let request: FormatRequest = serde_json::from_str(
+        r#"{"root":"F:\\","disk_number":2,"volume_bytes":1,"file_system":"ExFat",
+            "cluster_bytes":null,"label":"","quick":true}"#,
+    )
+    .unwrap();
+    assert!(request.same_volume(Some(7)) && request.same_disk(Some("mbr:00000007")));
+    let request = FormatRequest {
+        volume_serial: Some(7),
+        disk_id: Some("mbr:00000007".into()),
+        ..request
+    };
+    assert!(request.same_volume(Some(7)) && request.same_disk(Some("mbr:00000007")));
+    assert!(!request.same_volume(Some(8)) && !request.same_disk(Some("mbr:00000008")));
+    assert!(request.same_volume(None) && request.same_disk(None));
+}

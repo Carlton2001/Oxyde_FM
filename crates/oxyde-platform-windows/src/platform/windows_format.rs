@@ -123,6 +123,7 @@ pub(super) fn format_volume(
     })?;
     if identity.disk_number != request.disk_number
         || (request.disk.is_none() && identity.volume_bytes != request.volume_bytes)
+        || !request.same_volume(probe::volume_information(letter).1)
     {
         return Err(FormatFailure::Replaced);
     }

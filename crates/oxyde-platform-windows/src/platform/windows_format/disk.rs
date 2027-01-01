@@ -23,8 +23,8 @@ use windows::Win32::System::Ioctl::{
     IOCTL_DISK_CREATE_DISK, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, IOCTL_DISK_GET_DRIVE_LAYOUT_EX,
     IOCTL_DISK_SET_DRIVE_LAYOUT_EX, IOCTL_DISK_UPDATE_PROPERTIES, IOCTL_STORAGE_QUERY_PROPERTY,
     PARTITION_INFORMATION_EX, PARTITION_INFORMATION_EX_0, PARTITION_INFORMATION_GPT,
-    PARTITION_INFORMATION_MBR, PARTITION_STYLE_GPT, PARTITION_STYLE_MBR, STORAGE_DEVICE_DESCRIPTOR,
-    STORAGE_PROPERTY_QUERY, VOLUME_DISK_EXTENTS,
+    PARTITION_INFORMATION_MBR, PARTITION_STYLE, PARTITION_STYLE_GPT, PARTITION_STYLE_MBR,
+    STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY, VOLUME_DISK_EXTENTS,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -51,7 +51,13 @@ pub(super) fn reset(
         (GENERIC_READ | GENERIC_WRITE).0,
     )
     .map_err(|error| failure(&error, FormatFailure::AccessDenied))?;
-    let sector_bytes = check_disk(&disk, number, request.disk_bytes)?;
+    let sector_bytes = check_disk(&disk, number, request)?;
+    // A disk without a table has no identifier: the volume shown tells it then.
+    let serial =
+        super::root_letter(&request.root).and_then(|at| super::probe::volume_information(at).1);
+    if !request.same_volume(serial) {
+        return Err(FormatFailure::Replaced);
+    }
     if !scheme.fits(request.disk_bytes, sector_bytes) {
         return Err(FormatFailure::Size);
     }
@@ -68,6 +74,8 @@ pub(super) fn reset(
     if progress.cancelled() {
         return Err(FormatFailure::Cancelled);
     }
+    // A card may have been changed in its reader while the volumes were awaited.
+    check_disk(&disk, number, request)?;
     log::info!(
         "Resetting disk {number} ({} bytes) to one {scheme:?} partition of {length} bytes",
         request.disk_bytes
@@ -94,11 +102,13 @@ pub(super) fn reset(
 
 /// The disk is still the one the window showed, removable, and not Windows' own;
 /// answers its sector size.
-fn check_disk(disk: &Device, number: u32, disk_bytes: u64) -> Result<u32, FormatFailure> {
+fn check_disk(disk: &Device, number: u32, request: &FormatRequest) -> Result<u32, FormatFailure> {
     let geometry = disk
         .query::<DISK_GEOMETRY_EX>(IOCTL_DISK_GET_DRIVE_GEOMETRY_EX)
         .map_err(|error| failure(&error, FormatFailure::NoMedia))?;
-    if geometry.DiskSize.max(0) as u64 != disk_bytes {
+    if geometry.DiskSize.max(0) as u64 != request.disk_bytes
+        || !request.same_disk(disk_id(disk).as_deref())
+    {
         return Err(FormatFailure::Replaced);
     }
     let removable = descriptor(disk).is_some_and(|descriptor| {
@@ -114,6 +124,27 @@ fn check_disk(disk: &Device, number: u32, disk_bytes: u64) -> Result<u32, Format
         return Err(FormatFailure::AccessDenied);
     }
     Ok(geometry.Geometry.BytesPerSector.max(512))
+}
+
+/// What the disk's partition table identifies it by, when it has one.
+pub(super) fn disk_id(disk: &Device) -> Option<String> {
+    table_id(&layout_header(disk).ok()?)
+}
+
+fn table_id(layout: &DRIVE_LAYOUT_INFORMATION_EX) -> Option<String> {
+    match PARTITION_STYLE(layout.PartitionStyle as i32) {
+        PARTITION_STYLE_MBR => {
+            // SAFETY: an MBR layout's union holds its MBR fields.
+            let signature = unsafe { layout.Anonymous.Mbr.Signature };
+            (signature != 0).then(|| format!("mbr:{signature:08x}"))
+        }
+        PARTITION_STYLE_GPT => {
+            // SAFETY: a GPT layout's union holds its GPT fields.
+            let id = unsafe { layout.Anonymous.Gpt.DiskId }.to_u128();
+            (id != 0).then(|| format!("gpt:{id:032x}"))
+        }
+        _ => None,
+    }
 }
 
 fn descriptor(disk: &Device) -> Option<STORAGE_DEVICE_DESCRIPTOR> {
@@ -417,3 +448,7 @@ fn wait_volume(
         std::thread::sleep(Duration::from_millis(250));
     }
 }
+
+#[cfg(test)]
+#[path = "tests/disk.rs"]
+mod tests;

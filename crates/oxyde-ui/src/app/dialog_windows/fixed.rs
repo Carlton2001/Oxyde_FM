@@ -128,10 +128,9 @@ impl DialogKind {
             // Opening is not destructive: Enter does what was asked, as in GNOME and Windows.
             Self::OpenMany => app.open_many.as_ref().map(|c| c.confirm_focus.clone()),
             // The usage first, as it sets the fields under it.
-            Self::Format => app
-                .format_prompt
-                .as_ref()
-                .map(|prompt| prompt.controls[0].clone()),
+            Self::Format => app.format_prompt.as_ref().map(|prompt| {
+                prompt.controls[crate::app::drive_format::FormatMenu::Usage.index()].clone()
+            }),
             _ => None,
         }
     }
