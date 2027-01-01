@@ -77,6 +77,8 @@ pub(super) struct WaitingMove {
     pub(super) closed: bool,
     /// The source, removed already.
     pub(super) gone: bool,
+    /// Its name, over the file it replaced, owes a flush of its own.
+    pub(super) name_owed: bool,
 }
 
 impl WaitingMove {
@@ -131,6 +133,26 @@ impl MoveBatch {
             bytes: 0,
             started: None,
         }
+    }
+
+    /// Has the copy `output`, which replaced a file, reach its device under its new name before
+    /// its source goes: it was flushed under another one. Whether that takes a flush of its own.
+    pub(super) fn owe_name(&self, output: &CopiedFile) -> io::Result<bool> {
+        if !platform().flushes_names_together(&output.file) {
+            return Ok(true);
+        }
+        self.volumes.record(&output.file).map(|()| false)
+    }
+
+    /// Waits until the device has the copies of the batch, and the disk the notes emptied for
+    /// them: after a power cut, the next start would remove the copy that one still names.
+    fn flush(&self, destination_tree: &DestinationTree) -> io::Result<()> {
+        self.volumes
+            .flush_in(|flush| destination_tree.each_folder(flush))?;
+        for waiting in self.moves.iter().filter(|waiting| waiting.name_owed) {
+            waiting.output.sync_name()?;
+        }
+        crate::systems::staging_journal::settle_spares()
     }
 
     pub(super) fn push(&mut self, waiting: WaitingMove) {
@@ -608,18 +630,20 @@ impl FileOperationManager {
                         continue;
                     }
                 };
-                if deferral.as_ref().is_some_and(|deferral| deferral.left()) {
-                    let volumes = if source_guard.is_some() && deferred_moves.is_none() {
-                        &batch.volumes
-                    } else {
-                        &*durability
-                    };
-                    volumes.record(&output.file).map_err(|error| {
-                        let message = format!("Cannot hold the volume of {:?}: {error}", dest);
-                        error_share.lock().unwrap().get_or_insert(message.clone());
-                        message
-                    })?;
-                }
+                let moving = source_guard.is_some() && deferred_moves.is_none();
+                let recorded = if moving && *replace_existing {
+                    batch.owe_name(&output)
+                } else if deferral.as_ref().is_some_and(|deferral| deferral.left()) {
+                    let volumes = if moving { &batch.volumes } else { &*durability };
+                    volumes.record(&output.file).map(|()| false)
+                } else {
+                    Ok(false)
+                };
+                let name_owed = recorded.map_err(|error| {
+                    let message = format!("Cannot hold the volume of {:?}: {error}", dest);
+                    error_share.lock().unwrap().get_or_insert(message.clone());
+                    message
+                })?;
                 drop(deferral);
                 // Capture from the published output's retained handle, before
                 // it is dropped or a pathname can be substituted.
@@ -659,6 +683,7 @@ impl FileOperationManager {
                         output,
                         closed,
                         gone: false,
+                        name_owed,
                     });
                     if batch.full() {
                         finish_batch(&mut batch)?;
@@ -782,14 +807,11 @@ impl FileOperationManager {
         {
             let _writing =
                 crate::systems::copy_stages::enter(crate::systems::copy_stages::CopyStage::Writing);
-            batch
-                .volumes
-                .flush_in(|flush| destination_tree.each_folder(flush))
-                .map_err(|error| {
-                    // Not removed: their copies may not be on the device.
-                    batch.moves.clear();
-                    format!("Cannot write the moved files to their device: {error}")
-                })?;
+            batch.flush(destination_tree).map_err(|error| {
+                // Not removed: their copies may not be on the device.
+                batch.moves.clear();
+                format!("Cannot write the moved files to their device: {error}")
+            })?;
         }
         let removed = |waiting: WaitingMove| {
             let mut journal = operation.lock().unwrap();
@@ -881,3 +903,7 @@ impl FileOperationManager {
         Ok(())
     }
 }
+
+#[cfg(all(test, target_os = "windows"))]
+#[path = "tests/replaced_moves.rs"]
+mod tests;

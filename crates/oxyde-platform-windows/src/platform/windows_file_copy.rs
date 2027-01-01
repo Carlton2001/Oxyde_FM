@@ -235,6 +235,34 @@ unsafe extern "system" {
     ) -> i32;
 }
 
+/// The rights `handle` was opened with; none when the system does not tell.
+fn granted_access(handle: &File) -> u32 {
+    use std::os::windows::io::AsRawHandle;
+    let mut basic = ObjectBasicInformation::default();
+    // ObjectBasicInformation.
+    let result = unsafe {
+        NtQueryObject(
+            handle.as_raw_handle(),
+            0,
+            &mut basic,
+            std::mem::size_of::<ObjectBasicInformation>() as u32,
+            std::ptr::null_mut(),
+        )
+    };
+    if result >= 0 {
+        basic.granted_access
+    } else {
+        0
+    }
+}
+
+/// Whether `handle` may write its file: Windows flushes through no other.
+pub(super) fn writes(handle: &File) -> bool {
+    const FILE_WRITE_DATA: u32 = 0x2;
+    const FILE_APPEND_DATA: u32 = 0x4;
+    granted_access(handle) & (FILE_WRITE_DATA | FILE_APPEND_DATA) != 0
+}
+
 /// The creation handle CopyFileEx passes to its callback reads the output and shares
 /// nothing, not even reading (measured on NTFS): verification reads through it rather
 /// than reopen a file just written, which waits for the antivirus scan. Its I/O is
@@ -244,24 +272,13 @@ pub(super) fn writer_verifies(writer: &File) -> bool {
     const FILE_READ_DATA: u32 = 0x1;
     const FILE_NO_INTERMEDIATE_BUFFERING: u32 = 0x8;
     let handle = writer.as_raw_handle();
-    let mut basic = ObjectBasicInformation::default();
-    // ObjectBasicInformation; FileModeInformation.
-    let granted = unsafe {
-        NtQueryObject(
-            handle,
-            0,
-            &mut basic,
-            std::mem::size_of::<ObjectBasicInformation>() as u32,
-            std::ptr::null_mut(),
-        )
-    } >= 0
-        && basic.granted_access & FILE_READ_DATA != 0;
     let mut status = IoStatusBlock {
         status: 0,
         information: 0,
     };
     let mut mode = 0u32;
-    granted
+    // FileModeInformation.
+    granted_access(writer) & FILE_READ_DATA != 0
         && unsafe { NtQueryInformationFile(handle, &mut status, &mut mode, 4, 16) } >= 0
         && mode & FILE_NO_INTERMEDIATE_BUFFERING == 0
 }

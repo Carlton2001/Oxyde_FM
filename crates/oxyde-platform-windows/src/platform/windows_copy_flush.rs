@@ -125,6 +125,27 @@ fn file_system_is(file: &File, known: &[&str]) -> bool {
         .any(|known| name.is_some_and(|name| known.encode_utf16().eq(name.iter().copied())))
 }
 
+/// Makes the name `file` just took in the held `parent` durable. One that may not write it
+/// flushes nothing: the folder is flushed instead, or nothing on a share, whose server
+/// answered for the rename and flushed the content before it.
+pub(super) fn sync_name(file: &File, parent: &File) -> io::Result<()> {
+    use windows::Win32::Storage::FileSystem::{
+        FILE_ADD_FILE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    if super::windows_file_copy::writes(file) {
+        return file.sync_all();
+    }
+    if on_network(file) {
+        return Ok(());
+    }
+    super::windows_no_reparse::reopen(
+        parent,
+        FILE_ADD_FILE.0,
+        FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0,
+    )?
+    .sync_all()
+}
+
 /// Writes the file's data and metadata to the device, without waiting for the device's
 /// own cache. False when the file system did not: the file then needs a complete flush.
 pub(super) fn write_out(file: &File) -> bool {

@@ -8,6 +8,7 @@ use crate::models::error::COPY_DIFFERS_FROM_SOURCE;
 use crate::platform::{platform, Administrator, LinkTarget, ProtectedRemoval};
 use crate::systems::administered_partial::{note, Partial};
 use crate::systems::copied_source::CopiedSource;
+use crate::systems::copy_durability::Pending;
 use crate::systems::copy_hash;
 use crate::systems::copy_output::{random_suffix, temporary_name, with_sharing_retries};
 use crate::systems::copy_stages::{self, CopyStage};
@@ -126,15 +127,22 @@ impl Stage<'_> {
             check_replacement(folder, &ready.place)?;
             side.replace_file(made, &ready.place)
                 .map_err(|error| self.inputs.failures.agreement().refusal(error))?;
-            let file = with_sharing_retries(|| platform().open_copied_output(folder, &ready.place))
-                .or_else(|_| platform().track_source_item(folder, &ready.place))?;
+            let opened =
+                with_sharing_retries(|| platform().open_copied_output(folder, &ready.place));
+            let open = opened.is_ok();
+            let file = opened.or_else(|_| platform().track_source_item(folder, &ready.place))?;
             same(&file)?;
-            Ok(Verified {
+            let verified = Verified {
                 file,
                 hash,
                 source,
-                open: false,
-            })
+                open,
+            };
+            // Its new name too, before the source goes.
+            if self.inputs.is_move {
+                owe_flush(&self.moves.volumes, ready, &verified)?;
+            }
+            Ok(verified)
         })();
         kept.map_err(|refused: Refused| {
             let Refused { error, reading } = refused;
@@ -254,9 +262,6 @@ impl Stage<'_> {
     /// sources of a move go, or at the end. Windows only lets who may write a file flush it,
     /// which is not the user here.
     fn flushed(&self, ready: &Ready, copy: &Verified) -> io::Result<()> {
-        if cfg!(target_os = "windows") {
-            return Ok(());
-        }
         let pending = if ready.job.replaces {
             &self.inputs.durability.another()
         } else if self.inputs.is_move {
@@ -264,15 +269,22 @@ impl Stage<'_> {
         } else {
             self.inputs.durability
         };
-        if copy.open {
-            pending.record(&copy.file)?;
-        } else {
-            pending.record_volume(&File::open(ready.parents.resolved_directory())?)?;
-        }
+        owe_flush(pending, ready, copy)?;
         if ready.job.replaces {
             pending.flush()?;
         }
         Ok(())
+    }
+}
+
+/// Leaves the flush of `copy` to `pending`, where the user may ask for it.
+fn owe_flush(pending: &Pending, ready: &Ready, copy: &Verified) -> io::Result<()> {
+    if cfg!(target_os = "windows") {
+        Ok(())
+    } else if copy.open {
+        pending.record(&copy.file)
+    } else {
+        pending.record_volume(&File::open(ready.parents.resolved_directory())?)
     }
 }
 

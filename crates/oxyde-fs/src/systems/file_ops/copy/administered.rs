@@ -566,6 +566,7 @@ impl Stage<'_> {
                 output,
                 closed,
                 gone: false,
+                name_owed: false,
             });
         } else {
             files.fetch_add(1, Ordering::Relaxed);

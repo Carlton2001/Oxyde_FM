@@ -67,13 +67,14 @@ An operation ends, and a move removes its sources, only once their copies are on
 - Linux flushes each destination volume once: see [Linux copies](copies.md#durability).
 - On local NTFS and ReFS volumes, Windows writes each file and its metadata to the device (`NtFlushBuffersFileEx`), then flushes the device's own cache once for all, through the last file written. That flush starts at most 250 ms after the first file that waits for it, pauses included.
 - FAT, exFAT and network volumes flush each file completely: they have no log to replay after a power cut, or answer for their own device.
+- A replacement is flushed before it takes the name of the file it replaces. A move flushes that new name too (`MoveBatch::owe_name`) before it removes the source, with its batch where the others are flushed together, by itself elsewhere. Windows flushes only through a handle that may write; for a file reopened without that right, it flushes the folder (`Platform::sync_name`). In a folder that only an administrator may write, the new name is not flushed on Windows.
 
 ## Interrupted operations
 
 A crash, kill or power loss leaves partial files. `systems::staging_journal` notes each file at creation, with its identity and creation date, in `interrupted/` beside `config.json`.
 
 - The date is taken again once verified, as a native copy applies the source's date. A move removes its source only after that.
-- The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes. That of a file moved from a phone is emptied on the disk itself before the phone removes its source: a power cut would otherwise cost the only copy.
+- The owner keeps the note locked and empties it once the file is kept or cleaned. A thread reuses up to four emptied notes. That of a moved file is emptied on the disk itself before its source is removed from a phone or another volume, once per batch of a move (`settle_spares`): a power cut would otherwise cost the only copy.
 - At start, a lockable note belongs to a dead process. If the file is still the one created, it is removed and a notification names the folders; otherwise it is left and logged. Empty notes are removed silently.
 - A partial file in a folder closed to the user can only be named (`Recovered::closed`): each start does so until it is gone or written, for 90 days at most. Once named it is never removed, even if the folder opens: the user may have completed it. On Windows the system removes it itself when Oxyde ends.
 - The private folder an [extraction as administrator](administrator.md#extractions) is decoded in has a note too: it goes whole, without a word.
@@ -204,7 +205,7 @@ Copy workers (`copy/concurrency.rs`) are one per logical processor, between 2 an
 | Network share | 8 files or more, averaging under 32 MiB |
 | Rotating, USB or unknown (including GVfs shares) | 8 files or more, averaging under 1 MiB |
 
-Storage type comes from `Platform::is_ssd`, queried once per drive.
+Storage type comes from `Platform::is_ssd`, queried once per volume.
 
 ### Limits
 

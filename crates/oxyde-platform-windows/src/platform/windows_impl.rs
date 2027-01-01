@@ -529,6 +529,13 @@ impl Platform for WindowsPlatform {
         // The copies of the batch are on the device: this flushes its cache for all.
         file.sync_all()
     }
+    fn flushes_names_together(&self, file: &std::fs::File) -> bool {
+        super::windows_file_copy::writes(file)
+            && super::windows_copy_flush::shares_device_flush(file)
+    }
+    fn sync_name(&self, file: &std::fs::File, parent: &std::fs::File) -> std::io::Result<()> {
+        super::windows_copy_flush::sync_name(file, parent)
+    }
     fn read_output_at(
         &self,
         file: &std::fs::File,

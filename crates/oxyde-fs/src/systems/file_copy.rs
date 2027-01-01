@@ -192,6 +192,10 @@ impl CopiedFile {
     pub(super) fn at_its_destination(&self) -> io::Result<bool> {
         platform().leads_to(&self.path, &self.file)
     }
+    /// Makes the name it took over the file it replaced durable.
+    pub(super) fn sync_name(&self) -> io::Result<()> {
+        platform().sync_name(&self.file, self._parents.directory())
+    }
 }
 
 pub(super) fn copy_with_source(

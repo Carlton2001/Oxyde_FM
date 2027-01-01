@@ -37,6 +37,8 @@ const SPARE_NOTES: usize = 4;
 struct Spare {
     lock: Option<File>,
     path: PathBuf,
+    /// Whether the disk may still have what it held.
+    unsettled: bool,
 }
 
 impl Drop for Spare {
@@ -77,10 +79,26 @@ fn keep_spare(lock: &mut Option<File>, path: &Path) -> bool {
             spares.push(Spare {
                 lock: lock.take(),
                 path: path.to_path_buf(),
+                unsettled: true,
             });
             true
         })
         .unwrap_or(false)
+}
+
+/// Waits until the disk has the notes this thread emptied, before the sources of their files
+/// are removed from another volume, whose log is not ordered with that of the notes.
+pub(crate) fn settle_spares() -> io::Result<()> {
+    SPARES.with(|spares| {
+        let mut spares = spares.borrow_mut();
+        for spare in spares.iter_mut().filter(|spare| spare.unsettled) {
+            if let Some(lock) = &spare.lock {
+                lock.sync_all()?;
+            }
+            spare.unsettled = false;
+        }
+        Ok(())
+    })
 }
 
 /// Notes the files written from now on in this process.

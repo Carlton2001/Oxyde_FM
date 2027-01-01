@@ -358,6 +358,7 @@ fn move_bound_controlled(
             "History move copy failed content verification",
         ));
     }
+    written.settle_note()?;
     written.keep(destination_parents, &output, false)?;
     let folder = source_parents.directory();
     // None on a volume that gives none, which tells itself of a refusal.

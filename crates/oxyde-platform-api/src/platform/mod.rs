@@ -1490,6 +1490,15 @@ pub trait Platform: Send + Sync {
     fn flushes_alone(&self, _file: &std::fs::File) -> bool {
         false
     }
+    /// Whether the name `file` just took over another one reaches the device with the flush
+    /// of its volume, asked through it or a later file. Otherwise it owes its `sync_name`.
+    fn flushes_names_together(&self, _file: &std::fs::File) -> bool {
+        true
+    }
+    /// Makes the new name of `file`, in the held `parent`, durable by itself.
+    fn sync_name(&self, file: &std::fs::File, _parent: &std::fs::File) -> std::io::Result<()> {
+        file.sync_all()
+    }
     /// Removes the opened source after a verified copy has been published.
     fn remove_open_file(&self, file: &std::fs::File, path: &std::path::Path)
         -> std::io::Result<()>;

@@ -561,6 +561,7 @@ impl Work<'_> {
                     Err(AdministratorError::from(changed(&restored.file.source)))
                 }
             })
+            .and_then(|()| Ok(super::staging_journal::settle_spares()?))
             .and_then(|()| self.remove(&done, checked));
         for Restored { file, .. } in &restored {
             let (source, copy) = (text(&file.source), text(&file.path));

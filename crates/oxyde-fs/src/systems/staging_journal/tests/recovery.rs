@@ -425,3 +425,24 @@ fn a_partial_file_once_told_is_never_removed() {
     assert_eq!(whole, b"partial copy, and the rest");
     assert_eq!(std::fs::read(&as_it_was).unwrap(), b"partial copy");
 }
+
+#[test]
+fn the_notes_emptied_for_moved_files_are_settled_once() {
+    let root = Root::new();
+    let notes = root.path().join("notes");
+    let unsettled = || {
+        super::SPARES.with(|spares| {
+            let spares = spares.borrow();
+            spares.iter().filter(|spare| spare.unsettled).count()
+        })
+    };
+    for name in ["first.bin", "second.bin"] {
+        drop(partial(root.path(), &notes, name).1);
+        // The same note serves both files.
+        assert_eq!(unsettled(), 1);
+    }
+    super::settle_spares().unwrap();
+    assert_eq!(unsettled(), 0);
+    drop(partial(root.path(), &notes, "third.bin").1);
+    assert_eq!(unsettled(), 1);
+}
