@@ -1,7 +1,8 @@
 //! The handles archive operations keep on purpose, for each file and folder, until its
 //! cleanup or its publication. They are counted one by one, apart from the handles a leak
 //! would pile up, and bounded for the whole process: beyond, the operation is refused with
-//! a message of its own instead of exhausting the machine.
+//! a message of its own instead of exhausting the machine. A deletion counts its own here
+//! too, without ever being refused (`keep_or_leave`).
 use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 use std::fs::File;
 use std::io;
@@ -130,6 +131,11 @@ impl HandleRoom {
         Ok(KeptHandle {
             counted: self.counted,
         })
+    }
+    /// As `keep`, for an operation never refused for its handles: past the ceiling, this one
+    /// is left to the leak guard.
+    pub fn keep_or_leave(&self) -> KeptHandle {
+        self.keep().unwrap_or(KeptHandle { counted: false })
     }
     /// `count` handles for one part of the operation, which the rest cannot use up: first
     /// those set aside, then others of the process.

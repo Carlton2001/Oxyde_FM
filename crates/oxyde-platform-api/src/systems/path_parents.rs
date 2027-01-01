@@ -1,5 +1,5 @@
 //! Hold both the requested namespace and resolved directory parents on Windows.
-use super::kept_handles::KeptFile;
+use super::kept_handles::{HandleRoom, KeptFile};
 use crate::platform::platform;
 use std::fs::File;
 use std::io;
@@ -18,9 +18,23 @@ impl HeldParents {
         Self::new_on(platform(), file)
     }
 
+    /// Their handles counted apart from those a leak would pile up, for an operation that
+    /// keeps the guards of many folders.
+    fn counted(file: &Path) -> io::Result<Self> {
+        Self::held_in(platform(), file, &HandleRoom::counted())
+    }
+
     pub(crate) fn new_on<P: crate::platform::Platform + ?Sized>(
         service: &P,
         file: &Path,
+    ) -> io::Result<Self> {
+        Self::held_in(service, file, &HandleRoom::default())
+    }
+
+    fn held_in<P: crate::platform::Platform + ?Sized>(
+        service: &P,
+        file: &Path,
+        room: &HandleRoom,
     ) -> io::Result<Self> {
         let absolute = std::path::absolute(file)?;
         let parent = absolute
@@ -33,18 +47,21 @@ impl HeldParents {
         // A network server refuses any open of a folder the user may only
         // traverse: such an ancestor cannot be held, and stays renamable. A
         // local volume keeps refusing.
-        let mut hold = |ancestor: &Path| match service.hold_operation_directory(ancestor) {
-            Ok(handle) => {
-                handles.push(Arc::new(handle.into()));
-                Ok(())
+        let mut hold = |ancestor: &Path| {
+            let count = room.keep_or_leave();
+            match service.hold_operation_directory(ancestor) {
+                Ok(handle) => {
+                    handles.push(Arc::new(KeptFile::new(handle, count)));
+                    Ok(())
+                }
+                Err(error)
+                    if error.kind() == io::ErrorKind::PermissionDenied
+                        && service.is_network_path(ancestor) =>
+                {
+                    Ok(())
+                }
+                Err(error) => Err(error),
             }
-            Err(error)
-                if error.kind() == io::ErrorKind::PermissionDenied
-                    && service.is_network_path(ancestor) =>
-            {
-                Ok(())
-            }
-            Err(error) => Err(error),
         };
         for ancestor in parent.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
@@ -53,7 +70,9 @@ impl HeldParents {
         for ancestor in resolved.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let directory = Arc::new(service.hold_resolved_operation_directory(&resolved)?.into());
+        let count = room.keep_or_leave();
+        let directory = service.hold_resolved_operation_directory(&resolved)?;
+        let directory = Arc::new(KeptFile::new(directory, count));
         if service.canonical_path(parent)? != resolved {
             return Err(io::Error::other("File parent changed during the operation"));
         }
@@ -134,5 +153,75 @@ impl HeldParents {
             &self.resolved_path(destination)?,
             replace,
         )
+    }
+}
+
+/// The guards of the folder being worked in, kept from one entry to the next: taking those
+/// of every ancestor again for each file was most of the time of a long list. Only a folder
+/// whose names are frozen meanwhile keeps them (local, without a link; never on Linux), and
+/// its path is resolved again for each entry.
+#[derive(Default)]
+pub struct SharedParents {
+    kept: Option<Guards>,
+    /// Whether their handles are counted.
+    counted: bool,
+    /// Whether any folder keeps its guards.
+    reading: bool,
+}
+
+struct Guards {
+    folder: PathBuf,
+    parents: Arc<HeldParents>,
+    fixed: bool,
+}
+
+impl Guards {
+    fn serve(&mut self, folder: &Path, reading: bool) -> bool {
+        self.fixed =
+            self.folder == folder && (self.fixed || reading || self.parents.names_are_fixed());
+        self.fixed && self.parents.reached_by(folder)
+    }
+}
+
+impl SharedParents {
+    /// For an operation that keeps the guards of many folders until its end: the leak guard
+    /// leaves them out.
+    pub fn counted() -> Self {
+        Self {
+            counted: true,
+            ..Self::default()
+        }
+    }
+
+    /// For entries only read, whose folder and identity are proven again under other guards
+    /// before any change: a folder keeps its guards wherever it is.
+    pub fn reading() -> Self {
+        Self {
+            reading: true,
+            ..Self::default()
+        }
+    }
+
+    pub fn of(&mut self, path: &Path) -> io::Result<&Arc<HeldParents>> {
+        let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let reading = self.reading;
+        // Released before the next ones are taken: this entry may be the folder itself.
+        let kept = self
+            .kept
+            .take()
+            .and_then(|mut guards| guards.serve(folder, reading).then_some(guards));
+        let guards = match kept {
+            Some(guards) => guards,
+            None => Guards {
+                folder: folder.to_owned(),
+                parents: Arc::new(if self.counted {
+                    HeldParents::counted(path)?
+                } else {
+                    HeldParents::new(path)?
+                }),
+                fixed: false,
+            },
+        };
+        Ok(&self.kept.insert(guards).parents)
     }
 }

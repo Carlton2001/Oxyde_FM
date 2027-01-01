@@ -34,7 +34,7 @@ fn changes(folder: &Path) -> Vec<Change> {
 }
 
 /// The object behind the guards, to tell kept ones from new ones.
-fn held(folder: &mut Folder, path: &Path) -> *const crate::systems::kept_handles::KeptFile {
+fn held(folder: &mut SharedParents, path: &Path) -> *const crate::systems::kept_handles::KeptFile {
     Arc::as_ptr(&folder.of(path).unwrap().shared_directory())
 }
 
@@ -87,7 +87,7 @@ fn one_folder_is_held_once_and_no_parent_moves_meanwhile() {
     let above = root.path().join("above");
     let first = folder(&above.join("first"), "first");
     let second = folder(&root.path().join("second"), "second");
-    let mut guards = Folder::default();
+    let mut guards = SharedParents::default();
     let kept = held(&mut guards, &first.join("a"));
     assert_eq!(held(&mut guards, &first.join("b")), kept);
     for (from, to) in [
@@ -109,7 +109,7 @@ fn each_entry_is_still_checked_under_shared_guards() {
     let root = tempfile::tempdir().unwrap();
     let selected = folder(&root.path().join("selected"), "old");
     let changes = changes(&selected);
-    let mut guards = Folder::default();
+    let mut guards = SharedParents::default();
     changes[0].apply(&mut guards, true).unwrap();
     // The names in a held folder stay free: the entry itself is replaced.
     fs::rename(selected.join("b"), root.path().join("b")).unwrap();
@@ -154,9 +154,9 @@ fn a_junction_is_held_again_for_each_entry_and_cannot_be_retargeted_between_them
     junction(&link, &selected);
     junction(&template, &outside);
     let changes = changes(&link);
-    let mut guards = Folder::default();
+    let mut guards = SharedParents::default();
     changes[0].apply(&mut guards, true).unwrap();
-    assert!(!guards.0.as_ref().unwrap().parents.names_are_fixed());
+    assert!(!guards.of(&link.join("b")).unwrap().names_are_fixed());
     let retarget = Retarget::new(&link, &template);
     retarget.apply();
     let error = changes[1].apply(&mut guards, true).unwrap_err();
@@ -183,18 +183,18 @@ fn a_substituted_drive_is_never_shared_and_a_changed_letter_is_noticed() {
     let drive_root = PathBuf::from(format!("{letter}\\"));
 
     let drive = Drive::new(&letter, &plain);
-    let mut guards = Folder::default();
-    guards.of(&drive_root.join("selected").join("a")).unwrap();
-    assert!(!guards.0.as_ref().unwrap().parents.names_are_fixed());
+    let mut guards = SharedParents::default();
+    let shown = drive_root.join("selected").join("a");
+    assert!(!guards.of(&shown).unwrap().names_are_fixed());
     drop((guards, drive));
 
     // A letter for the whole volume names the same folders as the volume's own.
     let drive = Drive::new(&letter, &volume);
     let selected = drive_root.join(below).join("selected");
     let changes = changes(&selected);
-    let mut guards = Folder::default();
+    let mut guards = SharedParents::default();
     changes[0].apply(&mut guards, true).unwrap();
-    assert!(guards.0.as_ref().unwrap().parents.names_are_fixed());
+    assert!(guards.of(&selected.join("b")).unwrap().names_are_fixed());
     drop(drive);
     let drive = Drive::new(&letter, &decoy);
     let error = changes[1].apply(&mut guards, true).unwrap_err();
@@ -203,4 +203,27 @@ fn a_substituted_drive_is_never_shared_and_a_changed_letter_is_noticed() {
     assert_eq!(names(&plain.join("selected")), ["b", "x"]);
     drop((guards, drive));
     assert!(!drive_root.exists());
+}
+
+#[test]
+fn a_reading_keeps_the_guards_of_a_linked_folder_until_the_link_leads_elsewhere() {
+    let root = tempfile::tempdir().unwrap();
+    let selected = folder(&root.path().join("selected"), "selected");
+    let outside = folder(&root.path().join("outside"), "outside");
+    let (link, template) = (root.path().join("link"), root.path().join("template"));
+    junction(&link, &selected);
+    junction(&template, &outside);
+    let mut guards = SharedParents::reading();
+    let kept = held(&mut guards, &link.join("a"));
+    assert_eq!(held(&mut guards, &link.join("b")), kept);
+    let retarget = Retarget::new(&link, &template);
+    retarget.apply();
+    let parents = guards.of(&link.join("b")).unwrap();
+    assert_eq!(
+        parents.resolved_directory(),
+        fs::canonicalize(&outside).unwrap()
+    );
+    drop((guards, retarget));
+    fs::remove_dir(link).unwrap();
+    fs::remove_dir(template).unwrap();
 }

@@ -1,5 +1,5 @@
 use crate::platform::platform;
-pub(crate) use oxyde_platform_api::systems::path_parents::HeldParents;
+pub(crate) use oxyde_platform_api::systems::path_parents::{HeldParents, SharedParents};
 use std::fs::File;
 use std::io;
 use std::path::Path;

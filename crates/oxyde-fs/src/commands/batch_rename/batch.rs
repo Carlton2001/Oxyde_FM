@@ -4,6 +4,7 @@ use super::execution::{prepare, taken};
 use super::{
     assess, steps, Assessment, Change, Entry, Field, Media, Progress, Request, Source, Step,
 };
+use crate::systems::path_parents::SharedParents;
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
@@ -42,15 +43,22 @@ impl Cache {
     }
 }
 
-/// Runs `work` on each item with a few threads, until the reading is stopped.
-fn parallel<T: Sync>(items: &[T], progress: &Progress, work: impl Fn(&T) + Sync) {
+/// Runs `work` on each item with a few threads, until the reading is stopped. `state` makes
+/// what a thread keeps from one item to the next.
+fn parallel<T: Sync, S>(
+    items: &[T],
+    progress: &Progress,
+    state: impl Fn() -> S + Sync,
+    work: impl Fn(&mut S, &T) + Sync,
+) {
     let next = AtomicUsize::new(0);
     let run = || {
+        let mut state = state();
         while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
             if progress.cancelled() {
                 return;
             }
-            work(item);
+            work(&mut state, item);
         }
     };
     std::thread::scope(|scope| {
@@ -98,22 +106,27 @@ fn capture(request: &Request, cache: &Cache, progress: &Progress) -> HashMap<Pat
         request.paths.iter().filter(unknown).collect()
     };
     let refused = Mutex::new(HashMap::new());
-    parallel(&missing, progress, |path| {
-        let path: &PathBuf = path;
-        match Source::capture(path.clone()) {
-            Ok(source) => {
-                let entry = Entry {
-                    source: Arc::new(source),
-                    media: None,
-                };
-                cache.entries().insert(path.clone(), entry);
+    parallel(
+        &missing,
+        progress,
+        SharedParents::reading,
+        |folder, path| {
+            let path: &PathBuf = path;
+            match Source::capture_in(path.clone(), folder) {
+                Ok(source) => {
+                    let entry = Entry {
+                        source: Arc::new(source),
+                        media: None,
+                    };
+                    cache.entries().insert(path.clone(), entry);
+                }
+                Err(error) => {
+                    let mut refused = refused.lock().unwrap_or_else(PoisonError::into_inner);
+                    refused.insert(path.clone(), error.to_string());
+                }
             }
-            Err(error) => {
-                let mut refused = refused.lock().unwrap_or_else(PoisonError::into_inner);
-                refused.insert(path.clone(), error.to_string());
-            }
-        }
-    });
+        },
+    );
     refused.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -143,18 +156,23 @@ fn read_contents(
     if wanted {
         progress.start(unread.len());
     }
-    parallel(&unread, progress, |(path, source)| {
-        // A link is renamed itself: its target is neither followed nor read.
-        let media = if source.regular {
-            read(path)
-        } else {
-            Media::Unsupported
-        };
-        if let Some(entry) = cache.entries().get_mut(*path) {
-            entry.media = Some(Arc::new(media));
-        }
-        progress.advance();
-    });
+    parallel(
+        &unread,
+        progress,
+        || (),
+        |(), (path, source)| {
+            // A link is renamed itself: its target is neither followed nor read.
+            let media = if source.regular {
+                read(path)
+            } else {
+                Media::Unsupported
+            };
+            if let Some(entry) = cache.entries().get_mut(*path) {
+                entry.media = Some(Arc::new(media));
+            }
+            progress.advance();
+        },
+    );
 }
 
 /// How the rules made one row's name, for the request the evaluation answers.

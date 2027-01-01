@@ -91,7 +91,7 @@ Both are explained in a tooltip.
 - Before the first mutation, `execute` verifies every source and parent against the preview, then checks both identities again on the handles of each rename.
 - It renames one entry at a time, descendants before parents, through held handles. A modified or replaced entry stops the batch, and the system call refuses an existing target (`Platform::rename_batch_item`; `RENAME_NOREPLACE` on Linux, without fallback).
 - A FUSE server refusing that flag fails at the first rename (`ExclusiveRenameUnavailable`), with the preview's explanation.
-- On Windows, a folder's entries share its held parents when the handles prove no name leading to it can change (`HeldParents::names_are_fixed`: local path without junction, link or SUBST). The path and identities are still checked per entry. Elsewhere, parents are held again for each entry.
+- On Windows, a folder's entries share its held parents (`SharedParents`) when the handles prove no name leading to it can change (`HeldParents::names_are_fixed`: local path without junction, link or SUBST). The path and identities are still checked per entry. Elsewhere, parents are held again for each entry.
 - At the first failure, or on Cancel, renamed entries are put back in reverse order; those that could not be are listed and stay undoable.
 - The main window owns the running batch: closing the batch window does not stop it, and closing Oxyde waits for it.
 - A batch is one entry of [Undo and Redo](undo.md), replayed with the same checks and no metadata read. It does not appear in the Operations window.
