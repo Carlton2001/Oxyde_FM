@@ -19,6 +19,13 @@ fn kept_handles_share_one_ceiling_and_give_back_what_they_took() {
     assert!(second.keep().is_err());
     assert_eq!(open(), 5, "a refusal opens nothing");
 
+    // A deletion counts its own past a full ceiling, and takes nothing of it.
+    let deletion = HandleRoom::counted();
+    let guards = [deletion.keep_unbounded(), deletion.keep_unbounded()];
+    assert_eq!(open(), 7);
+    drop((guards, deletion));
+    assert!(second.keep().is_err());
+
     // A part takes from what its operation set aside first.
     let part = first.share(4).unwrap();
     let held = part.keep().unwrap();
@@ -30,7 +37,8 @@ fn kept_handles_share_one_ceiling_and_give_back_what_they_took() {
     plain.set_aside(usize::MAX).unwrap();
     let file = KeptFile::new(tempfile::tempfile().unwrap(), plain.keep().unwrap());
     assert_eq!(open(), 5);
-    drop((file, plain));
+    drop((plain.keep_unbounded(), file, plain));
+    assert_eq!(open(), 5);
 
     // A handle outlives the room it came from.
     drop(first);

@@ -2,7 +2,8 @@
 //! cleanup or its publication. They are counted one by one, apart from the handles a leak
 //! would pile up, and bounded for the whole process: beyond, the operation is refused with
 //! a message of its own instead of exhausting the machine. A deletion counts its own here
-//! too, without ever being refused (`keep_or_leave`).
+//! too, outside that bound: it is never refused, nor takes the place of an archive
+//! (`keep_unbounded`).
 use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 use std::fs::File;
 use std::io;
@@ -14,7 +15,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const CEILING: usize = 2 * 100_000;
 
 static LIMIT: AtomicUsize = AtomicUsize::new(CEILING);
-/// Counted against the ceiling: the handles open, and those operations set aside.
+/// Counted against the ceiling: the handles open of bounded operations, and those set aside.
 static CLAIMED: AtomicUsize = AtomicUsize::new(0);
 static OPEN: AtomicUsize = AtomicUsize::new(0);
 
@@ -55,12 +56,15 @@ fn claim(count: usize) -> io::Result<()> {
 #[derive(Debug)]
 pub struct KeptHandle {
     counted: bool,
+    claimed: bool,
 }
 
 impl Drop for KeptHandle {
     fn drop(&mut self) {
         if self.counted {
             OPEN.fetch_sub(1, Ordering::Relaxed);
+        }
+        if self.claimed {
             CLAIMED.fetch_sub(1, Ordering::Relaxed);
         }
     }
@@ -86,7 +90,7 @@ impl KeptFile {
 /// Outside the count, so left to the leak guard.
 impl From<File> for KeptFile {
     fn from(file: File) -> Self {
-        Self::new(file, KeptHandle { counted: false })
+        Self::new(file, HandleRoom::default().keep_unbounded())
     }
 }
 
@@ -130,12 +134,19 @@ impl HandleRoom {
         }
         Ok(KeptHandle {
             counted: self.counted,
+            claimed: self.counted,
         })
     }
-    /// As `keep`, for an operation never refused for its handles: past the ceiling, this one
-    /// is left to the leak guard.
-    pub fn keep_or_leave(&self) -> KeptHandle {
-        self.keep().unwrap_or(KeptHandle { counted: false })
+    /// As `keep`, for an operation never refused for its handles, which leaves the whole
+    /// ceiling to the others.
+    pub fn keep_unbounded(&self) -> KeptHandle {
+        if self.counted {
+            OPEN.fetch_add(1, Ordering::Relaxed);
+        }
+        KeptHandle {
+            counted: self.counted,
+            claimed: false,
+        }
     }
     /// `count` handles for one part of the operation, which the rest cannot use up: first
     /// those set aside, then others of the process.

@@ -60,7 +60,7 @@ impl SelectedSource {
     /// One per item of a selection that may be large: its handle is counted.
     fn new_in(path: &Path, folders: &mut Folders) -> Result<Self, CommandError> {
         let parents = folders.of(path)?;
-        let count = HandleRoom::counted().keep_or_leave();
+        let count = HandleRoom::counted().keep_unbounded();
         let file =
             platform().track_source_item(parents.directory(), &parents.resolved_path(path)?)?;
         Ok(Self {

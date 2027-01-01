@@ -48,7 +48,7 @@ impl HeldParents {
         // traverse: such an ancestor cannot be held, and stays renamable. A
         // local volume keeps refusing.
         let mut hold = |ancestor: &Path| {
-            let count = room.keep_or_leave();
+            let count = room.keep_unbounded();
             match service.hold_operation_directory(ancestor) {
                 Ok(handle) => {
                     handles.push(Arc::new(KeptFile::new(handle, count)));
@@ -70,7 +70,7 @@ impl HeldParents {
         for ancestor in resolved.ancestors().collect::<Vec<_>>().into_iter().rev() {
             hold(ancestor)?;
         }
-        let count = room.keep_or_leave();
+        let count = room.keep_unbounded();
         let directory = service.hold_resolved_operation_directory(&resolved)?;
         let directory = Arc::new(KeptFile::new(directory, count));
         if service.canonical_path(parent)? != resolved {
