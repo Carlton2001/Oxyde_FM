@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 /// Records hold one path; anything larger is not one.
 const MAX_RECORD_BYTES: u64 = 128 * 1024;
 
-fn record_bytes(file: &mut File) -> io::Result<Vec<u8>> {
+pub(super) fn record_bytes(file: &mut File) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
     file.take(MAX_RECORD_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_RECORD_BYTES {

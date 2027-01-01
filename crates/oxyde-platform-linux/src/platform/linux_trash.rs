@@ -2,6 +2,7 @@
 //! holds the content, `$trash/info/<name>.trashinfo` its record and listing identity.
 //! Restoration never overwrites nor recreates a missing original folder. Automatic cleanup
 //! belongs to the desktop: GNOME housekeeping settings or KDE trash limits.
+pub(super) mod listing;
 pub(super) mod send;
 pub(super) mod transfer;
 
@@ -225,6 +226,7 @@ fn percent_decode(encoded: &[u8]) -> Vec<u8> {
     while index < encoded.len() {
         let hex = encoded
             .get(index + 1..index + 3)
+            .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))
             .and_then(|digits| std::str::from_utf8(digits).ok())
             .and_then(|digits| u8::from_str_radix(digits, 16).ok());
         match (encoded[index], hex) {
@@ -256,7 +258,7 @@ fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
 }
 
 pub(super) fn usage() -> Result<(u64, u64), String> {
-    let items = trash::os_limited::list().map_err(|error| error.to_string())?;
+    let items = listing::list()?;
     let mut size = 0_u64;
     let mut count = 0_u64;
     for content in items.iter().filter_map(content_path) {
@@ -393,7 +395,7 @@ fn kde_trash_directories() -> Vec<PathBuf> {
         .map(|data| data.join("Trash"))
         .into_iter()
         .collect();
-    for item in trash::os_limited::list().unwrap_or_default() {
+    for item in listing::list().unwrap_or_default() {
         if let Some(root) = trash_root(Path::new(&item.id)) {
             if !directories.iter().any(|known| known == root) {
                 directories.push(root.to_path_buf());

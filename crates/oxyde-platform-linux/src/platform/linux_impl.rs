@@ -729,7 +729,7 @@ impl Platform for LinuxPlatform {
         super::linux_held::remove(directory, path)
     }
     fn list_trash_items(&self) -> Result<Vec<trash::TrashItem>, String> {
-        trash::os_limited::list().map_err(|error| error.to_string())
+        super::linux_trash::listing::list()
     }
     fn restore_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
         items.iter().try_for_each(super::linux_trash::restore)

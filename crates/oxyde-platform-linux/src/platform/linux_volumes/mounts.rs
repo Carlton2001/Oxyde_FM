@@ -17,8 +17,9 @@ pub(super) struct MountEntry {
 
 /// Every mount of this process's namespace, in kernel order; empty when unreadable.
 pub(super) fn table() -> Vec<MountEntry> {
-    std::fs::read_to_string("/proc/self/mountinfo")
-        .map(|table| entries(&table))
+    // One name that is not UTF-8 does not hide the other mounts.
+    std::fs::read("/proc/self/mountinfo")
+        .map(|table| entries(&String::from_utf8_lossy(&table)))
         .unwrap_or_default()
 }
 
@@ -74,7 +75,10 @@ fn points(entries: &[MountEntry]) -> Vec<String> {
 
 /// The kernel writes space, tab, newline and backslash as three octal digits.
 pub(in crate::platform) fn unescape(field: &str) -> String {
-    let bytes = field.as_bytes();
+    String::from_utf8_lossy(&unescape_bytes(field.as_bytes())).into_owned()
+}
+
+pub(in crate::platform) fn unescape_bytes(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
@@ -94,7 +98,7 @@ pub(in crate::platform) fn unescape(field: &str) -> String {
             }
         }
     }
-    String::from_utf8_lossy(&out).into_owned()
+    out
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 //! other item that later came from the same place.
 use super::super::linux_mount_place::{status, status_of, Place};
 use crate::models::transaction::HistoryFileIdentity;
-use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use percent_encoding::{percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use rustix::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags};
 use rustix::io::Errno;
 use std::ffi::{OsStr, OsString};
@@ -22,6 +22,9 @@ const KEPT: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b'.')
     .remove(b'_')
     .remove(b'~');
+/// What ends the name of a record, and the bytes a name may have on Linux.
+const RECORD: &str = ".trashinfo";
+const LONGEST_NAME: usize = 255;
 /// Names tried before giving up on a crowded trash.
 const NAMES: usize = 10_000;
 
@@ -76,7 +79,7 @@ fn subdirectory(parent: &OwnedFd, name: &OsStr, path: &Path) -> io::Result<Owned
 }
 
 /// `$XDG_DATA_HOME/Trash`, as the trash crate and GIO name it.
-fn home_trash() -> Option<PathBuf> {
+pub(super) fn home_trash() -> Option<PathBuf> {
     dirs::data_dir().map(|data| data.join("Trash"))
 }
 
@@ -115,41 +118,75 @@ fn mount_trash(root: &Path) -> io::Result<(PathBuf, OwnedFd)> {
     Ok((path, trash))
 }
 
+struct Trash {
+    path: PathBuf,
+    held: OwnedFd,
+    /// The folder at the root of its mount, unless it is the home trash.
+    top: Option<PathBuf>,
+}
+
 /// The trash for an item at `place` inside `folder`: the home trash on its own mount,
 /// otherwise the trash of the item's mount.
-fn trash_for(folder: &Path, place: Place) -> io::Result<(PathBuf, OwnedFd)> {
+fn trash_for(folder: &Path, place: Place) -> io::Result<Trash> {
     if let Some(home) = home_trash() {
         if let Some(data) = home.parent() {
             std::fs::create_dir_all(data).map_err(|error| located(data, error))?;
             let trash = subdirectory(&directory(data)?, OsStr::new("Trash"), &home)?;
             let home_place = status_of(&trash)?.place;
             if home_place.holds(place) && place.holds(home_place) {
-                return Ok((home, trash));
+                return Ok(Trash {
+                    path: home,
+                    held: trash,
+                    top: None,
+                });
             }
         }
     }
-    mount_trash(&mount_root(folder, place)?)
+    let top = mount_root(folder, place)?;
+    let (path, held) = mount_trash(&top)?;
+    Ok(Trash {
+        path,
+        held,
+        top: Some(top),
+    })
 }
 
-/// The record of an item deleted from `original`, now.
-fn record(original: &Path) -> String {
-    let path: String = utf8_percent_encode(
-        &String::from_utf8_lossy(original.as_os_str().as_bytes()),
-        KEPT,
-    )
-    .collect();
+/// Whether `folder`, resolved, lies in the home trash: its path may go through a link, as
+/// where `/home` leads to `/var/home`.
+fn in_home_trash(folder: &Path) -> bool {
+    dirs::data_dir()
+        .and_then(|data| std::fs::canonicalize(data).ok())
+        .is_some_and(|data| folder.starts_with(data.join("Trash/files")))
+}
+
+/// The record of an item deleted from `original`, now. In the trash of a mount, its path
+/// starts from `top`: the drive may be mounted elsewhere when it is restored.
+fn record(original: &Path, top: Option<&Path>) -> String {
+    let path = top
+        .and_then(|top| original.strip_prefix(top).ok())
+        .unwrap_or(original);
+    let path = percent_encode(path.as_os_str().as_bytes(), KEPT);
     format!(
         "[Trash Info]\nPath={path}\nDeletionDate={}\n",
         chrono::Local::now().format("%Y-%m-%dT%H:%M:%S")
     )
 }
 
-/// `name`, then `name.2`, `name.3`… as the trash crate numbers its entries.
+/// `name`, then `name.2`, `name.3`… as the trash crate numbers its entries. Its end goes
+/// when the record could not bear it: the record itself tells the whole name.
 fn candidate(name: &OsStr, index: usize) -> OsString {
-    let mut candidate = name.to_os_string();
-    if index > 1 {
-        candidate.push(format!(".{index}"));
+    let number = match index {
+        1 => String::new(),
+        _ => format!(".{index}"),
+    };
+    let name = name.as_bytes();
+    let mut length = name.len().min(LONGEST_NAME - RECORD.len() - number.len());
+    // Never in the middle of a UTF-8 character.
+    while length < name.len() && length > 1 && name[length] & 0xC0 == 0x80 {
+        length -= 1;
     }
+    let mut candidate = OsStr::from_bytes(&name[..length]).to_os_string();
+    candidate.push(number);
     candidate
 }
 
@@ -202,7 +239,7 @@ pub(in crate::platform) fn send(
     };
     let folder = std::fs::canonicalize(folder).map_err(|error| located(folder, error))?;
     let original = folder.join(name);
-    if super::inside_trash(&original) {
+    if super::inside_trash(path) || super::inside_trash(&original) || in_home_trash(&folder) {
         return Err(
             io::Error::other(format!("{}: already in the trash", original.display())).into(),
         );
@@ -220,14 +257,18 @@ pub(in crate::platform) fn send(
     if expected.is_some_and(|expected| expected != identity) {
         return Err(SendError::Changed);
     }
-    let (trash, trash_fd) = trash_for(&folder, held.place)?;
+    let Trash {
+        path: trash,
+        held: trash_fd,
+        top,
+    } = trash_for(&folder, held.place)?;
     let files = subdirectory(&trash_fd, OsStr::new("files"), &trash.join("files"))?;
     let info = subdirectory(&trash_fd, OsStr::new("info"), &trash.join("info"))?;
-    let content = record(&original);
+    let content = record(&original, top.as_deref());
     for index in 1..=NAMES {
         let entry = candidate(name, index);
         let mut record_name = entry.clone();
-        record_name.push(".trashinfo");
+        record_name.push(RECORD);
         let flags =
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let record =
