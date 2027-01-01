@@ -56,6 +56,8 @@ fn execute(
             while !pending.is_empty() {
                 let result = perform(files, &receipts, &pending, &control, &mut timing);
                 for &index in &pending {
+                    // Released before the apartment closes.
+                    receipts[index].borrow_mut().root_alias = None;
                     results[index] = result.clone();
                 }
                 // A refusal of the Shell sink cancels every later item of the

@@ -432,6 +432,8 @@ fn delete(
             let performed = operation.PerformOperations();
             let aborted = operation.GetAnyOperationsAborted();
             let _ = operation.Unadvise(cookie);
+            // Released before the apartment closes.
+            receipt.borrow_mut().root_alias = None;
             performed?;
             Ok(aborted?.as_bool())
         }
