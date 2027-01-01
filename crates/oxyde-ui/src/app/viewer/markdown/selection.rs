@@ -51,7 +51,7 @@ pub(super) fn code_source(blocks: &[Block], index: usize) -> String {
         .iter()
         .enumerate()
         .take_while(|(offset, block)| *offset == 0 || block.continued)
-        .map(|(_, block)| block.text.as_str())
+        .map(|(_, block)| block.source(0..block.text.len()))
         .collect()
 }
 
@@ -149,15 +149,15 @@ impl Markdown {
             let Some(range) = selection.within(index, block.text.len()) else {
                 continue;
             };
-            let part = &block.text[range];
+            let part = block.source(range);
             match &mut copy {
                 Some(copy) => {
                     if !block.continued {
                         copy.push('\n');
                     }
-                    copy.push_str(part);
+                    copy.push_str(&part);
                 }
-                None => copy = Some(part.to_owned()),
+                None => copy = Some(part),
             }
         }
         copy

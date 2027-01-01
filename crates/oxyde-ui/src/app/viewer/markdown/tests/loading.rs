@@ -14,6 +14,7 @@ fn batch(count: usize) -> Vec<super::super::Block> {
             section: None,
             continued: false,
             table_row: 0,
+            tabs: Vec::new(),
         })
         .collect()
 }

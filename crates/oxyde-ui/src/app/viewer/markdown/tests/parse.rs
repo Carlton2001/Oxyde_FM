@@ -592,6 +592,30 @@ fn a_split_code_block_is_copied_whole_from_any_piece() {
 }
 
 #[test]
+fn a_code_block_shows_its_tabs_as_spaces_and_copies_them() {
+    let source = "```make\nall:\n\t\techo é\tb    c\n```\n\na\tb";
+    let (blocks, _) = parse(source, "C:/docs/readme.md");
+    let block = &blocks[0];
+    assert_eq!(block.text, "all:\n        echo é    b    c");
+    let copied = |range| block.source(range);
+    assert_eq!(copied(0..block.text.len()), "all:\n\t\techo é\tb    c");
+    // A tab selected in part is the spaces that show.
+    assert_eq!(copied(7..13), "  \t");
+    assert_eq!(copied(5..5), "");
+    assert_eq!(blocks[1].source(0..blocks[1].text.len()), "a    b");
+}
+
+#[test]
+fn a_tab_is_never_cut_between_the_pieces_of_a_code_block() {
+    for shift in 0..5 {
+        let code = format!("{}{}", "x".repeat(shift), "\ty\t\tz".repeat(5_000));
+        let (blocks, _) = parse(&format!("```\n{code}\n```"), "C:/docs/readme.md");
+        assert!(blocks.len() > 3);
+        assert_eq!(super::super::selection::code_source(&blocks, 1), code);
+    }
+}
+
+#[test]
 fn a_table_is_copied_past_the_images_in_its_cells() {
     let source = "| a | b ![i](i.png) c | d |\n|---|---|---|\n| ![i](i.png) | ![i](i.png)![i](i.png) | e |\n| f | g | ![i](i.png) |\n| h | i | j |\n\n![i](i.png)\n\nend";
     let (blocks, _) = parse(source, "C:/docs/readme.md");

@@ -117,6 +117,27 @@ pub(super) struct Block {
     pub(super) continued: bool,
     /// For a table row, how many blocks after its header row's it comes.
     pub(super) table_row: usize,
+    /// Where `TAB` stands for a tab of a code block, in order.
+    pub(super) tabs: Vec<usize>,
+}
+
+/// How a tab shows.
+const TAB: &str = "    ";
+
+impl Block {
+    /// What `range` of the text copies: a code block gets its tabs back.
+    pub(super) fn source(&self, range: Range<usize>) -> String {
+        let mut source = String::with_capacity(range.len());
+        let mut from = range.start;
+        let whole = |tab: &usize| range.start <= *tab && tab + TAB.len() <= range.end;
+        for tab in self.tabs.iter().copied().filter(whole) {
+            source.push_str(&self.text[from..tab]);
+            source.push('\t');
+            from = tab + TAB.len();
+        }
+        source.push_str(&self.text[from..range.end]);
+        source
+    }
 }
 
 pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
@@ -221,6 +242,8 @@ struct Builder<'a> {
     alignments: Arc<[Alignment]>,
     /// Consecutive text, joined so autolinks are found across parser splits.
     pending: String,
+    /// As in `Block`, for the text of the block under way.
+    tabs: Vec<usize>,
     /// Footnote numbers, in order of first reference like GitHub.
     footnotes: HashMap<String, usize>,
     /// The number of the footnote definition being read; its blocks go last.
@@ -282,6 +305,7 @@ impl Builder<'_> {
             anchors: std::mem::take(&mut self.anchors),
             section: self.sections.last().copied(),
             continued: std::mem::take(&mut self.continued),
+            tabs: std::mem::take(&mut self.tabs),
         };
         if let Some(number) = self.footnote {
             self.notes.push((number, block));
@@ -341,11 +365,17 @@ impl Builder<'_> {
         if self.pending.is_empty() {
             return;
         }
-        let text = std::mem::take(&mut self.pending).replace('\t', "    ");
-        if matches!(self.kind, Kind::Code(_) | Kind::Metadata)
-            || !self.link_stack.is_empty()
-            || self.code > 0
-        {
+        let pending = std::mem::take(&mut self.pending);
+        let text = pending.replace('\t', TAB);
+        if matches!(self.kind, Kind::Code(_)) {
+            let tabs = pending.match_indices('\t').enumerate();
+            let tabs: Vec<_> = tabs
+                .map(|(before, (place, _))| place + before * (TAB.len() - 1))
+                .collect();
+            self.append_with_tabs(&text, false, &tabs);
+            return;
+        }
+        if matches!(self.kind, Kind::Metadata) || !self.link_stack.is_empty() || self.code > 0 {
             self.append(&text, false);
             return;
         }
@@ -386,11 +416,22 @@ impl Builder<'_> {
     }
 
     fn append(&mut self, value: &str, code: bool) {
+        self.append_with_tabs(value, code, &[]);
+    }
+
+    /// `tabs` are where `TAB` stands for one in `value`, in order: a split cuts none.
+    fn append_with_tabs(&mut self, value: &str, code: bool, mut tabs: &[usize]) {
         let mut remaining = value;
         while !remaining.is_empty() && !self.stopped && !(self.cancelled)() {
             let mut end = remaining.len().min(16 * 1024 - self.text.len());
             while !remaining.is_char_boundary(end) {
                 end -= 1;
+            }
+            let done = value.len() - remaining.len();
+            let mut here = tabs.partition_point(|tab| *tab < done + end);
+            if here > 0 && tabs[here - 1] + TAB.len() > done + end {
+                here -= 1;
+                end = tabs[here] - done;
             }
             if end == 0 {
                 // Split the native layout without ending its Markdown context.
@@ -402,6 +443,9 @@ impl Builder<'_> {
             }
             let start = self.text.len();
             self.text.push_str(&remaining[..end]);
+            let (held, next) = tabs.split_at(here);
+            self.tabs.extend(held.iter().map(|tab| start + tab - done));
+            tabs = next;
             let range = start..self.text.len();
             if let Some(destination) = self.link_stack.last() {
                 match self.links.last_mut() {
@@ -479,6 +523,7 @@ pub(super) fn parse_progressively(
         slugs: HashMap::new(),
         alignments: Arc::from([]),
         pending: String::new(),
+        tabs: Vec::new(),
         footnotes: HashMap::new(),
         footnote: None,
         notes: Vec::new(),
@@ -760,6 +805,7 @@ pub(super) fn parse_progressively(
             section: None,
             continued: false,
             table_row: 0,
+            tabs: Vec::new(),
         });
         builder
             .blocks
