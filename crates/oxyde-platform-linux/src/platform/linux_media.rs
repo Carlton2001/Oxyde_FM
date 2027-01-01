@@ -24,6 +24,8 @@ const MEMORY_BYTES: u64 = 1024 * 1024 * 1024;
 const MAX_SIDE: u32 = 3840;
 /// The worker reports at least this often while it lives.
 const HEARTBEAT: Duration = Duration::from_secs(15);
+/// A frame is megabytes: the 64 KiB of an ordinary pipe wake both sides a hundred times.
+const PIPE_BYTES: usize = 1024 * 1024;
 const COMMAND_POLL: Duration = Duration::from_millis(20);
 /// The turn to receive the video of a camera, and the last one received.
 static READING: Mutex<Option<Last>> = Mutex::new(None);
@@ -104,6 +106,7 @@ fn supervise_in(
         None => Worker::start(executable, "viewer-media", Some(path), MEMORY_BYTES)?,
     };
     drop(turn);
+    worker.enlarge_output(PIPE_BYTES);
     let mut sent = None;
     let mut heard = Instant::now();
     while !control.is_cancelled() {

@@ -296,6 +296,20 @@ impl Drop for Sample {
 impl Sample {
     /// A BGRA copy within `side` pixels, and its timestamp when it has one.
     pub(super) fn image(&self, side: u32) -> Result<(RgbaImage, Option<Duration>), CommandError> {
+        let (image, at) = self.read(side, |width, height, pixels| {
+            RgbaImage::from_raw(width, height, pixels.to_vec())
+        })?;
+        let image = image.ok_or_else(|| CommandError::Other("Invalid video frame".into()))?;
+        Ok((image, at))
+    }
+
+    /// What `read` makes of the width, the height and the BGRA pixels, within `side` each
+    /// way and not copied, and the frame's timestamp when it has one.
+    pub(super) fn read<T>(
+        &self,
+        side: u32,
+        read: impl FnOnce(u32, u32, &[u8]) -> T,
+    ) -> Result<(T, Option<Duration>), CommandError> {
         let gst = self.0;
         let invalid = || CommandError::Other("Invalid video frame".into());
         // SAFETY: a live sample; the buffer is mapped for reading and unmapped below.
@@ -319,13 +333,12 @@ impl Sample {
                 return Err(invalid());
             }
             // BGRA rows of four-byte pixels are never padded.
-            let pixels = (map.size == length && !map.data.is_null())
-                .then(|| std::slice::from_raw_parts(map.data, length).to_vec());
+            let result = (map.size == length && !map.data.is_null()).then(|| {
+                let pixels = std::slice::from_raw_parts(map.data, length);
+                read(width as u32, height as u32, pixels)
+            });
             (gst.gst_buffer_unmap)(buffer, &mut map);
-            let image =
-                RgbaImage::from_raw(width as u32, height as u32, pixels.ok_or_else(invalid)?)
-                    .ok_or_else(invalid)?;
-            Ok((image, pts))
+            Ok((result.ok_or_else(invalid)?, pts))
         }
     }
 

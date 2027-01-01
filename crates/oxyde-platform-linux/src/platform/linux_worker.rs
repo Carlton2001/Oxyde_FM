@@ -190,6 +190,11 @@ impl Worker {
         Ok(())
     }
 
+    /// For large replies, fewer waits. Refused beyond the system's limit: only slower, then.
+    pub(super) fn enlarge_output(&self, pipe_bytes: usize) {
+        let _ = rustix::pipe::fcntl_setpipe_size(&self.output, pipe_bytes);
+    }
+
     pub(super) fn read_available(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.output.read(buffer)
     }

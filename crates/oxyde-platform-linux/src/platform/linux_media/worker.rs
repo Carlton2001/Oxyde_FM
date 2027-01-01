@@ -263,21 +263,18 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
             .filter(|sample| sample.identity() != shown);
         if let Some(sample) = sample {
             shown = sample.identity();
-            let (image, _) = sample.image(MAX_SIDE).map_err(io::Error::other)?;
+            // Straight from the decoder's buffer: a copy of each frame costs milliseconds.
+            let (sent, _) = sample
+                .read(MAX_SIDE, |width, height, pixels| {
+                    let sides = (width.to_le_bytes(), height.to_le_bytes());
+                    packet(FRAME, &[&sides.0, &sides.1, pixels], &mut output)
+                        .map(|()| (width, height))
+                })
+                .map_err(io::Error::other)?;
+            let sides = sent?;
             size = player
                 .source_size()
-                .map_or([image.width(), image.height()], |source| {
-                    as_shown(source, image.dimensions())
-                });
-            packet(
-                FRAME,
-                &[
-                    &image.width().to_le_bytes(),
-                    &image.height().to_le_bytes(),
-                    image.as_raw(),
-                ],
-                &mut output,
-            )?;
+                .map_or([sides.0, sides.1], |source| as_shown(source, sides));
         } else if started.elapsed() < PULL_TIMEOUT / 4 {
             // Nothing new at once: paused, sound alone, or a sink not started yet.
             std::thread::sleep(PULL_TIMEOUT);
