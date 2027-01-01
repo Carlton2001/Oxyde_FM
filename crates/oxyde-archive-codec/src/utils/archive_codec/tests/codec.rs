@@ -175,3 +175,14 @@ fn single_file_suffixes_name_their_codec() {
     }
     assert_eq!(Codec::from_extension("zip"), None);
 }
+
+#[test]
+fn zstd_archives_carry_the_checksum_of_their_content() {
+    for threads in [1, 4] {
+        let mut bytes = encode(Codec::Zstd, &sample(), Level::Fast, threads);
+        // The descriptor of the frame, after its magic number.
+        assert_eq!(bytes[4] & 0b100, 0b100);
+        *bytes.last_mut().unwrap() ^= 1;
+        assert!(decode(Codec::Zstd, &bytes).is_err());
+    }
+}

@@ -136,6 +136,8 @@ pub fn encoder_within<W: Write>(
             });
             encoder.multithread(if count > 1 { count as u32 } else { 0 })?;
             encoder.window_log(23)?;
+            // As the `zstd` command does: damage that still decodes is then told.
+            encoder.include_checksum(true)?;
             Encoder::Zstd(encoder)
         }
         Codec::Lz4 => Encoder::Lz4(lz4_flex::frame::FrameEncoder::with_frame_info(
