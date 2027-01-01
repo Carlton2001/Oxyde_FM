@@ -11,6 +11,8 @@ mod exfat;
 mod quiet;
 #[path = "windows_links/served.rs"]
 mod served;
+#[path = "windows_links/twins.rs"]
+mod twins;
 
 const DIRECTORY: u32 = 0x10;
 const HIDDEN_SYSTEM: u32 = 0x2 | 0x4;

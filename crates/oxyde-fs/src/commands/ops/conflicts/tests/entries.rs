@@ -170,15 +170,44 @@ fn a_broken_link_at_the_destination_is_a_conflict_on_windows_too() {
 
 #[cfg(target_os = "windows")]
 #[test]
-fn a_source_windows_reads_as_its_twin_is_refused() {
+fn a_source_windows_reads_as_its_twin_conflicts_with_its_own_name_alone() {
     let folder = tempfile::tempdir().unwrap();
-    let (twin, target) = (folder.path().join("notes"), folder.path().join("target"));
-    std::fs::write(&twin, b"another file").unwrap();
+    let (source, target) = (folder.path().join("notes."), folder.path().join("target"));
     std::fs::create_dir(&target).unwrap();
-    let source = format!("{}.", twin.to_str().unwrap());
-    let target = target.to_str().unwrap().to_owned();
-    let error = check_conflicts_real(vec![source], target)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains(crate::models::error::SHELL_NAME_UNADDRESSABLE));
+    let plant = |path: &std::path::Path, size: usize| {
+        std::fs::create_dir(literal(path)).unwrap();
+        std::fs::write(literal(&path.join("page")), vec![1; size]).unwrap();
+    };
+    plant(&source, 3);
+    plant(&folder.path().join("notes"), 5);
+    let check = |target: &std::path::Path| {
+        check_conflicts_real(
+            vec![source.to_str().unwrap().to_owned()],
+            target.to_str().unwrap().to_owned(),
+        )
+        .unwrap()
+    };
+    assert!(check(&target).is_empty());
+    plant(&target.join("notes"), 7);
+    assert!(check(&target).is_empty());
+    // Its own folder: nothing to replace.
+    assert!(check(folder.path()).is_empty());
+
+    plant(&target.join("notes."), 9);
+    let conflicts = check(&target);
+    let found: Vec<_> = conflicts
+        .iter()
+        .map(|conflict| {
+            let (source, target) = (&conflict.source, &conflict.target);
+            (source.path.clone(), source.size, target.size)
+        })
+        .collect();
+    let path = |path: std::path::PathBuf| path.to_str().unwrap().to_owned();
+    assert_eq!(
+        found,
+        [
+            (path(source.clone()), 3, 9),
+            (path(source.join("page")), 3, 9)
+        ]
+    );
 }

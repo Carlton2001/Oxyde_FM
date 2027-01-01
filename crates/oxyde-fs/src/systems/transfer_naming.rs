@@ -12,7 +12,7 @@ use std::{
 pub(crate) fn same_entry(source: &Path, target: &Path) -> bool {
     // A free name is no entry: its folders need not be held to tell. A broken link
     // is an entry of its own.
-    if target
+    if crate::utils::path_security::literal(target)
         .symlink_metadata()
         .is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
     {

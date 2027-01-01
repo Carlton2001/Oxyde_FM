@@ -1,5 +1,6 @@
 use super::*;
 use crate::systems::transfer_naming::target_in;
+use crate::utils::path_security::{literal, validate_item};
 use crate::utils::path_text::{decode, decoded};
 use summaries::TreeSummaries;
 mod summaries;
@@ -28,9 +29,7 @@ pub(super) fn check_conflicts_real(
         .collect();
     for path_str in paths {
         checkpoint()?;
-        // The transfer would read its twin too.
-        crate::utils::path_security::check_last_name(&path_str)?;
-        let source_path = decoded(&validate_path(&path_str)?).into_owned();
+        let source_path = decoded(&validate_item(&path_str)?).into_owned();
 
         // Conflict check
         let display_path = original_paths
@@ -62,7 +61,17 @@ pub(super) fn check_conflicts_real(
 // A broken link still takes its name: publishing there would be refused, so
 // the user is asked.
 fn occupied(path: &std::path::Path) -> bool {
-    path.symlink_metadata().is_ok()
+    literal(path).symlink_metadata().is_ok()
+}
+
+/// The entry of the item of that very name, under the path given.
+fn entry_of(path: &std::path::Path) -> Result<crate::models::FileEntry, CommandError> {
+    let metadata = literal(path)
+        .symlink_metadata()
+        .map_err(|error| CommandError::IoError(error.to_string()))?;
+    Ok(crate::models::file_entry::file_entry_from_metadata(
+        path, &metadata,
+    ))
 }
 
 /// Whether `target` holds the name of `source`, an item of a chosen folder. Transfers never
@@ -70,7 +79,7 @@ fn occupied(path: &std::path::Path) -> bool {
 fn conflicting(source: &std::path::Path, target: &std::path::Path) -> bool {
     let quiet =
         |entry: crate::models::FileEntry| entry.is_junction && entry.is_hidden && entry.is_system;
-    occupied(target) && !get_file_entry_from_path(source).is_ok_and(quiet)
+    occupied(target) && !entry_of(source).is_ok_and(quiet)
 }
 
 /// Folders nested deeper are not compared.
@@ -85,17 +94,17 @@ fn add_conflict_recursive(
     checkpoint: &dyn Fn() -> Result<(), CommandError>,
 ) -> Result<(), CommandError> {
     checkpoint()?;
-    let mut source_entry = get_file_entry_from_path(source_path)?;
-    let mut target_entry = get_file_entry_from_path(target_path)?;
+    let mut source_entry = entry_of(source_path)?;
+    let mut target_entry = entry_of(target_path)?;
     source_entry.name = target_entry.name.clone();
 
     // A link is copied as a link: one to a folder is one item rather than a merged folder.
     if source_entry.is_dir && !source_entry.is_symlink {
         summaries
-            .get(source_path, checkpoint)?
+            .get(&literal(source_path), checkpoint)?
             .apply(&mut source_entry);
         summaries
-            .get(target_path, checkpoint)?
+            .get(&literal(target_path), checkpoint)?
             .apply(&mut target_entry);
         let merges = !target_entry.is_symlink;
 
@@ -116,7 +125,7 @@ fn add_conflict_recursive(
         if depth >= MAX_CONFLICT_DEPTH || !merges {
             return Ok(());
         }
-        let children = match std::fs::read_dir(source_path) {
+        let children = match std::fs::read_dir(literal(source_path)) {
             Ok(children) => children,
             Err(error) if depth > 0 => {
                 log::debug!(
@@ -129,8 +138,8 @@ fn add_conflict_recursive(
         };
         for entry in children {
             let Ok(entry) = entry else { continue };
-            let entry_path = entry.path();
             let entry_name = entry.file_name();
+            let entry_path = source_path.join(&entry_name);
             let target_child_path = target_in(target_path, &entry_name);
 
             if conflicting(&entry_path, &target_child_path) {

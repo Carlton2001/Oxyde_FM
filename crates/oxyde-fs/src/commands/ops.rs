@@ -1,8 +1,5 @@
 use crate::models::content::CopiedContent;
-use crate::models::{
-    get_file_entry_from_path, CommandError, ConflictEntry, HistoryManager, Transaction,
-    TransactionType,
-};
+use crate::models::{CommandError, ConflictEntry, HistoryManager, Transaction, TransactionType};
 use crate::utils::path_security::validate_path;
 use log::info;
 use std::path::PathBuf;
