@@ -293,6 +293,8 @@ impl OperationsPanelView {
                 window,
             )
         });
+        // The window's Tab follows GPUI's order, which reaches a field through its handle.
+        let _ = input.read(cx).focus_handle.clone().tab_stop(true);
         self.items.query.clear();
         self.items.input = Some(input);
     }
