@@ -281,7 +281,7 @@ pub(super) fn plan_controlled(
                 continue;
             }
             let path = source_entry.path();
-            if let Some(refused) = crate::models::error::MemberNameFailure::of(path) {
+            if let Some(refused) = crate::utils::archive_security::refused_name(path) {
                 // Another try would read the same name: only leaving it goes on.
                 while decide(path, &named(path)?, io::Error::other(refused.clone()))? {}
                 walk.skip_current_dir();

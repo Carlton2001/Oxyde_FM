@@ -647,7 +647,9 @@ impl FileOperationManager {
                 }
                 if archive_destination {
                     let place = places.of(entry.path())?;
-                    if let Some(mut refused) = crate::models::error::MemberNameFailure::of(&place) {
+                    if let Some(mut refused) =
+                        oxyde_platform_api::utils::archive_security::refused_name(&place)
+                    {
                         refused.path = entry.path().to_string_lossy().into_owned();
                         loop {
                             let failure = Failure {

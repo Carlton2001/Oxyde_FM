@@ -16,3 +16,16 @@ fn windows_naming_rules_apply_only_on_windows() {
         }
     }
 }
+
+#[test]
+fn names_an_archive_would_refuse_when_read_back_are_told_before_it_is_written() {
+    for name in ["notes.", "aux.c", "trailing "] {
+        let refused = refused_name(&Path::new("folder").join(name));
+        assert_eq!(refused.is_some(), cfg!(windows), "{name:?}");
+    }
+    assert_eq!(refused_name(Path::new("a\\b")).is_some(), cfg!(unix));
+    assert!(refused_name(Path::new("folder/line\nbreak")).is_some());
+    for name in [".hidden", "école.tar.gz", "..two", "a b"] {
+        assert!(refused_name(&Path::new("folder").join(name)).is_none());
+    }
+}

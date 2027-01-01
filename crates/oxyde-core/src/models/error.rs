@@ -729,8 +729,7 @@ impl UnrepresentablePathFailure {
     }
 }
 
-/// An item whose name an archive would hold as another one: its names are Unicode, and a `\`
-/// separates folders there, which Linux takes in a name.
+/// An item whose name an archive does not take as it is (`archive_security::refused_name`).
 #[derive(Clone, Debug)]
 pub struct MemberNameFailure {
     pub path: String,
@@ -742,14 +741,6 @@ impl fmt::Display for MemberNameFailure {
 }
 impl std::error::Error for MemberNameFailure {}
 impl MemberNameFailure {
-    /// None when an archive holds the name of `path` as it is.
-    pub fn of(path: &std::path::Path) -> Option<Self> {
-        let name = path.file_name()?.to_str();
-        let held = name.is_some_and(|name| cfg!(windows) || !name.contains('\\'));
-        (!held).then(|| Self {
-            path: path.to_string_lossy().into_owned(),
-        })
-    }
     pub fn from_message(message: &str) -> Option<String> {
         let (_, value) = message.split_once("Name not held by archives [")?;
         Some(value.rsplit_once(']')?.0.to_owned())

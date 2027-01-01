@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use oxyde_archive_protocol::utils::archive_security::unsafe_name;
 pub use oxyde_archive_protocol::utils::archive_security::{
-    relative_archive_path, reserved_windows_name,
+    refused_name, relative_archive_path, reserved_windows_name,
 };
 
 /// Keep all parent guards alive through parsing, including in local unit tests.

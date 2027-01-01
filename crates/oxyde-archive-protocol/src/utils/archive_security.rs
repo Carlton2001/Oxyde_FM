@@ -1,8 +1,7 @@
 //! Lexical validation only. The host holds the actual extraction directories.
+use oxyde_core::models::error::MemberNameFailure;
 use std::io;
-#[cfg(test)]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub fn relative_archive_path(name: &str) -> io::Result<PathBuf> {
     let normalized = name.replace('\\', "/");
@@ -23,6 +22,19 @@ pub fn relative_archive_path(name: &str) -> io::Result<PathBuf> {
         path.push(part);
     }
     Ok(path)
+}
+
+/// Why an archive does not take the name of `path`: it would hold another one, its names being
+/// Unicode and a `\` separating folders there, which Linux takes in a name; or it would be
+/// refused when read back (`relative_archive_path`), as one ending with a dot on Windows.
+pub fn refused_name(path: &Path) -> Option<MemberNameFailure> {
+    let name = path.file_name()?.to_str();
+    let held = name.is_some_and(|name| {
+        (cfg!(windows) || !name.contains('\\')) && relative_archive_path(name).is_ok()
+    });
+    (!held).then(|| MemberNameFailure {
+        path: path.to_string_lossy().into_owned(),
+    })
 }
 
 /// Names Windows would read as another file, a stream, a drive or a device.
