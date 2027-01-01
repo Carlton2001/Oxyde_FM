@@ -127,7 +127,7 @@ As Nautilus, `linux_volumes/devices.rs` leaves them to GVfs, whose FUSE folder g
 
 Drives are read again when a device interface comes or goes, and when a disc does, which Windows only tells windows about (`windows_drives/discs.rs`); every 30 s otherwise, or 5 min while no window can be seen (`main_windows/presence.rs`).
 
-The servers of mapped drives are asked apart, 2.5 s at most (`windows_drives/shares.rs`): one that does not answer keeps its last details and holds back no other drive. An empty CD drive shows as "CD/DVD Drive".
+The servers of mapped drives are asked apart, 2.5 s at most (`windows_drives/shares.rs`): one that does not answer keeps its last details and holds back no other drive. The question about its Recycle Bin is never asked of a share, which has none (`windows_recycle_bin.rs`): resolving its volume would wait for the server too. An empty CD drive shows as "CD/DVD Drive".
 
 ### BitLocker
 

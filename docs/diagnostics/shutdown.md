@@ -45,3 +45,5 @@ A library loaded into the application that releases a graphics device at detach 
 2. Look for `application cleanup complete; final process exit`. If this step is missing, investigate the last step reached; if present, the hang is in the native exit.
 3. Also check WMI and `tasklist`. Absence from `Get-Process` is not enough to conclude the process ended.
 4. Capture the stack or a dump before killing the process.
+
+A thread waiting for a server that no longer answers stays in the system until its call returns, 40 s and more on a Windows share: the process then outlives its windows by as much. Its single instance is released already, so that Oxyde opens again at once.

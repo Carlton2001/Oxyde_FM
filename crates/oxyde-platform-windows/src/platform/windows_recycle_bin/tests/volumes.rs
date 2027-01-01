@@ -20,6 +20,20 @@ fn shares_have_no_recycle_bin_and_the_system_drive_has_one() {
 }
 
 #[test]
+fn a_share_is_known_without_asking_its_server() {
+    // Addresses kept for documentation: no server answers there.
+    for share in [
+        r"\\192.0.2.1\share\file.txt",
+        r"\\?\UNC\192.0.2.1\share\file.txt",
+    ] {
+        let asked = std::time::Instant::now();
+        assert!(!available(Path::new(share)), "{share}");
+        assert!(asked.elapsed() < std::time::Duration::from_millis(500));
+    }
+    assert!(!on_share(Path::new(r"C:\Windows")) && !on_share(Path::new("file.txt")));
+}
+
+#[test]
 fn drive_letters_are_read_from_roots_only() {
     assert_eq!(drive_letter(Path::new(r"Z:\")), Some('Z'));
     assert_eq!(drive_letter(Path::new(r"\\?\Z:\")), Some('Z'));
