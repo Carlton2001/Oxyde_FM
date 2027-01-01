@@ -11,7 +11,7 @@ use crate::components::dropdown::{DropdownItem, RowPin, RowPins};
 use crate::i18n::{I18nContext, Message};
 use gpui::*;
 use oxyde_platform_api::models::{NativeMenu, WinMenuItem};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -202,11 +202,15 @@ impl OxydeApp {
             .find_pane(&self.state.active_pane_id)
             .map(|pane| pane.active_tab().filtered_files())
             .unwrap_or_default();
-        let is_file = |path: &String| {
-            !background && files.iter().any(|file| file.path == *path && !file.is_dir)
-        };
+        // One pass over the folder: a large selection is not looked up path by path.
+        let selected: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let shown: HashSet<&str> = files
+            .iter()
+            .filter(|file| !background && !file.is_dir && selected.contains(file.path.as_str()))
+            .map(|file| file.path.as_str())
+            .collect();
         let extensions = paths.iter().map(|path| {
-            is_file(path).then(|| {
+            shown.contains(path.as_str()).then(|| {
                 std::path::Path::new(path)
                     .extension()
                     .map(|extension| extension.to_string_lossy().to_lowercase())
