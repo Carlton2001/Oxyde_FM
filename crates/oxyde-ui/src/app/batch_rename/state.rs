@@ -450,6 +450,8 @@ impl BatchRenameWindow {
             return;
         };
         if self.sample.0.as_ref() == Some(&path) {
+            // A read for a row the cursor only passed would take its place.
+            self.sample_task = None;
             return;
         }
         let cache = self.cache.clone();
