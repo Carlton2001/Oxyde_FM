@@ -1,6 +1,6 @@
 use super::fake::{Phone, STORAGE};
 use super::*;
-use crate::models::error::{FilesNotGiven, NotEnoughSpace, MOVED_COPY_GONE};
+use crate::models::error::{FilesNotGiven, NotEnoughSpace, MOVED_COPY_GONE, OVERLAPPING_SOURCES};
 use crate::models::{ConflictEntry, HistoryManager};
 use crate::systems::file_ops::{space::pretended, FileOpType, ItemOutcome};
 use std::fs;
@@ -751,6 +751,28 @@ fn transfers_a_phone_cannot_take_are_refused_before_any_write() {
         assert!(error.contains(expected), "{error}");
     }
     assert_eq!(phone.tree(), before);
+}
+
+#[test]
+fn sources_of_a_phone_that_hold_one_another_are_refused() {
+    let phone = Phone::plug();
+    let target = phone.folder("Cible");
+    for folder in ["DCIM", "DCIM/Été", "DCIM2"] {
+        phone.folder(folder);
+    }
+    let path = |name: &str| format!("{STORAGE}/{name}");
+    for (first, second) in [
+        ("DCIM", "DCIM/Été"),
+        ("DCIM/Été", "DCIM"),
+        ("DCIM/Été", "dcim/été"),
+        ("dcim/", "DCIM"),
+    ] {
+        let outcome = copy(&[&path(first), &path(second)], &target);
+        let message = outcome.result.unwrap_err();
+        assert!(message.contains(OVERLAPPING_SOURCES), "{message}");
+    }
+    assert!(phone.content("Cible/DCIM").is_none());
+    copy(&[&path("DCIM"), &path("DCIM2")], &target).done();
 }
 
 #[test]

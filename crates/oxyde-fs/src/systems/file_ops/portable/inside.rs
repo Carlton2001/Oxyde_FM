@@ -15,6 +15,7 @@ use crate::systems::file_ops::failures::{Asked, Failures};
 use crate::systems::file_ops::questions::FailedStep;
 use crate::systems::file_ops::space::Filling;
 use crate::systems::given_names::Reason;
+use crate::systems::source_path_set::SourcePathSet;
 use crate::utils::portable_path;
 use std::collections::HashMap;
 use std::fs::File;
@@ -189,7 +190,9 @@ pub(super) fn run(
         }
     }
     let mut whole = Vec::new();
-    for (index, source) in sources.iter().enumerate() {
+    let mut selection = SourcePathSet::default();
+    for source in &sources {
+        run.checkpoint().map_err(|error| error.to_string())?;
         let path = text(source);
         let reading = |error| failure(error, || format!("Cannot read {source:?}"));
         if portable_path::is_within(target, path) {
@@ -197,11 +200,9 @@ pub(super) fn run(
                 "Destination {target:?} {DESTINATION_INSIDE_SOURCE} {source:?}"
             ));
         }
-        let overlaps = |other: &PathBuf| {
-            let other = text(other);
-            portable_path::is_within(path, other) || portable_path::is_within(other, path)
-        };
-        if sources[..index].iter().any(overlaps) {
+        // As `portable_path::is_within` compares them, whatever their case.
+        let compared = portable_path::normalized(path).ok_or("Invalid source name")?;
+        if !selection.insert(compared.to_lowercase().into()) {
             return Err(format!("{OVERLAPPING_SOURCES}: {source:?}"));
         }
         let entry = devices
