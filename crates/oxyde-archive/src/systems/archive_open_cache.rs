@@ -63,6 +63,20 @@ struct Owner {
     original: Option<Original>,
 }
 
+impl Owner {
+    /// Whether an eviction would leave the entry for its age. Examining one opens its files
+    /// for deletion, which its application then cannot open: the marker, read with the others,
+    /// spares that. It proves nothing, and can only keep the entry longer.
+    fn too_recent(&self, policy: Policy, now: u64) -> bool {
+        let age = if self.original.is_none() {
+            policy.launch_grace
+        } else {
+            policy.retention
+        };
+        now.saturating_sub(self.created) < age.as_secs()
+    }
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Original {
@@ -392,13 +406,17 @@ impl Session {
                     "Archive cache contains a non-ordinary directory",
                 ));
             }
-            if self
-                .evict_expired(&path, policy, now, false, &mut remaining)
-                .unwrap_or(false)
+            let owner = read_owner(&path).ok();
+            let recent = owner
+                .as_ref()
+                .is_some_and(|owner| owner.too_recent(policy, now));
+            if !recent
+                && self
+                    .evict_expired(&path, policy, now, false, &mut remaining)
+                    .unwrap_or(false)
             {
                 continue;
             }
-            let owner = read_owner(&path).ok();
             if owner.as_ref().is_some_and(|owner| {
                 matches!(owner.version, 2..=4)
                     && owner.original.is_none()
@@ -450,6 +468,9 @@ impl Session {
         // A short grace leaves time for the shell to hand the file to its reader.
         candidates.sort_by_key(|candidate| candidate.created);
         for candidate in candidates {
+            if now.saturating_sub(candidate.created) < policy.launch_grace.as_secs() {
+                continue;
+            }
             match self.evict_expired(&candidate.path, policy, now, true, &mut remaining) {
                 Ok(true) => {
                     entries -= 1;

@@ -77,3 +77,38 @@ fn native_cache_recovers_a_durable_entry_after_the_preparing_process_exits_witho
     assert_eq!(fs::read(opened).unwrap(), b"owned payload");
     assert!(!old.exists());
 }
+
+#[test]
+fn a_file_just_opened_stays_readable_while_others_are() {
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    let _slot = slot();
+    let base = tempfile::tempdir().unwrap();
+    zip(&base.path().join("input.zip"), "document", b"read", false);
+    let open = || {
+        native(|| {
+            oxyde_archive::commands::archive::with_archive_cache_base_for_tests(base.path(), || {
+                oxyde_archive::commands::archive::prepare_archive_file_for_open(
+                    &base.path().join("input.zip/document"),
+                )
+            })
+        })
+        .unwrap()
+    };
+    let first = open();
+    let done = AtomicBool::new(false);
+    let refused = std::thread::scope(|scope| {
+        let reader = scope.spawn(|| {
+            let mut refused = 0;
+            while !done.load(SeqCst) {
+                refused += usize::from(fs::read(&first).is_err());
+            }
+            refused
+        });
+        for _ in 0..8 {
+            open();
+        }
+        done.store(true, SeqCst);
+        reader.join().unwrap()
+    });
+    assert_eq!(refused, 0);
+}

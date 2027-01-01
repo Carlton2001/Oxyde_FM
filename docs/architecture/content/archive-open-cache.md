@@ -14,6 +14,7 @@ A modified or open copy, or one without ownership proof, stays.
 
 ## Rules
 
+- The marker of each entry is read first, sharing the file: an entry too recent to leave is not examined, as its files could not be opened meanwhile.
 - **Location**: `$XDG_CACHE_HOME/Oxyde`, private to the user; `data/cache` in portable mode. Not a shared `/tmp`, which another account could block.
 - **Proof of closure**: a write lease (`F_SETLEASE`, `F_WRLCK`) on every file of the entry, marker included. The kernel grants it only without any other open description or mapping; `flock` proves nothing of the kind.
 - A file open elsewhere keeps the whole entry. Leases are rechecked just before deletion.
