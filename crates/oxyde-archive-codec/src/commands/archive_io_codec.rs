@@ -37,7 +37,27 @@ mod repeated_names;
 mod zip_members;
 pub mod zip_time;
 use encode::encode;
-use std::time::Duration;
+use std::cell::Cell;
+use std::time::{Duration, Instant};
+
+/// A checkpoint is a round trip, where the codecs call for one at each of their steps. Every
+/// other frame lets the parent pause or stop as well, so this is only for work without any.
+const CHECKPOINT_INTERVAL: Duration = Duration::from_millis(5);
+
+fn paced<T: Exchange>(connection: &Connection<T>) -> impl Fn() -> io::Result<()> + '_ {
+    let last = Cell::new(None::<Instant>);
+    move || {
+        if last
+            .get()
+            .is_some_and(|last| last.elapsed() < CHECKPOINT_INTERVAL)
+        {
+            return Ok(());
+        }
+        notify(connection, Frame::new(Message::Checkpoint))?;
+        last.set(Some(Instant::now()));
+        Ok(())
+    }
+}
 
 fn archive_limits(limits: Limits) -> io::Result<ArchiveLimits> {
     Ok(ArchiveLimits {
@@ -87,7 +107,7 @@ pub fn run<T: Exchange + Send + 'static>(
     };
     let pauses = connection.lock().map_err(|_| invalid())?.pauses();
     let budget = ArchiveBudget::with_pauses(archive_limits(limits)?, pauses.clone());
-    let checkpoint = || notify(&connection, Frame::new(Message::Checkpoint));
+    let checkpoint = paced(&connection);
     match operation {
         Operation::Encode {
             format,
@@ -105,8 +125,7 @@ pub fn run<T: Exchange + Send + 'static>(
                 let encoder_connection = connection.clone();
                 let handle = scope.spawn(move || {
                     let budget = ArchiveBudget::with_pauses(archive_limits(limits)?, pauses);
-                    let checkpoint =
-                        || notify(&encoder_connection, Frame::new(Message::Checkpoint));
+                    let checkpoint = paced(&encoder_connection);
                     encode(
                         &encoder_connection,
                         format,

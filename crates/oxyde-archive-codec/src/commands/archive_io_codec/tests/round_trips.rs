@@ -25,11 +25,11 @@ fn small_tar_members_share_source_and_progress_round_trips() {
     let compressed = decoded(Format::TarGz, gzip, None, bytes);
     assert_eq!(plain.extracted.len(), 90);
     assert_eq!(compressed.extracted.len(), 90);
-    // Entry, Begin, Chunk and End take two round trips each (checkpoint and
-    // message) per member: 720 here, about 815 in all. Unbuffered source reads
-    // and a progress report per read made it 1355 (plain) and 1086 (gzip).
-    assert!(plain.exchanges < 900, "{}", plain.exchanges);
-    assert!(compressed.exchanges < 900, "{}", compressed.exchanges);
+    // Entry, Begin, Chunk and End: 360 here, with a few blocks of the source and a
+    // checkpoint each 5 ms. One before each step made it 815, unbuffered source reads
+    // and a progress report per read 1355 (plain) and 1086 (gzip).
+    assert!(plain.exchanges < 600, "{}", plain.exchanges);
+    assert!(compressed.exchanges < 600, "{}", compressed.exchanges);
 }
 
 #[test]

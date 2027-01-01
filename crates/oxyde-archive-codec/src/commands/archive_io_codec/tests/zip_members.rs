@@ -480,34 +480,44 @@ fn the_span_serves_nothing_outside_its_member() {
     assert!(span.seek(SeekFrom::End(0)).is_err());
 }
 
-/// A streamed member arrives by pieces, one decoded ahead by whole blocks: the tests above
-/// do compare two ways.
+/// A member decoded ahead is read whole before it begins, a streamed one after: the tests
+/// above do compare two ways.
 #[test]
 fn members_are_decoded_ahead_only_with_turbo_and_when_worth_it() {
-    let largest = |bytes: &[u8], until: u64| {
-        let largest = Arc::new(Mutex::new(0));
-        let seen = Arc::clone(&largest);
+    let stored = options().compression_method(CompressionMethod::Stored);
+    let ahead = |bytes: &[u8], until: u64| {
+        let ends: Vec<_> = (0..opened(bytes).len())
+            .map(|index| {
+                let mut archive = opened(bytes);
+                let member = archive.by_index_raw(index).unwrap();
+                member.data_start().unwrap() + member.compressed_size()
+            })
+            .collect();
+        let count = Arc::new(Mutex::new((0, 0)));
+        let seen = Arc::clone(&count);
         let script: Script = Box::new(move |_, frame| {
-            if let Message::Chunk { .. } = frame.message {
-                let mut seen = seen.lock().unwrap();
-                *seen = frame.data.len().max(*seen);
+            let (read, whole) = &mut *seen.lock().unwrap();
+            match frame.message {
+                // The directory comes first, and lies past every member.
+                Message::ManifestEnd => *read = 0,
+                Message::Read { offset, length, .. } => {
+                    *read = (offset + u64::from(length)).max(*read)
+                }
+                Message::Begin { id } => *whole += u32::from(*read >= ends[id as usize]),
+                _ => {}
             }
             Ok(())
         });
         let outcome = decode_until(bytes, until, None, limits(64 << 20), script);
         assert_eq!(outcome.error, None);
-        let largest = *largest.lock().unwrap();
-        largest
+        let (_, whole) = *count.lock().unwrap();
+        whole
     };
-    let large = files(20, 1 << 20, options());
-    assert!(largest(&large, 0) <= PIECE);
-    assert_eq!(largest(&large, u64::MAX), MAX_BLOCK);
+    let large = files(20, 1 << 20, stored);
+    assert_eq!(ahead(&large, 0), 0);
+    assert_eq!(ahead(&large, u64::MAX), 20);
     // Alone, or too small.
-    assert!(largest(&files(1, 1 << 20, options()), u64::MAX) <= PIECE);
-    let quick: Vec<_> = (0..20)
-        .map(|id| (format!("f{id}"), content(id, PIECE), options()))
-        .collect();
-    let with_turbo = decode_until(&archive(&quick), u64::MAX, None, limits(64 << 20), quiet());
-    let one = decode_until(&archive(&quick), 0, None, limits(64 << 20), quiet());
-    assert_eq!(with_turbo.talk.frames, one.talk.frames);
+    assert_eq!(ahead(&files(1, 1 << 20, stored), u64::MAX), 0);
+    let quick = files(20, PIECE, stored);
+    assert_eq!(ahead(&quick, u64::MAX), ahead(&quick, 0));
 }
