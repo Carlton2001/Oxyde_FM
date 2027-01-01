@@ -58,7 +58,8 @@ impl PixelLayout {
 /// One `width height` line per page. Pages past the budget are listed as `0 0`:
 /// thousands of pages on a slow disk would otherwise outlast the session deadline.
 /// The parent gives them the size of the last measured page, and each page still
-/// renders at its real size.
+/// renders at its real size. So is a page that cannot be read: it fails alone when shown,
+/// and the document is refused only when none of its pages can be.
 pub(in crate::platform) fn list_sizes(
     count: u32,
     budget: std::time::Duration,
@@ -69,15 +70,28 @@ pub(in crate::platform) fn list_sizes(
     }
     let started = std::time::Instant::now();
     let mut sizes = String::new();
+    let mut refusal = None;
+    let mut measured = false;
     for index in 0..count {
         if index > 0 && started.elapsed() >= budget {
             sizes.push_str("0 0\n");
             continue;
         }
-        let (width, height) = measure(index)?;
-        sizes.push_str(&format!("{width} {height}\n"));
+        match measure(index) {
+            Ok((width, height)) => {
+                measured = true;
+                sizes.push_str(&format!("{width} {height}\n"));
+            }
+            Err(error) => {
+                refusal.get_or_insert(error);
+                sizes.push_str("0 0\n");
+            }
+        }
     }
-    Ok(sizes)
+    match refusal {
+        Some(error) if !measured => Err(error),
+        _ => Ok(sizes),
+    }
 }
 
 #[cfg(test)]

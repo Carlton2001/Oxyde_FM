@@ -61,6 +61,31 @@ fn pages_are_measured_after_rotation_and_rendered_red_in_bgra() {
     std::fs::remove_file(&path).expect("A closed document must release its file");
 }
 
+#[test]
+fn a_page_that_cannot_be_read_leaves_the_others_readable() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("damaged.pdf");
+    write_pages(&path, &[(72, 144, 0, RED); 3]);
+    // The second page becomes a null object, of the same length to keep the offsets.
+    let mut pdf = std::fs::read(&path).unwrap();
+    let find = |pdf: &[u8], from: usize, text: &[u8]| {
+        from + pdf[from..]
+            .windows(text.len())
+            .position(|part| part == text)
+            .unwrap()
+    };
+    let start = find(&pdf, 0, b"\n5 0 obj\n") + b"\n5 0 obj\n".len();
+    let end = find(&pdf, start, b"\nendobj");
+    pdf[start..end].fill(b' ');
+    pdf[start..start + 4].copy_from_slice(b"null");
+    std::fs::write(&path, pdf).unwrap();
+    let document = Document::open(&path).unwrap();
+    assert_eq!(document.sizes().unwrap(), "72 144\n0 0\n72 144\n");
+    assert!(document.render(0, 128).is_ok());
+    assert!(document.render(1, 128).is_err());
+    assert!(document.render(2, 128).is_ok());
+}
+
 /// The bounds of the page's dark pixels, as fractions of the rendered page.
 fn ink(image: &image::RgbaImage) -> [f32; 4] {
     let (width, height) = image.dimensions();

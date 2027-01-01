@@ -136,8 +136,21 @@ impl Document {
     /// One `width height` line per page, the format the parent parses on both systems.
     pub(super) fn sizes(&self) -> Result<String, CommandError> {
         list_sizes(self.pages.min(MAX_LISTED_PAGES), SIZE_BUDGET, |index| {
-            Ok(self.page(index)?.size())
+            self.page_size(index)
         })
+    }
+
+    /// The same as `Page::size`, without parsing the page's content.
+    fn page_size(&self, index: u32) -> Result<(f32, f32), CommandError> {
+        let mut size = library::Size::default();
+        // SAFETY: a live document, which refuses an index out of range, and a writable size.
+        let found = unsafe {
+            (self.pdfium.FPDF_GetPageSizeByIndexF)(self.handle, index as c_int, &mut size)
+        };
+        if found == 0 {
+            return Err(CommandError::Other("Cannot read the PDF page".into()));
+        }
+        Ok((size.width, size.height))
     }
 
     /// Premultiplied BGRA on white, the layout the UI uploads, within `max_side`.

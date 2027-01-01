@@ -27,6 +27,14 @@ pub(super) struct Rect {
     pub bottom: f32,
 }
 
+/// `FS_SIZEF`, in points.
+#[repr(C)]
+#[derive(Default)]
+pub(super) struct Size {
+    pub width: f32,
+    pub height: f32,
+}
+
 /// `FPDF_ANNOT`: annotations that need no interaction are drawn too.
 pub(super) const ANNOTATIONS: c_int = 0x01;
 /// `FPDFBitmap_BGRA`, the layout the UI uploads.
@@ -71,6 +79,7 @@ entry_points! {
     FPDF_GetLastError: fn() -> c_ulong;
     FPDF_CloseDocument: fn(Handle);
     FPDF_GetPageCount: fn(Handle) -> c_int;
+    FPDF_GetPageSizeByIndexF: fn(Handle, c_int, *mut Size) -> c_int;
     FPDF_LoadPage: fn(Handle, c_int) -> Handle;
     FPDF_ClosePage: fn(Handle);
     FPDF_GetPageWidthF: fn(Handle) -> f32;

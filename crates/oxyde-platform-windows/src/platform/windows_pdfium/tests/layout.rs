@@ -60,3 +60,14 @@ fn pages_past_the_size_budget_are_listed_unmeasured() {
     );
     assert!(list_sizes(0, SIZE_BUDGET, |_| unreachable!()).is_err());
 }
+
+#[test]
+fn an_unreadable_page_keeps_its_line_and_only_unreadable_documents_are_refused() {
+    let sizes = list_sizes(3, SIZE_BUDGET, |index| match index {
+        1 => Err(CommandError::Other("Unreadable".into())),
+        _ => Ok((600.0, 800.0)),
+    });
+    assert_eq!(sizes.unwrap(), "600 800\n0 0\n600 800\n");
+    let unreadable = |_| Err(CommandError::Other("Unreadable".into()));
+    assert!(list_sizes(3, SIZE_BUDGET, unreadable).is_err());
+}
