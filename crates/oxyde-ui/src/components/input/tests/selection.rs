@@ -50,3 +50,8 @@ fn a_drag_after_a_double_click_keeps_the_word_and_grows_by_words() {
     assert_eq!(word_drag(text, &word, 1), (7, 0));
     assert_eq!(word_drag(text, &word, 3), (7, 3));
 }
+
+#[test]
+fn a_double_click_takes_a_word_with_its_separate_accents() {
+    assert_eq!(super::word_around("e\u{301}te\u{301}.txt", 3), 0..7);
+}

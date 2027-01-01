@@ -54,27 +54,30 @@ fn next_boundary(text: &str, index: usize) -> usize {
 }
 
 /// The word around `index` (letters, digits and `_`), else the single character there;
-/// past the end, the last one.
+/// past the end, the last one. A letter keeps the accents written after it apart.
 pub(super) fn word_around(text: &str, index: usize) -> Range<usize> {
-    let is_word = |character: char| character.is_alphanumeric() || character == '_';
-    let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let Some(at) = chars
+    let is_word = |grapheme: &str| {
+        let first = grapheme.chars().next();
+        first.is_some_and(|first| first.is_alphanumeric() || first == '_')
+    };
+    let graphemes: Vec<(usize, &str)> = text.grapheme_indices(true).collect();
+    let Some(at) = graphemes
         .iter()
-        .position(|(start, character)| index >= *start && index < start + character.len_utf8())
-        .or_else(|| chars.len().checked_sub(1))
+        .position(|(start, grapheme)| index >= *start && index < start + grapheme.len())
+        .or_else(|| graphemes.len().checked_sub(1))
     else {
         return 0..0;
     };
     let (mut start, mut end) = (at, at + 1);
-    if is_word(chars[at].1) {
-        while start > 0 && is_word(chars[start - 1].1) {
+    if is_word(graphemes[at].1) {
+        while start > 0 && is_word(graphemes[start - 1].1) {
             start -= 1;
         }
-        while end < chars.len() && is_word(chars[end].1) {
+        while end < graphemes.len() && is_word(graphemes[end].1) {
             end += 1;
         }
     }
-    chars[start].0..chars.get(end).map_or(text.len(), |(offset, _)| *offset)
+    graphemes[start].0..graphemes.get(end).map_or(text.len(), |(offset, _)| *offset)
 }
 
 /// The anchor and caret of a drag from a double-clicked `word` to `index`: the word
