@@ -248,5 +248,8 @@ fn the_index_of_a_large_archive_is_kept() {
         .collect();
     let bytes = reply(entries, "");
     let listed = decode_listed(bytes, archive, "").unwrap();
-    assert_eq!(listed.index.unwrap().validate(archive).unwrap().len(), 90_000);
+    assert_eq!(
+        listed.index.unwrap().validate(archive).unwrap().len(),
+        90_000
+    );
 }

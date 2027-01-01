@@ -1,4 +1,4 @@
-//! How many frames a 7z costs: its codecs read and write a few bytes at a time.
+//! How many frames an archive costs: codecs read, give and write a few bytes at a time.
 use super::*;
 
 /// Counts what the worker asks of its parent.
@@ -6,12 +6,14 @@ struct Counted {
     broker: Broker,
     reads: u32,
     writes: u32,
+    chunks: Vec<usize>,
 }
 impl Exchange for Counted {
     fn exchange(&mut self, frame: Frame) -> io::Result<Frame> {
         match frame.message {
             Message::Read { .. } => self.reads += 1,
             Message::Write { .. } => self.writes += 1,
+            Message::Chunk { .. } => self.chunks.push(frame.data.len()),
             _ => {}
         }
         self.broker.exchange(frame)
@@ -22,12 +24,45 @@ fn counted(operation: Operation, broker: Broker) -> Counted {
         broker,
         reads: 0,
         writes: 0,
+        chunks: Vec::new(),
     }));
     run(connection.clone(), operation).unwrap();
     let counted = Arc::try_unwrap(connection).ok().unwrap();
     let counted = counted.into_inner().unwrap();
     assert!(counted.broker.finished);
     counted
+}
+fn decoded(
+    format: Format,
+    bytes: Vec<u8>,
+    selected: Option<&str>,
+    stream_name: Option<&str>,
+    password: Option<&str>,
+) -> Counted {
+    let mut broker = Broker::new();
+    let source_size = bytes.len() as u64;
+    broker.sources.insert(0, bytes);
+    let allowance = limits(1 << 20);
+    // A whole TAR is announced as it goes.
+    let preflight = selected.is_some() || format.tar_codec().is_none() && format != Format::Tar;
+    broker.state = Some(ExtractionState::new(allowance, selected, preflight).unwrap());
+    counted(
+        Operation::Decode {
+            format,
+            source_size,
+            selected: selected.map(str::to_owned),
+            stream_name: stream_name.map(str::to_owned),
+            password: password.and_then(|it| ArchiveSecret::new(it.into())),
+            volumes: Vec::new(),
+            manifest_only: false,
+            repeats: false,
+            last_names: false,
+            skips: false,
+            extras: false,
+            limits: allowance,
+        },
+        broker,
+    )
 }
 
 /// Text that PPMd shortens by about half.
@@ -74,32 +109,51 @@ fn a_7z_is_read_by_blocks_whatever_its_method() {
     ] {
         let bytes = seven(methods, &text);
         for selected in [None, Some("text.txt")] {
-            let mut broker = Broker::new();
-            broker.sources.insert(0, bytes.clone());
-            let allowance = limits(text.len() as u64);
-            broker.state = Some(ExtractionState::new(allowance, selected, true).unwrap());
-            let result = counted(
-                Operation::Decode {
-                    format: Format::SevenZip,
-                    source_size: bytes.len() as u64,
-                    selected: selected.map(str::to_owned),
-                    stream_name: None,
-                    password: password.and_then(|it| ArchiveSecret::new(it.into())),
-                    volumes: Vec::new(),
-                    manifest_only: false,
-                    repeats: false,
-                    last_names: false,
-                    skips: false,
-                    extras: false,
-                    limits: allowance,
-                },
-                broker,
-            );
+            let result = decoded(Format::SevenZip, bytes.clone(), selected, None, password);
             assert!(result.broker.extracted[&0] == text);
             // One for each byte, or each 512 when encrypted, without a window.
             assert!(result.reads < 50, "{}", result.reads);
         }
     }
+}
+
+/// The parent does as much for a small block as for a whole one.
+#[test]
+fn contents_arrive_by_whole_blocks() {
+    let text = words(2 * MAX_BLOCK + 1000);
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(text.len() as u64);
+    header.set_mode(0o644);
+    header.set_cksum();
+    tar.append_data(&mut header, "text.txt", &text[..]).unwrap();
+    let tar = tar.into_inner().unwrap();
+    let gzip = |content: &[u8]| {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        encoder.write_all(content).unwrap();
+        encoder.finish().unwrap()
+    };
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file("text.txt", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(&text).unwrap();
+    let lzma = sevenz_rust2::encoder_options::Lzma2Options::from_level(1);
+    for (format, bytes) in [
+        (Format::TarGz, gzip(&tar)),
+        (Format::Tar, tar),
+        (Format::Zip, zip.finish().unwrap().into_inner()),
+        (Format::SevenZip, seven(vec![lzma.into()], &text)),
+    ] {
+        for selected in [None, Some("text.txt")] {
+            let result = decoded(format, bytes.clone(), selected, None, None);
+            assert!(result.broker.extracted[&0] == text);
+            assert_eq!(result.chunks, [MAX_BLOCK, MAX_BLOCK, 1000], "{format:?}");
+        }
+    }
+    let stream = Format::Stream(oxyde_core::utils::archive_codec::Codec::Gzip);
+    let result = decoded(stream, gzip(&text), None, Some("text.txt"), None);
+    assert!(result.broker.extracted[&0] == text);
+    assert_eq!(result.chunks, [MAX_BLOCK, MAX_BLOCK, 1000]);
 }
 
 #[test]

@@ -254,10 +254,47 @@ fn has_content(meta: &Entry) -> bool {
         Some(Special::UnreadableLink | Special::Device)
     )
 }
+/// Sends content by blocks of `MAX_BLOCK`: decoders give far less at a time, and the parent
+/// has one write to do for each block, with a proof on the disk before it for an opened file.
 struct ChunkWriter<'a, T> {
     connection: &'a Connection<T>,
     id: u64,
     offset: u64,
+    pending: Vec<u8>,
+}
+impl<'a, T: Exchange> ChunkWriter<'a, T> {
+    fn new(connection: &'a Connection<T>, id: u64) -> Self {
+        Self {
+            connection,
+            id,
+            offset: 0,
+            pending: Vec::new(),
+        }
+    }
+    fn send(&mut self) -> io::Result<()> {
+        // A small file has no use for a whole block.
+        let next = if self.pending.len() == MAX_BLOCK {
+            MAX_BLOCK
+        } else {
+            0
+        };
+        let bytes = std::mem::replace(&mut self.pending, Vec::with_capacity(next));
+        let count = bytes.len() as u64;
+        let (id, offset) = (self.id, self.offset);
+        notify(
+            self.connection,
+            Frame::data(Message::Chunk { id, offset }, bytes),
+        )?;
+        self.offset = self.offset.checked_add(count).ok_or_else(invalid)?;
+        Ok(())
+    }
+    /// Sends what is left: nothing does it when the content is refused.
+    fn finish(mut self, budget: &ArchiveBudget) -> io::Result<()> {
+        if !self.pending.is_empty() {
+            self.send()?;
+        }
+        budget.check_time()
+    }
 }
 
 /// Reports decoded bytes to the broker by blocks of `MAX_BLOCK`, plus the rest
@@ -302,21 +339,11 @@ fn source<T: Exchange>(connection: &Connection<T>, size: u64) -> WindowReader<Re
 }
 impl<T: Exchange> Write for ChunkWriter<'_, T> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let count = bytes.len().min(MAX_BLOCK);
-        if count == 0 {
-            return Ok(0);
+        let count = bytes.len().min(MAX_BLOCK - self.pending.len());
+        self.pending.extend_from_slice(&bytes[..count]);
+        if self.pending.len() == MAX_BLOCK {
+            self.send()?;
         }
-        notify(
-            self.connection,
-            Frame::data(
-                Message::Chunk {
-                    id: self.id,
-                    offset: self.offset,
-                },
-                bytes[..count].to_vec(),
-            ),
-        )?;
-        self.offset = self.offset.checked_add(count as u64).ok_or_else(invalid)?;
         Ok(count)
     }
     fn flush(&mut self) -> io::Result<()> {
@@ -332,14 +359,11 @@ fn copy_entry<T: Exchange>(
 ) -> io::Result<()> {
     notify(connection, Frame::new(Message::Begin { id: entry.id }))?;
     if !entry.directory && has_content(entry) {
-        let mut writer = ChunkWriter {
-            connection,
-            id: entry.id,
-            offset: 0,
-        };
+        let mut writer = ChunkWriter::new(connection, entry.id);
         if budget.copy(input, &mut writer, checkpoint)? != entry.size {
             return Err(invalid());
         }
+        writer.finish(budget)?;
     }
     notify(connection, Frame::new(Message::End { id: entry.id }))
 }
@@ -825,11 +849,7 @@ fn decode_tar<T: Exchange + 'static>(
             }
             notify(connection, Frame::new(Message::Begin { id }))?;
             let mut hash_writer = HashWriter {
-                output: ChunkWriter {
-                    connection,
-                    id,
-                    offset: 0,
-                },
+                output: ChunkWriter::new(connection, id),
                 hash: blake3::Hasher::new(),
             };
             if budget.copy(
@@ -841,6 +861,7 @@ fn decode_tar<T: Exchange + 'static>(
             {
                 return Err(invalid().into());
             }
+            hash_writer.output.finish(budget)?;
             notify(connection, Frame::new(Message::End { id }))?;
             found = true;
             break;
@@ -901,11 +922,7 @@ fn decode_stream<T: Exchange + 'static>(
     };
     notify(connection, Frame::new(Message::Begin { id: 0 }))?;
     let mut writer = HashWriter {
-        output: ChunkWriter {
-            connection,
-            id: 0,
-            offset: 0,
-        },
+        output: ChunkWriter::new(connection, 0),
         hash: blake3::Hasher::new(),
     };
     if budget.copy(&mut input, &mut writer, checkpoint)? != meta.size
@@ -913,6 +930,7 @@ fn decode_stream<T: Exchange + 'static>(
     {
         return Err(invalid().into());
     }
+    writer.output.finish(budget)?;
     notify(connection, Frame::new(Message::End { id: 0 }))?;
     Ok(())
 }
@@ -986,11 +1004,7 @@ fn decode_plain_tar_selection<T: Exchange>(
         }
         notify(connection, Frame::new(Message::Begin { id }))?;
         let mut writer = HashWriter {
-            output: ChunkWriter {
-                connection,
-                id,
-                offset: 0,
-            },
+            output: ChunkWriter::new(connection, id),
             hash: blake3::Hasher::new(),
         };
         if budget.copy(&mut member.content(&mut entry), &mut writer, checkpoint)? != meta.size
@@ -998,6 +1012,7 @@ fn decode_plain_tar_selection<T: Exchange>(
         {
             return Err(invalid().into());
         }
+        writer.output.finish(budget)?;
         notify(connection, Frame::new(Message::End { id }))?;
         return Ok(());
     }
