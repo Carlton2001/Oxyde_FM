@@ -44,6 +44,8 @@ An extraction gives the permissions of the archive (tar, zip and 7z made on Unix
 
 The supervisor wakes on receipt or write completion, with capacity-one queues and one credit per frame. Cancel, deadline and pause are checked before each frame's effect; a confirmed pause counts against no time limit (`PauseClock`). Helpers are never joined without a bound at shutdown.
 
+A frame is a round trip, so a worker keeps them few: content travels by blocks of 256 KiB, codecs read and write through buffers of that size, and a checkpoint is sent every 5 ms at most.
+
 ## Formats
 
 | Formats | Support |
@@ -56,6 +58,7 @@ The supervisor wakes on receipt or write completion, with capacity-one queues an
 
 - `ArchiveFormat::from_path` checks compound TAR suffixes first. Codecs: [`utils/archive_codec.rs`](../../../crates/oxyde-archive-codec/src/utils/archive_codec.rs).
 - TAR members are read the same way everywhere ([`tar_members.rs`](../../../crates/oxyde-archive-codec/src/utils/tar_members.rs)): PAX global headers are skipped, contiguous and GNU sparse members are files, PAX sparse members refuse the archive. [Links and special files](../files/links.md#links-in-archives) are members of their own kind (`Special`), whose content is the target.
+- A compressed TAR is read to the end of the compressed member where the TAR ends, whose checksum is only compared there: an extraction refuses a damaged one. What follows, padding or foreign bytes, is ignored. LZMA-alone has no checksum, and a TAR.LZ4 cut short is not noticed after the TAR's end.
 
 ### Single compressed files
 
@@ -81,7 +84,7 @@ RAR 1.3 to 7 is read by `rars` (pure Rust, no writer), only inside confined work
 
 Listing one folder parses the whole archive, so [`archive_index.rs`](../../../crates/oxyde-archive/src/systems/archive_index.rs) keeps recent indexes.
 
-- An index is only a worker reply, validated like any other (`directory-with-index`, `encode_listed`). Too large, duplicated or too deeply nested, it is not kept and the folder is listed normally. The parent checks names, large indexes on their own thread.
+- An index is only a worker reply, validated like any other (`directory-with-index`, `encode_listed`), 32 MiB at most and 64 MiB once read. Too large, duplicated or too deeply nested, it is not kept and the folder is listed normally. The parent checks names, large indexes on their own thread.
 - Before use, every volume is reopened and compared: volume list, identity, size, date and `Platform::file_changed` (Linux change time; on Windows the USN journal number, else a hash of the first and last 64 KiB).
 - Nothing is kept on FAT, exFAT, network paths or unknown Linux file systems, nor for an archive changed under 2 s ago.
 - **Limit**: without a change journal, a file over 128 KiB changed only in its middle, with size and dates restored, passes as unchanged.
@@ -106,7 +109,7 @@ An extraction or a copy out asks about the member that fails: [Retry, Skip, Skip
 
 ## Repeated names
 
-A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and copies out give the last member of each name (`repeated_names.rs`), for a TAR, a 7z and a ZIP alike. A listing shows that one.
+A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and copies out give the last member of each name (`repeated_names.rs`), for a TAR, a 7z and a ZIP alike. A listing shows that one, and the index made for a search, for properties or for a transfer only holds it (`encode_index`).
 
 - In a compressed TAR it is only known on the way: the extraction starts again and reads the names first (`Operation::Decode::last_names`).
 - Names that only differ by case are two files for one place on Windows: refused; a change of the archive names them.
