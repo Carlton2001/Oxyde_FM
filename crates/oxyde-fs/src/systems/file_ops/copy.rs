@@ -1014,8 +1014,10 @@ impl FileOperationManager {
         let storage = if num_tasks > 1 {
             let sources = files_to_process_arc
                 .iter()
-                .map(|(selected, _, _)| selected.path());
-            concurrency::storage(std::iter::once(target_dir.as_path()).chain(sources))
+                .map(|(selected, _, _)| (Some(selected.volume()), selected.path()));
+            let volume = platform().file_identity(destination_tree.directory()).ok();
+            let target = (volume.map(|it| it.volume()), target_dir.as_path());
+            concurrency::storage(std::iter::once(target).chain(sources))
         } else {
             concurrency::Storage::Solid
         };

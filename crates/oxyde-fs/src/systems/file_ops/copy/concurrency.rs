@@ -25,33 +25,34 @@ pub(super) enum Storage {
     Other,
 }
 
-/// The least fit storage among the folders and files of `paths`.
-pub(super) fn storage<'a>(paths: impl Iterator<Item = &'a Path>) -> Storage {
-    // One storage query per drive or share, not per file.
-    let mut drives = HashMap::new();
+/// The least fit storage among the folders and files of `paths`, each with the volume it is on,
+/// if known.
+pub(super) fn storage<'a>(paths: impl Iterator<Item = (Option<u64>, &'a Path)>) -> Storage {
+    storage_told(paths, |path| {
+        if platform().volumes().is_ssd(path) {
+            Storage::Solid
+        } else if platform().is_network_path(path)
+            // The mark of a share mounted on Linux (NFS, SMB, SSHFS).
+            || platform().volumes().physical_disk_id(path) & (1 << 63) != 0
+        {
+            Storage::Network
+        } else {
+            Storage::Other
+        }
+    })
+}
+
+fn storage_told<'a>(
+    paths: impl Iterator<Item = (Option<u64>, &'a Path)>,
+    mut tell: impl FnMut(&Path) -> Storage,
+) -> Storage {
+    // One query per volume, not per file nor folder: one mounted in `C:\mnt\hdd` is not drive C.
+    // The drive too: a cloned disk keeps the number of the other.
+    let mut volumes = HashMap::new();
     let mut worst = Storage::Solid;
-    for path in paths {
-        // Per folder: a volume mounted in `C:\mnt\hdd` is not drive C.
-        #[cfg(target_os = "windows")]
-        let drive = path.parent().map(|parent| parent.as_os_str().to_owned());
-        // Every path starts at `/`: the filesystem tells the drives apart.
-        #[cfg(not(target_os = "windows"))]
-        let drive = path
-            .metadata()
-            .ok()
-            .map(|metadata| std::os::unix::fs::MetadataExt::dev(&metadata));
-        worst = worst.max(*drives.entry(drive).or_insert_with(|| {
-            if platform().volumes().is_ssd(path) {
-                Storage::Solid
-            } else if platform().is_network_path(path)
-                // The mark of a share mounted on Linux (NFS, SMB, SSHFS).
-                || platform().volumes().physical_disk_id(path) & (1 << 63) != 0
-            {
-                Storage::Network
-            } else {
-                Storage::Other
-            }
-        }));
+    for (volume, path) in paths {
+        let drive = (volume, path.components().next());
+        worst = worst.max(*volumes.entry(drive).or_insert_with(|| tell(path)));
         if worst == Storage::Other {
             break;
         }

@@ -40,3 +40,34 @@ fn the_least_fit_storage_decides() {
     assert!(Storage::Solid < Storage::Network && Storage::Network < Storage::Other);
     assert_eq!(storage(std::iter::empty()), Storage::Solid);
 }
+
+#[test]
+fn the_storage_is_asked_once_per_volume_whatever_the_folders() {
+    let drive = std::env::temp_dir();
+    let paths: Vec<_> = (0..50)
+        .map(|index| drive.join(format!("folder {index}")).join("file"))
+        .collect();
+    let mut asked = Vec::new();
+    let on_one = paths.iter().map(|path| (Some(1), path.as_path()));
+    let solid = storage_told(on_one, |path| {
+        asked.push(path.to_path_buf());
+        Storage::Solid
+    });
+    assert_eq!(solid, Storage::Solid);
+    assert_eq!(asked, paths[..1]);
+
+    // One of the folders is the mount point of another volume.
+    let mounted = &paths[20];
+    let volumes = paths.iter().map(|path| {
+        let volume = if path == mounted { 2 } else { 1 };
+        (Some(volume), path.as_path())
+    });
+    let worst = storage_told(volumes, |path| {
+        if path == mounted {
+            Storage::Other
+        } else {
+            Storage::Solid
+        }
+    });
+    assert_eq!(worst, Storage::Other);
+}
