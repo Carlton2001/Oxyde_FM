@@ -432,7 +432,33 @@ pub(super) fn rename_file(
     } else {
         publish_exclusive(&folder, &name, parent, target, expected)?
     };
-    confirm(renamed, expected, &folder, &name, parent, target)
+    confirm(renamed, expected, &folder, &name, parent, target)?;
+    // Between two names of one file, the kernel does nothing: the first goes, as with `mv`.
+    if replace && has_two_names(&folder, &name, parent, target, expected) {
+        remove_entry(&folder, &name, expected, false)?;
+    }
+    Ok(())
+}
+
+/// Whether both entries are the file `expected`. Never in one folder, where the two may be a
+/// single name in another case, nor without a second link: the only name would go.
+fn has_two_names(
+    first_parent: &File,
+    first: &OsStr,
+    second_parent: &File,
+    second: &OsStr,
+    expected: Identity,
+) -> bool {
+    let linked = |parent: &File, name: &OsStr| {
+        rustix::fs::statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
+            .is_ok_and(|stat| (stat.st_dev, stat.st_ino) == expected && stat.st_nlink > 1)
+    };
+    linked(first_parent, first)
+        && linked(second_parent, second)
+        && matches!(
+            (identity(first_parent), identity(second_parent)),
+            (Ok(one), Ok(other)) if one != other
+        )
 }
 
 /// Renames an item checked by the caller from `source_parent` without replacing.

@@ -215,3 +215,35 @@ fn a_file_gets_one_more_name_never_one_already_taken_nor_that_of_a_replacement()
     assert!(folder.join("third").symlink_metadata().is_err());
     assert_eq!(fs::read(folder.join("second")).unwrap(), b"content");
 }
+
+#[test]
+fn a_file_moved_over_another_of_its_names_leaves_the_first() {
+    let (root, folder) = folder();
+    let other = root.path().join("other");
+    fs::create_dir(&other).unwrap();
+    let (source, target) = (folder.join("x"), other.join("x"));
+    fs::write(&source, b"content").unwrap();
+    fs::hard_link(&source, &target).unwrap();
+    let file = open_file(&held(&folder), &source, false).unwrap();
+    rename_file(&file, &source, &held(&other), &target, true).unwrap();
+    assert!(!source.exists());
+    assert_eq!(fs::read(&target).unwrap(), b"content");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+#[test]
+fn a_replacement_never_removes_a_name_of_its_own_folder_nor_the_only_one() {
+    let (root, folder) = folder();
+    let source = folder.join("x");
+    fs::write(&source, b"content").unwrap();
+    // Over itself, another link being elsewhere.
+    let elsewhere = root.path().join("elsewhere");
+    fs::hard_link(&source, &elsewhere).unwrap();
+    let parent = held(&folder);
+    let file = open_file(&parent, &source, false).unwrap();
+    rename_file(&file, &source, &parent, &source, true).unwrap();
+    assert!(source.exists());
+    fs::remove_file(&elsewhere).unwrap();
+    rename_file(&file, &source, &parent, &source, true).unwrap();
+    assert_eq!(fs::read(&source).unwrap(), b"content");
+}
