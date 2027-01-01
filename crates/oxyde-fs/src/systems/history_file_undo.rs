@@ -855,11 +855,12 @@ pub(crate) fn undo_copy(details: &TransactionDetails) -> Result<Vec<PathBuf>, Co
 }
 fn undo_with(ops: &impl UndoIo, details: &TransactionDetails) -> io::Result<Vec<PathBuf>> {
     let started = std::time::Instant::now();
+    // Counts alone: the paths of a large move would fill the session log.
     log::info!(
-        "Move undo journal: moved={:?}; created={:?}; source_dirs={:?}",
-        details.moved_files,
-        details.created_files,
-        details.moved_dirs
+        "Move undo journal: moved={}; created={}; source_dirs={}",
+        details.moved_files.as_ref().map_or(0, Vec::len),
+        details.created_files.as_ref().map_or(0, Vec::len),
+        details.moved_dirs.as_ref().map_or(0, Vec::len)
     );
     let result = Plan::new(details).and_then(|plan| {
         let renamed = super::history_renamed_dirs::apply(details, false)?;
