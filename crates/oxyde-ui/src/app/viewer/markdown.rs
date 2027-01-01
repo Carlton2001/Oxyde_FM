@@ -22,7 +22,7 @@ use inline::Inline;
 use parse::{Block, Kind};
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     rc::Rc,
     sync::Arc,
 };
@@ -32,6 +32,8 @@ pub(super) struct Markdown {
     pub(super) list: ListState,
     /// Images by block, with the file each one shows.
     images: HashMap<usize, (String, ImageState)>,
+    /// The image blocks painted in this frame, and in the one before.
+    painted: RefCell<[HashSet<usize>; 2]>,
     truncated: bool,
     selection: Option<selection::Selection>,
     pub(super) selecting: bool,
@@ -71,6 +73,20 @@ impl Markdown {
             .borrow()
             .get(index)
             .map_or(0, |block| block.text.len())
+    }
+
+    /// The image to give up for the one of block `index`: the farthest that no row
+    /// shows. Giving up one on screen would decode them in turn without end.
+    fn evictable_image(&self, index: usize) -> Option<usize> {
+        let painted = self.painted.borrow();
+        self.images
+            .iter()
+            .filter(|(shown, (_, state))| {
+                !matches!(state, ImageState::Pending { .. })
+                    && !painted.iter().any(|frame| frame.contains(shown))
+            })
+            .map(|(shown, _)| *shown)
+            .max_by_key(|shown| shown.abs_diff(index))
     }
 
     pub(super) fn images(&self) -> Vec<Arc<RenderImage>> {
@@ -145,6 +161,7 @@ impl Viewer {
         let Content::Markdown(document) = &mut self.content else {
             return;
         };
+        document.painted.borrow_mut()[0].insert(index);
         match document.images.get(&index) {
             Some((shown, _)) if *shown == path => return,
             // A `<picture>` changes variant with the theme.
@@ -158,13 +175,7 @@ impl Viewer {
         if document.images.len() >= MAX_MARKDOWN_IMAGES {
             // Only painted rows ask: the image farthest from this one has scrolled away
             // and is asked again if it comes back.
-            let Some(farthest) = document
-                .images
-                .iter()
-                .filter(|(_, (_, state))| !matches!(state, ImageState::Pending { .. }))
-                .map(|(shown, _)| *shown)
-                .max_by_key(|shown| shown.abs_diff(index))
-            else {
+            let Some(farthest) = document.evictable_image(index) else {
                 return;
             };
             if let Some((_, ImageState::Ready(image))) = document.images.remove(&farthest) {
@@ -237,6 +248,10 @@ impl Viewer {
         let Content::Markdown(document) = &self.content else {
             return div().into_any_element();
         };
+        {
+            let mut painted = document.painted.borrow_mut();
+            painted[1] = std::mem::take(&mut painted[0]);
+        }
         let blocks = document.blocks.clone();
         let blocks_for_copy = document.blocks.clone();
         let handle = cx.entity().downgrade();
@@ -276,17 +291,14 @@ impl Viewer {
                 Kind::TableRow(header, alignments) => {
                     let header = *header;
                     // The table starts at the nearest header at or above this row.
-                    let table = (0..=index)
-                        .rev()
-                        .find(|row| matches!(blocks[*row].kind, Kind::TableRow(true, _)))
-                        .unwrap_or(index);
+                    let table = index.saturating_sub(block.table_row);
                     let place = panels::RowPlace {
                         header,
                         last: !matches!(
                             next.map(|next| &next.kind),
                             Some(Kind::TableRow(false, _))
                         ),
-                        number: index - table,
+                        number: block.table_row,
                     };
                     let button = header.then(|| {
                         // Assembled on the press, not at each render: a table may be long.

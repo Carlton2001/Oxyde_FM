@@ -118,6 +118,7 @@ impl Markdown {
             blocks: Rc::new(RefCell::new(Vec::new())),
             list: ListState::new(0, ListAlignment::Top, px(800.0)).measure_all(),
             images: HashMap::new(),
+            painted: Default::default(),
             truncated,
             selection: None,
             selecting: false,

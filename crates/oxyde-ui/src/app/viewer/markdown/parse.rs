@@ -115,6 +115,8 @@ pub(super) struct Block {
     /// Goes on the line where the previous block of text ends: a long block split
     /// for display, or a heading or table row an image interrupts. Copies join them.
     pub(super) continued: bool,
+    /// For a table row, how many blocks after its header row's it comes.
+    pub(super) table_row: usize,
 }
 
 pub(super) fn local_image(base: &str, destination: &str) -> Option<String> {
@@ -228,6 +230,8 @@ struct Builder<'a> {
     highlighted: usize,
     /// The next block is `continued`.
     continued: bool,
+    /// Blocks since the last table header row.
+    since_header: usize,
 }
 
 impl Builder<'_> {
@@ -263,7 +267,12 @@ impl Builder<'_> {
                         .collect();
             }
         }
+        self.since_header = match self.kind {
+            Kind::TableRow(true, _) => 0,
+            _ => self.since_header + 1,
+        };
         let block = Block {
+            table_row: self.since_header,
             kind: std::mem::replace(&mut self.kind, Kind::Paragraph),
             text,
             spans,
@@ -475,6 +484,7 @@ pub(super) fn parse_progressively(
         notes: Vec::new(),
         highlighted: 0,
         continued: false,
+        since_header: 0,
     };
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_STRIKETHROUGH
@@ -749,6 +759,7 @@ pub(super) fn parse_progressively(
             anchors: Vec::new(),
             section: None,
             continued: false,
+            table_row: 0,
         });
         builder
             .blocks
