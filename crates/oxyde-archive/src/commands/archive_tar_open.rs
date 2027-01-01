@@ -183,7 +183,7 @@ fn compressed_reader(source: File, format: &ArchiveFormat) -> io::Result<Box<dyn
             "Unsupported compressed TAR format",
         )
     })?;
-    crate::utils::archive_codec::decoder(codec, source)
+    Ok(crate::utils::archive_codec::decoder(codec, source)?)
 }
 
 fn extract_with_checkpoint(

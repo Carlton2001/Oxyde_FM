@@ -1,8 +1,11 @@
 //! Stream compressions shared by compressed TAR and single compressed files.
+mod members;
 pub(crate) mod password;
 
+use members::{Lz4Frames, Members, ZstdFrames};
+pub use members::{Plain, Stream};
 pub use oxyde_core::utils::archive_codec::Codec;
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 
 /// Same order as the protocol quality: fast, normal, best.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +20,7 @@ pub enum Level {
 const LZMA_MEMORY_KB: u32 = 1024 * 1024;
 /// 2^30 bytes, the same 1 GiB.
 const ZSTD_WINDOW_LOG: u32 = 30;
+const READ_BUFFER: usize = 32 * 1024;
 /// What multithreaded encoders plan for in a 1 GiB worker, with room for I/O buffers.
 const ENCODER_MEMORY: u64 = 512 * 1024 * 1024;
 /// Zstandard at level 19 with an 8 MiB window, per thread: its tables, a 32 MiB job, its
@@ -51,7 +55,7 @@ fn magic_matches(codec: Codec, header: &[u8]) -> bool {
 
 /// Decoders accept concatenated members, as `gzip -d`, `xz -d` and `bzip2 -d` do.
 /// The prefix check refuses an empty or foreign file instead of decoding nothing.
-pub fn decoder<'a, R: Read + 'a>(codec: Codec, mut source: R) -> io::Result<Box<dyn Read + 'a>> {
+pub fn decoder<'a, R: Read + 'a>(codec: Codec, mut source: R) -> io::Result<Box<dyn Stream + 'a>> {
     let mut prefix = [0u8; 6];
     let mut length = 0;
     while length < prefix.len() {
@@ -66,30 +70,23 @@ pub fn decoder<'a, R: Read + 'a>(codec: Codec, mut source: R) -> io::Result<Box<
     }
     let source = io::Cursor::new(prefix[..length].to_vec()).chain(source);
     Ok(match codec {
-        Codec::Gzip => Box::new(flate2::read::MultiGzDecoder::new(source)),
-        // The same 1 GiB per block as LZMA-alone: past it, a clear memory limit
-        // error rather than the worker's job limit cutting it short.
-        Codec::Xz => Box::new(lzma_rust2::XzReader::new_mem_limit(
-            source,
-            true,
-            LZMA_MEMORY_KB,
+        Codec::Gzip => Box::new(Members::<flate2::bufread::GzDecoder<_>>::new(
+            BufReader::with_capacity(READ_BUFFER, source),
         )),
-        Codec::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(source)),
-        Codec::Zstd => {
-            let mut decoder = zstd::stream::read::Decoder::new(source)?;
-            // Accepts `--long` windows up to 1 GiB, beyond zstd's 128 MiB default.
-            decoder.window_log_max(ZSTD_WINDOW_LOG)?;
-            Box::new(decoder)
-        }
-        Codec::Lz4 => Box::new(Lz4Frames(lz4_flex::frame::FrameDecoder::new(Watched {
-            inner: source,
-            ended: false,
-        }))),
-        Codec::Lzma => Box::new(lzma_rust2::LzmaReader::new_mem_limit(
+        Codec::Xz => Box::new(Members::<lzma_rust2::XzReader<_>>::new(
+            BufReader::with_capacity(READ_BUFFER, source),
+        )),
+        Codec::Bzip2 => Box::new(Members::<bzip2::bufread::BzDecoder<_>>::new(
+            BufReader::with_capacity(READ_BUFFER, source),
+        )),
+        Codec::Zstd => Box::new(ZstdFrames::new(source)?),
+        Codec::Lz4 => Box::new(Lz4Frames::new(source)),
+        // No checksum tells whether what was read is right.
+        Codec::Lzma => Box::new(Plain::new(lzma_rust2::LzmaReader::new_mem_limit(
             source,
             LZMA_MEMORY_KB,
             None,
-        )?),
+        )?)),
     })
 }
 
@@ -153,31 +150,6 @@ pub fn encoder_within<W: Write>(
             ))
         }
     })
-}
-
-/// `FrameDecoder` returns 0 at the end of each frame; `lz4 -d` continues with the next.
-struct Lz4Frames<R: Read>(lz4_flex::frame::FrameDecoder<Watched<R>>);
-struct Watched<R> {
-    inner: R,
-    ended: bool,
-}
-impl<R: Read> Read for Watched<R> {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        let count = self.inner.read(bytes)?;
-        self.ended |= count == 0 && !bytes.is_empty();
-        Ok(count)
-    }
-}
-impl<R: Read> Read for Lz4Frames<R> {
-    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        loop {
-            // Each empty result consumed a frame end or a header: the source advances.
-            let count = self.0.read(bytes)?;
-            if count != 0 || bytes.is_empty() || self.0.get_ref().ended {
-                return Ok(count);
-            }
-        }
-    }
 }
 
 /// One thread streams a single block; several cut the input into independent blocks of

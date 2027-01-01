@@ -1,7 +1,7 @@
 //! Filesystem-free archive codecs. The broker owns every input and output object.
 use crate::models::error::ArchivePasswordFailure;
 use crate::models::CommandError;
-use crate::utils::archive_codec::password as archive_password;
+use crate::utils::archive_codec::{password as archive_password, Plain, Stream};
 use crate::utils::member_attributes;
 use oxyde_archive_protocol::utils::archive_extras::{Extras, MAX_EXTRAS};
 use oxyde_archive_protocol::utils::archive_io_protocol::{
@@ -627,13 +627,22 @@ fn tar_reader<T: Exchange + 'static>(
     connection: &Connection<T>,
     format: Format,
     size: u64,
-) -> io::Result<Box<dyn Read>> {
+) -> io::Result<Box<dyn Stream>> {
     let source = source(connection, size);
     match format.tar_codec() {
         Some(codec) => crate::utils::archive_codec::decoder(codec, source),
-        None if format == Format::Tar => Ok(Box::new(source)),
+        None if format == Format::Tar => Ok(Box::new(Plain::new(source))),
         None => Err(invalid()),
     }
+}
+/// A TAR ends before its compressed stream, whose checksum comes last: reads what is left of
+/// it, and nothing of what follows.
+fn check_stream<T: Exchange>(
+    archive: tar::Archive<BudgetReader<'_, ReportedReader<'_, Box<dyn Stream>, T>>>,
+) -> io::Result<()> {
+    let mut left = archive.into_inner();
+    left.reader.reader.end_with_member();
+    io::copy(&mut left, &mut io::sink()).map(drop)
 }
 /// A member and the target of a link, sent as its content.
 struct TarMember {
@@ -727,6 +736,7 @@ fn decode_tar<T: Exchange + 'static>(
             budget.entry(&member.meta.name, member.meta.size)?;
             members.push(member.named());
         }
+        check_stream(archive)?;
         sent = Some(repeated_names::last_of_each(members.drain(..))?);
         &renewed
     } else {
@@ -771,6 +781,7 @@ fn decode_tar<T: Exchange + 'static>(
         }
         members.push(member.named());
     }
+    check_stream(archive)?;
     let sent = repeated_names::announce_last(connection, members)?;
     if requested.is_some() {
         let (meta, hash) = selection.ok_or_else(invalid)?;
@@ -1158,6 +1169,7 @@ mod tests {
         }
     }
 
+    mod checksums;
     mod round_trips;
     mod solid_blocks;
     mod traffic;
