@@ -546,12 +546,12 @@ pub struct FileOperationManager {
 
 struct ScheduledOperation {
     operation: Arc<Mutex<FileOperation>>,
-    paths: Vec<String>,
+    paths: Arc<Vec<String>>,
 }
 
 struct OperationScheduler {
     slots: Arc<Semaphore>,
-    running_paths: Mutex<HashMap<String, Vec<String>>>,
+    running_paths: Mutex<HashMap<String, Arc<scheduler::PathSet>>>,
     waiting: Mutex<HashMap<String, ScheduledOperation>>,
     changed: Notify,
 }

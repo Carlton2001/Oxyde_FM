@@ -12,22 +12,28 @@ use std::sync::{Arc, Mutex};
 
 /// Reserved paths indexed to tell, in linear time, whether others equal one, lie under one
 /// or hold one: the lists can hold tens of thousands of files.
-struct PathSet<'a> {
-    exact: HashSet<&'a str>,
+#[derive(Default)]
+pub(super) struct PathSet {
+    exact: HashSet<String>,
     /// Every folder above a path, up to its root.
-    ancestors: HashSet<&'a str>,
+    ancestors: HashSet<String>,
 }
 
-impl<'a> PathSet<'a> {
-    fn new(paths: &'a [String]) -> Self {
+impl PathSet {
+    fn new(paths: &[String]) -> Self {
         let mut ancestors = HashSet::new();
         for path in paths {
-            for (index, _) in path.match_indices('/') {
-                ancestors.insert(&path[..index]);
+            for (index, _) in path.rmatch_indices('/') {
+                let folder = &path[..index];
+                if ancestors.contains(folder) {
+                    // Those above it are there too.
+                    break;
+                }
+                ancestors.insert(folder.to_owned());
             }
         }
         Self {
-            exact: paths.iter().map(String::as_str).collect(),
+            exact: paths.iter().cloned().collect(),
             ancestors,
         }
     }
@@ -68,7 +74,7 @@ impl Drop for Reservation {
 }
 
 impl OperationScheduler {
-    pub(super) fn enqueue(&self, operation: Arc<Mutex<FileOperation>>, paths: Vec<String>) {
+    pub(super) fn enqueue(&self, operation: Arc<Mutex<FileOperation>>, paths: Arc<Vec<String>>) {
         let id = operation.lock().unwrap().id.clone();
         self.waiting
             .lock()
@@ -77,7 +83,12 @@ impl OperationScheduler {
         self.changed.notify_waiters();
     }
 
-    pub(super) async fn acquire(&self, id: &str) -> Option<tokio::sync::OwnedSemaphorePermit> {
+    /// Waits for the turn of operation `id`, whose `paths` are then reserved.
+    pub(super) async fn acquire(
+        &self,
+        id: &str,
+        paths: &Arc<PathSet>,
+    ) -> Option<tokio::sync::OwnedSemaphorePermit> {
         loop {
             let notified = self.changed.notified();
             tokio::pin!(notified);
@@ -86,30 +97,31 @@ impl OperationScheduler {
                 let mut waiting = self.waiting.lock().unwrap();
                 let mut running = self.running_paths.lock().unwrap();
                 let entry = waiting.get(id)?;
-                let stopped = {
+                let (stopped, parked) = {
                     let operation = entry.operation.lock().unwrap();
-                    operation.cancel_flag.load(Ordering::Relaxed)
-                        || FileOperationManager::is_final(&operation.status)
+                    (
+                        operation.cancel_flag.load(Ordering::Relaxed)
+                            || FileOperationManager::is_final(&operation.status),
+                        operation.pause_flag.load(Ordering::Relaxed) && !operation.resume_requested,
+                    )
                 };
                 if stopped {
                     waiting.remove(id);
                     return None;
                 }
-                // Built once per pass: each waiting operation is then compared in linear time.
-                let running_sets: Vec<(&String, PathSet)> = running
-                    .iter()
-                    .map(|(active_id, paths)| (active_id, PathSet::new(paths)))
-                    .collect();
+                // Looking for the next one goes through all paths: only if this one can start.
+                let can_start = !parked && self.slots.available_permits() > 0;
                 let next = waiting
                     .iter()
+                    .filter(|_| can_start)
                     .filter_map(|(candidate_id, entry)| {
                         let operation = entry.operation.lock().unwrap();
                         if operation.cancel_flag.load(Ordering::Relaxed)
                             || FileOperationManager::is_final(&operation.status)
                             || (operation.pause_flag.load(Ordering::Relaxed)
                                 && !operation.resume_requested)
-                            || running_sets.iter().any(|(active_id, set)| {
-                                *active_id != candidate_id && set.overlaps(&entry.paths)
+                            || running.iter().any(|(active_id, set)| {
+                                active_id != candidate_id && set.overlaps(&entry.paths)
                             })
                         {
                             return None;
@@ -140,15 +152,16 @@ impl OperationScheduler {
                             } else {
                                 OpStatus::Calculating
                             };
-                            running.insert(id.to_string(), entry.paths);
+                            running.insert(id.to_string(), paths.clone());
                             self.changed.notify_waiters();
                             return Some(permit);
                         }
                     }
                 }
             }
-            // Also observe permits released outside this scheduler (e.g. shutdown).
-            let _ = tokio::time::timeout(std::time::Duration::from_millis(25), notified).await;
+            // All that lets an operation start tells so. Also observe permits released outside
+            // this scheduler (e.g. shutdown).
+            let _ = tokio::time::timeout(std::time::Duration::from_millis(500), notified).await;
         }
     }
 }
@@ -165,7 +178,7 @@ impl FileOperationManager {
             op.status = OpStatus::Paused;
         }
         let op_id = op.id.clone();
-        let paths = Self::reserved_paths(&op);
+        let paths = Arc::new(Self::reserved_paths(&op));
         let op_arc = Arc::new(Mutex::new(op));
 
         {
@@ -203,7 +216,9 @@ impl FileOperationManager {
         scheduler.enqueue(op_arc, paths.clone());
 
         runtime.spawn(async move {
-            let Some(initial_permit) = scheduler.acquire(&scheduled_id).await else {
+            // Indexed once, off the thread that queued it.
+            let reserved = Arc::new(PathSet::new(&paths));
+            let Some(initial_permit) = scheduler.acquire(&scheduled_id, &reserved).await else {
                 op_clone.lock().unwrap().status = OpStatus::Cancelled;
                 return;
             };
@@ -271,7 +286,7 @@ impl FileOperationManager {
                     scheduler.changed.notify_waiters();
                 }
                 if permit.is_none() {
-                    let acquired = Box::pin(scheduler.acquire(&scheduled_id));
+                    let acquired = Box::pin(scheduler.acquire(&scheduled_id, &reserved));
                     match futures::future::select(execution.as_mut(), acquired).await {
                         futures::future::Either::Left(_) => break,
                         futures::future::Either::Right((Some(acquired), _)) => {

@@ -344,7 +344,7 @@ fn manual_launch_takes_priority_over_earlier_waiting_operations() {
                 .lock()
                 .unwrap()
                 .insert(id.clone(), operation.clone());
-            manager.scheduler.enqueue(operation, Vec::new());
+            manager.scheduler.enqueue(operation, Arc::default());
             ids.push(id);
         }
         let held = manager
@@ -361,7 +361,7 @@ fn manual_launch_takes_priority_over_earlier_waiting_operations() {
         );
         let launched = tokio::time::timeout(
             std::time::Duration::from_secs(1),
-            manager.scheduler.acquire(&ids[2]),
+            manager.scheduler.acquire(&ids[2], &Arc::default()),
         )
         .await
         .unwrap()
