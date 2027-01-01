@@ -80,6 +80,37 @@ fn a_rewritten_file_keeps_what_the_user_gave_to_the_one_it_replaces() {
 }
 
 #[test]
+fn a_stream_that_cannot_be_copied_whole_is_left_out() {
+    struct Cut(bool);
+    impl Read for Cut {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if std::mem::replace(&mut self.0, true) {
+                return Err(io::ErrorKind::StorageFull.into());
+            }
+            buffer[0] = b'x';
+            Ok(1)
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("rewritten");
+    fs::write(&path, b"content").unwrap();
+    let name: Vec<u16> = ":notes:$DATA".encode_utf16().collect();
+    let rewritten = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(1)
+        .open(&path)
+        .unwrap();
+    let error = copy_stream(Cut(false), &rewritten, &name).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::StorageFull);
+    assert!(stream_names(&rewritten).unwrap().is_empty());
+    copy_stream(&b"whole"[..], &rewritten, &name).unwrap();
+    drop(rewritten);
+    assert_eq!(fs::read(stream(&path, "notes")).unwrap(), b"whole");
+    assert_eq!(fs::read(&path).unwrap(), b"content");
+}
+
+#[test]
 fn a_file_without_anything_of_its_own_changes_nothing() {
     let root = tempfile::tempdir().unwrap();
     let (first, second) = (root.path().join("original"), root.path().join("rewritten"));

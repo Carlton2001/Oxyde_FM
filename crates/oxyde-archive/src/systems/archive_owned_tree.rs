@@ -33,7 +33,14 @@ struct Owned {
 impl Owned {
     /// Removes the file created at `path`, unless another one is there: `replaced` tells it.
     fn remove_file(&self, replaced: &str) -> io::Result<()> {
-        let file = platform().open_copied_file(&self.parent, &self.path)?;
+        let file = match platform().open_copied_file(&self.parent, &self.path) {
+            // A rebuilt archive has the rights of the original, which may forbid writing to
+            // it: its folder still lets it be removed.
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                platform().open_operation_file(&self.parent, &self.path, false)
+            }
+            opened => opened,
+        }?;
         if platform().file_identity(&file)? != self.identity {
             return Err(io::Error::other(replaced.to_owned()));
         }
@@ -937,6 +944,24 @@ mod tests {
         drop(tree);
         assert!(!path.exists());
         assert_eq!(std::fs::read(root.join("new/foreign")).unwrap(), b"keep");
+    }
+    #[cfg(windows)]
+    #[test]
+    fn cleanup_removes_an_output_its_user_may_only_read() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut tree = OwnedTree::temporary(temp.path()).unwrap();
+        let root = tree.path().to_path_buf();
+        let path = root.join("rebuilt.zip");
+        drop(tree.create_file(&path).unwrap());
+        let done = std::process::Command::new("icacls")
+            .arg(&path)
+            .args(["/inheritance:r", "/grant", "*S-1-1-0:(RX)"])
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+        assert!(std::fs::write(&path, b"refused").is_err());
+        drop(tree);
+        assert!(!root.exists());
     }
     #[test]
     fn cleanup_preserves_replacement_with_reused_name() {

@@ -1,13 +1,17 @@
 //! What a rewritten file keeps of the one it replaces, as if it had been written in place.
 //! Everything goes through the handles. What the system refuses is logged and left: on a share
 //! that only lets its users write, a file takes the rights of its folder.
-use std::{fs::File, io, os::windows::io::AsRawHandle};
+use std::{
+    fs::File,
+    io::{self, Read},
+    os::windows::io::AsRawHandle,
+};
 use windows::Win32::Foundation::{
     ERROR_HANDLE_EOF, ERROR_MORE_DATA, GENERIC_READ, GENERIC_WRITE, HANDLE,
 };
 use windows::Win32::Storage::FileSystem::{
     FileBasicInfo, FileStreamInfo, GetFileInformationByHandleEx, SetFileInformationByHandle,
-    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
+    DELETE, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
     FILE_ATTRIBUTE_SYSTEM, FILE_BASIC_INFO, FILE_READ_ATTRIBUTES, FILE_WRITE_ATTRIBUTES,
 };
 
@@ -74,18 +78,29 @@ fn streams(original: &File, rewritten: &File) -> io::Result<()> {
     let mut failure = None;
     for name in stream_names(original)? {
         let copied = super::windows_no_reparse::open_stream(original, &name, GENERIC_READ.0, 1)
-            .and_then(|mut from| {
-                // FILE_OPEN_IF.
-                let access = GENERIC_WRITE.0;
-                let mut to = super::windows_no_reparse::open_stream(rewritten, &name, access, 3)?;
-                io::copy(&mut from, &mut to)?;
-                to.sync_all()
-            });
+            .and_then(|from| copy_stream(from, rewritten, &name));
         if let Err(error) = copied {
             failure.get_or_insert(error);
         }
     }
     failure.map_or(Ok(()), Err)
+}
+
+/// Gives `rewritten` the stream `name`, whole or not at all.
+fn copy_stream(mut from: impl Read, rewritten: &File, name: &[u16]) -> io::Result<()> {
+    use super::windows_no_reparse::open_stream;
+    // FILE_OPEN_IF.
+    let mut to = open_stream(rewritten, name, GENERIC_WRITE.0, 3)?;
+    let copied = io::copy(&mut from, &mut to).and_then(|_| to.sync_all());
+    drop(to);
+    copied.inspect_err(|_| {
+        // FILE_OPEN. A cut stream would pass for the user's.
+        let removed = open_stream(rewritten, name, DELETE.0, 1)
+            .and_then(|cut| super::windows_file_moves::remove(&cut));
+        if let Err(error) = removed {
+            log::warn!("A stream cut short stays: {error}");
+        }
+    })
 }
 
 /// As the system gives them, `:name:$DATA`.

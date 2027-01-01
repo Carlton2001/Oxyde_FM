@@ -1149,8 +1149,9 @@ pub trait Platform: Send + Sync {
         Ok(())
     }
     /// Gives `rewritten`, about to take the place of `original`, what writing in place would
-    /// have kept: its permissions and other attributes, as far as the user may. Fails only
-    /// where it would stay open to more accounts than `original`.
+    /// have kept: its permissions and other attributes, as far as the user may. Linux fails
+    /// where it would stay open to more accounts than `original`. Windows never does: where
+    /// its rights cannot be written, on some shares, a file has those of its folder.
     fn keep_attributes(
         &self,
         original: &std::fs::File,
