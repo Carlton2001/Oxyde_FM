@@ -6,10 +6,16 @@ use std::io;
 /// share whose files belong to someone else, gives its own: the file is none the less
 /// complete.
 pub fn apply(file: &File, times: FileTimes) -> io::Result<()> {
-    match kept_where_supported(file.set_times(times)) {
+    refused(file, times).map(drop)
+}
+
+/// As `apply`, giving the error of a volume that takes no date.
+pub fn refused(file: &File, times: FileTimes) -> io::Result<Option<io::Error>> {
+    match file.set_times(times) {
+        Err(error) if without_dates(&error) => Ok(Some(error)),
         #[cfg(unix)]
-        Err(error) if kept_for_owner(file, &error) => Ok(()),
-        result => result,
+        Err(error) if kept_for_owner(file, &error) => Ok(Some(error)),
+        result => result.map(|()| None),
     }
 }
 
@@ -24,11 +30,8 @@ pub fn kept_for_owner(file: &File, error: &io::Error) -> bool {
         && file.metadata().is_ok_and(|status| status.uid() != unsafe { libc::geteuid() })
 }
 
-fn kept_where_supported(result: io::Result<()>) -> io::Result<()> {
-    match result {
-        Err(error) if error.kind() == io::ErrorKind::Unsupported => Ok(()),
-        result => result,
-    }
+fn without_dates(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported
 }
 
 #[cfg(test)]

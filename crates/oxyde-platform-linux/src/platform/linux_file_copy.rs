@@ -3,10 +3,13 @@
 use super::linux_gio::whole_files;
 use rustix::io::Errno;
 use std::{
+    collections::BTreeMap,
     fs::{File, FileTimes, Permissions},
     io,
     os::unix::fs::{FileExt, MetadataExt, PermissionsExt},
     path::Path,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
 };
 
 /// One kernel copy request: short enough to keep pause and cancel responsive, and for a
@@ -21,6 +24,8 @@ const SOLID_WINDOW: u64 = 8 * 1024 * 1024;
 /// Written bytes after which the previous window must reach any other device.
 const WRITEBACK_WINDOW: u64 = 16 * 1024 * 1024;
 const SET_ID: u32 = 0o6000;
+/// Refusals of a volume this far apart are told as those of two operations.
+const SAME_OPERATION: Duration = Duration::from_secs(60);
 
 /// Sends written pages to the device as the copy goes. One that is not solid-state (USB
 /// keys, hard disks, shares) keeps at most two windows of dirty pages, so progress follows
@@ -417,7 +422,32 @@ fn set_dates(file: &File, source: &std::fs::Metadata) -> io::Result<()> {
     let dates = FileTimes::new()
         .set_accessed(source.accessed()?)
         .set_modified(source.modified()?);
-    crate::utils::file_dates::apply(file, dates)
+    if let Some(error) = crate::utils::file_dates::refused(file, dates)? {
+        tell_refused(file, "Dates", &error);
+    }
+    Ok(())
+}
+
+/// Tells the log that the volume of `file` does not keep `what`: for the first file alone,
+/// not for each of the thousands an operation may copy there.
+fn tell_refused(file: &File, what: &'static str, error: &io::Error) {
+    use std::os::fd::AsRawFd;
+    let volume = file.metadata().map_or(0, |metadata| metadata.dev());
+    if first_refusal(volume, what) {
+        let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()));
+        let path = path.unwrap_or_default();
+        log::warn!(
+            "{what} not kept on the volume of {}: {error}",
+            path.display()
+        );
+    }
+}
+
+fn first_refusal(volume: u64, what: &'static str) -> bool {
+    static LAST: Mutex<BTreeMap<(u64, &str), Instant>> = Mutex::new(BTreeMap::new());
+    let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    last.insert((volume, what), Instant::now())
+        .is_none_or(|before| before.elapsed() >= SAME_OPERATION)
 }
 
 /// FAT and exFAT refuse setuid, setgid and sticky bits with `EPERM`, and keep no other
@@ -427,11 +457,18 @@ fn set_dates(file: &File, source: &std::fs::Metadata) -> io::Result<()> {
 /// to another user.
 pub(super) fn set_mode(file: &File, mode: u32) -> io::Result<()> {
     match file.set_permissions(Permissions::from_mode(mode)) {
-        Err(error) if crate::utils::file_dates::kept_for_owner(file, &error) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied && mode & 0o7000 != 0 => {
-            file.set_permissions(Permissions::from_mode(mode & 0o777))
+        Err(error)
+            if crate::utils::file_dates::kept_for_owner(file, &error)
+                || error.raw_os_error() == Some(Errno::OPNOTSUPP.raw_os_error()) =>
+        {
+            tell_refused(file, "Mode", &error);
+            Ok(())
         }
-        Err(error) if error.raw_os_error() == Some(Errno::OPNOTSUPP.raw_os_error()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied && mode & 0o7000 != 0 => {
+            file.set_permissions(Permissions::from_mode(mode & 0o777))?;
+            tell_refused(file, "Setuid, setgid and sticky bits", &error);
+            Ok(())
+        }
         result => result,
     }
 }

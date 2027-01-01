@@ -39,7 +39,7 @@ Removal trusts the [comparison](operations.md#comparison-with-the-source) only i
 - Extended attributes are written before the mode: writing `user.*` needs write permission, and `chmod` then recomputes the ACL mask without parsing it.
 - setuid and setgid are kept only if the copy has the same owner.
 - A created folder gets its attributes after its content, deepest first, through its held descriptor. Its owner keeps at least `700`. A merged existing folder is never changed.
-- An attribute the destination cannot keep is logged by name; the copy goes on.
+- An attribute the destination cannot keep is logged by name; the copy goes on. A volume that refuses modes or dates refuses them for all its files: the log names only the first of the operation (`tell_refused`).
 - A volume without owners (FAT, exFAT, NTFS, a share) mounted writable by all gives its files to root, who alone may change their mode, and their dates on some: the copy keeps what the mount gives (`file_dates::kept_for_owner`).
 - Undo and Redo restore folder attributes from the journal (`history_directory_attributes.rs`).
 

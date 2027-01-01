@@ -342,6 +342,16 @@ fn a_file_of_another_user_keeps_its_mode_without_an_error() {
     assert_eq!(foreign.metadata().unwrap().mode(), status.mode());
 }
 
+#[test]
+fn what_a_volume_refuses_is_told_once_for_all_its_files() {
+    // Of no volume mounted here.
+    let (one, other) = (u64::MAX, u64::MAX - 1);
+    assert!(first_refusal(one, "Mode"));
+    assert!(!first_refusal(one, "Mode"));
+    assert!(first_refusal(one, "Dates") && first_refusal(other, "Mode"));
+    assert!(!first_refusal(one, "Mode"));
+}
+
 /// Makes the kernel answer `error` to this thread's copies between descriptors.
 fn refuse_kernel_copies(error: i32) {
     let step = |code: u32, k: u32, jt: u8, jf: u8| libc::sock_filter {
