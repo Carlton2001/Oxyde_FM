@@ -146,6 +146,7 @@ impl OxydeApp {
                 viewer.media = None;
                 viewer.preparation = None;
                 viewer.loading = None;
+                viewer.drop_poster(cx);
                 viewer.replace_content(content::Content::None, cx);
             });
         }
@@ -218,6 +219,7 @@ impl OxydeApp {
                     viewer.media = None;
                     viewer.loading = None;
                     // Closing frees the GPU textures of its image or PDF pages.
+                    viewer.drop_poster(cx);
                     viewer.replace_content(content::Content::None, cx);
                     release_image_decoder(cx);
                     if let Some(handle) = viewer.detached_window.take() {
@@ -336,6 +338,7 @@ impl OxydeApp {
                 viewer.close_overlay(cx);
                 viewer.media = None;
                 viewer.loading = None;
+                viewer.drop_poster(cx);
                 viewer.replace_content(content::Content::None, cx);
             });
             release_image_decoder(cx);
