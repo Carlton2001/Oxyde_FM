@@ -632,9 +632,10 @@ impl ArchiveWorkspace {
             Ok(())
         }
     }
+    /// Removes `paths`, all of the view. An error leaves some.
     pub fn remove(
         &self,
-        path: &Path,
+        paths: &[PathBuf],
         checkpoint: &mut dyn FnMut() -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         #[cfg(all(target_os = "windows", not(test)))]
@@ -643,18 +644,19 @@ impl ArchiveWorkspace {
                 .owner
                 .lock()
                 .unwrap()
-                .remove_selected(path, checkpoint)
+                .remove_all_selected(paths, checkpoint)
         }
         #[cfg(any(not(target_os = "windows"), test))]
         {
-            checkpoint()?;
-            if path.is_dir() {
-                std::fs::remove_dir_all(path)
-            } else if path.exists() {
-                std::fs::remove_file(path)
-            } else {
-                Ok(())
+            for path in paths {
+                checkpoint()?;
+                if path.is_dir() {
+                    std::fs::remove_dir_all(path)?;
+                } else if path.exists() {
+                    std::fs::remove_file(path)?;
+                }
             }
+            Ok(())
         }
     }
 

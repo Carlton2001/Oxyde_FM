@@ -8,11 +8,14 @@ use crate::platform::{platform, FileIdentity, LinkTarget};
 #[cfg(target_os = "windows")]
 use std::sync::Mutex;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     fs::File,
     io,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    },
 };
 
 // The largest archive accepted fits alone, even if it holds nothing but folders.
@@ -28,6 +31,51 @@ struct Owned {
     parent: Arc<KeptFile>,
     tracking: Arc<KeptFile>,
     identity: FileIdentity,
+}
+
+impl Owned {
+    /// Removes the file created at `path`, unless another one is there: `replaced` tells it.
+    fn remove_file(&self, replaced: &str) -> io::Result<()> {
+        let file = platform().open_copied_file(&self.parent, &self.path)?;
+        if platform().file_identity(&file)? != self.identity {
+            return Err(io::Error::other(replaced.to_owned()));
+        }
+        platform().remove_copied_file(&file, &self.path)
+    }
+}
+
+/// Files removed at once: a removal mostly waits for the system, and antivirus, on Windows.
+const REMOVALS: usize = if cfg!(windows) { 4 } else { 1 };
+
+/// Removes `files`, by several threads when they are many. Those that stay are given back, to be
+/// tried again alone: two names of one file may have hindered each other.
+fn remove_together(mut files: Vec<Owned>) -> Vec<Owned> {
+    if REMOVALS == 1 || files.len() < 64 {
+        return files;
+    }
+    let next = AtomicUsize::new(0);
+    let gone: Vec<_> = files.iter().map(|_| AtomicBool::new(false)).collect();
+    let remove = || loop {
+        let at = next.fetch_add(1, Ordering::Relaxed);
+        let Some(entry) = files.get(at) else {
+            return;
+        };
+        let removed = entry.remove_file("Archive output replaced; preserving it");
+        gone[at].store(removed.is_ok(), Ordering::Relaxed);
+    };
+    std::thread::scope(|scope| {
+        // Without its threads, this one removes them all.
+        let others: Vec<_> = (1..REMOVALS)
+            .map_while(|_| std::thread::Builder::new().spawn_scoped(scope, remove).ok())
+            .collect();
+        remove();
+        for other in others {
+            let _ = other.join();
+        }
+    });
+    let mut gone = gone.into_iter();
+    files.retain(|_| !gone.next().is_some_and(AtomicBool::into_inner));
+    files
 }
 
 pub(crate) struct OwnedTree {
@@ -530,31 +578,38 @@ impl OwnedTree {
         path: &Path,
         checkpoint: &mut dyn FnMut() -> io::Result<()>,
     ) -> io::Result<()> {
-        let path = self.resolved(path)?;
+        self.remove_all_selected(&[path], checkpoint)
+    }
+    /// Removes what `paths` name, with what the folders among them hold. An error leaves some.
+    #[cfg_attr(test, allow(dead_code))]
+    pub fn remove_all_selected(
+        &mut self,
+        paths: &[impl AsRef<Path>],
+        checkpoint: &mut dyn FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        let selected = paths.iter().map(|path| self.resolved(path.as_ref()));
+        let selected = selected.collect::<io::Result<HashSet<_>>>()?;
+        let owned = selected
+            .iter()
+            .filter(|path| self.files.contains_key(*path));
+        let mut files: Vec<_> = owned.cloned().collect();
         // A file has no descendants: removing each of many selected files
         // does not scan the whole tree.
-        let single = self.files.contains_key(&path);
-        let files: Vec<_> = if single {
-            vec![path.clone()]
-        } else {
-            self.files
-                .keys()
-                .filter(|key| key.starts_with(&path))
-                .cloned()
-                .collect()
-        };
+        let single = files.len() == selected.len();
+        let mut directories = HashSet::new();
+        if !single {
+            let within = |path: &Path| path.ancestors().any(|it| selected.contains(it));
+            let owned = self.directories.keys().filter(|path| within(path));
+            directories.extend(owned.cloned());
+            let taken = |path: &Path| directories.contains(path) || selected.contains(path);
+            let held = |path: &Path| path.parent().is_some_and(taken);
+            let others = self.files.keys().filter(|path| !selected.contains(*path));
+            files.extend(others.filter(|path| held(path)).cloned());
+        }
         for key in files {
             checkpoint()?;
             let entry = self.files.remove(&key).unwrap();
-            let result = (|| {
-                let file = platform().open_copied_file(&entry.parent, &entry.path)?;
-                if platform().file_identity(&file)? != entry.identity {
-                    return Err(io::Error::other(
-                        "Archive deletion source replaced; preserving it",
-                    ));
-                }
-                platform().remove_copied_file(&file, &entry.path)
-            })();
+            let result = entry.remove_file("Archive deletion source replaced; preserving it");
             if let Err(error) = result {
                 self.files.insert(key, entry);
                 return Err(error);
@@ -565,12 +620,7 @@ impl OwnedTree {
         if single {
             return Ok(());
         }
-        let mut directories: Vec<_> = self
-            .directories
-            .keys()
-            .filter(|key| key.starts_with(&path))
-            .cloned()
-            .collect();
+        let mut directories: Vec<_> = directories.into_iter().collect();
         directories.sort_by_key(|key| std::cmp::Reverse(key.components().count()));
         for key in directories {
             checkpoint()?;
@@ -733,15 +783,9 @@ impl Drop for OwnedTree {
                 }
             }
         }
-        for (_, entry) in self.files.drain() {
-            let result = (|| {
-                let file = platform().open_copied_file(&entry.parent, &entry.path)?;
-                if platform().file_identity(&file)? != entry.identity {
-                    return Err(io::Error::other("Archive output replaced; preserving it"));
-                }
-                platform().remove_copied_file(&file, &entry.path)
-            })();
-            if let Err(error) = result {
+        let files = self.files.drain().map(|(_, entry)| entry).collect();
+        for entry in remove_together(files) {
+            if let Err(error) = entry.remove_file("Archive output replaced; preserving it") {
                 if error.kind() != io::ErrorKind::NotFound {
                     preserved = true;
                     log::warn!(
@@ -876,6 +920,65 @@ mod tests {
         drop(tree);
         assert!(!root.join("added").exists());
         assert_eq!(std::fs::read(root.join("folder/foreign")).unwrap(), b"keep");
+    }
+    #[test]
+    fn selected_folders_and_files_leave_together_with_what_they_hold() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut tree = OwnedTree::temporary(temp.path()).unwrap();
+        let root = tree.path().to_path_buf();
+        for name in ["a/b/1", "a/2", "ab/3", "c/d/4", "c/5", "6", "7"] {
+            drop(tree.create_file(&root.join(name)).unwrap());
+        }
+        tree.release();
+        // One inside another, a file, and one that is no longer there.
+        let paths = ["a", "a/b", "c/d", "6", "gone"].map(|name| root.join(name));
+        tree.remove_all_selected(&paths, &mut || Ok(())).unwrap();
+        let left = |kept: &HashMap<PathBuf, Owned>| {
+            let names = kept.keys().map(|path| path.strip_prefix(&root).unwrap());
+            let mut names: Vec<_> = names.map(Path::to_path_buf).collect();
+            names.sort();
+            names
+        };
+        assert_eq!(
+            left(&tree.files),
+            ["7", "ab/3", "c/5"].map(|name| PathBuf::from(name))
+        );
+        assert_eq!(
+            left(&tree.directories),
+            ["ab", "c"].map(|name| PathBuf::from(name))
+        );
+        for (name, there) in [("a", false), ("ab/3", true), ("c/d", false), ("6", false)] {
+            assert_eq!(root.join(name).exists(), there, "{name}");
+        }
+        assert!(root.join("7").exists() && root.join("c/5").exists());
+    }
+    #[test]
+    fn many_outputs_leave_together_except_a_replaced_one() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut tree = OwnedTree::temporary(temp.path()).unwrap();
+        let root = tree.path().to_path_buf();
+        for index in 0..300 {
+            drop(
+                tree.create_file(&root.join(format!("{}/{index}", index % 7)))
+                    .unwrap(),
+            );
+        }
+        // Two names of one file, side by side.
+        for index in 0..100 {
+            let path = root.join(format!("{}/{index}", index % 7));
+            tree.link_file(&path, &path.with_extension("link")).unwrap();
+        }
+        tree.release();
+        let replaced = root.join("3/101");
+        std::fs::remove_file(&replaced).unwrap();
+        std::fs::write(&replaced, b"foreign").unwrap();
+        drop(tree);
+        assert_eq!(std::fs::read(&replaced).unwrap(), b"foreign");
+        let left = walkdir::WalkDir::new(&root).into_iter().flatten().count();
+        assert_eq!(
+            left, 3,
+            "the root, one folder and the file of another program"
+        );
     }
     #[test]
     fn cleanup_preserves_foreign_children_and_removes_only_owned_outputs() {

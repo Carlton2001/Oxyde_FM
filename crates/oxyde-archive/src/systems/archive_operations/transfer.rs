@@ -390,14 +390,13 @@ fn remove_archive_entries(
             locked.item_started(source);
         }
     }
-    for (_, internal) in entries {
-        FileOperationManager::archive_checkpoint(op)?;
-        let path = workspace.path(internal)?;
-        workspace
-            .remove(&path, &mut || {
-                FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
-            })
-            .map_err(|e| e.to_string())?;
-    }
+    let paths = entries.iter().map(|(_, internal)| workspace.path(internal));
+    let paths = paths.collect::<Result<Vec<_>, _>>()?;
+    FileOperationManager::archive_checkpoint(op)?;
+    workspace
+        .remove(&paths, &mut || {
+            FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other)
+        })
+        .map_err(|e| e.to_string())?;
     workspace.commit(op)
 }
