@@ -243,6 +243,10 @@ operations-items = { $count ->
     [1] { $done } / { $total } item
    *[other] { $done } / { $total } items
     }
+operations-found = { $count ->
+    [one] { $number } item found
+   *[other] { $number } items found
+    }
 operations-remaining = Time remaining: { $seconds } s
 operations-duration = Duration: { $duration }
 operations-average = Average: { $speed }

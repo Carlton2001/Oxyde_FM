@@ -14,6 +14,7 @@ fn operation(id: &str, status: OpStatus, asking: bool) -> OperationProgress {
         verification: Default::default(),
         asking,
         deleted_for_good: false,
+        preparing: false,
     }
 }
 

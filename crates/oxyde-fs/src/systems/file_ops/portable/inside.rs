@@ -76,6 +76,7 @@ impl Plan<'_> {
         let mut pending = vec![(source, root.clone(), fresh)];
         while let Some((entry, place, mut fresh)) = pending.pop() {
             run.checkpoint()?;
+            run.found();
             let (taken, there) = match fresh {
                 true => (Taken::Free, 0),
                 false => self.taken(devices, &entry, &place)?,

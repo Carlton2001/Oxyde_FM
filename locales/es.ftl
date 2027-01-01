@@ -346,6 +346,10 @@ operations-items = { $count ->
     [1] { $done } / { $total } elemento
    *[other] { $done } / { $total } elementos
     }
+operations-found = { $count ->
+    [one] { $number } elemento encontrado
+   *[other] { $number } elementos encontrados
+    }
 
 operations-remaining = Tiempo restante: { $seconds } s
 

@@ -14,6 +14,7 @@ fn operation(status: OpStatus, processed: u64, total: u64) -> OperationProgress 
         verification: Default::default(),
         asking: false,
         deleted_for_good: false,
+        preparing: false,
     }
 }
 

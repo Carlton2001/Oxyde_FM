@@ -30,6 +30,7 @@ Master-detail, with a `tool_window::footer`.
 
 - Copies and moves also show verified bytes, and past the last byte the stage of the least advanced worker (writing to the device, verifying the copy, verifying the source, removing the source). Workers report through `copy_stages`.
 - A pause dims the bar and graph and shows "Paused" instead of speed and remaining time.
+- While a transfer still looks for what it has to take, there is no total: the detail tells the items found so far (`OperationDetail::found`), the list and the notifications say it is calculating once that has lasted a second (`preparing`).
 - The graph shows only during active operations with throughput measures. Final duration and average throughput exclude paused time (`active_duration`).
 - For counters and hovers use `operation_counts()`, `list_active_progress()` and `operation_state()`; do not clone sources and results.
 

@@ -112,6 +112,8 @@ impl OperationsPanelView {
                 .text_color(theme.text_muted)
                 .child(if finalizing {
                     super::verification::short_stage(&progress.verification, cx.i18n())
+                } else if progress.preparing {
+                    cx.i18n().text(Message::OpsCalculating)
                 } else {
                     format!("{}%", (fraction * 100.0).round() as u32).into()
                 })

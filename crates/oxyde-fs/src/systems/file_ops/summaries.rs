@@ -15,7 +15,12 @@ pub struct OperationProgress {
     pub asking: bool,
     /// Something meant for the Trash went for good instead, as the user agreed.
     pub deleted_for_good: bool,
+    /// It has looked for all there is to do for a while: its share means nothing yet.
+    pub preparing: bool,
 }
+
+/// Under this, a preparation is not told: its text would only flash.
+const PREPARATION_TOLD: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// How far a copy secured its data: the stage it is in past its bytes, and the
 /// bytes read back out of those it will read back. `total` is zero for operations
@@ -47,6 +52,19 @@ impl FileOperation {
         }
     }
 
+    /// The items found so far while it looks for all there is to do, before any total.
+    fn found(&self) -> Option<usize> {
+        let found = self.examined.load(std::sync::atomic::Ordering::Relaxed);
+        let without_total = self.total_bytes == 0 && self.total_files == 0;
+        let looking = match self.status {
+            OpStatus::Calculating => without_total || found > 0,
+            // Paused meanwhile, then resumed.
+            OpStatus::Running | OpStatus::Paused => without_total && found > 0,
+            _ => false,
+        };
+        looking.then_some(found)
+    }
+
     fn progress(&self) -> OperationProgress {
         OperationProgress {
             id: self.id.clone(),
@@ -59,6 +77,10 @@ impl FileOperation {
             verification: self.verification(),
             asking: self.questions.waiting(),
             deleted_for_good: self.deleted_for_good,
+            preparing: self.found().is_some()
+                && self
+                    .active_duration()
+                    .is_some_and(|active| active >= PREPARATION_TOLD),
         }
     }
 }
@@ -83,6 +105,8 @@ pub struct OperationDetail {
     pub processed_bytes: u64,
     pub total_files: usize,
     pub processed_files: usize,
+    /// While it looks for all there is to do, the items found so far.
+    pub found: Option<usize>,
     pub bytes_per_second: u64,
     pub speed_history: Vec<u64>,
     pub speed_samples: u64,
@@ -131,6 +155,7 @@ impl FileOperationManager {
             processed_bytes: op.processed_bytes,
             total_files: op.total_files,
             processed_files: op.processed_files,
+            found: op.found(),
             bytes_per_second: op.bytes_per_second,
             speed_history: op.speed_history.clone(),
             speed_samples: op.speed_samples,

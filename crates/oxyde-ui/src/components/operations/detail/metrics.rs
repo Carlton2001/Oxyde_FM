@@ -36,7 +36,17 @@ pub(super) fn render(operation: &OperationDetail, cx: &App) -> Div {
         format_number(operation.total_files as u64, language),
     );
     items.set("count", operation.total_files as i64);
-    let items = i18n.text_with_args(Message::OpsItems, &items);
+    let items = match operation.found {
+        None => i18n.text_with_args(Message::OpsItems, &items),
+        // Nothing to compare with yet: a total of zero would look like nothing to do.
+        Some(0) => i18n.text(Message::OpsCalculating),
+        Some(found) => {
+            let mut args = FluentArgs::new();
+            args.set("count", found as i64);
+            args.set("number", format_number(found as u64, language));
+            i18n.text_with_args(Message::OpsFound, &args)
+        }
+    };
     // Volume and item count share one line, divided as the status bar divides.
     let volume = if operation.total_bytes > 0 {
         format!(

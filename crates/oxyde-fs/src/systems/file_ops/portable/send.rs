@@ -119,6 +119,7 @@ impl Plan<'_> {
                     continue;
                 }
             };
+            run.found();
             let mut above = entry.path().ancestors();
             let (from, to) = above
                 .find_map(|folder| places.get_key_value(folder))

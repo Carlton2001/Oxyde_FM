@@ -929,3 +929,31 @@ fn only_a_copy_from_a_phone_can_be_undone() {
     let undone = runtime.block_on(crate::commands::ops::undo_last_action(&history));
     assert!(undone.is_err());
 }
+
+#[test]
+fn what_a_transfer_prepares_is_counted_as_it_is_found() {
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    fs::create_dir(disk.path().join("album")).unwrap();
+    for name in ["a", "b"] {
+        fs::write(disk.path().join("album").join(name), name).unwrap();
+    }
+    let album = disk.path().join("album");
+    let examined = |outcome: Outcome| {
+        let op = outcome.done();
+        let op = op.lock().unwrap();
+        op.examined.load(Ordering::Relaxed)
+    };
+    // The folder and its two files, each way and on the phone.
+    assert_eq!(examined(copy(&[album.to_str().unwrap()], STORAGE)), 3);
+    let on_phone = format!("{STORAGE}/album");
+    let back = disk.path().join("back");
+    fs::create_dir(&back).unwrap();
+    assert_eq!(examined(copy(&[&on_phone], back.to_str().unwrap())), 3);
+    let other = phone.folder("Other");
+    assert_eq!(examined(copy(&[&on_phone], &other)), 3);
+    let again = disk.path().join("again");
+    fs::create_dir(&again).unwrap();
+    let on_disk = copy(&[album.to_str().unwrap()], again.to_str().unwrap());
+    assert_eq!(examined(on_disk), 3);
+}

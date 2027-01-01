@@ -147,3 +147,29 @@ fn the_operations_window_reads_details_states_and_items_apart() {
     assert_eq!(states.outcomes[0], ItemOutcome::NotProcessed);
     assert!(manager.operation_item_states("missing").is_none());
 }
+
+#[test]
+fn a_preparation_is_told_after_a_while_with_what_it_found() {
+    let mut operation = FileOperation::new(FileOpType::Copy, vec!["source".into()], None, None);
+    assert_eq!(operation.found(), None);
+    operation.status = OpStatus::Calculating;
+    operation.started_at = Some(std::time::Instant::now());
+    assert_eq!(operation.found(), Some(0));
+    assert!(!operation.progress().preparing);
+    operation.started_at = std::time::Instant::now().checked_sub(PREPARATION_TOLD);
+    assert!(operation.progress().preparing);
+    operation
+        .examined
+        .store(3, std::sync::atomic::Ordering::Relaxed);
+    // Paused meanwhile, it runs again without having found everything.
+    for status in [OpStatus::Calculating, OpStatus::Paused, OpStatus::Running] {
+        operation.status = status;
+        assert_eq!(operation.found(), Some(3));
+    }
+    operation.total_files = 3;
+    assert_eq!(operation.found(), None);
+    assert!(!operation.progress().preparing);
+    operation.total_files = 0;
+    operation.status = OpStatus::Cancelled;
+    assert_eq!(operation.found(), None);
+}

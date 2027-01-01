@@ -47,6 +47,13 @@ fn operation_item_labels_select_by_numeric_count() {
             args.set("done", "1");
             args.set("total", number.clone());
             args.set("number", number.clone());
+            let found = i18n.text_with_args(Message::OpsFound, &args);
+            let found = found.replace(['\u{2068}', '\u{2069}'], "");
+            let noun = if count == 1 { item } else { items };
+            assert!(
+                count == 0 || found.starts_with(&format!("{number} {noun} ")),
+                "{language:?}, count={count}: {found}",
+            );
             for (message, expected) in [
                 (
                     Message::OpsItems,

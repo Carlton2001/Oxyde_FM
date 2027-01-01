@@ -91,6 +91,7 @@ impl Plan<'_> {
         let mut pending = vec![(source, root.clone(), false)];
         while let Some((entry, place, mut fresh)) = pending.pop() {
             run.checkpoint()?;
+            run.found();
             let source = (Path::new(&entry.path), entry.is_dir);
             let taken = if fresh {
                 Taken::Free

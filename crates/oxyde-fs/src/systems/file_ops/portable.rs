@@ -25,7 +25,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// What the user decided for the items whose name is taken, by source path.
@@ -141,6 +141,7 @@ const SLOW_TRIES: usize = 3;
 struct Run {
     op: Arc<Mutex<FileOperation>>,
     cancel: Arc<AtomicBool>,
+    examined: Arc<AtomicUsize>,
     stages: Arc<CopyStages>,
     /// The pauses waited out so far, and how many when a copy was last read back on a device.
     waits: Cell<usize>,
@@ -150,13 +151,18 @@ struct Run {
 
 impl Run {
     fn new(op: &Arc<Mutex<FileOperation>>) -> Self {
-        let (cancel, stages) = {
+        let (cancel, examined, stages) = {
             let locked = op.lock().unwrap();
-            (locked.cancel_flag.clone(), locked.copy_stages.clone())
+            (
+                locked.cancel_flag.clone(),
+                locked.examined.clone(),
+                locked.copy_stages.clone(),
+            )
         };
         Self {
             op: op.clone(),
             cancel,
+            examined,
             _scope: Scope::enter(Some(stages.clone())),
             stages,
             waits: Cell::new(0),
@@ -210,6 +216,11 @@ impl Run {
                 read => return read,
             }
         }
+    }
+
+    /// One more item was found while looking for all there is to do.
+    fn found(&self) {
+        self.examined.fetch_add(1, Ordering::Relaxed);
     }
 
     fn advance(&self, bytes: u64) {

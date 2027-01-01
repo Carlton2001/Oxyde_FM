@@ -64,6 +64,8 @@ pub(crate) fn render_operation_progress(
                 cx.i18n().text(Message::OpsWaiting)
             } else if finalizing {
                 super::verification::short_stage(&op.verification, cx.i18n())
+            } else if op.preparing {
+                cx.i18n().text(Message::OpsCalculating)
             } else {
                 format!("{}%", (ratio * 100.0).round() as u32).into()
             };

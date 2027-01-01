@@ -583,6 +583,7 @@ impl FileOperationManager {
                 .collect();
             let mut walker =
                 crate::systems::source_selection::SourceWalk::new(selected.clone()).naming_unread();
+            let examined = op.lock().unwrap().examined.clone();
             loop {
                 #[cfg(all(target_os = "windows", not(test)))]
                 if let Some(budget) = &archive_budget {
@@ -633,6 +634,7 @@ impl FileOperationManager {
                         continue;
                     }
                 };
+                examined.fetch_add(1, Ordering::Relaxed);
                 // Only archive workspace items have an owner to check: other
                 // entries are not opened at planning.
                 #[cfg(all(target_os = "windows", not(test)))]
