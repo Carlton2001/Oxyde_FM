@@ -29,8 +29,8 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 
 const FOLDER: &str = "interrupted";
 const PREFIX: &str = ".oxyde-";
-/// Emptied notes a thread keeps locked for its next files: a file being written
-/// rarely overlaps more than one other on the same thread.
+/// Emptied notes a thread keeps locked for its next files, once the disk has them empty: a
+/// file being written rarely overlaps more than one other on the same thread.
 const SPARE_NOTES: usize = 4;
 
 /// An emptied note, still locked, removed when its thread ends.
@@ -68,22 +68,18 @@ fn take_spare(folder: &Path) -> Option<(File, PathBuf)> {
         .flatten()
 }
 
-/// Keeps an emptied note for this thread's next file; false when it has enough.
+/// Keeps an emptied note for this thread's next file. All of them, until `settle_spares`: one
+/// removed before would leave on the disk, after a power cut, the name of a whole file.
 fn keep_spare(lock: &mut Option<File>, path: &Path) -> bool {
     SPARES
         .try_with(|spares| {
-            let mut spares = spares.borrow_mut();
-            if spares.len() >= SPARE_NOTES {
-                return false;
-            }
-            spares.push(Spare {
+            spares.borrow_mut().push(Spare {
                 lock: lock.take(),
                 path: path.to_path_buf(),
                 unsettled: true,
             });
-            true
         })
-        .unwrap_or(false)
+        .is_ok()
 }
 
 /// Waits until the disk has the notes this thread emptied, before the sources of their files
@@ -97,6 +93,7 @@ pub(crate) fn settle_spares() -> io::Result<()> {
             }
             spare.unsettled = false;
         }
+        spares.truncate(SPARE_NOTES);
         Ok(())
     })
 }

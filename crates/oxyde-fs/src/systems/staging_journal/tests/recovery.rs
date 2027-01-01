@@ -366,6 +366,24 @@ fn an_emptied_note_left_by_an_ended_process_is_removed_without_a_report() {
 }
 
 #[test]
+fn the_notes_of_files_written_together_all_wait_to_be_settled() {
+    let root = Root::new();
+    let notes = root.path().join("notes");
+    let count = || std::fs::read_dir(&notes).unwrap().count();
+    let names: Vec<_> = (0..super::SPARE_NOTES + 3)
+        .map(|it| format!("{it}.bin"))
+        .collect();
+    let together: Vec<_> = names
+        .iter()
+        .map(|name| partial(root.path(), &notes, name))
+        .collect();
+    drop(together);
+    assert_eq!(count(), names.len());
+    super::settle_spares().unwrap();
+    assert_eq!(count(), super::SPARE_NOTES);
+}
+
+#[test]
 fn a_partial_file_of_an_administrator_is_told_until_it_goes() {
     use crate::closed_folder::{everywhere_at_home, Closed};
     if everywhere_at_home() {

@@ -124,6 +124,10 @@ impl Stage<'_> {
             } = verified;
             drop(file);
             self.going()?;
+            // Held before the change: no refusal to open it may come after.
+            let volume = (self.inputs.is_move && !cfg!(target_os = "windows"))
+                .then(|| File::open(ready.parents.resolved_directory()).ok())
+                .flatten();
             check_replacement(folder, &ready.place)?;
             side.replace_file(made, &ready.place)
                 .map_err(|error| self.inputs.failures.agreement().refusal(error))?;
@@ -140,7 +144,10 @@ impl Stage<'_> {
             };
             // Its new name too, before the source goes.
             if self.inputs.is_move {
-                owe_flush(&self.moves.volumes, ready, &verified)?;
+                match volume.filter(|_| !verified.open) {
+                    Some(volume) => self.moves.volumes.record_volume(&volume)?,
+                    None => owe_flush(&self.moves.volumes, ready, &verified)?,
+                }
             }
             Ok(verified)
         })();

@@ -112,6 +112,16 @@ impl WaitingMove {
     }
 }
 
+/// Has the copy `output`, which replaced a file, reach its device under its new name before its
+/// source goes: it was flushed under another one. Whether that takes a flush of its own, rather
+/// than that of `volumes`.
+pub(super) fn owe_name(volumes: &Pending, output: &CopiedFile) -> io::Result<bool> {
+    if !platform().flushes_names_together(&output.file) {
+        return Ok(true);
+    }
+    volumes.record(&output.file).map(|()| false)
+}
+
 /// Moves whose copies are flushed together, then whose sources are removed.
 pub(super) struct MoveBatch {
     moves: std::collections::VecDeque<WaitingMove>,
@@ -135,13 +145,9 @@ impl MoveBatch {
         }
     }
 
-    /// Has the copy `output`, which replaced a file, reach its device under its new name before
-    /// its source goes: it was flushed under another one. Whether that takes a flush of its own.
+    /// Whether `output` takes a flush of its own, as `owe_name` tells.
     pub(super) fn owe_name(&self, output: &CopiedFile) -> io::Result<bool> {
-        if !platform().flushes_names_together(&output.file) {
-            return Ok(true);
-        }
-        self.volumes.record(&output.file).map(|()| false)
+        owe_name(&self.volumes, output)
     }
 
     /// Waits until the device has the copies of the batch, and the disk the notes emptied for
@@ -629,8 +635,18 @@ impl FileOperationManager {
                     }
                 };
                 let moving = source_guard.is_some() && deferred_moves.is_none();
+                // Its archive is written again without it once `durability` is flushed.
+                let leaves_archive =
+                    deferred_moves.is_some() && !views.iter().any(|root| dest.starts_with(root));
                 let recorded = if moving && *replace_existing {
                     batch.owe_name(&output)
+                } else if leaves_archive && *replace_existing {
+                    owe_name(&durability, &output).and_then(|alone| {
+                        if alone {
+                            output.sync_name()?;
+                        }
+                        Ok(false)
+                    })
                 } else if deferral.as_ref().is_some_and(|deferral| deferral.left()) {
                     let volumes = if moving { &batch.volumes } else { &*durability };
                     volumes.record(&output.file).map(|()| false)
@@ -712,6 +728,14 @@ impl FileOperationManager {
             &failures,
             &stopped,
         )
+        .and_then(|()| {
+            // What left an archive is removed from it after this thread has ended.
+            if deferred_moves.is_none() {
+                return Ok(());
+            }
+            crate::systems::staging_journal::settle_spares()
+                .map_err(|error| format!("Cannot write the moved files to their device: {error}"))
+        })
         .inspect_err(|message| {
             error_share.lock().unwrap().get_or_insert(message.clone());
         });
