@@ -5,6 +5,7 @@ use crate::models::error::{HistoryMoveFailure, HistoryMoveIssue as Issue};
 use crate::models::{content::CopiedContent, CommandError, TransactionDetails};
 use crate::platform::platform;
 use crate::systems::file_ops::history_redo::{copy_files, RedoCopyFiles, RedoneCopies};
+use crate::utils::path_security::literal;
 use crate::utils::path_text::{decode, display, encode};
 use std::{
     collections::{HashMap, HashSet},
@@ -336,7 +337,7 @@ fn copies_beside(details: &TransactionDetails) -> io::Result<RedoCopyFiles> {
                     .map(CopiedContent::Shared)
             })
             .ok_or_else(|| super::history_move::move_identity_failure(&decode(source), false))?;
-        if fs::symlink_metadata(decode(copy)).is_ok() {
+        if fs::symlink_metadata(literal(&decode(copy))).is_ok() {
             return Err(failure(Issue::Conflict, display(copy)));
         }
         files.push((decode(source), decode(copy), content));
@@ -561,7 +562,7 @@ fn redo_with(
                 link,
                 &platform().track_source_item(parents.directory(), &link.source)?,
             )?;
-            if fs::symlink_metadata(&link.path).is_ok() {
+            if fs::symlink_metadata(literal(&link.path)).is_ok() {
                 return Err(failure(Issue::Conflict, link.path.to_string_lossy()));
             }
         }

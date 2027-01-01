@@ -40,16 +40,13 @@ fn an_item_is_transferred_without_its_twin() {
             let source = root.path().join("notes.");
             let transfer = Transfer::run(kind.clone(), vec![source], &target).completed();
             held(left, "chosen");
-            let twin = root.path().join("notes");
-            assert_eq!(content(&place(root.path(), "notes")), "neighbour");
             if moved {
-                // Undo takes the twin for the item already back, and refuses.
-                fs::rename(&twin, root.path().join("apart")).unwrap();
                 transfer.undo();
                 held("chosen", "");
                 transfer.redo();
                 held("", "chosen");
             }
+            assert_eq!(content(&place(root.path(), "notes")), "neighbour");
         }
     }
 }

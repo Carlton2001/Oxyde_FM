@@ -18,7 +18,8 @@ use crate::systems::output_durability::Durability;
 use crate::utils::archive::ArchiveFormat;
 use crate::utils::archive_limits::ArchiveLimits;
 use crate::utils::archive_security::relative_archive_path;
-use crate::utils::path_security::validate_path;
+use crate::utils::path_security::{literal, validate_item, validate_path};
+use std::borrow::Cow;
 use std::collections::hash_map::{Entry, HashMap};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -325,7 +326,11 @@ impl Item {
         if matches!(target, Target::Folder(_)) {
             return None;
         }
-        let path = validate_path(source).ok()?;
+        let path = validate_item(source).ok()?;
+        // Win32 would read the item of another name.
+        if matches!(literal(&path), Cow::Owned(_)) {
+            return None;
+        }
         // An item of the trash is transferred under its original name.
         platform()
             .trash_transfer_entries(std::slice::from_ref(&path))

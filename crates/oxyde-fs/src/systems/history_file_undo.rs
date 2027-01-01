@@ -5,6 +5,7 @@ use crate::models::content::FileStamp;
 use crate::models::transaction::{HistoryDirectoryIdentity, HistoryFileIdentity, HistoryLink};
 use crate::models::{CommandError, TransactionDetails};
 use crate::platform::platform;
+use crate::utils::path_security::literal;
 use crate::utils::path_text::{decode, encode};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -246,7 +247,7 @@ impl Plan {
         for (original, destination) in moved.iter().chain(&returned).rev() {
             let original = decode(original);
             let destination = decode(destination);
-            match fs::symlink_metadata(&original) {
+            match fs::symlink_metadata(literal(&original)) {
                 Ok(_) => {
                     return Err(io::Error::new(
                         ErrorKind::AlreadyExists,
@@ -306,7 +307,7 @@ impl Plan {
             links.push(link.clone());
         }
         for link in moved_links.iter().rev() {
-            match fs::symlink_metadata(&link.source) {
+            match fs::symlink_metadata(literal(&link.source)) {
                 Ok(_) => {
                     return Err(io::Error::new(
                         ErrorKind::AlreadyExists,
@@ -383,7 +384,7 @@ impl Plan {
                 .ok_or_else(|| super::history_move::move_identity_failure(path, false))?;
             // The initial source was removed. A later Redo may keep our restored
             // directory if independent children arrive; accept only that same object.
-            match fs::symlink_metadata(path) {
+            match fs::symlink_metadata(literal(path)) {
                 Ok(_) => {
                     let snapshot = proof
                         .snapshot()
@@ -417,7 +418,7 @@ impl Plan {
     }
 }
 pub(crate) fn missing(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
+    match fs::symlink_metadata(literal(path)) {
         Ok(_) => Ok(false),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(true),
         Err(error) => Err(error),
