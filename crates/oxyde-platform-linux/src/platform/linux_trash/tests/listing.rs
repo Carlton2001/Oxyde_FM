@@ -86,6 +86,74 @@ fn mounts_are_read_by_their_bytes_without_those_that_hold_no_file() {
 }
 
 #[test]
+fn drives_mounted_on_demand_are_looked_into_while_they_are_not_mounted() {
+    let table = b"22 1 0:21 / / rw,relatime shared:1 - btrfs /dev/sda3 rw
+24 22 0:23 / /net rw shared:2 - autofs /etc/auto.net rw,fd=5,pgrp=9,timeout=300,indirect
+25 22 0:24 / /mnt/My\\040Disk rw shared:3 - autofs systemd-1 rw,fd=6,timeout=0,direct,pipe_ino=7
+26 22 0:25 / /mnt/there rw shared:4 - autofs systemd-1 rw,fd=7,timeout=0,direct
+27 26 8:17 / /mnt/there rw shared:5 - ext4 /dev/sdb1 rw
+28 22 0:26 / /proc/sys/fs/binfmt_misc rw - autofs systemd-1 rw,fd=8,timeout=0,direct
+29 22 0:27 / /boot rw - autofs systemd-1 rw,fd=9,timeout=120,direct
+";
+    assert_eq!(on_demand(table), [PathBuf::from("/mnt/My Disk")]);
+    assert_eq!(
+        mount_points(table),
+        [PathBuf::from("/"), "/mnt/there".into()]
+    );
+}
+
+#[test]
+fn a_drive_that_does_not_answer_holds_the_first_listing_alone_and_not_for_long() {
+    let tops = ["/test/dead", "/test/quick"].map(PathBuf::from);
+    let (answer, silence) = std::sync::mpsc::channel::<()>();
+    let silence = std::sync::Arc::new(Mutex::new(silence));
+    let looks = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let look = {
+        let looks = looks.clone();
+        move |top: &Path| {
+            looks.lock().unwrap().push(top.to_path_buf());
+            if top.ends_with("dead") {
+                let _ = silence.lock().unwrap().recv();
+            }
+        }
+    };
+    let patience = Duration::from_millis(300);
+    let timed = |tops: &[PathBuf]| {
+        let started = Instant::now();
+        look_into(tops, patience, look.clone());
+        started.elapsed()
+    };
+    assert!(timed(&tops[1..]) < patience);
+    assert!(timed(&tops) >= patience);
+    // Still silent, it is neither waited for nor asked again.
+    assert!(timed(&tops) < patience);
+    let asked = |name| {
+        looks
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|top| top.ends_with(name))
+            .count()
+    };
+    assert_eq!((asked("dead"), asked("quick")), (1, 3));
+    drop(answer);
+}
+
+/// Needs `OXYDE_TEST_AUTOMOUNT`, the folder of a drive of the user mounted on demand, that
+/// is not mounted and holds an item in its trash: run by hand.
+#[test]
+#[ignore]
+fn a_drive_mounted_on_demand_shows_its_trash() {
+    let top = PathBuf::from(std::env::var_os("OXYDE_TEST_AUTOMOUNT").unwrap());
+    let mounts = std::fs::read("/proc/self/mountinfo").unwrap();
+    assert!(on_demand(&mounts).contains(&top) && !mount_points(&mounts).contains(&top));
+    let listed = list().unwrap();
+    assert!(listed
+        .iter()
+        .any(|item| item.original_parent.starts_with(&top)));
+}
+
+#[test]
 fn a_shared_trash_counts_only_when_prepared_by_the_administrator() {
     use std::os::unix::fs::PermissionsExt;
     let root = tempfile::tempdir().unwrap();

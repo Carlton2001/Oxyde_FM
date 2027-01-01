@@ -11,6 +11,7 @@ Items come from `Platform::list_trash_items` (`linux_trash.rs` in `oxyde-fs`, `w
 - Windows: the `$I…` sidecar of a `$R…` file gives the original path, hidden extensions included (`windows_trash.rs`).
 - Linux: an item is `$trash/files/<name>` with `$trash/info/<name>.trashinfo`, which is its identity in the list (`linux_trash.rs` in `oxyde-platform-linux`).
 - Linux: `linux_trash/listing.rs` reads the home trash and that of each mount by the rules of the `trash` crate, which refused them all once a mount had a name that is not UTF-8. An item without a readable date stays listed.
+- Linux: a drive mounted on demand (`x-systemd.automount`) is mounted by the listing, which waits for it up to five seconds; one that takes longer is in the next listing. What an indirect `autofs` map would mount is not looked for.
 - Linux: in the trash of a mount, the record gives the path from the top of the mount, so that the drive can be restored from wherever it is mounted. Older records hold an absolute path, still read. A name too long for its record is shortened in the trash alone.
 - Copy and cut keep the physical path as identity and resolve names through `Platform`. Items of the same original name go together, [numbered](operations.md#conflicts-and-integrity) like any others.
 
