@@ -117,7 +117,7 @@ fn both(
         }
     };
     keep(&known);
-    let (whole, files) = outcome(archive, name, target, answer.clone());
+    let (whole, files) = outcome(archive, name, target, answer);
     keep(&known);
     // A name given twice, or a password that is missing, leaves no index.
     let _ = list_archive_contents(archive.to_string_lossy().into_owned(), String::new());
@@ -311,7 +311,7 @@ pub fn one_file_of_an_archive_damaged_at_its_end_is_told_unverified() {
         settle();
         use ConflictAction::{KeepBoth, Replace, Skip};
         for answer in [None, Some(KeepBoth), Some(Skip)] {
-            let (files, one) = both(&archive, "docs/a.txt", &target, answer.clone());
+            let (files, one) = both(&archive, "docs/a.txt", &target, answer);
             assert!(files > 1 && one == 1, "{files} {one} {answer:?}");
             let (told, _) = outcome(&archive, "docs/a.txt", &target, answer);
             assert!(told.starts_with("Err(\"Files not given: "), "{told}");
