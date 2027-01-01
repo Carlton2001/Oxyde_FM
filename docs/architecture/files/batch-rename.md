@@ -21,6 +21,7 @@ A window that renames a list of files and folders by rules, showing every new na
 - A folder is added alone, with its contents, or as its contents only, recursively on request (`batch_rename/sources.rs`). The context menu of a listed folder adds all it contains.
 - Links and mount points are not walked into, an entry joins once, and unreadable entries are reported.
 - A walk follows the panel: hidden and system entries are left out, and counted, unless the panel shows them. An entry added itself always joins.
+- Additions asked while one is read wait their turn (`asked`); what each leaves out stays told together. Emptying the list or closing drops them.
 
 ## Recipes
 

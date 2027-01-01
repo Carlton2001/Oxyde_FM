@@ -131,6 +131,23 @@ impl BatchRenameWindow {
         if self.publishing.is_some() || given.is_empty() {
             return;
         }
+        // One at a time, each read against the list the one before it leaves.
+        if self.adding.is_some() {
+            self.asked.push_back((given, depth));
+        } else {
+            self.read_entries(given, depth, false, cx);
+        }
+        cx.notify();
+    }
+
+    /// `follows` an addition asked for before it, whose entries left out stay told.
+    fn read_entries(
+        &mut self,
+        given: Vec<PathBuf>,
+        depth: Depth,
+        follows: bool,
+        cx: &mut Context<Self>,
+    ) {
         let progress = Arc::new(Progress::default());
         let listed = self.paths.clone();
         let owner = self.owner.upgrade();
@@ -161,19 +178,34 @@ impl BatchRenameWindow {
                         // Entries left out are told; the others are in the list.
                         let known = found.known > 0 && !first;
                         if !found.refused.is_empty() || known || found.hidden > 0 {
-                            this.banner = Some(Banner::Left {
-                                known: found.known,
-                                hidden: found.hidden,
-                                refused: found.refused,
-                            });
+                            match &mut this.banner {
+                                Some(Banner::Left {
+                                    known,
+                                    hidden,
+                                    refused,
+                                }) if follows => {
+                                    *known += found.known;
+                                    *hidden += found.hidden;
+                                    refused.extend(found.refused);
+                                }
+                                banner => {
+                                    *banner = Some(Banner::Left {
+                                        known: found.known,
+                                        hidden: found.hidden,
+                                        refused: found.refused,
+                                    });
+                                }
+                            }
                         }
+                    }
+                    if let Some((given, depth)) = this.asked.pop_front() {
+                        this.read_entries(given, depth, true, cx);
                     }
                     cx.notify();
                 });
             }
         });
         self.adding = Some((progress, task));
-        cx.notify();
     }
 
     /// Takes rows out of the list; the files stay as they are.
@@ -241,6 +273,8 @@ impl BatchRenameWindow {
     }
 
     pub(super) fn clear(&mut self, cx: &mut Context<Self>) {
+        self.stop_reading();
+        self.adding = None;
         self.excluded.clear();
         self.manual.clear();
         self.selected.clear();
@@ -577,3 +611,7 @@ pub(super) fn moved(count: usize, rows: &[usize], target: usize) -> Option<Vec<u
 #[cfg(test)]
 #[path = "tests/state.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/additions.rs"]
+mod addition_tests;

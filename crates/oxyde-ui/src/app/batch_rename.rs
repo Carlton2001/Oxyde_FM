@@ -31,7 +31,7 @@ use oxyde_fs::commands::batch_rename::{
     Action, Cache, Evaluation, Field, Progress, Recipe, Request, Step,
 };
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -79,6 +79,8 @@ pub(super) struct BatchRenameWindow {
     rename_next: bool,
     refresh_task: Option<Task<()>>,
     adding: Option<(Arc<Progress>, Task<()>)>,
+    /// Additions asked while one is read, in order.
+    asked: VecDeque<(Vec<PathBuf>, sources::Depth)>,
     /// The batch being renamed.
     publishing: Option<Arc<Progress>>,
     banner: Option<banner::Banner>,
@@ -343,6 +345,7 @@ impl BatchRenameWindow {
             rename_next: false,
             refresh_task: None,
             adding: None,
+            asked: Default::default(),
             publishing: None,
             banner: None,
             open: None,
@@ -414,7 +417,8 @@ impl BatchRenameWindow {
     }
 
     /// Reading for a window that goes away would be wasted. A rename goes on.
-    fn stop_reading(&self) {
+    fn stop_reading(&mut self) {
+        self.asked.clear();
         self.progress.cancel();
         if let Some((progress, _)) = &self.adding {
             progress.cancel();
