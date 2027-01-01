@@ -125,13 +125,13 @@ impl<M: Member> Read for Members<M> {
             }
             if source.fill_buf()?.is_empty() {
                 // A source that ends ends for good: the same is found again.
-                return if self.padding % 4 == 0 {
+                return if self.padding.is_multiple_of(4) {
                     Ok(0)
                 } else {
                     Err(invalid_stream())
                 };
             }
-            if std::mem::take(&mut self.padding) % 4 != 0 {
+            if !std::mem::take(&mut self.padding).is_multiple_of(4) {
                 return Err(invalid_stream());
             }
             self.member = self.member.take().map(|it| M::start(it.into_source()));

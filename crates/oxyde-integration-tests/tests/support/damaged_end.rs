@@ -191,7 +191,7 @@ pub fn the_archive_is_never_written_again() {
             let before = temp.path().join(format!("before-{index}"));
             fs::create_dir(&before).unwrap();
             let member = path.join("docs").join("last.txt");
-            told(copied(&[member.clone()], &before, false), path);
+            told(copied(std::slice::from_ref(&member), &before, false), path);
 
             let target = temp.path().join(format!("target-{index}"));
             fs::create_dir(&target).unwrap();
@@ -205,7 +205,10 @@ pub fn the_archive_is_never_written_again() {
             );
             refused(deleted, &archive);
             for is_move in [false, true] {
-                refused(copied(&[added.clone()], path, is_move), &archive);
+                refused(
+                    copied(std::slice::from_ref(&added), path, is_move),
+                    &archive,
+                );
                 assert_eq!(fs::read(&added).unwrap(), b"added");
             }
             let renamed = runtime.block_on(oxyde_archive::commands::io::rename_item_controlled(
