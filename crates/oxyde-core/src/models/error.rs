@@ -1081,7 +1081,7 @@ impl ArchiveListingFailure {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ArchiveLimitFailure {
     pub kind: ArchiveLimitKind,
     pub limit: u64,
@@ -1100,6 +1100,13 @@ impl fmt::Display for ArchiveLimitFailure {
             ArchiveLimitKind::LinkTargets => "link-targets",
         };
         write!(f, "Archive limit exceeded [{kind}:{}]", self.limit)
+    }
+}
+/// The same text: the 7z and LZ4 libraries give this form of the errors they meet, and
+/// `from_message` must know it there too.
+impl fmt::Debug for ArchiveLimitFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
     }
 }
 impl std::error::Error for ArchiveLimitFailure {}

@@ -1232,6 +1232,7 @@ mod tests {
     }
 
     mod checksums;
+    mod output_limit;
     mod round_trips;
     mod solid_blocks;
     mod traffic;
