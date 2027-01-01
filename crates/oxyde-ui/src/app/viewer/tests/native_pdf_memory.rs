@@ -73,6 +73,7 @@ fn native_viewer_pdf_eviction_retires_current_window_texture() {
             );
         }
         pdf.recent.extend(0..MAX_PAGES);
+        pdf.visible = MAX_PAGES - 1..MAX_PAGES + 1;
         viewer.update(cx, |viewer, cx| {
             viewer.replace_content(Content::Pdf(pdf), cx)
         });

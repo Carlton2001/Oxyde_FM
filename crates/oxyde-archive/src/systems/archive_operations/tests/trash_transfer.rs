@@ -361,10 +361,13 @@ fn native_trash_transfer_into_archive_uses_original_names() {
             None,
         )));
         let resolutions = if move_files {
+            // A file in a folder is replaced for an answer of its own.
+            let nested = fixture.physical[3].join("contenu.txt");
             Some(
                 fixture
                     .physical
                     .iter()
+                    .chain([&nested])
                     .map(|path| (path.to_string_lossy().into_owned(), ConflictAction::Replace))
                     .collect(),
             )
