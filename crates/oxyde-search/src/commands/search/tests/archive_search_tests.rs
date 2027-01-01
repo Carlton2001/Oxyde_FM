@@ -262,7 +262,7 @@ fn links_of_zip_and_tar_are_found_and_browsed_as_links() {
 }
 
 #[test]
-fn zip_tar_metadata_rejects_overflowing_tar_dates_without_panicking() {
+fn an_overflowing_tar_date_leaves_its_member_listed_without_one() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("date.tar");
     metadata_fixture(&path, &[("safe.txt", tar::EntryType::Regular)], u64::MAX);
@@ -278,8 +278,10 @@ fn zip_tar_metadata_rejects_overflowing_tar_dates_without_panicking() {
         result.is_err(),
         listing.is_err()
     );
-    assert!(result.unwrap().is_empty());
-    assert!(listing.unwrap().is_err());
+    for entries in [result.unwrap(), listing.unwrap().unwrap()] {
+        let dates = entries.iter().map(|it| (it.name.as_str(), it.modified));
+        assert_eq!(dates.collect::<Vec<_>>(), [("safe.txt", 0)]);
+    }
 }
 
 #[test]
