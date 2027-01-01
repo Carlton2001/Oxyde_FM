@@ -1,6 +1,7 @@
 //! The text of the filter field, a pattern once it holds `*` or `?`, as in quick search.
 use super::Roots;
 use oxyde_platform_api::models::FileEntry;
+use oxyde_search::commands::search::wildcards;
 
 pub(crate) struct Text {
     text: String,
@@ -12,7 +13,7 @@ impl Text {
         let text = text.trim().to_lowercase();
         let pattern = text
             .contains(['*', '?'])
-            .then(|| glob::Pattern::new(&text).ok())
+            .then(|| wildcards(&text).ok())
             .flatten();
         Self { text, pattern }
     }

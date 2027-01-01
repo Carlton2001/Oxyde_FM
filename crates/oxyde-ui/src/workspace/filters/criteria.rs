@@ -1,6 +1,7 @@
 //! What a column filter keeps beyond its checked values: custom ranges and the way a
 //! typed name is matched.
 use chrono::NaiveDate;
+use oxyde_search::commands::search::wildcards;
 
 /// A details column that can be filtered: clearing one, and counts that ignore its own filter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -90,7 +91,7 @@ impl NameMatcher {
                 .map_or(Self::All, Self::Regex);
         }
         if text.contains(['*', '?']) {
-            return glob::Pattern::new(&text.to_lowercase()).map_or(Self::All, Self::Glob);
+            return wildcards(&text.to_lowercase()).map_or(Self::All, Self::Glob);
         }
         Self::Contains(text.to_lowercase())
     }

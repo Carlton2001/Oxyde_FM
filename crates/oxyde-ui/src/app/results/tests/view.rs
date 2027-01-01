@@ -169,3 +169,16 @@ fn everything_asked_for_once_holds_for_the_same_search_only() {
     tab.start_results("/home/me", Asked::default());
     assert!(!tab.results().unwrap().unlimited);
 }
+
+#[test]
+fn the_text_filter_takes_brackets_as_they_are() {
+    let mut tab = tab();
+    let files = vec![
+        entry("Film [2024].mkv", false, 10),
+        entry("Film 2.mkv", false, 10),
+    ];
+    prepare(&mut tab, FileUpdate::Append(files.into()));
+    for pattern in ["film [2024]*", "*[2024]**"] {
+        assert_eq!(shown(&mut tab, text(pattern)), ["Film [2024].mkv"]);
+    }
+}

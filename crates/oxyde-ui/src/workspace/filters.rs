@@ -8,6 +8,7 @@ use crate::i18n::Message;
 pub(crate) use criteria::NameMatcher;
 pub use criteria::{DateRange, FilterColumn, FilterValue, SizeRange};
 use oxyde_platform_api::models::FileEntry;
+use oxyde_search::commands::search::wildcards;
 
 #[cfg(test)]
 mod calendar_refresh_tests;
@@ -199,7 +200,7 @@ impl FileFilters {
             search: self
                 .search_text
                 .contains(['*', '?'])
-                .then(|| glob::Pattern::new(&self.search_text)),
+                .then(|| wildcards(&self.search_text)),
             results: self.results.matcher(),
             location: self.filter_original_location.to_lowercase(),
             today,

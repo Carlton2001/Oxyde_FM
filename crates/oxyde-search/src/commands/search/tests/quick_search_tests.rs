@@ -250,3 +250,31 @@ fn invalid_root_reports_failure() {
         QuickSearchEvent::Failed(_)
     ));
 }
+
+#[test]
+fn only_the_star_and_the_question_mark_are_wildcards() {
+    let root = tempfile::tempdir().unwrap();
+    for name in ["Film [2024].mkv", "Film 2.mkv", "[Grâce] Été.mkv"] {
+        std::fs::write(root.path().join(name), b"x").unwrap();
+    }
+    for (query, expected) in [
+        ("film [2024]*", vec!["Film [2024].mkv"]),
+        ("film ?2024?.mkv", vec!["Film [2024].mkv"]),
+        ("*[!a]*", vec![]),
+        ("[gra*", vec!["[Grâce] Été.mkv"]),
+        ("film**", vec!["Film 2.mkv", "Film [2024].mkv"]),
+        ("**] ete***", vec!["[Grâce] Été.mkv"]),
+        ("**/film 2*", vec!["Film 2.mkv"]),
+    ] {
+        let options = AdvancedSearchOptions {
+            query: query.into(),
+            ignore_accents: true,
+            ..Default::default()
+        };
+        assert!(options.validate().is_ok(), "{query}");
+        let found = advanced(root.path(), options);
+        let mut names: Vec<_> = found.into_iter().map(|entry| entry.name).collect();
+        names.sort();
+        assert_eq!(names, expected, "{query}");
+    }
+}

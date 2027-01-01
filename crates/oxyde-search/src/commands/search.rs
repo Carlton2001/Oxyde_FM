@@ -1,7 +1,7 @@
 use crate::models::FileEntry;
 
 use crate::utils::archive::ArchiveFormat;
-use glob::Pattern;
+use glob::{Pattern, PatternError};
 use regex::RegexBuilder;
 use std::fs::File;
 use std::io::Read;
@@ -29,6 +29,20 @@ pub use found::read_again;
 /// Batches a search may have ready for the interface, which takes them every 100 ms. Eight
 /// of them held back a search with many results, its walk waiting most of the time.
 const BATCHES: usize = 128;
+
+/// The pattern of a text where only `*` and `?` stand for something else: a bracket, common in
+/// the names of films and songs, is one.
+pub fn wildcards(text: &str) -> Result<Pattern, PatternError> {
+    let text = text.replace('[', "[[]");
+    // `**` is refused but between separators. Elsewhere it means no more than one `*`.
+    Pattern::new(&text).or_else(|_| {
+        let mut single = text;
+        while single.contains("**") {
+            single = single.replace("**", "*");
+        }
+        Pattern::new(&single)
+    })
+}
 
 /// Native quick search, independent of the legacy two-panel session.
 pub enum QuickSearchEvent {
@@ -78,7 +92,7 @@ impl AdvancedSearchOptions {
     pub fn validate(&self) -> Result<(), String> {
         self.pattern(&self.query, self.regex)?;
         if !self.regex && self.query.contains(['*', '?']) {
-            Pattern::new(&self.query).map_err(|e| e.to_string())?;
+            wildcards(&self.query).map_err(|e| e.to_string())?;
         }
         self.pattern(&self.content, self.content_regex)?;
         if self.min_size.zip(self.max_size).is_some_and(|(a, b)| a > b)
@@ -191,7 +205,7 @@ fn advanced_search_with_indexer(
                     query = query.to_lowercase();
                 }
                 SearchPattern::Glob(
-                    Pattern::new(&query).map_err(|e| e.to_string())?,
+                    wildcards(&query).map_err(|e| e.to_string())?,
                     options.ignore_accents,
                     options.case_sensitive,
                 )

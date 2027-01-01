@@ -60,6 +60,11 @@ fn name_filter_reads_text_patterns_and_expressions() {
     assert_eq!(kept(&mut tab), ["Report.PDF", "report-old.pdf"]);
     tab.filter_name = "r*t.pdf".into();
     assert_eq!(kept(&mut tab), ["Report.PDF"]);
+    // Brackets are themselves, and two stars no more than one.
+    tab.filter_name = "[r]*".into();
+    assert!(kept(&mut tab).is_empty());
+    tab.filter_name = "report**".into();
+    assert_eq!(kept(&mut tab), ["Report.PDF", "report-old.pdf"]);
     tab.filter_name_regex = true;
     tab.filter_name = r"^\w+\.(txt|pdf)$".into();
     assert_eq!(kept(&mut tab), ["Report.PDF", "notes.txt"]);
