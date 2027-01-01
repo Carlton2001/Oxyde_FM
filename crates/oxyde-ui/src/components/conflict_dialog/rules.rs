@@ -86,9 +86,30 @@ impl ConflictDialogState {
         conflicts.iter().enumerate().filter(|(_, conflict)| {
             let path = conflict.source.path.as_str();
             // Asked at each frame: no path is walked before a first choice.
-            self.resolutions.is_empty()
-                || !(chosen(self, path) || chosen_above(self, path).is_some())
+            self.resolutions.is_empty() || !self.is_settled(path)
         })
+    }
+
+    /// The conflict to ask about after the selected one. Without the advanced list, which shows
+    /// the automatic decisions and waits for its own button, each one the user did not settle
+    /// is asked: the transfer starts after the last.
+    pub(super) fn next_to_ask(&self, conflicts: &[ConflictEntry]) -> Option<usize> {
+        let mut after = (self.selected + 1..conflicts.len()).chain(0..self.selected);
+        if !self.advanced {
+            return after.find(|&i| !self.is_settled(&conflicts[i].source.path));
+        }
+        let visible: HashSet<_> = filtered_indices(conflicts, self).into_iter().collect();
+        after.find(|i| {
+            let path = &conflicts[*i].source.path;
+            visible.contains(i)
+                && (decision(self, path).is_none()
+                    || (self.automatic.contains(path) && kept_with(self, path).is_none()))
+        })
+    }
+
+    /// Whether the user chose for `path` itself or for a folder holding it.
+    fn is_settled(&self, path: &str) -> bool {
+        chosen(self, path) || chosen_above(self, path).is_some()
     }
 
     pub(super) fn counts(&self, conflicts: &[ConflictEntry]) -> Counts {
@@ -275,6 +296,10 @@ mod first_choice_tests;
 #[cfg(test)]
 #[path = "rules/tests/kept_both.rs"]
 mod kept_both_tests;
+
+#[cfg(test)]
+#[path = "rules/tests/next.rs"]
+mod next_tests;
 
 #[cfg(test)]
 #[path = "rules/tests/skip.rs"]

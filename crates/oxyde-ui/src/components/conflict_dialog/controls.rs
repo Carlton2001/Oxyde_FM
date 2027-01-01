@@ -1,4 +1,4 @@
-use super::rules::{decision, filtered_indices, kept_with};
+use super::rules::filtered_indices;
 use crate::app::{OxydeApp, PendingFileOperation};
 use crate::elements::button::action;
 use crate::elements::button::{button_style, ButtonVariant};
@@ -7,7 +7,6 @@ use crate::theme::ThemeContext;
 use gpui::prelude::*;
 use gpui::*;
 use oxyde_platform_api::models::ConflictAction;
-use std::collections::HashSet;
 
 pub(super) const KEEP_BOTH_ICON: &str = "icons/copy-plus.svg";
 
@@ -50,17 +49,7 @@ pub(super) fn choose(handle: &Entity<OxydeApp>, action: ConflictAction, all: boo
             false => vec![p.dialog.selected],
         };
         p.dialog.record_choices(&p.conflicts, &indices, action);
-        let visible_indices: HashSet<_> = visible(p).into_iter().collect();
-        let next = (p.dialog.selected + 1..p.conflicts.len())
-            .chain(0..p.dialog.selected)
-            .find(|&i| {
-                let path = &p.conflicts[i].source.path;
-                (decision(&p.dialog, path).is_none()
-                    || (p.dialog.advanced
-                        && p.dialog.automatic.contains(path)
-                        && kept_with(&p.dialog, path).is_none()))
-                    && (!p.dialog.advanced || visible_indices.contains(&i))
-            });
+        let next = p.dialog.next_to_ask(&p.conflicts);
         if let Some(i) = next {
             p.dialog.selected = i;
         }
