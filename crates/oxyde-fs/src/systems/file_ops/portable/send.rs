@@ -13,6 +13,7 @@ use crate::systems::file_ops::decisions::{Decisions, Taken};
 use crate::systems::file_ops::failures::{Asked, Failures};
 use crate::systems::file_ops::questions::FailedStep;
 use crate::systems::file_ops::space::{self, Filling};
+use crate::systems::kept_handles::HandleRoom;
 use crate::systems::source_directories::SourceDirectories;
 use crate::systems::source_selection::{
     FoundLink, SelectedEntry, SelectedFile, SelectedLink, SelectionParents, SourceWalk,
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 struct Outgoing {
@@ -213,9 +215,10 @@ pub(super) fn run(
 ) -> Result<(), String> {
     let target = text(target);
     folder(devices, target)?;
-    let mut parents = SelectionParents::default();
+    let room = Arc::new(HandleRoom::unbounded());
+    let mut parents = SelectionParents::counted_in(room.clone());
     let mut selection = crate::systems::source_path_set::SourcePathSet::default();
-    let mut directories = SourceDirectories::counted_in(Default::default());
+    let mut directories = SourceDirectories::counted_in(room);
     let mut plan = Plan {
         decisions,
         folders: Vec::new(),

@@ -279,7 +279,7 @@ impl SelectionParents {
         if let Some(parent) = self.held.get(&key) {
             return Ok(Arc::clone(parent));
         }
-        let root = Arc::new(HeldParents::new(path)?);
+        let root = Arc::new(HeldParents::counted_in(path, &self.room)?);
         let parent = Arc::new(BoundDirectory {
             file: root.shared_directory(),
             room: self.room.clone(),

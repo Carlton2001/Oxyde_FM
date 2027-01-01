@@ -20,8 +20,13 @@ impl HeldParents {
 
     /// Their handles counted apart from those a leak would pile up, for an operation that
     /// keeps the guards of many folders.
-    fn counted(file: &Path) -> io::Result<Self> {
-        Self::held_in(platform(), file, &HandleRoom::counted())
+    pub fn counted(file: &Path) -> io::Result<Self> {
+        Self::counted_in(file, &HandleRoom::unbounded())
+    }
+
+    /// Their handles counted where the operation counts its own, and never refused.
+    pub fn counted_in(file: &Path, room: &HandleRoom) -> io::Result<Self> {
+        Self::held_in(platform(), file, room)
     }
 
     pub(crate) fn new_on<P: crate::platform::Platform + ?Sized>(

@@ -26,6 +26,15 @@ fn kept_handles_share_one_ceiling_and_give_back_what_they_took() {
     drop((guards, deletion));
     assert!(second.keep().is_err());
 
+    // So does a plain copy, whatever it keeps.
+    let copy = HandleRoom::unbounded();
+    copy.set_aside(usize::MAX).unwrap();
+    let folders: Vec<_> = (0..3).map(|_| copy.keep().unwrap()).collect();
+    assert_eq!(open(), 8);
+    assert!(second.keep().is_err());
+    drop((folders, copy));
+    assert_eq!(open(), 5);
+
     // A part takes from what its operation set aside first.
     let part = first.share(4).unwrap();
     let held = part.keep().unwrap();

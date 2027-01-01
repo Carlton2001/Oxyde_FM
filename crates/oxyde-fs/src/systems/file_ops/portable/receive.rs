@@ -20,11 +20,13 @@ use crate::systems::file_ops::retry::moved_folders;
 use crate::systems::file_ops::space;
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use crate::systems::given_names::{follow, on_disk, GivenNames, Reason};
+use crate::systems::kept_handles::HandleRoom;
 use crate::systems::path_parents::HeldParents;
 use crate::utils::portable_path;
 use std::fs::File;
 use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// A file to receive.
@@ -179,7 +181,7 @@ pub(super) fn run(
     is_move: bool,
     decisions: &Decisions,
 ) -> Result<(), String> {
-    let tree = DestinationTree::new(target)
+    let tree = DestinationTree::counted_in(target, Arc::new(HandleRoom::unbounded()))
         .map_err(|error| format!("Cannot hold destination {target:?}: {error}"))?;
     let target = tree.path().to_path_buf();
     let mut devices = Devices::default();

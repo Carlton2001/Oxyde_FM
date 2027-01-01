@@ -304,9 +304,9 @@ impl FileOperationManager {
         }
         let target_dir = destination.ok_or("No destination provided for copy/move".to_string())?;
 
-        // An archive transfer counts what it keeps open; a plain copy has no such bound.
+        // What an archive transfer keeps open is bounded; a plain copy is never refused for it.
         let room = Arc::new(if op.lock().unwrap().archive_path_mappings.is_empty() {
-            HandleRoom::default()
+            HandleRoom::unbounded()
         } else {
             HandleRoom::counted()
         });

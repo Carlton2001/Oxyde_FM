@@ -1,4 +1,5 @@
 //! Directory identities for one undo transaction, including its rollback.
+use super::kept_handles::{HandleRoom, KeptFile};
 use super::path_parents::HeldParents;
 use super::source_directories::remove_folder;
 use super::source_selection::FoundLink;
@@ -11,8 +12,13 @@ use std::{
 };
 
 struct Node {
-    file: File,
+    file: KeptFile,
     identity: FileIdentity,
+}
+
+/// Counted apart from the handles a leak would pile up: one per folder of the transaction.
+fn kept(file: File) -> KeptFile {
+    KeptFile::new(file, HandleRoom::unbounded().keep_unbounded())
 }
 
 pub(crate) enum Removal {
@@ -67,12 +73,16 @@ impl Directories {
             if result.nodes.contains_key(root) {
                 continue;
             }
-            let parents = HeldParents::new(&root.join(".oxyde-parent"))?;
+            let parents = HeldParents::counted(&root.join(".oxyde-parent"))?;
             let file = parents.directory().try_clone()?;
             let identity = platform().file_identity(&file)?;
-            result
-                .nodes
-                .insert(root.to_path_buf(), Node { file, identity });
+            result.nodes.insert(
+                root.to_path_buf(),
+                Node {
+                    file: kept(file),
+                    identity,
+                },
+            );
             result.roots.insert(root.to_path_buf(), parents);
         }
         let mut directories = removed.to_vec();
@@ -112,8 +122,13 @@ impl Directories {
             Self::ordinary(parent)?;
             let file = platform().track_operation_directory(parent, path)?;
             let identity = platform().file_identity(&file)?;
-            self.nodes
-                .insert(path.to_path_buf(), Node { file, identity });
+            self.nodes.insert(
+                path.to_path_buf(),
+                Node {
+                    file: kept(file),
+                    identity,
+                },
+            );
         }
         let node = self.nodes.get(path).unwrap();
         Self::ordinary(&node.file)?;
@@ -146,8 +161,13 @@ impl Directories {
             .ok_or_else(|| io::Error::other("Directory has no parent"))?;
         let file = platform().create_journal_directory(self.directory(parent)?, path, hidden)?;
         let identity = platform().file_identity(&file)?;
-        self.nodes
-            .insert(path.to_path_buf(), Node { file, identity });
+        self.nodes.insert(
+            path.to_path_buf(),
+            Node {
+                file: kept(file),
+                identity,
+            },
+        );
         Ok(&self.nodes.get(path).unwrap().file)
     }
 
@@ -249,7 +269,7 @@ impl Directories {
         self.nodes.insert(
             path.to_path_buf(),
             Node {
-                file: directory,
+                file: kept(directory),
                 identity,
             },
         );
@@ -275,7 +295,7 @@ impl Directories {
                 "Journal staging replacement was preserved",
             ));
         }
-        node.file = file; // Release the directory reader before its DELETE open.
+        node.file = kept(file); // Release the directory reader before its DELETE open.
         if matches!(self.remove(path)?, Removal::NotEmpty) {
             return Err(io::Error::new(
                 io::ErrorKind::DirectoryNotEmpty,

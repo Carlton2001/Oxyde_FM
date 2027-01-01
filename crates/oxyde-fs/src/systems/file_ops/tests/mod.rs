@@ -30,6 +30,7 @@ mod history_redo;
 #[cfg(target_os = "linux")]
 mod invalid_names;
 mod kept_both;
+mod kept_folders;
 #[cfg(target_os = "linux")]
 mod link_copy;
 #[cfg(target_os = "linux")]

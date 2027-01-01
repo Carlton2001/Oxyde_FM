@@ -1,9 +1,9 @@
 //! The handles archive operations keep on purpose, for each file and folder, until its
 //! cleanup or its publication. They are counted one by one, apart from the handles a leak
 //! would pile up, and bounded for the whole process: beyond, the operation is refused with
-//! a message of its own instead of exhausting the machine. A deletion counts its own here
-//! too, outside that bound: it is never refused, nor takes the place of an archive
-//! (`keep_unbounded`).
+//! a message of its own instead of exhausting the machine. A deletion, a plain
+//! copy and an Undo count their own here too, outside that bound: they are never refused, nor
+//! take the place of an archive (`keep_unbounded`).
 use oxyde_core::models::error::{ArchiveLimitFailure, ArchiveLimitKind};
 use std::fs::File;
 use std::io;
@@ -102,11 +102,12 @@ impl std::ops::Deref for KeptFile {
 }
 
 /// Where an operation counts its handles. It can set some aside, to be refused before it
-/// changes anything rather than midway. By default nothing is counted nor bounded: a plain
-/// copy leaves its handles to the leak guard.
+/// changes anything rather than midway. By default nothing is counted nor bounded: the handles
+/// are left to the leak guard.
 #[derive(Debug, Default)]
 pub struct HandleRoom {
     counted: bool,
+    bounded: bool,
     aside: AtomicUsize,
 }
 
@@ -114,11 +115,20 @@ impl HandleRoom {
     pub fn counted() -> Self {
         Self {
             counted: true,
+            bounded: true,
+            aside: AtomicUsize::new(0),
+        }
+    }
+    /// Every handle is kept as by `keep_unbounded`.
+    pub fn unbounded() -> Self {
+        Self {
+            counted: true,
+            bounded: false,
             aside: AtomicUsize::new(0),
         }
     }
     pub fn set_aside(&self, count: usize) -> io::Result<()> {
-        if self.counted {
+        if self.bounded {
             claim(count)?;
             self.aside.fetch_add(count, Ordering::Relaxed);
         }
@@ -126,15 +136,16 @@ impl HandleRoom {
     }
     /// To call before opening: one handle set aside, or one more of the process.
     pub fn keep(&self) -> io::Result<KeptHandle> {
-        if self.counted {
-            if self.take_aside(1) == 0 {
-                claim(1)?;
-            }
-            OPEN.fetch_add(1, Ordering::Relaxed);
+        if !self.bounded {
+            return Ok(self.keep_unbounded());
         }
+        if self.take_aside(1) == 0 {
+            claim(1)?;
+        }
+        OPEN.fetch_add(1, Ordering::Relaxed);
         Ok(KeptHandle {
-            counted: self.counted,
-            claimed: self.counted,
+            counted: true,
+            claimed: true,
         })
     }
     /// As `keep`, for an operation never refused for its handles, which leaves the whole
@@ -154,6 +165,7 @@ impl HandleRoom {
         let own = self.take_aside(count);
         let part = Self {
             counted: self.counted,
+            bounded: self.bounded,
             aside: AtomicUsize::new(own),
         };
         part.set_aside(count - own)?;

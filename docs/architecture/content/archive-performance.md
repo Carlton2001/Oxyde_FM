@@ -45,8 +45,8 @@ With Turbo, a whole ZIP decodes up to 16 members at once in one confined worker 
 
 Every decoded file and folder stays open until cleanup or publication ([`archive_owned_tree.rs`](../../../crates/oxyde-archive/src/systems/archive_owned_tree.rs)), so cleanup removes only what Oxyde created.
 
-- Counted by [`kept_handles.rs`](../../../crates/oxyde-platform-api/src/systems/kept_handles.rs): 1 per file, 2 per folder while decoding, then 1; moves and rebuilds add more. The Windows leak guard (8,192) subtracts them, with those a deletion keeps: 1 per item and the guards of each folder (`SharedParents::counted`).
-- Ceiling: 200,000, for archive operations only: those a deletion keeps are outside it; on Linux also 3/4 of the open file limit. Beyond: `ArchiveLimitKind::OpenFiles`.
+- Counted by [`kept_handles.rs`](../../../crates/oxyde-platform-api/src/systems/kept_handles.rs): 1 per file, 2 per folder while decoding, then 1; moves and rebuilds add more. The Windows leak guard (8,192) subtracts them, with those a deletion, a plain copy and an Undo keep: 1 per item to delete, 1 or more per folder (`HandleRoom::unbounded`, `SharedParents::counted`).
+- Ceiling: 200,000, for archive operations only: those of the other operations are outside it; on Linux also 3/4 of the open file limit. Beyond: `ArchiveLimitKind::OpenFiles`.
 - A transfer reserves all it will keep open before creating anything (`HandleRoom::set_aside`), so a move may be refused where an extraction fits.
 
 ## Durability
