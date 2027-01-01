@@ -107,7 +107,7 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 
 A deletion that would empty a group is refused. `last_copy.rs` checks every deletion started from the tab before its prompt: menu, keyboard, buttons and drops on the trash.
 
-- It reads on disk which other copies remain (`last_copies`). A file another operation is deleting or moving, or about to, does not count.
+- It reads on disk which other copies remain (`last_copies`). Another path to a deleted file is none: a hard link, or the same share mounted at two places, told by the number, size and date. Nor is a file another operation is deleting or moving, or about to.
 - The check is made again once the prompt is confirmed, and by the Retry of a failed deletion (`queue_deletion`): a copy may have gone during the wait. It is not made again for a deletion queued behind other operations.
 - A refusal lists the files concerned and deletes nothing. If the disk does not answer in 30 s, nothing is deleted either.
 - There is no selection by group and no "keep the newest": choosing what to delete stays with the user.

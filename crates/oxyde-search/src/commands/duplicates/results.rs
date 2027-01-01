@@ -295,7 +295,7 @@ pub(super) fn milliseconds(date: Option<SystemTime>) -> u64 {
 
 /// The files of which deleting `doomed` would leave no copy, one for each group it empties.
 /// What is left is read from the disk: a copy deleted elsewhere since the search is none,
-/// nor is a second path to a deleted file. Blocking.
+/// nor is a second path to a deleted file, even through a share mounted twice. Blocking.
 pub fn last_copies(found: &[FoundFile], doomed: &HashSet<String>, by_size: bool) -> Vec<String> {
     let mut parts: BTreeMap<(u32, u32), Vec<&FoundFile>> = BTreeMap::new();
     let concerned: HashSet<(u32, u32)> = found
@@ -318,11 +318,15 @@ pub fn last_copies(found: &[FoundFile], doomed: &HashSet<String>, by_size: bool)
         }
         let identities: Vec<_> = deleted
             .iter()
-            .filter_map(|file| identity(&file.path))
+            .filter_map(|file| Some((*file, identity(&file.path)?)))
             .collect();
         let copied = kept.iter().any(|file| {
             file.current(by_size).is_ok()
-                && identity(&file.path).is_none_or(|identity| !identities.contains(&identity))
+                && identity(&file.path).is_none_or(|kept| {
+                    !identities.iter().any(|&(other, deleted)| {
+                        kept == deleted || is_seen_twice((file, kept), (other, deleted), on_network)
+                    })
+                })
         });
         if !copied {
             last.push(deleted[0].path.clone());
@@ -350,6 +354,24 @@ pub fn is_one_file<'a>(paths: impl IntoIterator<Item = &'a str>, cancel: &Atomic
         names += 1;
     }
     names > 1
+}
+
+/// Whether two files of a group are most likely one, on a share mounted at two places as two
+/// volumes: it then has the same number, size and date in both.
+fn is_seen_twice(
+    (one, its): (&FoundFile, crate::platform::FileIdentity),
+    (other, others): (&FoundFile, crate::platform::FileIdentity),
+    on_network: impl Fn(&str) -> bool,
+) -> bool {
+    its.same_number_elsewhere(&others)
+        && (one.size, one.modified) == (other.size, other.modified)
+        && on_network(&one.path)
+        && on_network(&other.path)
+}
+
+fn on_network(path: &str) -> bool {
+    open_to_identify(&path_text::decode(path))
+        .is_ok_and(|file| crate::platform::platform().on_network(&file))
 }
 
 /// Which file on the disk a path names, where the volume tells.

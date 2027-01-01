@@ -360,3 +360,25 @@ fn a_comparison_on_a_stalled_disk_leaves_the_shared_threads_to_the_other_tabs() 
         assert_eq!(listed.unwrap(), ["a", "b"]);
     });
 }
+
+#[test]
+fn a_file_of_a_share_mounted_twice_is_no_copy_of_itself() {
+    let file = |path: &str, size, modified| FoundFile {
+        path: path.into(),
+        size,
+        modified,
+        member: DuplicateMember::default(),
+    };
+    let identity =
+        |volume, number| crate::platform::FileIdentity::from_native(volume, [number; 16], 3);
+    let on_network = |path: &str| path.starts_with("share");
+    let (nfs, smb) = (file("share1/a", 5, 10), file("share2/a", 5, 10));
+    let twice = |one, other| is_seen_twice(one, other, on_network);
+    assert!(twice((&nfs, identity(1, 7)), (&smb, identity(2, 7))));
+    // Another file, one written at another time, and disks whose numbers mean nothing.
+    assert!(!twice((&nfs, identity(1, 7)), (&smb, identity(2, 8))));
+    let later = file("share2/a", 5, 11);
+    assert!(!twice((&nfs, identity(1, 7)), (&later, identity(2, 7))));
+    let local = file("disk/a", 5, 10);
+    assert!(!twice((&nfs, identity(1, 7)), (&local, identity(2, 7))));
+}

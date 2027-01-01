@@ -134,6 +134,12 @@ impl FileIdentity {
         self.kind == 4
     }
 
+    /// Whether both have one number on two volumes: a file of a server mounted twice, or two
+    /// files by chance.
+    pub fn same_number_elsewhere(&self, other: &Self) -> bool {
+        self.volume != other.volume && self.kind == other.kind && self.value == other.value
+    }
+
     /// Whether the object's creation time can change under it, so it proves nothing.
     pub(crate) fn creation_moves(&self) -> bool {
         self.kind == 5
