@@ -216,6 +216,73 @@ pub fn a_new_archive_goes_without_what_the_user_skips() {
     });
 }
 
+/// On Windows the next small sources are opened before their turn (`sources_ahead`): what
+/// happens to them meanwhile shows at their turn all the same.
+pub fn a_source_changed_before_its_turn_is_read_as_it_is_then() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let docs = temp.path().join("docs");
+        let target = temp.path().join("new.zip");
+        let fill = || {
+            fs::create_dir(&docs).unwrap();
+            for index in 0..40 {
+                fs::write(docs.join(format!("{index:02}.txt")), "before").unwrap();
+            }
+        };
+        // Once the first one is read, the time for the others to be opened.
+        let meanwhile = |work: Box<dyn Fn()>| {
+            let first = Cell::new(true);
+            move |stage: Stage, _: &Path, _: &Path| {
+                if stage == Stage::BrokerBeforeSourceRead && first.replace(false) {
+                    std::thread::sleep(Duration::from_millis(500));
+                    work();
+                }
+                Ok(())
+            }
+        };
+        // The order of a folder is its disk's.
+        let sources = [temp.path().join("first.txt"), docs.clone()];
+        fs::write(&sources[0], "first").unwrap();
+        fill();
+        let folder = docs.clone();
+        let change = Box::new(move || {
+            let path = |name: &str| folder.join(name);
+            fs::write(path("05.txt"), "after!").unwrap();
+            fs::write(path("06.txt"), "longer than before").unwrap();
+            fs::rename(path("07.txt"), path("../aside.txt")).unwrap();
+            fs::write(path("07.txt"), "before").unwrap();
+            fs::remove_file(path("08.txt")).unwrap();
+        });
+        let (result, asked) = with_hook_for_tests(meanwhile(change), || {
+            compress(&sources, &target, |_| FailureAnswer::Skip)
+        });
+        let mut names: Vec<_> = asked.iter().map(|item| item.source.clone()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["06.txt", "07.txt", "08.txt"].map(|name| docs.join(name))
+        );
+        assert_eq!(left(result).failed, 3);
+        let kept = content(&target);
+        assert_eq!(kept.len(), 38);
+        assert_eq!(kept["docs/05.txt"], b"after!");
+        fs::remove_file(&target).unwrap();
+        // None is still open once the operation has returned.
+        fs::remove_dir_all(&docs).unwrap();
+
+        fill();
+        let op = operation(FileOpType::Compress);
+        op.lock().unwrap().sources = sources.to_vec();
+        let flag = op.lock().unwrap().cancel_flag.clone();
+        let cancel = Box::new(move || flag.store(true, Ordering::Release));
+        let result = with_hook_for_tests(meanwhile(cancel), || {
+            FileOperationManager::perform_compress(&op, sources.to_vec(), Some(target.clone()))
+        });
+        assert!(result.is_err() && !target.exists());
+        fs::remove_dir_all(&docs).unwrap();
+    });
+}
+
 /// Names of a file and of a folder that no archive holds as they are.
 fn names_no_archive_holds() -> [std::ffi::OsString; 2] {
     #[cfg(windows)]

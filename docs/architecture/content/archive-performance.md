@@ -17,6 +17,8 @@ Turbo keeps the quality level and raises parallelism; the job's 70 % CPU cap sta
 
 A new archive may take the size of its sources, an eighth more, 64 MiB and 4 KiB for each item. Past that the worker stops, and names this limit whatever the format (`ArchiveLimitKind::EncodedBytes`): some libraries only keep the debug form of an error, which for `ArchiveLimitFailure` is its text.
 
+On Windows, a new archive of small files just written mostly waits for the antivirus, at the first opening of each ([`sources_ahead.rs`](../../../crates/oxyde-archive/src/systems/sources_ahead.rs)). Up to 4 threads open the next ones, 256 KiB at most and 16 entries ahead, and close them without reading. Only while openings are slow, and only on a disk without moving parts. At its turn each source is opened and checked as ever.
+
 Internal 7z entry order may change. Turbo off or a pause lets running tasks finish computing; effects stay blocked by the parent.
 
 ## Memory

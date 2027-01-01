@@ -33,6 +33,9 @@ pub(crate) use oxyde_fs::systems::{
     archive_move_sources, archive_recovery, copy_output, file_copy, item_rename, source_selection,
 };
 pub(crate) use oxyde_platform_api::systems::kept_handles;
+#[cfg(any(target_os = "windows", not(test)))]
+#[cfg_attr(test, allow(dead_code))]
+mod sources_ahead;
 pub(crate) mod path_parents {
     pub(crate) use oxyde_platform_api::systems::path_parents::HeldParents;
 }

@@ -1608,6 +1608,12 @@ fn a_new_archive_goes_without_what_the_user_skips() {
 }
 
 #[test]
+fn a_source_changed_before_its_turn_is_read_as_it_is_then() {
+    let _slot = slot();
+    archive_questions::a_source_changed_before_its_turn_is_read_as_it_is_then();
+}
+
+#[test]
 fn a_name_that_no_archive_holds_is_left_with_its_source() {
     let _slot = slot();
     archive_questions::a_name_that_no_archive_holds_is_left_with_its_source();

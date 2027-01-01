@@ -6,6 +6,7 @@ use super::{
     compression_sources::Entry as Planned,
     file_ops::{FailedStep, FileOpType, FileOperation, FileOperationManager},
     path_parents::HeldParents,
+    sources_ahead::{alongside, Ahead},
 };
 use crate::{
     platform::platform,
@@ -157,9 +158,15 @@ pub(super) fn run(
     let control = || flags().map(|control| Questions::held(&waiting, control));
     let _io_cancellation = platform().watch_broker_io(
         budget.remaining()?,
-        cancel,
-        vec![pause, questions.waiting()],
+        cancel.clone(),
+        vec![pause.clone(), questions.waiting()],
     )?;
+    let ahead = if asks {
+        let sources = op.lock().unwrap().sources.clone();
+        Ahead::new(entries, &sources, [pause, cancel])
+    } else {
+        None
+    };
     let verify_tar = format(path)? == crate::utils::archive_io_protocol::Format::Tar;
     // The others are read again whole when they hold links.
     let verify_links = !verify_tar && entries.iter().any(|entry| entry.link.is_some());
@@ -239,7 +246,10 @@ pub(super) fn run(
                     return Ok(Frame::new(Message::Absent { id }));
                 }
                 let planned = entries.get(id as usize).ok_or_else(invalid)?;
-                let (parents, file) = opened(planned, retained)?;
+                let (parents, file) = match &ahead {
+                    Some(ahead) => ahead.turn(id as usize, || opened(planned, retained)),
+                    None => opened(planned, retained),
+                }?;
                 if let Some(expected) = expected {
                     if expected.get(&planned.source.resolved_path())
                         != Some(&platform().file_identity(&file)?)
@@ -403,7 +413,7 @@ pub(super) fn run(
             turbo: false,
         }))
     };
-    let active = platform().run_archive_io_worker(operation, &control, &mut |frame| {
+    let mut handler = |frame: Frame| {
         let (frame, mut turn) = if matches!(frame.message, Message::Resume { .. }) {
             let turn = if questions.answer()? {
                 Turn::Again
@@ -446,6 +456,9 @@ pub(super) fn run(
                 }
             };
         }
+    };
+    let active = alongside(ahead.as_ref(), || {
+        platform().run_archive_io_worker(operation, &control, &mut handler)
     })?;
     budget.exclude_wait(started.elapsed().saturating_sub(active));
     budget.check_time()?;
