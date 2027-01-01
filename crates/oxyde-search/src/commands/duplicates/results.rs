@@ -369,9 +369,12 @@ fn is_seen_twice(
         && on_network(&other.path)
 }
 
+/// Whether a server numbers the file at `path`. A volume in user space, as SSHFS, numbers its
+/// files itself in the order they are met: two servers then give the same numbers.
 fn on_network(path: &str) -> bool {
+    let platform = crate::platform::platform();
     open_to_identify(&path_text::decode(path))
-        .is_ok_and(|file| crate::platform::platform().on_network(&file))
+        .is_ok_and(|file| platform.on_network(&file) && !platform.shows_many_volumes(&file))
 }
 
 /// Which file on the disk a path names, where the volume tells.
