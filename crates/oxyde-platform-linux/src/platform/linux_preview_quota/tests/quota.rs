@@ -6,15 +6,6 @@ fn name(index: u32) -> String {
     format!("{index:064x}.jpg")
 }
 
-fn folder(root: &Path) -> OwnedFd {
-    rustix::fs::open(
-        root,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .unwrap()
-}
-
 /// An entry written `age` seconds ago.
 fn seed(root: &Path, file: &str, bytes: &[u8], age: u64) {
     let path = root.join(file);
@@ -30,11 +21,12 @@ fn seed(root: &Path, file: &str, bytes: &[u8], age: u64) {
 
 fn admitted(root: &Path, index: u32, incoming: u64, policy: Policy) -> io::Result<OwnedFd> {
     admit(
-        &folder(root),
+        root,
         OsStr::new(&name(index)),
         OsStr::new("incoming.tmp"),
         incoming,
         policy,
+        &Known::default(),
     )
 }
 
@@ -160,4 +152,51 @@ fn publication_through_the_platform_keeps_the_cache_bounded() {
         .write_preview_cache(&path, &temporary, &mut |file| file.write_all(b"new"))
         .unwrap();
     assert_eq!(fs::read(&path).unwrap(), b"new");
+}
+
+#[test]
+fn a_full_folder_is_listed_once_for_many_entries() {
+    let root = tempfile::tempdir().unwrap();
+    for index in 0..320 {
+        seed(root.path(), &name(index), b"1234", 1000 - u64::from(index));
+    }
+    let policy = Policy {
+        bytes: 1 << 20,
+        entries: 320,
+        entry_bytes: 10,
+    };
+    let known = Known::default();
+    let mut listings = std::collections::HashSet::new();
+    for index in 1000..1300 {
+        let file = name(index);
+        let (file, temporary) = (OsStr::new(&file), OsStr::new("incoming.tmp"));
+        let lease = admit(root.path(), file, temporary, 4, policy, &known).unwrap();
+        fs::write(root.path().join(file), b"1234").unwrap();
+        drop(lease);
+        listings.insert(known.of(root.path()).unwrap().listed);
+        let entries = fs::read_dir(root.path()).unwrap().count() - 1;
+        assert!(entries <= policy.entries, "{entries}");
+    }
+    assert_eq!(listings.len(), 15, "One for twenty entries");
+    assert!(!root.path().join(name(299)).exists());
+    assert!(root.path().join(name(1299)).exists());
+}
+
+#[test]
+fn totals_stand_for_one_folder_and_not_for_long() {
+    let known = Known::default();
+    let totals = |listed| Totals {
+        bytes: 10,
+        entries: 2,
+        listed,
+    };
+    let folder = Path::new("/cache/a");
+    known.set(folder, totals(Instant::now()), 4);
+    let of = known.of(folder).unwrap();
+    assert_eq!((of.bytes, of.entries), (14, 3));
+    assert!(known.of(Path::new("/cache/b")).is_none());
+    if let Some(old) = Instant::now().checked_sub(TOTALS_AGE) {
+        known.set(folder, totals(old), 4);
+        assert!(known.of(folder).is_none());
+    }
 }

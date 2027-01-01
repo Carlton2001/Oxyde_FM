@@ -93,6 +93,7 @@ Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whol
 - Hover neither reads nor writes it, except for Office thumbnails (256 px).
 - Windows: Office entries are read and written by a one-shot worker, so the parent decodes nothing encoded where Shell handlers ran. Linux: the parent does.
 - Keys use path, type, size and date, checked around decoding. Errors are not cached. The signature proves neither identity nor content.
+- Linux: entries are not flushed to the disk, except those of Office, which have no end marker to show that one was cut. The folder (256 MiB, 4096 entries) is listed once a minute or when its totals reach the budget, and eviction goes a sixteenth below it.
 - Clear cache invalidates running generations; old preview caches are ignored until then.
 
 ## Lifetime of pixels

@@ -9,15 +9,20 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LEASE_WAIT: Duration = Duration::from_secs(1);
+/// How long the totals of a listing stand in for the next one: another Oxyde may add
+/// entries meanwhile.
+const TOTALS_AGE: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy)]
-pub(super) struct Policy {
-    pub bytes: u64,
-    pub entries: usize,
-    pub entry_bytes: u64,
+struct Policy {
+    bytes: u64,
+    entries: usize,
+    entry_bytes: u64,
 }
 
 impl Default for Policy {
@@ -28,6 +33,58 @@ impl Default for Policy {
             entries: 4096,
             entry_bytes: 4 * 1024 * 1024,
         }
+    }
+}
+
+impl Policy {
+    fn admits(&self, entries: usize, bytes: u64, incoming: u64) -> bool {
+        entries < self.entries && bytes.saturating_add(incoming) <= self.bytes
+    }
+
+    /// A sixteenth below the budget: one eviction then serves many entries.
+    fn lowered(self) -> Self {
+        Self {
+            bytes: self.bytes - self.bytes / 16,
+            entries: self.entries - self.entries / 16,
+            ..self
+        }
+    }
+}
+
+/// What the folder holds at most, as last listed and with the entries admitted since. An
+/// entry replaced counts twice, and one removed still counts: the folder is then listed
+/// earlier than needed.
+#[derive(Clone, Copy)]
+struct Totals {
+    bytes: u64,
+    entries: usize,
+    listed: Instant,
+}
+
+/// The totals of one cache folder, by its path.
+#[derive(Default)]
+struct Known(Mutex<Option<(PathBuf, Totals)>>);
+
+static KNOWN: Known = Known(Mutex::new(None));
+
+impl Known {
+    fn of(&self, folder: &Path) -> Option<Totals> {
+        let known = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        known
+            .as_ref()
+            .filter(|(path, totals)| path == folder && totals.listed.elapsed() < TOTALS_AGE)
+            .map(|(_, totals)| *totals)
+    }
+
+    /// `totals`, with the entry being admitted.
+    fn set(&self, folder: &Path, totals: Totals, incoming: u64) {
+        let totals = Totals {
+            bytes: totals.bytes.saturating_add(incoming),
+            entries: totals.entries + 1,
+            ..totals
+        };
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) =
+            Some((folder.to_path_buf(), totals));
     }
 }
 
@@ -103,27 +160,33 @@ fn evict(folder: &OwnedFd, candidate: &Entry) -> bool {
 
 /// Makes room for `incoming` bytes beside `destination`, whose previous version is
 /// replaced. The lease returned keeps other writers out until the entry is published.
-pub(super) fn admit(
-    folder: &OwnedFd,
+fn admit(
+    path: &Path,
     destination: &OsStr,
     temporary: &OsStr,
     incoming: u64,
     policy: Policy,
+    known: &Known,
 ) -> io::Result<OwnedFd> {
     if incoming > policy.entry_bytes || incoming > policy.bytes || policy.entries == 0 {
         return Err(io::Error::other(
             "Preview cache entry exceeds its disk budget",
         ));
     }
+    let folder = rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
     let lease = rustix::fs::openat(
-        folder,
+        &folder,
         LEASE,
         OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::from_raw_mode(0o600),
     )?;
     // Another writer holds it through its scan and publication: wait a little rather
     // than leave this entry uncached, to be generated again at every visit.
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     loop {
         match rustix::fs::flock(lease.as_fd(), FlockOperation::NonBlockingLockExclusive) {
             Ok(()) => break,
@@ -139,39 +202,53 @@ pub(super) fn admit(
             Err(error) => return Err(error.into()),
         }
     }
-    let (mut bytes, mut entries, mut candidates) = scan(folder, destination, temporary)?;
-    let fits = |entries: usize, bytes: u64| {
-        entries < policy.entries && bytes.saturating_add(incoming) <= policy.bytes
-    };
-    if fits(entries, bytes) {
-        return Ok(lease);
-    }
-    // Abandoned staging files first, then the oldest entries.
-    candidates.sort_by(|a, b| {
-        b.staging
-            .cmp(&a.staging)
-            .then(a.modified.cmp(&b.modified))
-            .then(a.name.cmp(&b.name))
-    });
-    for candidate in candidates {
-        if evict(folder, &candidate) {
-            bytes -= candidate.bytes;
-            entries -= 1;
-            if fits(entries, bytes) {
-                return Ok(lease);
-            }
+    // The lease also keeps the other threads of this process from these totals.
+    if let Some(totals) = known.of(path) {
+        if policy.admits(totals.entries, totals.bytes, incoming) {
+            known.set(path, totals, incoming);
+            return Ok(lease);
         }
     }
-    Err(io::Error::other(
-        "Preview cache disk budget is occupied by other files",
-    ))
+    let listed = Instant::now();
+    let (mut bytes, mut entries, mut candidates) = scan(&folder, destination, temporary)?;
+    if !policy.admits(entries, bytes, incoming) {
+        // Abandoned staging files first, then the oldest entries.
+        candidates.sort_by(|a, b| {
+            b.staging
+                .cmp(&a.staging)
+                .then(a.modified.cmp(&b.modified))
+                .then(a.name.cmp(&b.name))
+        });
+        let target = policy.lowered();
+        for candidate in candidates {
+            if evict(&folder, &candidate) {
+                bytes -= candidate.bytes;
+                entries -= 1;
+                if target.admits(entries, bytes, incoming) {
+                    break;
+                }
+            }
+        }
+        if !policy.admits(entries, bytes, incoming) {
+            return Err(io::Error::other(
+                "Preview cache disk budget is occupied by other files",
+            ));
+        }
+    }
+    let totals = Totals {
+        bytes,
+        entries,
+        listed,
+    };
+    known.set(path, totals, incoming);
+    Ok(lease)
 }
 
 /// `admit` for a cache file about to replace `path` from its sibling `temporary`; nothing
 /// for a name the quota does not own.
 pub(super) fn admit_beside(
-    path: &std::path::Path,
-    temporary: &std::path::Path,
+    path: &Path,
+    temporary: &Path,
     incoming: u64,
 ) -> io::Result<Option<OwnedFd>> {
     let (Some(folder), Some(destination), Some(temporary)) =
@@ -182,12 +259,8 @@ pub(super) fn admit_beside(
     if !recognized(destination) {
         return Ok(None);
     }
-    let folder = rustix::fs::open(
-        folder,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
-    admit(&folder, destination, temporary, incoming, Policy::default()).map(Some)
+    let policy = Policy::default();
+    admit(folder, destination, temporary, incoming, policy, &KNOWN).map(Some)
 }
 
 #[cfg(test)]
