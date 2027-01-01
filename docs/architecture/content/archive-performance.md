@@ -15,6 +15,8 @@ Turbo keeps the quality level and raises parallelism; the job's 70 % CPU cap sta
 | TAR.GZ, TAR.BZ2, TAR.LZ4 | Single-threaded |
 | TAR | No compression |
 
+A new archive may take the size of its sources, an eighth more, 64 MiB and 4 KiB for each item. Past that the worker stops, and names this limit whatever the format (`ArchiveLimitKind::EncodedBytes`): some libraries only keep the debug form of an error, which for `ArchiveLimitFailure` is its text.
+
 Internal 7z entry order may change. Turbo off or a pause lets running tasks finish computing; effects stay blocked by the parent.
 
 ## Memory
@@ -31,6 +33,10 @@ Decoding always uses a 1 GiB job; all parsing workers share 2.5 GiB, 512 MiB res
 - An encoder parses no archive: a rebuild decodes in another worker first.
 - On smaller machines, a read needing 1 GiB during a 7z creation may wait 30 s, then fail.
 - Linux passes 2 GiB for 7z, 1 GiB otherwise.
+
+## Checkpoints
+
+A codec that computes without reading or writing still has to answer a pause or a cancellation: `paced` sends a checkpoint every 5 ms at most, whatever the number of files. The files of a solid 7z block, already in memory, follow the same pace: 5,000 small ones cost about 40 checkpoints.
 
 ## Parallel ZIP extraction
 
