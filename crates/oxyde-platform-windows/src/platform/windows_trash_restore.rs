@@ -10,6 +10,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::Arc,
+    time::{Duration, Instant},
 };
 fn failure(issue: TrashRestoreIssue, path: &Path, detail: impl ToString) -> io::Error {
     log::warn!(target: "oxyde::trash_restore", "stage=native_validation_or_move issue={issue:?} path={path:?} error={}", detail.to_string());
@@ -40,6 +41,23 @@ struct Selection {
     destination: Arc<HeldParents>,
     _source_parents: Arc<HeldParents>,
 }
+/// An antivirus scanner may hold what was just recycled for a moment.
+fn opened_after_scan(open: impl Fn() -> io::Result<File>) -> io::Result<File> {
+    const SHARING_VIOLATION: i32 = 32;
+    const LONGEST: Duration = Duration::from_secs(1);
+    let begun = Instant::now();
+    loop {
+        match open() {
+            Err(error)
+                if error.raw_os_error() == Some(SHARING_VIOLATION) && begun.elapsed() < LONGEST =>
+            {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => return result,
+        }
+    }
+}
+
 impl Selection {
     fn new(item: &trash::TrashItem) -> io::Result<Self> {
         Self::new_in(item, &mut Folders::default())
@@ -74,15 +92,15 @@ impl Selection {
             )
         })?;
         let metadata_path = source.with_file_name(format!("$I{}", &leaf[2..]));
-        let mut metadata = super::platform()
-            .open_copied_file(parents.directory(), &parents.resolved_path(&metadata_path)?)
-            .map_err(|error| {
-                failure(
-                    Unavailable,
-                    &metadata_path,
-                    format!("stage=open_metadata: {error:?}"),
-                )
-            })?;
+        let resolved = parents.resolved_path(&metadata_path)?;
+        let open = || super::platform().open_copied_file(parents.directory(), &resolved);
+        let mut metadata = opened_after_scan(open).map_err(|error| {
+            failure(
+                Unavailable,
+                &metadata_path,
+                format!("stage=open_metadata: {error:?}"),
+            )
+        })?;
         let bytes = super::windows_trash::metadata_bytes(&mut metadata).map_err(|error| {
             failure(
                 Unavailable,
@@ -119,15 +137,15 @@ impl Selection {
                 "Original trash path changed since selection",
             ));
         }
-        let payload = super::platform()
-            .open_rename_item(parents.directory(), &parents.resolved_path(&source)?)
-            .map_err(|error| {
-                failure(
-                    Unavailable,
-                    &source,
-                    format!("stage=open_payload: {error:?}"),
-                )
-            })?;
+        let resolved = parents.resolved_path(&source)?;
+        let open = || super::platform().open_rename_item(parents.directory(), &resolved);
+        let payload = opened_after_scan(open).map_err(|error| {
+            failure(
+                Unavailable,
+                &source,
+                format!("stage=open_payload: {error:?}"),
+            )
+        })?;
         let destination = folders.original.of(&original).cloned().map_err(|error| {
             failure(
                 Unavailable,
