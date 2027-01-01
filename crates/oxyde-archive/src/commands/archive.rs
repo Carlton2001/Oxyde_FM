@@ -71,10 +71,22 @@ pub(crate) fn verify_password(path: &Path, patience: Option<Duration>) -> Result
         let verified = if crate::utils::archive_volumes::is_rar_volume_set(path) {
             crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), &|| Ok(()))
                 .map(drop)
+        } else if matches!(
+            ArchiveFormat::from_path(path),
+            Some(ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar)
+        ) {
+            archive_index::checked(path, secret.as_ref(), || {
+                platform().verify_archive_password(path, secret.as_ref(), patience)
+            })
         } else {
-            platform().verify_archive_password(path, secret.as_ref(), patience)
+            // The others have no password.
+            Ok(())
         };
-        verified.map_err(|error| refused(path, error))
+        // Names read without a password stay so when the members ask for one.
+        verified.map_err(|error| match secret {
+            Some(_) => refused(path, error),
+            None => error,
+        })
     }
 }
 

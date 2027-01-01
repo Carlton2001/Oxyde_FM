@@ -425,6 +425,51 @@ fn names_read_with_a_password_need_it_again_once_forgotten_or_changed() {
 }
 
 #[test]
+fn selecting_an_archive_again_checks_its_password_without_a_worker() {
+    let _slot = slot();
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let (clear, closed) = (temp.path().join("a.zip"), temp.path().join("b.zip"));
+        for (path, password) in [(&clear, None), (&closed, Some("right"))] {
+            let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
+            let options = zip::write::SimpleFileOptions::default();
+            let options = match password {
+                Some(password) => options.with_aes_encryption(zip::AesMode::Aes256, password),
+                None => options,
+            };
+            zip.start_file("note.txt", options).unwrap();
+            io::Write::write_all(&mut zip, b"content").unwrap();
+            zip.finish().unwrap();
+        }
+        settle();
+        let refusal = |archive: &Path| {
+            let error = verify_archive_password(archive).err()?;
+            ArchivePasswordFailure::from_message(&error.to_string())
+        };
+        for (archive, expected) in [
+            (&clear, None),
+            (&closed, Some(ArchivePasswordFailure::Required)),
+        ] {
+            list(archive, "").unwrap();
+            assert_eq!(refusal(archive), expected);
+            assert!(index_held_for_tests(archive));
+            assert_eq!(without_workers(|| refusal(archive)), expected);
+        }
+        remember(&closed, ArchiveSecret::new("wrong".into()).unwrap());
+        assert_eq!(refusal(&closed), Some(ArchivePasswordFailure::Wrong));
+        remember(&closed, ArchiveSecret::new("right".into()).unwrap());
+        list(&closed, "").unwrap();
+        verify_archive_password(&closed).unwrap();
+        without_workers(|| verify_archive_password(&closed)).unwrap();
+        forget(&closed);
+        // A format without passwords never needs one.
+        let plain = temp.path().join("c.tar");
+        fs::write(&plain, []).unwrap();
+        without_workers(|| verify_archive_password(&plain)).unwrap();
+    });
+}
+
+#[test]
 fn a_cancelled_listing_keeps_nothing_and_an_archive_without_index_still_lists() {
     let _slot = slot();
     native(|| {

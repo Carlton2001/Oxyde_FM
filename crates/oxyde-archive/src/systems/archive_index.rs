@@ -5,13 +5,14 @@
 //! Names stay in memory: nothing here implements `Debug`, reaches a log or the disk.
 mod stamp;
 
+use crate::models::error::ArchivePasswordFailure;
 use crate::models::file_entry::ArchiveMember;
 use crate::models::{CommandError, FileEntry};
 use crate::utils::archive_listing_protocol::{directory_entries, IndexReply};
 use crate::utils::archive_password::{same_archive, ArchiveSecret};
 use stamp::Stamp;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 /// Bounds of what is kept, all archives together.
@@ -125,6 +126,8 @@ struct Kept {
     stamp: Stamp,
     secret: Option<ArchiveSecret>,
     index: Index,
+    /// What the check of `secret` gave, once it was made: None, it opens the members too.
+    checked: OnceLock<Option<ArchivePasswordFailure>>,
 }
 
 /// The kept indexes, the last used at the end.
@@ -283,6 +286,37 @@ pub(crate) fn sizes(
     Some(sizes.collect())
 }
 
+/// What `check` tells of `secret`, asked once for an archive whose index is kept: nothing it
+/// depends on changes as long as that index is served.
+#[cfg_attr(test, allow(dead_code))]
+pub(crate) fn checked(
+    archive: &Path,
+    secret: Option<&ArchiveSecret>,
+    check: impl FnOnce() -> Result<(), CommandError>,
+) -> Result<(), CommandError> {
+    let Some(kept) = find(archive, secret) else {
+        return check();
+    };
+    if let Some(known) = kept.checked.get() {
+        return known.map_or(Ok(()), |failure| Err(failure.into()));
+    }
+    let result = check();
+    let answer = match &result {
+        Ok(()) => None,
+        Err(error) => match ArchivePasswordFailure::from_message(&error.to_string()) {
+            Some(ArchivePasswordFailure::Required) if secret.is_none() => {
+                Some(ArchivePasswordFailure::Required)
+            }
+            _ => return result,
+        },
+    };
+    // The check may have read another file than the one of the index.
+    if find(archive, secret).is_some_and(|now| Arc::ptr_eq(&now, &kept)) {
+        let _ = kept.checked.set(answer);
+    }
+    result
+}
+
 /// Whether the names of `archive` are in memory, up to date or not.
 pub(crate) fn holds(archive: &Path) -> bool {
     store()
@@ -359,6 +393,7 @@ impl Reading {
             stamp: self.stamp,
             secret: self.secret,
             index,
+            checked: OnceLock::new(),
         });
         if !store.releasing && !store.kept.is_empty() {
             store.releasing = std::thread::Builder::new()

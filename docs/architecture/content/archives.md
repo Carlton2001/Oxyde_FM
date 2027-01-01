@@ -86,6 +86,7 @@ Listing one folder parses the whole archive, so [`archive_index.rs`](../../../cr
 - Nothing is kept on FAT, exFAT, network paths or unknown Linux file systems, nor for an archive changed under 2 s ago.
 - **Limit**: without a change journal, a file over 128 KiB changed only in its middle, with size and dates restored, passes as unchanged.
 - An index is served only while its password is remembered, and dropped on refusal or when Oxyde rewrites the archive.
+- It also keeps what the check of that password gave, or that the members need one: selecting the archive again starts no worker.
 - 32 MiB and 200,000 entries in all, LRU, released after 5 idle minutes. No `Debug`, nothing logged. No lock is held during disk access or worker runs. Name search reads indexes but keeps none.
 
 ## Items that fail

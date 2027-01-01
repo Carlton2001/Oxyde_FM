@@ -33,6 +33,7 @@ fn kept(archive: &Path, count: usize) -> Kept {
         stamp: Stamp::of(archive).unwrap(),
         secret: None,
         index: Index::new(archive, &entries).unwrap(),
+        checked: OnceLock::new(),
     }
 }
 
@@ -199,6 +200,41 @@ fn an_index_is_served_only_for_the_remembered_password_it_was_read_with() {
     // A reading that ends after the password was forgotten keeps nothing.
     keep_now(&archive, Some(&second), &entries(&archive));
     assert!(store().of(&archive).is_none());
+}
+
+#[test]
+fn a_password_is_checked_once_for_an_index() {
+    use crate::models::error::ArchivePasswordFailure::{self, Required, Wrong};
+    let temp = tempfile::tempdir().unwrap();
+    let archive = temp.path().join("source.zip");
+    fs::write(&archive, b"content").unwrap();
+    let asked = std::cell::Cell::new(0);
+    let ask = |secret: Option<&ArchiveSecret>, answer: Option<ArchivePasswordFailure>| {
+        let result = checked(&archive, secret, || {
+            asked.set(asked.get() + 1);
+            answer.map_or(Ok(()), |failure| Err(failure.into()))
+        });
+        let refusal = result.map_err(|error| error.to_string()).err();
+        let refusal = refusal.map(|it| ArchivePasswordFailure::from_message(&it).unwrap());
+        (refusal, asked.replace(0))
+    };
+    // Nothing tells later whether the archive changed.
+    assert_eq!(ask(None, Some(Required)), (Some(Required), 1));
+    assert_eq!(ask(None, Some(Required)), (Some(Required), 1));
+    keep_now(&archive, None, &entries(&archive));
+    assert_eq!(ask(None, Some(Required)), (Some(Required), 1));
+    assert_eq!(ask(None, None), (Some(Required), 0));
+    // The password the user gives is always checked.
+    let right = secret("right");
+    assert_eq!(ask(Some(&right), None), (None, 1));
+    archive_password::remember(&archive, right.clone());
+    keep_now(&archive, Some(&right), &entries(&archive));
+    assert_eq!(ask(Some(&right), Some(Wrong)), (Some(Wrong), 1));
+    assert_eq!(ask(Some(&right), None), (None, 1), "a refusal is not kept");
+    assert_eq!(ask(Some(&right), Some(Wrong)), (None, 0));
+    fs::write(&archive, b"changed content").unwrap();
+    assert_eq!(ask(Some(&right), Some(Wrong)), (Some(Wrong), 1));
+    archive_password::forget(&archive);
 }
 
 #[test]
