@@ -11,6 +11,24 @@ pub(crate) fn replace_mount_points(points: Vec<String>) {
     }
 }
 
+/// The mount points at one time, which another survey replaces only once they changed.
+pub(super) struct MountPoints(Option<Arc<[String]>>);
+
+impl MountPoints {
+    pub(super) fn now() -> Self {
+        Self(snapshot())
+    }
+}
+
+impl PartialEq for MountPoints {
+    fn eq(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(left), Some(right)) => Arc::ptr_eq(left, right),
+            (left, right) => left.is_none() && right.is_none(),
+        }
+    }
+}
+
 fn snapshot() -> Option<Arc<[String]>> {
     MOUNT_POINTS.read().ok().and_then(|points| points.clone())
 }

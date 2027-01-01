@@ -49,7 +49,33 @@ struct Converted {
     source: Vec<std::path::PathBuf>,
     paths: Rc<Vec<String>>,
     /// The few targets a drag passed over lately, latest last.
-    transfers: Vec<(String, Rc<Vec<String>>)>,
+    transfers: Vec<(String, Rc<Transfers>)>,
+}
+
+/// What a drag would bring to one target.
+#[derive(Default)]
+struct Transfers {
+    paths: Vec<String>,
+    /// Whether some come from another volume than the target's, and the mount points it was
+    /// told from: asked at each movement and frame.
+    crossing: RefCell<Option<(super::volumes::MountPoints, bool)>>,
+}
+
+impl Transfers {
+    fn crosses(&self, target: &str) -> bool {
+        let points = super::volumes::MountPoints::now();
+        if let Some((known, crossing)) = &*self.crossing.borrow() {
+            if *known == points {
+                return *crossing;
+            }
+        }
+        let crossing = self
+            .paths
+            .iter()
+            .any(|source| super::drives_differ(source, target));
+        self.crossing.replace(Some((points, crossing)));
+        crossing
+    }
 }
 
 thread_local! {
@@ -89,13 +115,16 @@ fn convert(source: &[std::path::PathBuf]) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn transfer_paths(data: &ExternalPaths, target: &str) -> Rc<Vec<String>> {
+fn transfer_paths(data: &ExternalPaths, target: &str) -> Rc<Transfers> {
     let sources = paths(data);
     CONVERTED.with_borrow_mut(|cached| {
         if let Some((_, known)) = cached.transfers.iter().find(|(known, _)| known == target) {
             return known.clone();
         }
-        let found = Rc::new(transfers(&sources, target));
+        let found = Rc::new(Transfers {
+            paths: transfers(&sources, target),
+            crossing: RefCell::default(),
+        });
         if cached.transfers.len() == 4 {
             cached.transfers.remove(0);
         }
@@ -123,11 +152,12 @@ fn transfers(sources: &[String], target: &str) -> Vec<String> {
 }
 
 fn choose_effect(
-    paths: &[String],
+    transfers: &Transfers,
     target: &str,
     modifiers: Modifiers,
     state: &ExternalDropState,
 ) -> FileDropEffect {
+    let paths = &transfers.paths;
     if paths.is_empty() {
         return FileDropEffect::None;
     }
@@ -146,11 +176,7 @@ fn choose_effect(
             FileDropEffect::None
         };
     }
-    let copy = super::drag_copy_override(modifiers).unwrap_or_else(|| {
-        paths
-            .iter()
-            .any(|source| super::drives_differ(source, target))
-    });
+    let copy = super::drag_copy_override(modifiers).unwrap_or_else(|| transfers.crosses(target));
     match (
         copy,
         state.can_copy,
@@ -165,16 +191,17 @@ fn choose_effect(
 
 /// Nothing is dropped where nothing can be written: the source shows a refusal.
 fn drop_effect(
-    paths: &[String],
+    transfers: &Transfers,
     target: &str,
     modifiers: Modifiers,
     app: &OxydeApp,
 ) -> FileDropEffect {
+    let paths = &transfers.paths;
     if app.refuses_drop_of(paths, target) {
         return FileDropEffect::None;
     }
     let state = &app.external_drop;
-    let effect = choose_effect(paths, target, modifiers, state);
+    let effect = choose_effect(transfers, target, modifiers, state);
     let source = paths
         .first()
         .and_then(|path| std::path::Path::new(path).parent())
@@ -198,9 +225,9 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
                 if !event.bounds.contains(&event.event.position) {
                     return;
                 }
-                let paths = transfer_paths(event.drag(cx), &target);
+                let transfers = transfer_paths(event.drag(cx), &target);
                 app.update(cx, |app, cx| {
-                    let effect = drop_effect(&paths, &target, event.event.modifiers, app);
+                    let effect = drop_effect(&transfers, &target, event.event.modifiers, app);
                     app.external_drop.effect = effect;
                     if effect != FileDropEffect::None {
                         app.drag_target_default_copy = effect == FileDropEffect::Copy;
@@ -228,9 +255,10 @@ pub(crate) trait FileDropTargetExt: InteractiveElement + Sized {
             }
         })
         .on_drop(move |data: &ExternalPaths, window, cx| {
-            let paths = transfer_paths(data, &target);
+            let transfers = transfer_paths(data, &target);
             app.update(cx, |app, cx| {
-                let effect = drop_effect(&paths, &target, window.modifiers(), app);
+                let effect = drop_effect(&transfers, &target, window.modifiers(), app);
+                let paths = &transfers.paths;
                 app.external_drop.effect = effect;
                 if effect == FileDropEffect::None || app.external_drop.submitted {
                     return;

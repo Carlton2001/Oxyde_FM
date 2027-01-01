@@ -1,9 +1,16 @@
 use super::*;
 
+fn bringing(paths: Vec<String>) -> Transfers {
+    Transfers {
+        paths,
+        ..Default::default()
+    }
+}
+
 #[cfg(windows)]
 #[::core::prelude::v1::test]
 fn modifiers_respect_the_sources_allowed_operations() {
-    let paths = vec!["C:/source/file".into()];
+    let paths = bringing(vec!["C:/source/file".into()]);
     let target = "C:/target";
     let state = ExternalDropState {
         can_move: false,
@@ -49,12 +56,14 @@ fn virtual_targets_and_recursive_or_noop_drops_are_rejected() {
         "/source/folder"
     };
     let data = ExternalPaths([std::path::PathBuf::from(source)].into_iter().collect());
-    assert!(transfer_paths(&data, "trash://").is_empty());
-    assert!(transfer_paths(&data, "viewer://").is_empty());
-    assert!(transfer_paths(&data, source).is_empty());
-    assert!(transfer_paths(&data, &format!("{source}/child")).is_empty());
+    assert!(transfer_paths(&data, "trash://").paths.is_empty());
+    assert!(transfer_paths(&data, "viewer://").paths.is_empty());
+    assert!(transfer_paths(&data, source).paths.is_empty());
+    assert!(transfer_paths(&data, &format!("{source}/child"))
+        .paths
+        .is_empty());
     assert_eq!(
-        *transfer_paths(&data, &format!("{source}-other")),
+        transfer_paths(&data, &format!("{source}-other")).paths,
         vec![source.to_owned()]
     );
 }
@@ -62,7 +71,7 @@ fn virtual_targets_and_recursive_or_noop_drops_are_rejected() {
 #[cfg(not(windows))]
 #[::core::prelude::v1::test]
 fn drops_negotiated_as_copy_never_move_their_sources() {
-    let paths = vec!["/home/user/file".into()];
+    let paths = bringing(vec!["/home/user/file".into()]);
     let state = ExternalDropState::default();
     assert_eq!(
         choose_effect(&paths, "/home/user/target", Modifiers::default(), &state),
@@ -85,7 +94,7 @@ fn drops_negotiated_as_copy_never_move_their_sources() {
 #[cfg(windows)]
 #[::core::prelude::v1::test]
 fn multiselection_from_mixed_volumes_defaults_to_copy() {
-    let paths = vec!["C:/one".into(), "D:/two".into()];
+    let paths = bringing(vec!["C:/one".into(), "D:/two".into()]);
     assert_eq!(
         choose_effect(
             &paths,
@@ -112,7 +121,7 @@ fn multiselection_from_mixed_volumes_defaults_to_copy() {
 #[cfg(windows)]
 #[::core::prelude::v1::test]
 fn ctrl_and_shift_link_where_the_source_and_the_place_allow_it() {
-    let paths = vec!["C:/source/file".into()];
+    let paths = bringing(vec!["C:/source/file".into()]);
     let keys = Modifiers {
         control: true,
         shift: true,
