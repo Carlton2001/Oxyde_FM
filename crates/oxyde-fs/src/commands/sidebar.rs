@@ -6,6 +6,16 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+/// Whether `entry` is known to be no folder from the listing alone: under Unix, asking for
+/// its metadata is a round trip on a share. Windows gives them with the listing, and only
+/// they tell a junction.
+fn is_file(entry: &fs::DirEntry) -> bool {
+    cfg!(unix)
+        && entry
+            .file_type()
+            .is_ok_and(|kind| !kind.is_dir() && !kind.is_symlink())
+}
+
 /// How an entry is a folder of the tree: `Some(true)` for a link to one (a junction, a
 /// folder link, or a symbolic link to a folder under Unix), as in the listing.
 fn tree_folder(path: &Path, metadata: &fs::Metadata, is_reparse_point: bool) -> Option<bool> {
@@ -74,6 +84,9 @@ fn get_sidebar_nodes_blocking(
         .then_some(true);
 
     for entry in entries.filter_map(|e| e.ok()) {
+        if is_file(&entry) {
+            continue;
+        }
         let metadata = match entry.metadata() {
             Ok(m) => m,
             Err(_) => continue,
@@ -213,6 +226,9 @@ fn get_subtree_nodes_blocking(
             // Each folder also lists its children: a large one takes a while.
             if cancel.load(Ordering::Relaxed) {
                 return Err(cancelled());
+            }
+            if is_file(&entry) {
+                continue;
             }
             let metadata = match entry.metadata() {
                 Ok(m) => m,
