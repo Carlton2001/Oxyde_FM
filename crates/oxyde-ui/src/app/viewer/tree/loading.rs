@@ -5,6 +5,7 @@ use super::{
     Toggle, Totals, Tree, READ_PER_FOLDER,
 };
 use crate::app::viewer::{content::Content, Viewer};
+use crate::workspace::{SortColumn, SortDirection};
 use gpui::*;
 use oxyde_platform_api::models::FileEntry;
 use std::{
@@ -167,49 +168,63 @@ impl Viewer {
         cx.spawn(async move |this, cx| {
             let result = work.await;
             let _ = this.update(cx, |this, cx| {
-                let Some(tree) = this.tree_mut(generation) else {
-                    return;
+                let result = match result {
+                    Ok((indexed, _completion)) => indexed,
+                    Err(_) => Err(Failure::Unreadable),
                 };
-                match result {
-                    Ok((Ok(indexed), _completion)) => {
-                        for (path, folder) in &indexed.levels {
-                            tree.contents.insert(
-                                path.clone(),
-                                Contents {
-                                    entries: folder.total > 0,
-                                    subfolders: folder.folders > 0,
-                                },
-                            );
-                        }
-                        tree.levels = indexed
-                            .levels
-                            .into_iter()
-                            .map(|(path, folder)| (path, Level::Ready(folder)))
-                            .collect();
-                        if !tree.levels.contains_key(&tree.root) {
-                            tree.levels
-                                .insert(tree.root.clone(), Level::Failed(Failure::Unreadable));
-                        }
-                        tree.archive = Some(indexed.info);
-                        tree.totals = Some(Totals {
-                            content: indexed.totals,
-                            count: Count::Done,
-                        });
-                    }
-                    Ok((Err(failure), _)) => {
-                        tree.levels
-                            .insert(tree.root.clone(), Level::Failed(failure));
-                    }
-                    Err(_) => {
-                        tree.levels
-                            .insert(tree.root.clone(), Level::Failed(Failure::Unreadable));
-                    }
-                }
-                tree.refresh(row_height());
-                cx.notify();
+                this.publish_index(generation, listing.sort, result, cx);
             });
         })
         .detach();
+    }
+
+    /// Shows an archive's index, sorted by `sort` as it was read.
+    fn publish_index(
+        &mut self,
+        generation: u64,
+        sort: (SortColumn, SortDirection),
+        result: Result<Indexed, Failure>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(tree) = self.tree_mut(generation) else {
+            return;
+        };
+        match result {
+            Ok(indexed) => {
+                for (path, folder) in &indexed.levels {
+                    tree.contents.insert(
+                        path.clone(),
+                        Contents {
+                            entries: folder.total > 0,
+                            subfolders: folder.folders > 0,
+                        },
+                    );
+                }
+                tree.levels = indexed
+                    .levels
+                    .into_iter()
+                    .map(|(path, folder)| (path, Level::Ready(folder)))
+                    .collect();
+                if !tree.levels.contains_key(&tree.root) {
+                    tree.levels
+                        .insert(tree.root.clone(), Level::Failed(Failure::Unreadable));
+                }
+                tree.archive = Some(indexed.info);
+                tree.totals = Some(Totals {
+                    content: indexed.totals,
+                    count: Count::Done,
+                });
+            }
+            Err(failure) => {
+                tree.levels
+                    .insert(tree.root.clone(), Level::Failed(failure));
+            }
+        }
+        tree.refresh(row_height());
+        // The pane's order may have changed while the archive was indexed.
+        tree.listing.sort = sort;
+        self.sync_tree_listing(cx);
+        cx.notify();
     }
 
     /// Counts the whole local tree on its own thread, publishing partial totals;
@@ -453,3 +468,7 @@ impl Viewer {
         owner.update(cx, |app, cx| app.open_in_tab(&tab, path, cx));
     }
 }
+
+#[cfg(test)]
+#[path = "tests/loading.rs"]
+mod tests;
