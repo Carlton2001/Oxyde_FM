@@ -30,6 +30,8 @@ mod arrange_tests;
 pub(super) struct Item {
     path: PathBuf,
     name: String,
+    /// `name` in lowercase, which the rows sort by first.
+    name_key: String,
     parent: String,
     /// `parent` in lowercase, which the location column sorts by.
     parent_key: String,
@@ -60,6 +62,7 @@ impl Item {
                 .map(|extension| extension.to_string_lossy().to_lowercase())
                 .unwrap_or_default(),
             path: path.to_path_buf(),
+            name_key: name.to_lowercase(),
             parent_key: parent.to_lowercase(),
             parent,
             search: if shared_folder {
@@ -120,7 +123,13 @@ pub(super) fn arrange(
     direction: SortDirection,
     outcomes: &[ItemOutcome],
 ) -> Vec<usize> {
-    let names = |a: &Item, b: &Item| oxyde_fs::systems::file_ops::compare_names(&a.path, &b.path);
+    // As `compare_names` of the file engine, without making both names again at each comparison.
+    let names = |a: &Item, b: &Item| {
+        use oxyde_core::utils::compare_natural;
+        compare_natural(&a.name_key, &b.name_key)
+            .then_with(|| compare_natural(&a.name, &b.name))
+            .then_with(|| a.path.cmp(&b.path))
+    };
     let mut shown: Vec<usize> = rows
         .iter()
         .enumerate()

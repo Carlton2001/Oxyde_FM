@@ -119,3 +119,22 @@ fn a_renamed_copy_is_found_under_the_folder_as_listed() {
         Some(PathBuf::from(r"C:\a\notes.txt"))
     );
 }
+
+#[::core::prelude::v1::test]
+fn names_sort_as_the_file_engine_sorts_them() {
+    let paths = [
+        "/b/a2",
+        "/a/A2",
+        "/a/a10",
+        "/a/a2",
+        "/a/\u{c9}t\u{e9}",
+        "/a/\u{e9}t\u{e9}",
+        "/",
+    ];
+    let rows = rows(&paths);
+    let shown = arrange(&rows, "", Column::Name, SortDirection::Ascending, &[]);
+    let mut expected: Vec<&Path> = paths.iter().map(Path::new).collect();
+    expected.sort_by(|a, b| oxyde_fs::systems::file_ops::compare_names(a, b));
+    let sorted: Vec<&Path> = shown.iter().map(|&index| &*rows[index].path).collect();
+    assert_eq!(sorted, expected);
+}
