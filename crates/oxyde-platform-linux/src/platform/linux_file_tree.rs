@@ -134,8 +134,15 @@ fn next_child(folder: &mut Frame, boundary: Place, checkpoint: Checkpoint) -> io
         return Ok(Step::Skipped);
     }
     checkpoint()?;
-    let path = folder.path.join(&name);
     let fd = folder.fd()?;
+    // What the listing tells is no folder goes without being asked about: a folder that took its
+    // place is refused (`EISDIR`). Any failure takes the longer way, which explains it.
+    if !matches!(entry.file_type(), FileType::Directory | FileType::Unknown)
+        && rustix::fs::unlinkat(fd, name.as_os_str(), AtFlags::empty()).is_ok()
+    {
+        return Ok(Step::Removed);
+    }
+    let path = folder.path.join(&name);
     let refused = |error| Ok(Step::Refused(name.clone(), error));
     let item = match status(fd, name.as_os_str()) {
         Ok(item) => item,
