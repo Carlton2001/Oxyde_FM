@@ -185,3 +185,30 @@ fn bidi_marks_without_boxes_are_dropped() {
     assert_eq!(without_bidi_marks(text.clone(), 6), "أب ok\n");
     assert_eq!(without_bidi_marks(text.clone(), 8), text);
 }
+
+#[test]
+fn a_page_that_cannot_be_read_leaves_the_others() {
+    let alone = alone();
+    let path = alone.directory.path().join("damaged.pdf");
+    write_pdf(&path, &[(72, 144, 0), (144, 72, 0), (100, 50, 0)]);
+    let pages = |kids: &str| {
+        let text = std::fs::read_to_string(&path).unwrap();
+        let (start, end) = (
+            text.find("/Kids [").unwrap() + 7,
+            text.find("] /Count").unwrap(),
+        );
+        assert_eq!(kids.len(), end - start, "the offsets stay");
+        std::fs::write(&path, format!("{}{kids}{}", &text[..start], &text[end..])).unwrap();
+        Document::open(&path).unwrap()
+    };
+    // The second page is an object the file does not have. Poppler lists the third in its
+    // place or not, by its version.
+    let document = pages("3 0 R 9 0 R 7 0 R");
+    let sizes = document.sizes().unwrap();
+    let sizes: Vec<_> = sizes.lines().collect();
+    assert_eq!((sizes.len(), sizes[0]), (3, "72 144"));
+    assert!(sizes.contains(&"0 0"), "{sizes:?}");
+    assert!(document.render(0, 128).is_ok());
+    drop(document);
+    assert!(pages("null  null  null ").sizes().is_err());
+}

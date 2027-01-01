@@ -77,7 +77,7 @@ One worker per request (`linux_preview.rs`), so a compromised decoder never sees
 - `linux_pdf.rs` renders with cairo in premultiplied ARGB32 (BGRA in memory): 128 px grid, 1024 px hover, 2048 px Viewer, at most 100,000 pages.
 - `linux_pdf/session.rs`: one worker per thumbnail (`pdf-grid`, `pdf`); one per document for the Viewer (`pdf-session`), with the Windows protocol and restarts.
 - Text comes with one box per character (`pdf_text.rs`), at most 1,048,576; unboxed right-to-left marks are dropped.
-- Caps: 1 GiB, 15 s per response. A page error keeps the session.
+- Caps: 1 GiB, 15 s per response. A page error keeps the session, and a page that cannot be read does not prevent opening the others.
 - There is no reusable thumbnail session; password-protected files show poppler's error.
 
 ## Video on hover (GStreamer)

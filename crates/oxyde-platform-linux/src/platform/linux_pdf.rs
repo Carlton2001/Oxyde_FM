@@ -97,14 +97,28 @@ impl Document {
         Ok((page, width, height))
     }
 
-    /// `width height` lines, the format the Windows worker sends too.
+    /// `width height` lines, the format the Windows worker sends too. A page that cannot be
+    /// read is listed as `0 0` and takes the size of its neighbor: the others still show.
     fn sizes(&self) -> Result<String, CommandError> {
         let mut sizes = String::new();
+        let mut measured = false;
+        let mut failure = None;
         for index in 0..self.pages.min(MAX_LISTED_PAGES) {
-            let (_, width, height) = self.page(index)?;
-            sizes.push_str(&format!("{width} {height}\n"));
+            match self.page(index) {
+                Ok((_, width, height)) => {
+                    measured = true;
+                    sizes.push_str(&format!("{width} {height}\n"));
+                }
+                Err(error) => {
+                    failure.get_or_insert(error);
+                    sizes.push_str("0 0\n");
+                }
+            }
         }
-        Ok(sizes)
+        match failure {
+            Some(error) if !measured => Err(error),
+            _ => Ok(sizes),
+        }
     }
 
     /// Premultiplied BGRA on white, the layout the UI uploads, within `max_side`.
