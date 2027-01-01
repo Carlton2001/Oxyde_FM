@@ -102,7 +102,7 @@ Wayland does not let GPUI insert a foreign surface, so the worker sends frames a
 - With `native-video`, a first `videoconvertscale` scales into a square of the Viewer's longer side, `videoflip` turns, and a second one fits the Viewer and converts. Scaling before converting makes 4K about three times lighter on the processor.
 - Reports give the source size, turned as shown: a rounded scaled size made the video tremble.
 - The sink follows the audio clock and drops frames rather than delay sound.
-- Frames match the displayed physical size, renegotiated 150 ms after a resize. The next one, already scaled to the old size, must still pass (`caps-change-mode=delayed`): refused, it stopped the player when the Viewer shrank.
+- Frames match the displayed physical size, renegotiated 150 ms after a resize. The next one, already scaled to the old size, must still pass (`caps-change-mode=delayed`): refused, it stopped the player when the Viewer shrank. A paused player makes no new frame by itself: when the Viewer outgrows the one shown, the worker seeks to the same position.
 - Volume is in the pipeline description, so playback never starts loud.
 - Reports are 25 bytes every 100 ms. 15 s without one fails the session.
 - The fullscreen bar and overlays are painted in the Viewer window.

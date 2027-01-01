@@ -282,6 +282,65 @@ fn shrinks_while_playing(tags: &str) {
     session.join().unwrap().unwrap();
 }
 
+/// A paused sink makes no new picture by itself: the one of the small size would stay.
+#[test]
+fn a_paused_video_is_made_again_for_a_larger_viewer() {
+    let directory = tempfile::tempdir().unwrap();
+    let Some(path) = clip(directory.path()) else {
+        return;
+    };
+    let (control, session) = play(
+        path,
+        ViewerMediaCommand {
+            paused: true,
+            rect: [0, 0, 320, 180],
+            ..Default::default()
+        },
+    );
+    let shown = |size| {
+        wait_for(&control, "a frame of that size", |control| {
+            let frame = control.frame.lock().unwrap().take();
+            frame.is_some_and(|frame| frame.dimensions() == size)
+        });
+    };
+    shown((320, 180));
+    control.seek_exact(1000);
+    wait_for(&control, "the frame sought", |control| {
+        control.frame.lock().unwrap().take().is_some()
+    });
+    for (rect, size) in [
+        ([0, 0, 960, 540], (960, 540)),
+        ([0, 0, 1600, 900], (1280, 720)),
+    ] {
+        control.command.lock().unwrap().rect = rect;
+        shown(size);
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(control.status(), MEDIA_PAUSED);
+        assert!(control.position_ms().abs_diff(1000) <= 100);
+        assert!(control.frame.lock().unwrap().is_none(), "Sent once");
+    }
+    // Larger than the source, or smaller than the picture shown: nothing to make again.
+    for rect in [[0, 0, 1900, 1000], [0, 0, 640, 360]] {
+        control.command.lock().unwrap().rect = rect;
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(control.frame.lock().unwrap().is_none());
+    }
+    control.cancel();
+    session.join().unwrap().unwrap();
+}
+
+#[test]
+fn a_picture_is_outgrown_up_to_the_size_of_its_source() {
+    use super::worker::outgrown;
+    let source = [1920, 1080];
+    assert!(outgrown(source, [640, 360], [1280, 1000]));
+    assert!(!outgrown(source, [640, 360], [640, 1000]));
+    assert!(!outgrown(source, [640, 360], [320, 200]));
+    assert!(!outgrown(source, [639, 360], [640, 360]), "Rounded");
+    assert!(!outgrown(source, source, [3840, 2160]), "Never enlarged");
+    assert!(!outgrown([0, 0], [0, 0], [800, 600]), "Sound alone");
+}
+
 #[test]
 fn the_size_of_a_video_is_the_one_shown() {
     use super::worker::as_shown;

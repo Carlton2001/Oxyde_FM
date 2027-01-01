@@ -60,16 +60,18 @@ fn video_output(width: u32, height: u32) -> CString {
     .expect("no NUL in caps")
 }
 
+/// The longest side a frame may have, for a side of the Viewer.
+fn bound(side: u32) -> u32 {
+    if side == 0 {
+        MAX_SIDE
+    } else {
+        side.clamp(16, MAX_SIDE)
+    }
+}
+
 /// The sizes a frame may have as filmed, where it fits whichever way it is turned, then
 /// as shown.
 fn caps(width: u32, height: u32) -> [CString; 2] {
-    let bound = |side: u32| {
-        if side == 0 {
-            MAX_SIDE
-        } else {
-            side.clamp(16, MAX_SIDE)
-        }
-    };
     let (width, height) = (bound(width), bound(height));
     let side = width.max(height);
     [("", side, side), (",format=BGRA", width, height)].map(|(format, width, height)| {
@@ -89,6 +91,15 @@ pub(super) fn as_shown((width, height): (u32, u32), frame: (u32, u32)) -> [u32; 
     } else {
         [width, height]
     }
+}
+
+/// Whether the picture `shown`, of a source of that `size`, is smaller than the one a Viewer
+/// of `bounds` would receive.
+pub(super) fn outgrown(size: [u32; 2], shown: [u32; 2], bounds: [u32; 2]) -> bool {
+    let fit = |side: usize| f64::from(bounds[side]) / f64::from(size[side].max(1));
+    let scale = fit(0).min(fit(1)).min(1.0);
+    // A rounded side can be a pixel short.
+    (0..2).any(|side| f64::from(size[side]) * scale > f64::from(shown[side]) + 1.0)
 }
 
 fn packet(kind: u8, parts: &[&[u8]], output: &mut impl Write) -> io::Result<()> {
@@ -146,10 +157,15 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     let mut applied_seek: u32 = 0;
     let mut size = [0; 2];
     let mut shown = (0, 0);
+    let mut shown_size = [0; 2];
     let mut last_report = Instant::now()
         .checked_sub(REPORT_INTERVAL)
         .unwrap_or_else(Instant::now);
     let mut resized: Option<Instant> = None;
+    // The size changed, and a paused sink keeps the picture made for the last one.
+    let mut remake = false;
+    // The command that ended the wait of a player at rest.
+    let mut awaited: Option<Command> = None;
     let mut position = Duration::from_millis(command.seek_ms);
     // The seek the player refused, and since when.
     let mut refused: Option<(u32, Instant)> = None;
@@ -160,7 +176,7 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
     let mut missing = MediaInfo::default();
     loop {
         loop {
-            match commands.try_recv() {
+            match awaited.take().map_or_else(|| commands.try_recv(), Ok) {
                 Ok(next) => {
                     if (next.width, next.height) != (command.width, command.height) {
                         resized = Some(Instant::now());
@@ -233,6 +249,7 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
                 applied_seek = command.seek_id;
                 position = target;
                 refused = None;
+                remake = false;
                 if ended {
                     ended = false;
                     player.set_state(if command.paused { PAUSED } else { PLAYING });
@@ -255,29 +272,51 @@ pub(in crate::platform) fn run(path: &Path) -> io::Result<()> {
         if resized.is_some_and(|at| at.elapsed() >= RESIZE_SETTLE) {
             resized = None;
             player.set_output_caps(&caps(command.width, command.height));
+            remake = true;
+        }
+        let held = command.paused && !ended && loaded && seeking.is_none();
+        if remake && held && command.seek_id == applied_seek {
+            remake = false;
+            let bounds = [command.width, command.height].map(bound);
+            if outgrown(size, shown_size, bounds) {
+                let at = player.position().unwrap_or(position);
+                if player.seek(at, true) {
+                    seeking = Some(Instant::now());
+                    position = at;
+                    // The same instant again, and its buffer may be at the same address.
+                    shown = (0, 0);
+                }
+            }
         }
         let started = Instant::now();
         // A paused sink hands its frame over again: send it once.
-        let sample = player
-            .pull(PULL_TIMEOUT, command.paused || ended)
-            .filter(|sample| sample.identity() != shown);
-        if let Some(sample) = sample {
+        let still = command.paused || ended;
+        let pulled = player.pull(PULL_TIMEOUT, still);
+        let again = pulled.is_some();
+        if let Some(sample) = pulled.filter(|sample| sample.identity() != shown) {
             shown = sample.identity();
             // Straight from the decoder's buffer: a copy of each frame costs milliseconds.
             let (sent, _) = sample
                 .read(MAX_SIDE, |width, height, pixels| {
-                    let sides = (width.to_le_bytes(), height.to_le_bytes());
-                    packet(FRAME, &[&sides.0, &sides.1, pixels], &mut output)
-                        .map(|()| (width, height))
+                    shown_size = [width, height];
+                    let (width, height) = (width.to_le_bytes(), height.to_le_bytes());
+                    packet(FRAME, &[&width, &height, pixels], &mut output)
                 })
                 .map_err(io::Error::other)?;
-            let sides = sent?;
-            size = player
-                .source_size()
-                .map_or([sides.0, sides.1], |source| as_shown(source, sides));
+            sent?;
+            size = player.source_size().map_or(shown_size, |source| {
+                as_shown(source, (shown_size[0], shown_size[1]))
+            });
         } else if started.elapsed() < PULL_TIMEOUT / 4 {
             // Nothing new at once: paused, sound alone, or a sink not started yet.
-            std::thread::sleep(PULL_TIMEOUT);
+            let busy = !loaded || resized.is_some() || refused.is_some() || seeking.is_some();
+            let rest = REPORT_INTERVAL.saturating_sub(last_report.elapsed());
+            if still && !busy && (again || ended || size == [0; 2]) {
+                // Nothing will change but by a command.
+                awaited = commands.recv_timeout(rest).ok();
+            } else {
+                std::thread::sleep(PULL_TIMEOUT);
+            }
         }
         if last_report.elapsed() >= REPORT_INTERVAL {
             last_report = Instant::now();
