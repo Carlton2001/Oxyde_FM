@@ -74,7 +74,7 @@ Quick, advanced and duplicate searches show their results the same way. [`app/re
 - Names, sizes and dates come from the folder listings, for which Windows opens no file.
 - Contents are read several at once on a solid-state disk, elsewhere one at a time for each physical disk, by one thread in the order of the paths (`turns.rs`). A disk is identified once per volume walked, not per file.
 - A comparison has its own threads: a disk that no longer answers holds up no other tab.
-- Content is compared by full BLAKE3 hash. Files over 4,096 bytes are first filtered by their first, then last 4,096 bytes.
+- Content is compared by full BLAKE3 hash. Files over 64 KiB are first filtered by their first, then last 4,096 bytes; smaller ones are read once.
 - NTFS may list a late size or date, for a file written through another hard link or still open. So files about to be compared by content are first asked for their own (`ask_files`), and each joins those of its real size, even one listed alone.
 - A copy listed alone with a late size is not asked, and is missed.
 - When contents are compared, a file whose size or date changed since it was asked leaves its group, checked after reading and again when building the list: users delete on the strength of it.

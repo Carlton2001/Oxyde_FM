@@ -1,6 +1,6 @@
 use super::*;
 
-const SIZES: [usize; 5] = [0, 1, 4095, 4096, 4097];
+const SIZES: [usize; 7] = [0, 1, 4095, 4096, 4097, 65_536, 65_537];
 
 fn scanned(path: &Path) -> ScannedFile {
     let metadata = std::fs::symlink_metadata(path).unwrap();
@@ -122,7 +122,7 @@ fn a_file_changed_after_the_scan_leaves_its_group() {
 
 /// Longer than the partial hashes: `end` is the only difference.
 fn large(end: &[u8]) -> Vec<u8> {
-    [&vec![7; 9000][..], end].concat()
+    [&vec![7; 70_000][..], end].concat()
 }
 
 #[test]
@@ -514,7 +514,7 @@ fn a_search_cancelled_while_it_compares_finds_nothing() {
 #[test]
 fn a_vanished_file_counts_once_as_unreadable_and_progress_stays_consistent() {
     let root = tempfile::tempdir().unwrap();
-    for size in [0, 4096, 4097] {
+    for size in [0, 4097, 65_536, 65_537] {
         let paths: Vec<PathBuf> = (0..41)
             .map(|index| root.path().join(format!("{size}-{index:02}")))
             .collect();
@@ -533,7 +533,7 @@ fn a_vanished_file_counts_once_as_unreadable_and_progress_stays_consistent() {
         assert_eq!(progress.stage, DuplicateStage::Hashing);
         assert!(progress.current <= progress.total);
         // The larger files lose the missing one in their first pass.
-        assert_eq!(progress.total, if size > 4096 { 40 } else { 41 });
+        assert_eq!(progress.total, if size > 65_536 { 40 } else { 41 });
     }
 }
 
@@ -541,7 +541,7 @@ fn a_vanished_file_counts_once_as_unreadable_and_progress_stays_consistent() {
 fn small_and_larger_files_share_the_last_pass() {
     let root = tempfile::tempdir().unwrap();
     let mut candidates = Vec::new();
-    for size in [10usize, 5000] {
+    for size in [10usize, 70_000] {
         let paths: Vec<PathBuf> = (0..20)
             .map(|index| root.path().join(format!("{size}-{index:02}")))
             .collect();

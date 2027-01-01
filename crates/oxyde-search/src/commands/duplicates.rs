@@ -122,6 +122,10 @@ fn alike<F>(groups: HashMap<GroupKey, Vec<F>>) -> Vec<(u64, Vec<F>)> {
 
 const PARTIAL_HASH_SIZE: usize = 4096;
 
+/// Files up to this size are read whole at once: on a hard disk or a share, opening one takes
+/// far longer than reading it.
+const WHOLE_AT_ONCE: u64 = 64 * 1024;
+
 /// A file as it was before its content was first read.
 #[derive(Clone, Debug)]
 struct ScannedFile {
@@ -441,12 +445,12 @@ fn identical_files(
     let hash_or_skip = |result: std::io::Result<blake3::Hash>| {
         result.map_err(|_| skip_unreadable(progress, cancel)).ok()
     };
-    // A partial hash of a small file already reads all of it. Small files wait for the last
-    // pass and are read once, as late as the full hash that decides for the larger ones.
+    // Small files wait for the last pass and are read once, as late as the full hash that
+    // decides for the larger ones.
     let mut final_check_list = Vec::new();
     let mut flat_potential = Vec::new();
     for (size, files) in groups_to_process {
-        if size <= PARTIAL_HASH_SIZE as u64 {
+        if size <= WHOLE_AT_ONCE {
             final_check_list.extend(files.into_iter().map(|file| (size, file)));
         } else {
             flat_potential.extend(files.into_iter().map(|file| (size, file)));
@@ -824,9 +828,9 @@ mod tests {
     #[test]
     fn full_hash_rejects_matching_headers_and_footers() {
         let dir = tempfile::tempdir().unwrap();
-        let mut a = vec![0u8; 16384];
+        let mut a = vec![0u8; 100_000];
         std::fs::write(dir.path().join("a.bin"), &a).unwrap();
-        a[8192] = 1;
+        a[50_000] = 1;
         std::fs::write(dir.path().join("b.bin"), &a).unwrap();
         let paths = vec![dir.path().to_string_lossy().into_owned()];
         assert_eq!(search(paths.clone(), false, true, false, false).len(), 1);
