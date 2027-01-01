@@ -1034,6 +1034,7 @@ impl OxydeApp {
                     let mut listed = false;
                     let mut vanished = false;
                     let mut locked = None;
+                    let mut watched = None;
                     let drive_locked = matches!(
                         result,
                         Err(oxyde_core::models::CommandError::VolumeLocked(_))
@@ -1047,6 +1048,7 @@ impl OxydeApp {
                             Ok(()) => {
                                 listed = true;
                                 tab.archive_root = archive_root;
+                                watched = Some(tab.watched_path());
                                 tab.denied_folder = denied.then(|| path.clone());
                                 tab.administrator_reach = reach;
                                 if tab.archive_root.is_some() {
@@ -1101,6 +1103,9 @@ impl OxydeApp {
                     if vanished {
                         this.leave_vanished_location(&tab_id, cx);
                         return;
+                    }
+                    if let Some(watched) = watched {
+                        this.retry_returned_folder(&watched);
                     }
                     this.check_drive_lock(&path, drive_locked, cx);
                     if let Some(detail) = locked {

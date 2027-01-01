@@ -413,6 +413,10 @@ pub struct OxydeApp {
     pub(super) pending_watchers: std::collections::HashMap<String, (u64, bool, bool)>,
     /// Paths whose watcher could not be created, with the time of the last attempt.
     pub(super) failed_watchers: std::collections::HashMap<String, std::time::Instant>,
+    /// Folders to list again once watched again (`drive_watchers/renewal.rs`).
+    pub(super) watchers_to_relist: std::collections::HashSet<String>,
+    /// Watched folders removed or renamed, until watched again.
+    pub(super) gone_folders: std::collections::HashSet<String>,
     pub(super) next_watcher_request: u64,
     pub(super) drive_metadata_ready: bool,
     pub(super) drive_refresh_epoch: u64,
@@ -902,6 +906,8 @@ impl OxydeApp {
             _path_watchers: std::collections::HashMap::new(),
             pending_watchers: std::collections::HashMap::new(),
             failed_watchers: std::collections::HashMap::new(),
+            watchers_to_relist: Default::default(),
+            gone_folders: Default::default(),
             next_watcher_request: 0,
             drive_metadata_ready: false,
             drive_refresh_epoch: 0,

@@ -324,7 +324,7 @@ impl OxydeApp {
         paths
             .into_iter()
             .filter_map(|path| {
-                let watcher = self._path_watchers.remove(&path)?;
+                let watcher = self.take_watcher(&path)?;
                 Some((path, watcher))
             })
             .collect()

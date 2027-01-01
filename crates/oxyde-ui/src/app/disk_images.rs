@@ -157,9 +157,8 @@ impl OxydeApp {
         self.disk_image_refresh_task = None;
         self.sidebar_follow_task = None;
         self.pending_sidebar_requests.clear();
-        self.pending_watchers.clear();
         let watchers = if unmount {
-            std::mem::take(&mut self._path_watchers)
+            self.take_all_watchers()
         } else {
             Default::default()
         };

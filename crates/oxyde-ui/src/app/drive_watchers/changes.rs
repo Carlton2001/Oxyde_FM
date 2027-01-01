@@ -1,6 +1,8 @@
 use crate::paths::paths_match;
 use notify::{
-    Config, Event, EventKindMask, PollWatcher, RecommendedWatcher, RecursiveMode, Watcher,
+    event::{ModifyKind, RenameMode},
+    Config, Event, EventKind, EventKindMask, PollWatcher, RecommendedWatcher, RecursiveMode,
+    Watcher,
 };
 use oxyde_core::utils::path_text::{decode, encode};
 use std::{
@@ -78,6 +80,8 @@ pub struct DirectoryChanges {
     pub(super) listing: bool,
     pub(super) all_sizes: bool,
     pub(super) children: HashSet<String>,
+    /// The watched folder itself was removed or renamed: its watch follows it no longer.
+    pub(super) root_gone: bool,
 }
 
 impl DirectoryChanges {
@@ -98,6 +102,7 @@ impl DirectoryChanges {
     }
 
     fn apply(&mut self, observed: Observed) {
+        self.root_gone |= observed.root_gone;
         if observed.rescan {
             self.rescan();
             return;
@@ -122,6 +127,7 @@ struct Observed {
     rescan: bool,
     listing: bool,
     children: Vec<String>,
+    root_gone: bool,
 }
 
 impl Observed {
@@ -130,6 +136,7 @@ impl Observed {
             rescan: false,
             listing: false,
             children: Vec::new(),
+            root_gone: false,
         };
         if event.need_rescan() || event.paths.is_empty() {
             observed.rescan = true;
@@ -137,6 +144,12 @@ impl Observed {
         }
         for path in &event.paths {
             if paths_match(&encode(path), root) {
+                // A rename names its source first: only that one left.
+                observed.root_gone = matches!(
+                    event.kind,
+                    EventKind::Remove(_)
+                        | EventKind::Modify(ModifyKind::Name(RenameMode::From | RenameMode::Both))
+                ) && event.paths.first() == Some(path);
                 observed.rescan = true;
                 return observed;
             }

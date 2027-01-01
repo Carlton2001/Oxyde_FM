@@ -6,6 +6,7 @@ use crate::platform::{holds_system_folder, is_system_folder};
 use gpui::*;
 mod absences;
 mod changes;
+mod renewal;
 pub(super) use changes::{size_change_queued, take_size_changes, SizeChanges};
 pub use changes::{DirectoryChanges, DirectoryWatcher, WatcherChanges};
 use std::collections::{HashMap, HashSet};
@@ -403,9 +404,8 @@ impl OxydeApp {
         self.drive_details_task = None;
         self.sidebar_follow_task = None;
         self.pending_sidebar_requests.clear();
-        self.pending_watchers.clear();
         self.put_off_subfolder_checks_on(&path, cx);
-        let watchers = std::mem::take(&mut self._path_watchers);
+        let watchers = self.take_all_watchers();
         self.reconcile_watchers(cx);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -786,6 +786,7 @@ impl OxydeApp {
                             if this.ejecting_drive {
                                 return;
                             }
+                            this.renew_gone_watchers(&changed, cx);
                             this.for_each_main_window(cx, |this, cx| {
                                 // Refresh only affected expanded paths off the UI thread.
                                 for (path, change) in &changed {
@@ -1053,6 +1054,9 @@ impl OxydeApp {
         }
         self.failed_watchers
             .retain(|path, _| wanted.contains_key(path));
+        self.gone_folders.retain(|path| wanted.contains_key(path));
+        self.watchers_to_relist
+            .retain(|path| wanted.contains_key(path));
         for (path, (polling, recursive)) in wanted {
             if self._path_watchers.contains_key(&path) || self.pending_watchers.contains_key(&path)
             {
@@ -1108,6 +1112,7 @@ impl OxydeApp {
                                 log::warn!("Cannot watch {path}: {error}");
                             }
                         }
+                        this.watch_renewed(&path, installed);
                         {
                             let mut ids = Vec::new();
                             for workspace in this.workspaces() {
@@ -1221,6 +1226,10 @@ fn redirect_tabs(
 #[cfg(all(test, not(target_os = "windows")))]
 #[path = "drive_watchers/tests/polling.rs"]
 mod polling_tests;
+
+#[cfg(test)]
+#[path = "drive_watchers/tests/renewal.rs"]
+mod renewal_tests;
 
 #[cfg(test)]
 #[path = "drive_watchers/tests/hidden_tabs.rs"]

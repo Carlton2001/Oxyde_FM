@@ -25,6 +25,10 @@ Watchers ask `notify` for core events only (`EventKindMask::CORE`): creations, m
 
 Without that mask, opens and closes from Oxyde's own listings and size scans reach the queue. Installing a recursive watch on a large tree then overflows it (`max_queued_events`) and asks to remeasure everything. With the mask, an overflow is always a real loss.
 
+## Watches made again
+
+A watch does not survive the removal or the rename of its folder, and a drive operation releases them all (`drive_watchers/renewal.rs`). The folders are watched again, then listed again for what changed in between. One absent at that moment is retried as soon as a listing finds it. Windows reports no rename of a watched folder itself.
+
 ## Refresh after an operation
 
 `refresh_all_tabs` lists the shown tabs, and the hidden ones that no event watcher follows. A hidden tab whose folder is watched is marked stale, and listed once shown (`TabState::awaits_listing`). A hidden tab never listed is left alone: listing it could ask for a password.
