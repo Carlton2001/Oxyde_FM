@@ -48,6 +48,17 @@ const PROMPT_PATIENCE: Duration = Duration::from_secs(5 * 60);
 /// How long one change, or one block written, may go unanswered.
 const CHANGE_PATIENCE: Duration = Duration::from_secs(60);
 
+/// How long the change of an item may go unanswered. GVfs has polkit agree to each, which asks
+/// again once the system has forgotten the answer: in the middle of a batch, the question then
+/// comes from the change itself. `asked` when it has just been agreed to.
+fn patience(asked: bool) -> Duration {
+    if asked {
+        CHANGE_PATIENCE
+    } else {
+        PROMPT_PATIENCE
+    }
+}
+
 /// Whether the user's rights alone refuse `change`, where GVfs can act as administrator.
 pub(in super::super) fn reach(change: ProtectedChange<'_>) -> bool {
     use super::super::{linux_bulk_expand, linux_write_access};
@@ -250,16 +261,24 @@ impl Gvfs {
         &self,
         run: impl FnOnce(Object, *mut *mut GError) -> i32,
     ) -> Result<(), AdministratorError> {
-        match self.call(CHANGE_PATIENCE, run)? {
+        self.change_within(CHANGE_PATIENCE, run)
+    }
+
+    fn change_within(
+        &self,
+        patience: Duration,
+        run: impl FnOnce(Object, *mut *mut GError) -> i32,
+    ) -> Result<(), AdministratorError> {
+        match self.call(patience, run)? {
             (done, _) if done != 0 => Ok(()),
             (_, Some(failure)) => Err(changed(failure)),
             (_, None) => Err(io::Error::other("Unknown failure").into()),
         }
     }
 
-    fn delete(&self, file: &Owned) -> Result<(), AdministratorError> {
+    fn delete(&self, file: &Owned, patience: Duration) -> Result<(), AdministratorError> {
         // SAFETY: a live file.
-        self.change(|cancellable, error| unsafe {
+        self.change_within(patience, |cancellable, error| unsafe {
             (self.gio.g_file_delete)(file.1, cancellable, error)
         })
     }
@@ -296,18 +315,21 @@ impl Gvfs {
         Ok(())
     }
 
-    /// Creates `file`, at `path`, with what `contents` holds: all of it, or nothing.
+    /// Creates `file`, at `path`, with what `contents` holds: all of it, or nothing. Only its
+    /// creation waits for `patience`: polkit is not asked about what is written then.
+    #[allow(clippy::too_many_arguments)]
     fn write_new(
         &self,
         file: &Owned,
         path: &Path,
+        patience: Duration,
         private: bool,
         contents: Option<&mut dyn Read>,
         begun: &dyn Fn(&Path),
         written: &mut dyn FnMut(usize) -> io::Result<()>,
     ) -> Result<(), AdministratorError> {
         let flags = if private { CREATE_PRIVATE } else { 0 };
-        let (stream, refusal) = self.call(CHANGE_PATIENCE, |cancellable, error| {
+        let (stream, refusal) = self.call(patience, |cancellable, error| {
             // SAFETY: a live file; creation refuses a taken name. The stream is released here.
             Owned::new(self.gio, unsafe {
                 (self.gio.g_file_create)(file.1, flags, cancellable, error)
@@ -331,7 +353,7 @@ impl Gvfs {
                 gio: self.gio,
                 cancel: Default::default(),
             };
-            let Err(left) = partial.delete(file) else {
+            let Err(left) = partial.delete(file, CHANGE_PATIENCE) else {
                 return error;
             };
             log::warn!("Cannot remove the partial {}: {left}", path.display());
@@ -347,6 +369,7 @@ impl Gvfs {
         &self,
         copy: &ProtectedCopy,
         folder: &Path,
+        patience: Duration,
         control: &BatchControl,
     ) -> Result<(), AdministratorError> {
         let name = copy
@@ -363,6 +386,7 @@ impl Gvfs {
         self.write_new(
             &file,
             &copy.path,
+            patience,
             private,
             Some(&mut FromStart(&copy.file, 0)),
             &|path| {
@@ -449,7 +473,12 @@ impl Gvfs {
     }
 
     /// Removes the item of `folder`, already checked, if it is still the one expected.
-    fn remove(&self, removal: &ProtectedRemoval, folder: &Path) -> Result<(), AdministratorError> {
+    fn remove(
+        &self,
+        removal: &ProtectedRemoval,
+        folder: &Path,
+        patience: Duration,
+    ) -> Result<(), AdministratorError> {
         let name = removal.path.file_name();
         let name = name.ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
         let path = folder.join(name);
@@ -460,7 +489,7 @@ impl Gvfs {
         {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         }
-        self.delete(&self.file(&path)?)
+        self.delete(&self.file(&path)?, patience)
     }
 
     /// Renamed in its folder, neither copied nor followed: `flags` tell whether over a taken
@@ -560,7 +589,17 @@ impl Administrator for Gvfs {
         let mut contents = contents.map(File::open).transpose()?;
         let file = self.file(&self.entry(path)?)?;
         let contents = contents.as_mut().map(|contents| contents as &mut dyn Read);
-        self.write_new(&file, path, false, contents, &|_| {}, &mut |_| Ok(()))?;
+        let quiet = &|_: &Path| {};
+        let written = &mut |_| Ok(());
+        self.write_new(
+            &file,
+            path,
+            CHANGE_PATIENCE,
+            false,
+            contents,
+            quiet,
+            written,
+        )?;
         Ok(path.to_path_buf())
     }
 
@@ -582,7 +621,7 @@ impl Administrator for Gvfs {
             return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
         }
         let file = side.file(&path)?;
-        side.delete(&file)
+        side.delete(&file, CHANGE_PATIENCE)
     }
 
     fn copy_files(
@@ -592,8 +631,8 @@ impl Administrator for Gvfs {
     ) -> Vec<BatchOutcome> {
         let mut known = None;
         Self::each(files, control, |copy| {
-            let (folder, _) = self.folder_of(&mut known, &copy.path)?;
-            self.copy(copy, &folder, control)?;
+            let (folder, again) = self.folder_of(&mut known, &copy.path)?;
+            self.copy(copy, &folder, patience(!again), control)?;
             Ok(copy.path.clone())
         })
     }
@@ -611,11 +650,11 @@ impl Administrator for Gvfs {
         let mut known = None;
         Self::each(files, control, |removal| {
             let (folder, again) = side.folder_of(&mut known, &removal.path)?;
-            match side.remove(removal, &folder) {
+            match side.remove(removal, &folder, patience(!again)) {
                 // Nothing was done: the agreement may have ended since the first of them.
                 Err(AdministratorError::Refused(_)) if again => {
                     side.authorized(&folder)?;
-                    side.remove(removal, &folder)?;
+                    side.remove(removal, &folder, patience(true))?;
                 }
                 removed => removed?,
             }
