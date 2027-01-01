@@ -111,9 +111,11 @@ impl BatchRenameWindow {
             return;
         };
         let rows = self.targets(cursor);
-        let places = rows
-            .iter()
-            .filter_map(|row| self.visible.iter().position(|shown| shown == row));
+        // In order, as `targets` gives them: one pass over the rows shown.
+        let places = self.visible.iter().enumerate();
+        let places = places
+            .filter(|(_, shown)| rows.binary_search(shown).is_ok())
+            .map(|(place, _)| place);
         let (first, last) = places.fold((usize::MAX, 0), |(first, last), place| {
             (first.min(place), last.max(place))
         });
