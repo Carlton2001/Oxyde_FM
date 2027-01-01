@@ -13,8 +13,9 @@ use oxyde_core::utils::path_text;
 use oxyde_fs::commands::batch_rename::RowResult;
 use std::ops::Range;
 
-/// Rows dragged to another place of the list.
-struct DraggedRows(Vec<usize>);
+/// The row dragged to another place of the list, with the selection holding it, read at
+/// the drop: collected for each row shown, it took a large selection longer than a frame.
+struct DraggedRows(usize);
 
 /// Room for the correction field in a row.
 pub(super) const ROW: Rems = rems(2.0);
@@ -222,8 +223,8 @@ impl BatchRenameWindow {
             );
         let edited = self.editing.as_ref().map(|correction| correction.row);
         let dragged = (edited.is_none() && self.publishing.is_none()).then(|| {
-            let rows = self.targets(row);
-            let title: SharedString = match rows.len() {
+            let count = if selected { self.selected.len() } else { 1 };
+            let title: SharedString = match count {
                 1 => name.to_string().into(),
                 count => {
                     let mut args = crate::i18n::FluentArgs::new();
@@ -232,7 +233,7 @@ impl BatchRenameWindow {
                     cx.i18n().text_with_args(Message::DragItems, &args)
                 }
             };
-            (DraggedRows(rows), title)
+            (DraggedRows(row), title)
         });
         let after = match &self.editing {
             Some(correction) if correction.row == row => div()
@@ -301,8 +302,8 @@ impl BatchRenameWindow {
                         }
                     }),
                 )
-                .when_some(dragged, |line, (rows, title)| {
-                    line.on_drag(rows, move |_, _, _, cx| {
+                .when_some(dragged, |line, (dragged, title)| {
+                    line.on_drag(dragged, move |_, _, _, cx| {
                         let title = title.clone();
                         cx.new(|_| super::rules::DraggedTitle(title))
                     })
@@ -310,7 +311,8 @@ impl BatchRenameWindow {
                 .drag_over::<DraggedRows>(move |style, _, _, _| style.border_color(theme.accent))
                 .on_drop(cx.listener(move |this, dragged: &DraggedRows, _, cx| {
                     this.pressed = None;
-                    this.move_rows(&dragged.0, row, cx);
+                    let rows = this.targets(dragged.0);
+                    this.move_rows(&rows, row, cx);
                 }))
                 .on_mouse_down(
                     MouseButton::Right,
