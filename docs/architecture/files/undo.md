@@ -55,12 +55,12 @@ A copy read back has a BLAKE3 hash. One that shares its source's blocks (Btrfs, 
 
 | | With a hash | With the state of both files |
 | --- | --- | --- |
-| Undo, copy untouched | Reads it once | Reads nothing |
-| Undo, copy touched (permissions, name, date) | Reads it once | Compares it with its source, and keeps it if the source is gone or was touched too |
+| Undo, copy untouched | Reads it once (Windows: three times) | Reads nothing |
+| Undo, copy touched (permissions, name, date) | Reads it once (Windows: three times) | Compares it with its source, and keeps it if the source is gone or was touched too |
 | Undo, content changed | Refused | Refused |
 | Redo | Reads the source, refused if its content changed | Refused if the source was touched at all, permissions included |
 
-On Linux, a copy read once by Undo is then followed by its state: setting it aside and removing it read nothing more.
+On Linux, a copy read once by Undo is then followed by its state: setting it aside and removing it read nothing more. Windows gives no such state: both read it again.
 
 When Undo moves a copy back because its source is gone, that file is the source from then on: the journal takes its new state, which Redo compares.
 
