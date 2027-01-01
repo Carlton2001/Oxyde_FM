@@ -179,22 +179,10 @@ impl OxydeApp {
         if refused {
             return Offer::Refused;
         }
-        let listed = tab.filtered_files().iter().map(|file| &file.path);
-        let mut paths: Vec<&String> = listed
-            .filter(|path| tab.selected_paths.contains(*path))
-            .collect();
-        // Selected entries a column filter hides come after those shown.
-        let shown: HashSet<&String> = paths.iter().copied().collect();
-        let mut hidden: Vec<&String> = tab
-            .selected_paths
-            .iter()
-            .filter(|path| !shown.contains(path))
-            .collect();
-        hidden.sort_by(|a, b| oxyde_core::utils::compare_natural(a, b));
-        paths.extend(hidden);
+        // As every action: what a filter hides is left out.
         Offer::Paths(
-            paths
-                .into_iter()
+            tab.actionable_selection()
+                .iter()
                 .map(|path| oxyde_core::utils::path_text::decode(path))
                 .collect(),
         )
