@@ -16,7 +16,7 @@ use crate::commands::search::disk_turns::Disks;
 use crate::utils::hardware::get_physical_disk_id;
 use listing::{list_files, ListedFile};
 use scope::Scope;
-use turns::{Turn, Turns};
+use turns::{in_own_pool, read_all, Turn, Turns};
 
 mod listing;
 mod results;
@@ -222,7 +222,12 @@ trait Member: Send + Sync {
     /// How the list describes it, `None` once it is not what was compared any more.
     fn entry(&self) -> Option<FileEntry>;
 
+    /// The turn `entry` takes, `None` when it reads nothing.
+    fn entry_turn(&self) -> Option<&Turn>;
+
     fn turn(&self) -> &Turn;
+
+    fn path(&self) -> PathBuf;
 }
 
 impl Member for ScannedFile {
@@ -236,8 +241,16 @@ impl Member for ScannedFile {
             .then(|| file_entry_from_metadata(&self.path, &metadata))
     }
 
+    fn entry_turn(&self) -> Option<&Turn> {
+        Some(&self.turn)
+    }
+
     fn turn(&self) -> &Turn {
         &self.turn
+    }
+
+    fn path(&self) -> PathBuf {
+        self.path.clone()
     }
 }
 
@@ -247,17 +260,35 @@ fn publish<F: Member>(
     options: &DuplicateSearchOptions,
     cancel: &AtomicBool,
 ) -> Vec<DuplicateGroup> {
-    let mut result_groups: Vec<DuplicateGroup> = groups
-        .into_par_iter()
-        .filter_map(|(size, members)| {
-            let mut files: Vec<FileEntry> = members
-                .par_iter()
-                .filter(|_| !cancel.load(Ordering::Relaxed))
-                .filter_map(Member::entry)
-                .collect();
-            if files.len() < 2 {
+    let members = groups
+        .iter()
+        .enumerate()
+        .flat_map(|(rank, (_, members))| members.iter().map(move |member| (rank, member)));
+    let entries = read_all(
+        members,
+        |(_, member)| member.entry_turn(),
+        |(_, member)| member.path(),
+        |(rank, member)| {
+            if cancel.load(Ordering::Relaxed) {
                 return None;
             }
+            Some((rank, member.entry()?))
+        },
+    );
+    let mut found: Vec<Vec<FileEntry>> = Vec::new();
+    found.resize_with(groups.len(), Vec::new);
+    for (rank, entry) in entries {
+        found[rank].push(entry);
+    }
+    let alike = groups
+        .into_iter()
+        .zip(found)
+        .filter(|(_, files)| files.len() > 1);
+    let mut result_groups: Vec<DuplicateGroup> = read_all(
+        alike,
+        |((_, members), _)| options.skip_hard_links.then(|| members[0].turn()),
+        |((_, members), _)| members[0].path(),
+        |((size, members), mut files)| {
             // Names of one file are on one disk: a file on another one ends the check.
             let one_file = options.skip_hard_links
                 && members[0]
@@ -275,8 +306,8 @@ fn publish<F: Member>(
                 },
                 files,
             })
-        })
-        .collect();
+        },
+    );
     if cancel.load(Ordering::Relaxed) {
         return vec![];
     }
@@ -358,9 +389,11 @@ fn ask_files(
     while !to_ask.is_empty() {
         let (asked, total) = (AtomicUsize::new(0), to_ask.len());
         report(progress, DuplicateStage::Hashing, 0, total);
-        let answers: Vec<(bool, ScannedFile)> = to_ask
-            .into_par_iter()
-            .filter_map(|file| {
+        let answers: Vec<(bool, ScannedFile)> = read_all(
+            to_ask,
+            |file| Some(file.turn()),
+            |file| file.path(),
+            |file| {
                 if cancel.load(Ordering::Relaxed) {
                     return None;
                 }
@@ -385,8 +418,8 @@ fn ask_files(
                     };
                     (resized, file)
                 })
-            })
-            .collect();
+            },
+        );
         to_ask = answers
             .iter()
             .filter(|(resized, _)| *resized)
@@ -425,9 +458,11 @@ fn identical_files(
     if hash_total > 0 {
         report(progress, DuplicateStage::Hashing, 0, hash_total);
     }
-    let partial_results: Vec<Option<(u64, ScannedFile, blake3::Hash)>> = flat_potential
-        .into_par_iter()
-        .map(|(size, file)| {
+    let partial_results: Vec<(u64, ScannedFile, blake3::Hash)> = read_all(
+        flat_potential,
+        |(_, file)| Some(&file.turn),
+        |(_, file)| file.path.clone(),
+        |(size, file)| {
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
@@ -437,15 +472,15 @@ fn identical_files(
             )?;
             advance(progress, &hashed, hash_total);
             Some((size, file, hash))
-        })
-        .collect();
+        },
+    );
 
     if cancel.load(Ordering::Relaxed) {
         return vec![];
     }
 
     let mut partial_start_groups: HashMap<(u64, blake3::Hash), Vec<ScannedFile>> = HashMap::new();
-    for res in partial_results.into_iter().flatten() {
+    for res in partial_results {
         partial_start_groups
             .entry((res.0, res.2))
             .or_default()
@@ -468,21 +503,22 @@ fn identical_files(
     if hash_total > 0 {
         report(progress, DuplicateStage::Hashing, 0, hash_total);
     }
-    let partial_end_results: Vec<Option<(u64, blake3::Hash, ScannedFile, blake3::Hash)>> =
-        end_check_list
-            .into_par_iter()
-            .map(|(size, start, file)| {
-                if cancel.load(Ordering::Relaxed) {
-                    return None;
-                }
-                let hash =
-                    hash_or_skip(file.turn.read(|| {
-                        calculate_hash(&file.path, Some(PARTIAL_HASH_SIZE), true, cancel)
-                    }))?;
-                advance(progress, &hashed, hash_total);
-                Some((size, start, file, hash))
-            })
-            .collect();
+    let partial_end_results: Vec<(u64, blake3::Hash, ScannedFile, blake3::Hash)> = read_all(
+        end_check_list,
+        |(.., file)| Some(&file.turn),
+        |(.., file)| file.path.clone(),
+        |(size, start, file)| {
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+            let hash = hash_or_skip(
+                file.turn
+                    .read(|| calculate_hash(&file.path, Some(PARTIAL_HASH_SIZE), true, cancel)),
+            )?;
+            advance(progress, &hashed, hash_total);
+            Some((size, start, file, hash))
+        },
+    );
 
     if cancel.load(Ordering::Relaxed) {
         return vec![];
@@ -490,7 +526,7 @@ fn identical_files(
 
     let mut partial_end_groups: HashMap<(u64, blake3::Hash, blake3::Hash), Vec<ScannedFile>> =
         HashMap::new();
-    for (size, start, file, end) in partial_end_results.into_iter().flatten() {
+    for (size, start, file, end) in partial_end_results {
         partial_end_groups
             .entry((size, start, end))
             .or_default()
@@ -510,9 +546,11 @@ fn identical_files(
 
     hashed.store(0, Ordering::Relaxed);
     report(progress, DuplicateStage::Hashing, 0, hash_total);
-    let full_results: Vec<Option<(u64, ScannedFile, blake3::Hash)>> = final_check_list
-        .into_par_iter()
-        .map(|(size, file)| {
+    let full_results: Vec<(u64, ScannedFile, blake3::Hash)> = read_all(
+        final_check_list,
+        |(_, file)| Some(&file.turn),
+        |(_, file)| file.path.clone(),
+        |(size, file)| {
             if cancel.load(Ordering::Relaxed) {
                 return None;
             }
@@ -526,8 +564,8 @@ fn identical_files(
                 })?;
             advance(progress, &hashed, hash_total);
             Some((size, file, hash))
-        })
-        .collect();
+        },
+    );
 
     if cancel.load(Ordering::Relaxed) {
         return vec![];
@@ -535,7 +573,7 @@ fn identical_files(
 
     let mut final_groups: HashMap<(u64, blake3::Hash, Option<String>), Vec<ScannedFile>> =
         HashMap::new();
-    for res in full_results.into_iter().flatten() {
+    for res in full_results {
         let name = by_name.then(|| {
             res.1
                 .path
@@ -581,7 +619,7 @@ async fn find_in_scope(
     let progress = state.1.clone();
     let cancel_flag = state.0.clone();
 
-    tokio::task::spawn_blocking(move || {
+    let search = move || {
         if cancel_flag.load(Ordering::Relaxed) {
             return Ok(vec![]);
         }
@@ -686,9 +724,10 @@ async fn find_in_scope(
         }
         let identical = identical_files(candidates, options.by_name, &progress, &cancel_flag);
         Ok(publish(identical, &options, &cancel_flag))
-    })
-    .await
-    .map_err(|e| CommandError::IoError(format!("Task execution failed: {}", e)))?
+    };
+    tokio::task::spawn_blocking(move || in_own_pool(search))
+        .await
+        .map_err(|e| CommandError::IoError(format!("Task execution failed: {}", e)))?
 }
 
 pub fn cancel_find_duplicates(state: &DuplicateSearchState) {

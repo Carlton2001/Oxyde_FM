@@ -2,7 +2,7 @@
 //! a group's contents tells, and which deletions would take the last copy.
 use super::{
     identical_files,
-    turns::{Turn, Turns},
+    turns::{in_own_pool, Turn, Turns},
     DuplicatesProgress, ScannedFile,
 };
 use crate::models::file_entry::{
@@ -227,8 +227,9 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
     let scanned: Vec<ScannedFile> = by_size.values().flatten().cloned().collect();
     let candidates = by_size.into_iter().filter(|(_, files)| files.len() > 1);
     let progress = Mutex::new(DuplicatesProgress::default());
+    let candidates = candidates.collect();
     let mut identical: Vec<Vec<PathBuf>> =
-        identical_files(candidates.collect(), false, &progress, cancel)
+        in_own_pool(|| identical_files(candidates, false, &progress, cancel))
             .into_iter()
             .map(|(_, files)| {
                 let mut paths: Vec<_> = files.into_iter().map(|file| file.path).collect();

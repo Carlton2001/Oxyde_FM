@@ -114,8 +114,16 @@ impl Member for &ListedFile {
         })
     }
 
+    fn entry_turn(&self) -> Option<&Turn> {
+        None
+    }
+
     fn turn(&self) -> &Turn {
         &self.folder.turn
+    }
+
+    fn path(&self) -> PathBuf {
+        ListedFile::path(self)
     }
 }
 

@@ -326,3 +326,37 @@ fn a_file_gone_during_a_comparison_makes_its_group_not_compared_once_back() {
     assert_eq!(files.members(), expected);
     assert_eq!(files.listed(), ["a", "b", "c"]);
 }
+
+/// The disk compared does not answer: the other tabs read their files again all the same.
+#[test]
+fn a_comparison_on_a_stalled_disk_leaves_the_shared_threads_to_the_other_tabs() {
+    let files = &files(&[("a", b"same"), ("b", b"same")]);
+    let turn = Turns::with(|_| false, |_| 1).of(files.root.path());
+    let compared = (0..200)
+        .map(|_| {
+            let path = files.path("a");
+            let metadata = std::fs::symlink_metadata(&path).unwrap();
+            ScannedFile {
+                path,
+                size: metadata.len(),
+                modified: metadata.modified().ok(),
+                turn: turn.clone(),
+            }
+        })
+        .collect();
+    let progress = Mutex::new(DuplicatesProgress::default());
+    let cancel = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let listed = turn.read(|| {
+            scope.spawn(|| {
+                in_own_pool(|| identical_files(vec![(4, compared)], false, &progress, &cancel))
+            });
+            // Long enough for its threads to take the files.
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let (send, answer) = std::sync::mpsc::channel();
+            scope.spawn(move || send.send(files.listed()));
+            answer.recv_timeout(std::time::Duration::from_secs(10))
+        });
+        assert_eq!(listed.unwrap(), ["a", "b"]);
+    });
+}
