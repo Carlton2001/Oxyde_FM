@@ -6,7 +6,6 @@ use std::{
     io,
     os::windows::{
         ffi::OsStrExt,
-        fs::MetadataExt,
         io::{AsRawHandle, FromRawHandle},
     },
     path::Path,
@@ -258,10 +257,35 @@ fn open_full_name(
         disposition,
         false,
     )?;
-    if file.metadata()?.file_attributes() & 0x400 != 0 {
+    if attributes(&file)? & 0x400 != 0 {
         return Err(io::Error::other(REPARSE_OBJECT_REFUSED));
     }
     Ok(file)
+}
+
+/// The attributes of an open object alone. On a share they come with its opening, where
+/// `File::metadata` asks the server twice more, for the volume and the whole description.
+pub(super) fn attributes(file: &File) -> io::Result<u32> {
+    use std::os::windows::fs::MetadataExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FileAttributeTagInfo, GetFileInformationByHandleEx, FILE_ATTRIBUTE_TAG_INFO,
+    };
+    let mut found = FILE_ATTRIBUTE_TAG_INFO::default();
+    let read = unsafe {
+        GetFileInformationByHandleEx(
+            HANDLE(file.as_raw_handle()),
+            FileAttributeTagInfo,
+            std::ptr::from_mut(&mut found).cast(),
+            std::mem::size_of_val(&found) as u32,
+        )
+    };
+    match read {
+        Ok(()) => Ok(found.FileAttributes),
+        // Some redirectors do not know this question.
+        Err(_) => Ok(file.metadata()?.file_attributes()),
+    }
 }
 
 fn native_name(path: &Path) -> Vec<u16> {
@@ -500,7 +524,7 @@ fn open_name_with_attributes(
     }
     // OPEN_REPARSE_POINT can return a final reparse object without following it.
     // Refuse that object too, including directories opened with FILE_OPEN_IF.
-    if reject_reparse && file.metadata()?.file_attributes() & 0x400 != 0 {
+    if reject_reparse && attributes(&file)? & 0x400 != 0 {
         return Err(io::Error::other(REPARSE_OBJECT_REFUSED));
     }
     Ok((file, created))
@@ -626,3 +650,7 @@ fn native_create(
 #[cfg(test)]
 #[path = "windows_no_reparse/tests/drive_paths.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "windows_no_reparse/tests/attributes.rs"]
+mod attributes_tests;

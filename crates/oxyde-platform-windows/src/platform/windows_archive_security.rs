@@ -1,13 +1,14 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
     FileBasicInfo, GetVolumeInformationByHandleW, SetFileInformationByHandle,
-    FILE_ATTRIBUTE_DIRECTORY, FILE_BASIC_INFO, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE, FILE_SHARE_READ,
+    FILE_SHARE_WRITE,
 };
 
 const MAX_PROVENANCE_BYTES: u64 = 16 * 1024;
@@ -42,9 +43,9 @@ fn hold_directory_with(path: &Path, allow_reparse: bool) -> io::Result<File> {
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | FILE_FLAG_OPEN_REPARSE_POINT.0)
             .open(path)?
     };
-    let metadata = file.metadata()?;
-    let reparse = super::platform().file_attributes(&metadata, "").2;
-    if metadata.file_attributes() & FILE_ATTRIBUTE_DIRECTORY.0 == 0 || (!allow_reparse && reparse) {
+    let attributes = super::windows_no_reparse::attributes(&file)?;
+    let reparse = attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0;
+    if attributes & FILE_ATTRIBUTE_DIRECTORY.0 == 0 || (!allow_reparse && reparse) {
         return Err(io::Error::other(
             "Archive parent is not an ordinary directory",
         ));

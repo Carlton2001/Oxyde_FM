@@ -3,7 +3,7 @@
 use std::ffi::{c_void, OsString};
 use std::fs::File;
 use std::io;
-use std::os::windows::{ffi::OsStringExt, fs::MetadataExt, io::AsRawHandle};
+use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -211,12 +211,17 @@ fn end_of_listing(status: i32, restart: bool) -> bool {
     status as u32 == STATUS_NO_MORE_FILES || (restart && status as u32 == STATUS_NO_SUCH_FILE)
 }
 
+/// A directory that is no link, junction nor other reparse object.
+fn is_ordinary_directory(file: &File) -> io::Result<bool> {
+    let attributes = super::windows_no_reparse::attributes(file)?;
+    Ok(attributes & 0x10 != 0 && attributes & 0x400 == 0)
+}
+
 pub(super) fn enumerate(
     directory: &File,
     visitor: &mut dyn FnMut(OsString) -> io::Result<()>,
 ) -> io::Result<()> {
-    let metadata = directory.metadata()?;
-    if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
+    if !is_ordinary_directory(directory)? {
         return Err(io::Error::other("Source directory is no longer ordinary"));
     }
     let mut names = Names::new(64 * 1024);
@@ -241,10 +246,10 @@ pub(super) fn remove(
         .file_name()
         .ok_or_else(|| io::Error::other("Deletion path has no file name"))?;
     let selected = open_for_delete(parent, leaf)?;
-    let metadata = selected.metadata()?;
+    let directory = is_ordinary_directory(&selected)?;
     let unsure = super::windows_copy_flush::on_wsl(parent);
     // Do not enumerate a selected junction or symlink, even when it is a directory.
-    if !metadata.is_dir() || metadata.file_attributes() & 0x400 != 0 {
+    if !directory {
         checkpoint()?;
         return remove_leaf(parent, leaf, selected, unsure);
     }
@@ -392,21 +397,19 @@ fn next_child(
     let removed = match open_for_delete(&directory.object, &name) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Step::Next),
         Err(error) => Err(error),
-        Ok(child) => match child.metadata() {
+        Ok(child) => match is_ordinary_directory(&child) {
             Err(error) => Err(error),
-            Ok(metadata) if metadata.is_dir() && metadata.file_attributes() & 0x400 == 0 => {
-                match directory_reader(&directory.object, &name) {
-                    Ok(reader) => {
-                        let path = directory.path.join(&name);
-                        let above = &directory.parent;
-                        let above = above.is_some().then(|| directory.object.try_clone());
-                        let child = Directory::new(child, reader, path, above.transpose()?);
-                        return Ok(Step::Enter(child));
-                    }
-                    Err(error) => Err(error),
+            Ok(true) => match directory_reader(&directory.object, &name) {
+                Ok(reader) => {
+                    let path = directory.path.join(&name);
+                    let above = &directory.parent;
+                    let above = above.is_some().then(|| directory.object.try_clone());
+                    let child = Directory::new(child, reader, path, above.transpose()?);
+                    return Ok(Step::Enter(child));
                 }
-            }
-            Ok(_) => {
+                Err(error) => Err(error),
+            },
+            Ok(false) => {
                 checkpoint()?;
                 remove_leaf(&directory.object, &name, child, directory.parent.is_some())
             }

@@ -1,4 +1,5 @@
 use super::*;
+use std::os::windows::fs::MetadataExt;
 
 // Windows 10 refuses the `\??\C:` object manager link under OBJ_DONT_REPARSE
 // (error 4395); absolute paths must still open below the volume root.

@@ -121,16 +121,15 @@ const READONLY: u32 = 0x1;
 
 /// Whether the object itself is read-only: a link never tells for its target.
 fn is_readonly(file: &File) -> Result<bool> {
-    use std::os::windows::fs::MetadataExt;
-    Ok(file.metadata()?.file_attributes() & READONLY != 0)
+    Ok(super::windows_no_reparse::attributes(file)? & READONLY != 0)
 }
 
 /// Adds or clears the read-only attribute of an open object. Written as attributes, with
 /// NORMAL when nothing else is set: zero means "unchanged" to the system, and
 /// `Permissions::set_readonly(false)` then silently leaves a read-only-only file as it is.
 pub(super) fn set_readonly(file: &File, readonly: bool) -> Result<()> {
-    use std::os::windows::fs::MetadataExt;
-    let others = file.metadata()?.file_attributes() & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
+    let others =
+        super::windows_no_reparse::attributes(file)? & (0x2 | 0x4 | 0x20 | 0x100 | 0x1000 | 0x2000);
     let attributes = others | if readonly { READONLY } else { 0 };
     set_attributes(file, if attributes == 0 { 0x80 } else { attributes })
 }
@@ -140,7 +139,7 @@ pub(super) fn set_readonly(file: &File, readonly: bool) -> Result<()> {
 pub(super) fn restore_directory(directory: &File, source: &std::fs::Metadata) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
     const KEPT: u32 = READONLY | 0x2 | 0x4 | 0x20 | 0x2000;
-    let current = directory.metadata()?.file_attributes();
+    let current = super::windows_no_reparse::attributes(directory)?;
     if (current ^ source.file_attributes()) & KEPT == 0 {
         return Ok(());
     }
