@@ -122,7 +122,7 @@ pub fn checked_failure(frame: &Frame, operation: &Operation) -> io::Error {
         ArchiveLimitKind::Decoded => match limits
             .entries
             .checked_mul(4096)
-            .and_then(|n| limits.bytes.checked_add(n))
+            .and_then(|n| limits.decoded.checked_add(n))
         {
             Some(value) => value,
             None => return invalid(),
@@ -138,3 +138,7 @@ pub fn checked_failure(frame: &Frame, operation: &Operation) -> io::Error {
     }
     io::Error::new(error.kind(), value)
 }
+
+#[cfg(test)]
+#[path = "archive_io_failure/tests/limits.rs"]
+mod tests;
