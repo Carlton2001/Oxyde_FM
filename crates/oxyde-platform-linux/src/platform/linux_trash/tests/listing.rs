@@ -163,7 +163,7 @@ fn a_shared_trash_counts_only_when_prepared_by_the_administrator() {
     std::fs::create_dir(&own).unwrap();
     let mode = |mode| std::fs::set_permissions(&shared, PermissionsExt::from_mode(mode)).unwrap();
     mode(0o777);
-    assert_eq!(mount_trashes(root.path(), "7"), [own.clone()]);
+    assert_eq!(mount_trashes(root.path(), "7"), std::slice::from_ref(&own));
     mode(0o1777);
     assert_eq!(
         mount_trashes(root.path(), "7"),

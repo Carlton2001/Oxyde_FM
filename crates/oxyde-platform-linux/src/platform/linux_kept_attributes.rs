@@ -90,19 +90,19 @@ fn for_group(mut list: Vec<u8>, group: u32) -> Option<Vec<u8>> {
     if *version != 2_u32.to_le_bytes() || entries.len() % 8 != 0 {
         return None;
     }
-    let read = |entry: &[u8]| {
+    let read = |entry: &[u8; 8]| {
         let short = |at: usize| u16::from_le_bytes([entry[at], entry[at + 1]]);
         let account = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
         (short(0), short(2), account)
     };
     let mut bound = None;
-    for (tag, permissions, account) in entries.chunks_exact(8).map(read) {
+    for (tag, permissions, account) in entries.as_chunks::<8>().0.iter().map(read) {
         if tag == OTHERS || (tag == GROUP && account == group) {
             bound = Some(bound.unwrap_or(7) & permissions);
         }
     }
     let bound = bound?;
-    for entry in list[4..].chunks_exact_mut(8) {
+    for entry in list[4..].as_chunks_mut::<8>().0 {
         let (tag, permissions, _) = read(entry);
         if tag == OWNING_GROUP {
             entry[2..4].copy_from_slice(&(permissions & bound).to_le_bytes());
