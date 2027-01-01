@@ -182,3 +182,38 @@ fn two_deletions_checked_at_once_do_not_count_on_each_other() {
         assert!(check.last_copies([b].into()).is_empty());
     });
 }
+
+#[::core::prelude::v1::test]
+fn a_file_brought_back_is_no_copy_of_files_compared_without_it() {
+    with_app(|app, _| {
+        let (folder, [a, b], _) = two_copies();
+        let c = folder.path().join("c");
+        std::fs::write(&c, b"else").unwrap();
+        let listed = |paths: &[&Path], content: DuplicateContent| {
+            let listed = paths.iter().map(|path| {
+                let metadata = std::fs::symlink_metadata(path).unwrap();
+                let mut entry =
+                    oxyde_platform_api::models::file_entry_from_metadata(path, &metadata);
+                entry.duplicate = Some(oxyde_platform_api::models::DuplicateMember {
+                    content,
+                    ..Default::default()
+                });
+                entry
+            });
+            let options = oxyde_search::commands::duplicates::DuplicateSearchOptions {
+                by_size: true,
+                ..Default::default()
+            };
+            super::super::result_tests::tab(listed.collect(), options)
+        };
+        let shown = app.state.active_tab_mut().unwrap();
+        *shown = listed(&[&a, &b], DuplicateContent::Identical);
+        let copies = CopiesToKeep::of(shown).unwrap();
+        // While the question is asked, the third file comes back and the copy goes.
+        shown.duplicates = listed(&[&a, &b, &c], DuplicateContent::NotCompared).duplicates;
+        std::fs::remove_file(b).unwrap();
+        let a = text(&a);
+        let check = app.last_copy_check(&copies, std::slice::from_ref(&a));
+        assert_eq!(check.last_copies([a.clone()].into()), [a]);
+    });
+}

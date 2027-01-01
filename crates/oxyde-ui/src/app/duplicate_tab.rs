@@ -25,8 +25,8 @@ use gpui::{Context, SharedString};
 use groups::Listing;
 use oxyde_platform_api::models::FileEntry;
 use oxyde_search::commands::duplicates::{
-    find_duplicates, still_duplicated, DuplicateSearchOptions, DuplicateSearchState,
-    DuplicateStage, DuplicatesProgress, FoundFile, Shown,
+    add_missed, find_duplicates, still_duplicated, take_back, DuplicateSearchOptions,
+    DuplicateSearchState, DuplicateStage, DuplicatesProgress, FoundFile, Shown,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -465,18 +465,29 @@ impl OxydeApp {
             .unwrap_or_default();
         let id = tab_id.to_owned();
         cx.spawn(async move |_, cx| {
+            let mut found = found;
             let left = {
                 let (found, cancellation) = (found.clone(), cancellation.clone());
                 tokio::task::spawn_blocking(move || {
+                    let (back, lost) = take_back(missed, by_size);
+                    let found = if back.is_empty() {
+                        found
+                    } else {
+                        let mut all = found.to_vec();
+                        add_missed(&mut all, back, by_size);
+                        Arc::new(all)
+                    };
                     let mut left = still_duplicated(&found, by_size, &cancellation)?;
-                    let back = left.take_back(missed, by_size);
-                    Some((Listing::new(left.entries, &roots), left.lost, back))
+                    for (path, loss) in lost {
+                        left.lost.entry(path).or_insert(loss);
+                    }
+                    Some((found, Listing::new(left.entries, &roots), left.lost))
                 })
                 .await
                 .ok()
                 .flatten()
             };
-            if let Some((listing, lost, back)) = left {
+            if let Some((known, listing, lost)) = left {
                 handle.update(cx, |this, cx| {
                     let Some(results) = this
                         .tab_mut(&id)
@@ -487,10 +498,11 @@ impl OxydeApp {
                     else {
                         return;
                     };
-                    // Changed, the results are read again below.
-                    if !results.bring_back(back) {
-                        this.take_duplicates(&id, listing, &lost, cx);
-                    }
+                    // With their listing: a deletion asked from a group shown as identical
+                    // must not count on a file brought back, which nothing was compared to.
+                    results.know(known.clone());
+                    found = known;
+                    this.take_duplicates(&id, listing, &lost, cx);
                 });
             }
             handle.update(cx, |this, cx| {

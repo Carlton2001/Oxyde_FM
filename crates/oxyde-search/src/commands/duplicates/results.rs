@@ -131,21 +131,15 @@ pub fn still_duplicated(
     Some(Remaining { entries, lost })
 }
 
-impl Remaining {
-    /// Of the files `missed`, gone when their group was compared, those that are back. The
-    /// others are lost.
-    pub fn take_back(&mut self, missed: Vec<FoundFile>, by_size: bool) -> Vec<FoundFile> {
-        let (back, still): (Vec<_>, Vec<_>) = missed
-            .into_par_iter()
-            .map(|file| (file.current(by_size).err(), file))
-            .partition(|(loss, _)| loss.is_none());
-        for (loss, file) in still {
-            self.lost
-                .entry(file.path)
-                .or_insert(loss.unwrap_or(Loss::Gone));
-        }
-        back.into_iter().map(|(_, file)| file).collect()
-    }
+/// Of the files `missed`, gone when their group was compared, those that are back, and the
+/// others with what became of them. Blocking.
+pub fn take_back(missed: Vec<FoundFile>, by_size: bool) -> (Vec<FoundFile>, HashMap<String, Loss>) {
+    missed
+        .into_par_iter()
+        .partition_map(|file| match file.current(by_size) {
+            Ok(_) => rayon::iter::Either::Left(file),
+            Err(loss) => rayon::iter::Either::Right((file.path, loss)),
+        })
 }
 
 /// Adds to `found` the files `back`, which the comparison of their group missed: none of the

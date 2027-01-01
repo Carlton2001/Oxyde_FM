@@ -6,6 +6,7 @@ use super::{OxydeApp, TabState};
 use crate::i18n::Message;
 use gpui::{AsyncApp, Context};
 use oxyde_fs::systems::file_ops::OpStatus;
+use oxyde_platform_api::models::DuplicateContent;
 use oxyde_search::commands::duplicates::{last_copies, FoundFile};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -106,7 +107,18 @@ impl OxydeApp {
         paths: &[String],
     ) -> LastCopyCheck {
         // The same search may know more since: files renamed, contents compared. Another one,
-        // or results that leave some of `paths` out, would say nothing of their copies.
+        // or results that leave some of `paths` out, would say nothing of their copies. Nor
+        // would a group not compared any more: a file brought back may be no copy.
+        let asked: HashSet<&str> = paths.iter().map(String::as_str).collect();
+        let compared: HashSet<&str> = copies
+            .found
+            .iter()
+            .filter(|file| {
+                file.member.content != DuplicateContent::NotCompared
+                    && asked.contains(file.path.as_str())
+            })
+            .map(|file| file.path.as_str())
+            .collect();
         let now = self
             .workspaces_mut()
             .find_map(|state| state.find_tab_mut(&copies.tab))
@@ -114,8 +126,15 @@ impl OxydeApp {
             .filter(|results| results.path == copies.path)
             .and_then(|results| results.found())
             .filter(|found| {
-                let known: HashSet<&str> = found.iter().map(|file| file.path.as_str()).collect();
-                paths.iter().all(|path| known.contains(path.as_str()))
+                let known: HashSet<&str> = found
+                    .iter()
+                    .filter(|file| {
+                        file.member.content != DuplicateContent::NotCompared
+                            || !compared.contains(file.path.as_str())
+                    })
+                    .map(|file| file.path.as_str())
+                    .collect();
+                asked.is_subset(&known)
             });
         let found = now.unwrap_or(&copies.found).clone();
         let under_way = self.file_ops.list_operations().into_iter().filter(|op| {

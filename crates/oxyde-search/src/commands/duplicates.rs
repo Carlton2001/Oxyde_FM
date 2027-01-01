@@ -25,7 +25,7 @@ mod turns;
 
 pub use results::{
     add_missed, compare_contents, is_one_file, is_unchanged, last_copies, still_duplicated,
-    Comparison, FoundFile, Loss, Remaining,
+    take_back, Comparison, FoundFile, Loss, Remaining,
 };
 pub use scope::Shown;
 

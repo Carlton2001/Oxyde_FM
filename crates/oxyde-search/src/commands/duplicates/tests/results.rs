@@ -313,17 +313,12 @@ fn a_file_gone_during_a_comparison_makes_its_group_not_compared_once_back() {
     };
     assert_eq!((compared.len(), gone.len()), (3, 1));
     files.found = compared;
-    let back = |files: &Files| {
-        let mut left = still_duplicated(&files.found, true, &AtomicBool::new(false)).unwrap();
-        let back = left.take_back(gone.clone(), true);
-        (back, left.lost)
-    };
-    let (none, lost) = back(&files);
+    let (none, lost) = take_back(gone.clone(), true);
     assert!(none.is_empty());
     assert_eq!(lost.get(&gone[0].path), Some(&Loss::Gone));
 
     std::fs::write(files.path("c"), b"also").unwrap();
-    let (returned, _) = back(&files);
+    let (returned, _) = take_back(gone, true);
     // Written over since the search, it was compared with a size of its own.
     files.found[2].size += 1;
     add_missed(&mut files.found, returned, true);

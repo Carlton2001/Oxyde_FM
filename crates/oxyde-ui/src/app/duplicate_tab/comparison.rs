@@ -7,7 +7,7 @@ use super::{DuplicateResults, OxydeApp, Stage, TabState};
 use crate::i18n::{I18nContext, Message};
 use gpui::Context;
 use oxyde_platform_api::models::DuplicateContent;
-use oxyde_search::commands::duplicates::{add_missed, compare_contents, Comparison, FoundFile};
+use oxyde_search::commands::duplicates::{compare_contents, Comparison, FoundFile};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,34 +28,51 @@ impl DuplicateResults {
             .collect()
     }
 
-    /// Puts what a comparison found of `group` in place of what was known, the files `gone`
-    /// by then kept aside.
-    fn compared(&mut self, group: u32, compared: Vec<FoundFile>, gone: Vec<FoundFile>) {
+    /// Puts what a comparison of the files `asked` found of `group` in place of what was
+    /// known. Kept aside: the files `gone` by then, and those `asked` leaves out, renamed or
+    /// brought back since.
+    fn compared(
+        &mut self,
+        group: u32,
+        asked: &[FoundFile],
+        compared: Vec<FoundFile>,
+        gone: Vec<FoundFile>,
+    ) {
         if let Stage::Found { files, .. } = &mut self.stage {
-            let mut known: Vec<FoundFile> = files
+            let asked: HashSet<String> = asked.iter().map(|file| name_key(&file.path)).collect();
+            let (members, mut known): (Vec<_>, Vec<_>) = files
                 .iter()
-                .filter(|file| file.member.group != group)
                 .cloned()
-                .collect();
+                .partition(|file| file.member.group == group);
             known.extend(compared);
             *files = Arc::new(known);
             self.missed.extend(gone);
+            let unread = members
+                .into_iter()
+                .filter(|file| !asked.contains(&name_key(&file.path)));
+            self.missed.extend(unread);
         }
     }
 
-    /// The files `back` in their place, that the comparison of their group missed: it says
-    /// nothing of the group any more. Whether there was one.
-    pub(super) fn bring_back(&mut self, back: Vec<FoundFile>) -> bool {
+    /// Takes the files known now, those of `missed` that are back among them.
+    pub(super) fn know(&mut self, known: Arc<Vec<FoundFile>>) {
         let Stage::Found { files, .. } = &mut self.stage else {
-            return false;
+            return;
         };
-        if back.is_empty() {
-            return false;
+        if !Arc::ptr_eq(files, &known) {
+            let paths: HashSet<&str> = known.iter().map(|file| file.path.as_str()).collect();
+            self.missed
+                .retain(|missed| !paths.contains(missed.path.as_str()));
+            *files = known;
         }
-        self.missed
-            .retain(|missed| back.iter().all(|file| file.path != missed.path));
-        add_missed(Arc::make_mut(files), back, self.options.by_size);
-        true
+    }
+}
+
+/// What tells two names apart: on Windows, a change of case keeps the file.
+fn name_key(path: &str) -> String {
+    match cfg!(windows) {
+        true => path.to_lowercase(),
+        false => path.to_owned(),
     }
 }
 
@@ -104,11 +121,12 @@ impl OxydeApp {
             .comparing
             .insert(group, Arc::new(SearchCancellation(token.clone())));
         cx.spawn(async move |_, cx| {
+            let files = Arc::new(files);
             let comparison = {
                 let Ok(_permit) = COMPARISONS.acquire().await else {
                     return;
                 };
-                let token = token.clone();
+                let (files, token) = (files.clone(), token.clone());
                 tokio::task::spawn_blocking(move || compare_contents(&files, &token)).await
             };
             handle.update(cx, |this, cx| {
@@ -127,7 +145,7 @@ impl OxydeApp {
                 results.comparing.remove(&group);
                 let failure = match comparison {
                     Ok(Comparison::Done { compared, gone }) => {
-                        results.compared(group, compared, gone);
+                        results.compared(group, &files, compared, gone);
                         this.check_duplicates(&id, cx);
                         None
                     }
