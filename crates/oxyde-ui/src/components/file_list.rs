@@ -74,6 +74,7 @@ fn barred_message(
         .flex_col()
         .items_center()
         .gap(rems(1.0))
+        .min_w_0()
         .px(rems(1.0))
         .text_color(theme.text_muted)
         .child(

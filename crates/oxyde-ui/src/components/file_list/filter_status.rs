@@ -91,8 +91,14 @@ pub(super) fn empty_message(
     handle: Entity<OxydeApp>,
     cx: &App,
 ) -> AnyElement {
+    // An error wraps in a narrow pane instead of leaving it on both sides.
+    let text = div()
+        .min_w_0()
+        .px(rems(1.0))
+        .text_align(TextAlign::Center)
+        .child(message);
     if tab.files.is_empty() || !tab.filtered_files().is_empty() || !tab.is_filtered() {
-        return div().child(message).into_any_element();
+        return text.into_any_element();
     }
     let pane_id = pane_id.to_string();
     div()
@@ -100,7 +106,7 @@ pub(super) fn empty_message(
         .flex_col()
         .items_center()
         .gap(rems(0.75))
-        .child(message)
+        .child(text)
         .child(
             button(
                 SharedString::from(format!("filter-empty-clear-{pane_id}")),
