@@ -83,6 +83,23 @@ impl DeletePolicy {
     }
 }
 
+impl DeletePolicy {
+    /// Whether every selected entry of `tab` deletes permanently, kept until the selection
+    /// or the drives change: on a drive without a Recycle Bin all of them are read, and
+    /// this is asked at each redraw while Shift is held.
+    fn for_selection(&self, tab: &crate::workspace::TabState) -> bool {
+        let key = (tab.selected_paths.stamp(), self.changes);
+        if let Some((cached, permanent)) = tab.permanent_selection.get() {
+            if cached == key {
+                return permanent;
+            }
+        }
+        let permanent = tab.selected_paths.iter().all(|path| self.for_path(path));
+        tab.permanent_selection.set(Some((key, permanent)));
+        permanent
+    }
+}
+
 /// Each drive with whether it deletes permanently, and the drives without a Recycle Bin.
 pub(crate) type DriveDeletion = (Vec<(String, bool)>, Vec<String>);
 
@@ -118,9 +135,7 @@ impl OxydeApp {
         } else if tab.selected_paths.is_empty() {
             self.trash_delete_policy.for_path(&tab.path)
         } else {
-            tab.selected_paths
-                .iter()
-                .all(|path| self.trash_delete_policy.for_path(path))
+            self.trash_delete_policy.for_selection(tab)
         }
     }
 }

@@ -160,6 +160,7 @@ impl TabState {
             forward_stack: Vec::new(),
             list_scroll: UniformListScrollHandle::new(),
             drawn_scale: Default::default(),
+            permanent_selection: Default::default(),
             list_scroll_h: ScrollHandle::new(),
             breadcrumb_scroll: ScrollHandle::new(),
             breadcrumb_scroll_path: std::cell::RefCell::new(String::new()),

@@ -249,6 +249,9 @@ pub struct TabState {
     pub list_scroll: UniformListScrollHandle,
     /// The scale factor the details list was last drawn at, zero before that.
     pub(crate) drawn_scale: std::cell::Cell<f32>,
+    /// Whether the selection deletes permanently, with the selection's stamp and the count
+    /// of drive changes it was read at.
+    pub(crate) permanent_selection: std::cell::Cell<Option<((u64, u64), bool)>>,
     pub list_scroll_h: ScrollHandle,
     pub breadcrumb_scroll: ScrollHandle,
     pub breadcrumb_scroll_path: std::cell::RefCell<String>,

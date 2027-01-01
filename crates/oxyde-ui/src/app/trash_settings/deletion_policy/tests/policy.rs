@@ -82,3 +82,18 @@ fn longest_mount_root_controls_the_label() {
     assert!(!policy.for_path("C:/mounted/file.txt"));
     assert!(policy.for_path("C:/mounted-other/file.txt"));
 }
+
+#[test]
+fn the_kept_answer_follows_the_selection_and_the_drives() {
+    let drives = |c, d| (vec![("C:\\".into(), c), ("D:\\".into(), d)], Vec::new());
+    let mut policy = DeletePolicy::default();
+    policy.replace(0, drives(true, false));
+    let mut tab = crate::workspace::TabState::new("test".into(), r"C:\folder".into());
+    tab.selected_paths = [r"C:\folder\a.txt".to_owned()].into();
+    assert!(policy.for_selection(&tab));
+    assert!(policy.for_selection(&tab));
+    tab.selected_paths.insert(r"D:\b.txt".into());
+    assert!(!policy.for_selection(&tab));
+    policy.replace(0, drives(true, true));
+    assert!(policy.for_selection(&tab));
+}
