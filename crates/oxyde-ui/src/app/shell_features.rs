@@ -93,7 +93,7 @@ impl OxydeApp {
         let tab = pane.active_tab();
         let selected = (tab.selected_paths.len() == 1 && tab.path != "trash://")
             .then(|| {
-                tab.files
+                tab.filtered_files()
                     .iter()
                     .find(|file| file.is_dir && tab.selected_paths.contains(&file.path))
             })
@@ -221,12 +221,7 @@ impl OxydeApp {
         let pane_id = self.state.active_pane_id.clone();
         if let Some(pane) = self.state.layout.find_pane(&pane_id) {
             let tab = pane.active_tab();
-            let paths: Vec<(String, bool)> = tab
-                .files
-                .iter()
-                .filter(|entry| tab.selected_paths.contains(&entry.path))
-                .map(|entry| (entry.path.clone(), entry.is_dir))
-                .collect();
+            let paths = tab.actionable_entries();
             if paths.len() > super::open_many::CONFIRM_ABOVE {
                 self.ask_open_many(pane_id, paths, cx);
                 return;
@@ -456,7 +451,7 @@ impl OxydeApp {
         tab.keyboard_cursor
             .iter()
             .chain(&tab.selection_anchor)
-            .find(|path| tab.selected_paths.contains(*path))
+            .find(|path| tab.selects_shown(path))
             .cloned()
             .or_else(|| {
                 tab.cached_filtered_files

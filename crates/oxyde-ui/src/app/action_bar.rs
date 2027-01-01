@@ -425,7 +425,7 @@ impl OxydeApp {
         let tab = self.state.find_pane(pane_id)?.active_tab();
         tab.keyboard_cursor
             .clone()
-            .filter(|cursor| tab.selected_paths.contains(cursor))
+            .filter(|cursor| tab.selects_shown(cursor))
             .or_else(|| tab.selection_snapshot().shown.first().cloned())
     }
 

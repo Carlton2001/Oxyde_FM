@@ -56,7 +56,7 @@ impl OxydeApp {
     fn selection(&self) -> Vec<String> {
         self.state
             .find_pane(&self.state.active_pane_id)
-            .map(|pane| pane.active_tab().selected_paths.iter().cloned().collect())
+            .map(|pane| pane.active_tab().actionable_selection())
             .unwrap_or_default()
     }
 

@@ -306,6 +306,25 @@ impl TabState {
             .collect()
     }
 
+    /// [`Self::actionable_selection`] as Open takes it: each path and whether it is a folder.
+    pub(crate) fn actionable_entries(&self) -> Vec<(String, bool)> {
+        self.shown_selection()
+            .into_iter()
+            .map(|file| (file.path.clone(), file.is_dir))
+            .collect()
+    }
+
+    /// Whether `path` is selected and the list shows it.
+    pub(crate) fn selects_shown(&self, path: &str) -> bool {
+        self.selected_paths.contains(path) && self.position_of(path).is_some()
+    }
+
+    /// The shown selection when `path` is part of it: what a menu opened on it takes.
+    pub(crate) fn shown_selection_with(&self, path: &str) -> Option<std::rc::Rc<Vec<String>>> {
+        self.selects_shown(path)
+            .then(|| self.selection_snapshot().shown.clone())
+    }
+
     #[cfg(test)]
     pub fn sort_files(&mut self) {
         super::sorting::sort_files(

@@ -151,11 +151,8 @@ pub(super) fn context_menu_visible_top(
         .max(px(0.0))
 }
 
-fn action_paths(
-    clicked_path: &str,
-    selection: Option<&std::collections::HashSet<String>>,
-) -> Vec<String> {
-    if let Some(selection) = selection.filter(|paths| paths.contains(clicked_path)) {
+fn action_paths(clicked_path: &str, tab: Option<&crate::workspace::TabState>) -> Vec<String> {
+    if let Some(selection) = tab.and_then(|tab| tab.shown_selection_with(clicked_path)) {
         let mut paths: Vec<_> = selection.iter().cloned().collect();
         paths.sort();
         paths
@@ -253,15 +250,13 @@ impl OxydeApp {
             .map(|menu| (owner.into(), menu.scroll_handle.clone()));
     }
 
-    /// The selection an action on `clicked_path` takes, when that item is part of it.
-    pub(crate) fn action_selection(
-        &self,
-        clicked_path: &str,
-    ) -> Option<&std::collections::HashSet<String>> {
+    /// The selection an action on `clicked_path` takes, when that item is part of it:
+    /// never an entry the filters hide.
+    pub(crate) fn action_selection(&self, clicked_path: &str) -> Option<std::rc::Rc<Vec<String>>> {
         self.state
-            .find_pane(&self.state.active_pane_id)
-            .map(|pane| &*pane.active_tab().selected_paths)
-            .filter(|paths| paths.contains(clicked_path))
+            .find_pane(&self.state.active_pane_id)?
+            .active_tab()
+            .shown_selection_with(clicked_path)
     }
 
     /// How many items `context_action_paths` gives, without listing them.
@@ -275,7 +270,7 @@ impl OxydeApp {
             clicked_path,
             self.state
                 .find_pane(&self.state.active_pane_id)
-                .map(|pane| &*pane.active_tab().selected_paths),
+                .map(|pane| pane.active_tab()),
         )
     }
 

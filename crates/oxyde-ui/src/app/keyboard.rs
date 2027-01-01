@@ -166,7 +166,7 @@ impl OxydeApp {
             Command::Rename => self.execute_renommer(window, cx),
             Command::Properties => {
                 let tab = pane.active_tab();
-                if let Some(path) = tab.selected_paths.iter().next().cloned() {
+                if let Some(path) = tab.selection_snapshot().shown.first().cloned() {
                     self.open_properties_for_paths(self.context_action_paths(&path), window, cx);
                 } else {
                     // Without a selection, the folder's, as its background menu offers.

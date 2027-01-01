@@ -88,19 +88,20 @@ impl OxydeApp {
     /// Whether the system offers « Open With » for `clicked`, which it takes, and the files
     /// selected with it. The selection is read as far as the system needs.
     pub(crate) fn open_with_applies(&self, clicked: &str) -> bool {
-        let selection = self
+        let several = self
             .action_selection(clicked)
-            .filter(|selection| selection.len() > 1);
-        let files = self
+            .is_some_and(|selection| selection.len() > 1);
+        let tab = self
             .state
             .find_pane(&self.state.active_pane_id)
-            .map(|pane| pane.active_tab().files.iter());
-        let others = selection.into_iter().flat_map(|selection| {
-            files
-                .clone()
-                .into_iter()
-                .flatten()
-                .filter(|file| selection.contains(&file.path) && offers(&file.path, file.is_dir))
+            .map(|pane| pane.active_tab())
+            .filter(|_| several);
+        let others = tab.into_iter().flat_map(|tab| {
+            tab.filtered_files()
+                .iter()
+                .filter(|file| {
+                    tab.selected_paths.contains(&file.path) && offers(&file.path, file.is_dir)
+                })
                 .map(|file| file.path.as_str())
         });
         crate::platform::platform().open_with_applies(&mut std::iter::once(clicked).chain(others))

@@ -47,7 +47,7 @@ impl TabState {
     fn selected_cursor(&self) -> Option<&String> {
         self.keyboard_cursor
             .as_ref()
-            .filter(|cursor| self.selected_paths.contains(*cursor))
+            .filter(|cursor| self.selects_shown(cursor))
     }
 
     fn first_selected(&self, rows: &[DisplayRow]) -> Option<String> {

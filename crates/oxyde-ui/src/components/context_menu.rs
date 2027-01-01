@@ -637,9 +637,14 @@ pub(crate) fn item_actions(
         history_actions::insert_menu_items(&mut items, i18n, h, view);
     }
     // The actions apply to the whole selection, which a search spreads over several volumes.
-    let selection = view.action_selection(&path).into_iter().flatten();
+    let selection = view.action_selection(&path);
     let read_only: Vec<&str> = std::iter::once(path.as_str())
-        .chain(selection.map(String::as_str))
+        .chain(
+            selection
+                .iter()
+                .flat_map(|paths| paths.iter())
+                .map(String::as_str),
+        )
         .filter(|item| view.is_read_only_location(&view.state.active_pane_id, item))
         .collect();
     if !read_only.is_empty() {
