@@ -1157,6 +1157,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     if detail.contains(oxyde_core::models::error::CLIPBOARD_BUSY) {
         return i18n.text(Message::ClipboardBusy).to_string();
     }
+    if detail.contains(oxyde_core::models::error::PASTE_UNREADABLE_FOR_PHONE) {
+        return i18n.text(Message::PasteUnreadableForPhone).to_string();
+    }
     if let Some((_, path)) = detail.split_once(oxyde_core::models::error::SHELL_NAME_UNADDRESSABLE)
     {
         let mut args = FluentArgs::new();

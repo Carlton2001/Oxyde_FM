@@ -375,6 +375,7 @@ pasted-image-name = Pasted image
 operation-paste-image = Paste image
 paste-no-answer = The application the copy came from does not answer.
 clipboard-busy = Another application is holding the clipboard. Try again.
+paste-unreadable-for-phone = These files cannot be pasted directly to a phone. Paste them in a folder on the computer first.
 paste-image-too-large = The copied image is too large to be pasted.
 paste-image-unreadable = The copied image could not be read. Copy it again.
 paste-image-refused = An image cannot be pasted here.

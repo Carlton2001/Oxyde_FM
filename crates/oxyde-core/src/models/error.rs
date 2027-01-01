@@ -293,6 +293,8 @@ pub const SHELL_NAME_UNADDRESSABLE: &str =
 
 /// Another application keeps the clipboard open.
 pub const CLIPBOARD_BUSY: &str = "The clipboard is held by another application";
+/// Files only the system's own Paste can write, which reaches no phone by Oxyde's path.
+pub const PASTE_UNREADABLE_FOR_PHONE: &str = "These files cannot be pasted to a phone";
 
 /// An item recycled as administrator that is not found in the user's own bin.
 pub const NOT_IN_USERS_BIN: &str = "Not found in the Recycle Bin of the user";

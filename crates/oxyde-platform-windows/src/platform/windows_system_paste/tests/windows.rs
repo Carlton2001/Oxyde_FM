@@ -33,6 +33,16 @@ fn a_window_of_this_process_is_found_behind_those_of_others() {
 }
 
 #[test]
+fn a_phone_is_never_handed_to_the_shell() {
+    let phone = "mtp://Phone/Storage/Download";
+    let refused = crate::models::error::PASTE_UNREADABLE_FOR_PHONE;
+    assert_eq!(has_work(phone, true), Err(refused.to_string()));
+    assert_eq!(has_work(phone, false), Ok(false));
+    assert_eq!(has_work("C:\\Folder", true), Ok(true));
+    assert_eq!(has_work("C:\\Folder", false), Ok(false));
+}
+
+#[test]
 fn a_message_ends_the_wait_between_two_looks() {
     use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
     unsafe {

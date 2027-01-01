@@ -518,6 +518,7 @@ pasted-image-name = Imagen pegada
 operation-paste-image = Pegar imagen
 paste-no-answer = La aplicación desde la que se copió no responde.
 clipboard-busy = Otra aplicación está usando el portapapeles. Inténtelo de nuevo.
+paste-unreadable-for-phone = Estos archivos no se pueden pegar directamente en un teléfono. Péguelos primero en una carpeta del ordenador.
 paste-image-too-large = La imagen copiada es demasiado grande para pegarla.
 paste-image-unreadable = No se ha podido leer la imagen copiada. Cópiela de nuevo.
 paste-image-refused = Aquí no se puede pegar una imagen.

@@ -108,11 +108,20 @@ fn pump_messages(duration: Duration) {
     }
 }
 
+/// Whether the shell has files to paste into `target`. It does not know Oxyde's paths of
+/// a phone.
+fn has_work(target: &str, files_offered: bool) -> Result<bool, String> {
+    if files_offered && super::windows_portable::is_path(target) {
+        return Err(crate::models::error::PASTE_UNREADABLE_FOR_PHONE.into());
+    }
+    Ok(files_offered)
+}
+
 /// Runs the shell's Paste into `target` on a dedicated OLE thread. Returns false when
 /// the clipboard offers no files at all.
 pub(super) fn paste_into(target: &str) -> Result<bool, String> {
     let hdrop = unsafe { IsClipboardFormatAvailable(CF_HDROP.0 as u32) }.is_ok();
-    if !hdrop && !virtual_files_offered() {
+    if !has_work(target, hdrop || virtual_files_offered())? {
         return Ok(false);
     }
     let target = target.to_owned();
