@@ -153,6 +153,16 @@ pub(crate) fn same_case_only_entry(
         && platform().file_identity(source_file)? == platform().file_identity(target_file)?)
 }
 
+/// Whether `source` and `destination`, in one folder, are two spellings of one entry.
+pub fn changes_only_case(source: &Path, destination: &Path) -> io::Result<bool> {
+    let parents = HeldParents::new(source)?;
+    let source = parents.resolved_path(source)?;
+    let destination = parents.resolved_path(destination)?;
+    let [file, target] =
+        [&source, &destination].map(|path| platform().track_source_item(parents.directory(), path));
+    same_case_only_entry(&file?, &target?, &parents, &parents, &source, &destination)
+}
+
 fn history_failure(path: &Path, changed: bool) -> io::Error {
     io::Error::other(crate::models::error::HistoryRenameFailure {
         issue: if changed {

@@ -126,3 +126,45 @@ fn case_only_rename_uses_the_same_undo_redo_commands_as_ordinary_renames() {
         );
     }
 }
+
+#[test]
+fn a_member_and_a_folder_of_an_archive_change_only_their_case() {
+    use crate::systems::archive_workspace::{mutation_operation, ArchiveWorkspace};
+    use crate::systems::file_ops::FileOperationManager;
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let docs = temp.path().join("docs");
+    fs::create_dir(&docs).unwrap();
+    fs::write(docs.join("été.txt"), b"content").unwrap();
+    fs::write(docs.join("other.txt"), b"other").unwrap();
+    for format in ["zip", "7z", "tar"] {
+        let archive = temp.path().join(format!("a.{format}"));
+        FileOperationManager::perform_compress(
+            &mutation_operation("fast"),
+            vec![docs.clone()],
+            Some(archive.clone()),
+        )
+        .unwrap();
+        let rename = |from: &str, to: &str| {
+            runtime.block_on(crate::commands::io::rename_item_controlled(
+                archive.join(from).to_string_lossy().into_owned(),
+                archive.join(to).to_string_lossy().into_owned(),
+                "fast".into(),
+                Arc::new(AtomicBool::new(false)),
+            ))
+        };
+        rename("docs/été.txt", "docs/ÉTÉ.txt").unwrap();
+        rename("docs", "DOCS").unwrap();
+        // Another item keeps its name.
+        rename("DOCS/ÉTÉ.txt", "DOCS/other.txt").unwrap_err();
+        let view = ArchiveWorkspace::open(archive.clone()).unwrap();
+        let renamed = view.root().join("DOCS").join("ÉTÉ.txt");
+        assert!(leaf_exists_exactly(&view.root().join("DOCS")), "{format}");
+        assert!(leaf_exists_exactly(&renamed), "{format}");
+        assert_eq!(fs::read(&renamed).unwrap(), b"content");
+        assert_eq!(
+            fs::read(view.root().join("DOCS/other.txt")).unwrap(),
+            b"other"
+        );
+    }
+}

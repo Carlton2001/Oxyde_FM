@@ -402,6 +402,22 @@ fn native_mutations_and_transfers_preserve_all_four_reconstruction_formats() {
                             Arc::new(std::sync::atomic::AtomicBool::new(false)),
                         ))
                         .unwrap();
+                    // The volume of the view finds the item itself under its new spelling.
+                    for (from, to) in [("renamed", "RENAMED"), ("RENAMED", "renamed")] {
+                        runtime
+                            .block_on(oxyde_archive::commands::io::rename_item_controlled(
+                                archive.join(from).to_string_lossy().into_owned(),
+                                archive.join(to).to_string_lossy().into_owned(),
+                                "fast".into(),
+                                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                            ))
+                            .unwrap();
+                        let listed = oxyde_archive::commands::archive::list_archive_contents(
+                            archive.to_string_lossy().into_owned(),
+                            String::new(),
+                        );
+                        assert!(listed.unwrap().iter().any(|entry| entry.name == to));
+                    }
                     FileOperationManager::perform_delete(
                         &operation(FileOpType::Delete),
                         vec![archive.join("école")],

@@ -286,8 +286,9 @@ fn validate_rename_target(
     new_path: &std::path::Path,
 ) -> Result<(), CommandError> {
     validate_rename_shape(old_path, new_path)?;
-    // Archive edits retain their existing requirement for an absent entry.
-    if new_path.exists() {
+    // Archive edits retain their existing requirement for an absent entry, other than the
+    // item itself where the view ignores case.
+    if new_path.exists() && !crate::systems::item_rename::changes_only_case(old_path, new_path)? {
         return Err(CommandError::IoError(format!(
             "Rename target already exists: {}",
             new_path.display()

@@ -560,6 +560,9 @@ impl OwnedTree {
         }
         checkpoint()?;
         match platform().track_source_item(destination_parent, &destination) {
+            Ok(target)
+                if platform().file_identity(&target)? == selected.identity
+                    && super::item_rename::changes_only_case(&source, &destination)? => {}
             Ok(_) => {
                 return Err(io::Error::new(
                     io::ErrorKind::AlreadyExists,
