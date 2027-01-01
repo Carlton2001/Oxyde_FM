@@ -286,7 +286,9 @@ mod unix {
         assert_eq!(fs::read_link(&replaced).unwrap(), Path::new("somewhere"));
         assert!(!target.path().join("plain").is_symlink());
         assert!(links.iter().all(|link| link.is_symlink()));
-        assert_eq!(run.operation.overwritten_files, [replaced]);
+        let history = run.history.get_state();
+        let overwritten = history.undo_stack[0].details.overwritten_files.as_ref();
+        assert_eq!(*overwritten.unwrap(), [replaced.to_string_lossy()]);
         assert_eq!(run.left().names, ["over", "plain"]);
         let retry = run.operation.left_out_retry().unwrap();
         assert_eq!(retry.sources, [links[1].clone()]);

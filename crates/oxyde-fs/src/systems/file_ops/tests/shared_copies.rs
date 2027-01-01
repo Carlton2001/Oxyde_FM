@@ -3,6 +3,7 @@
 //! differs.
 use super::*;
 use crate::commands::ops::{redo_last_action, undo_last_action};
+use crate::models::TransactionDetails;
 use crate::systems::history_move::HASH_BYTES;
 use std::fs::{File, FileTimes, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -30,7 +31,11 @@ fn shares_blocks(folder: &Path) -> bool {
     shared
 }
 
-fn run(kind: FileOpType, source: &Path, target: &Path) -> (Arc<HistoryManager>, FileOperation) {
+fn run(
+    kind: FileOpType,
+    source: &Path,
+    target: &Path,
+) -> (Arc<HistoryManager>, TransactionDetails) {
     let history = Arc::new(HistoryManager::new());
     let op = Arc::new(Mutex::new(FileOperation::new(
         kind,
@@ -42,9 +47,9 @@ fn run(kind: FileOpType, source: &Path, target: &Path) -> (Arc<HistoryManager>, 
         history.clone(),
         op.clone(),
     ));
-    let op = op.lock().unwrap().clone();
-    assert_eq!(op.status, OpStatus::Completed);
-    (history, op)
+    assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
+    let details = history.get_state().undo_stack[0].details.clone();
+    (history, details)
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -62,9 +67,9 @@ fn copied() -> Copied {
     let target = root.path().join("target");
     std::fs::write(&source, vec![7u8; SIZE]).unwrap();
     std::fs::create_dir(&target).unwrap();
-    let (history, op) = run(FileOpType::Copy, &source, &target);
-    assert_eq!(op.shared_copies.len(), usize::from(shared));
-    assert_eq!(op.copied_file_hashes.len(), usize::from(!shared));
+    let (history, done) = run(FileOpType::Copy, &source, &target);
+    assert_eq!(done.shared_copies.unwrap().len(), usize::from(shared));
+    assert_eq!(done.copied_file_hashes.unwrap().len(), usize::from(!shared));
     Copied {
         copy: target.join("source.bin"),
         root,
@@ -216,8 +221,8 @@ fn a_move_between_subvolumes_is_undone_and_redone() {
     let source = root.path().join("source.bin");
     std::fs::write(&source, vec![7u8; SIZE]).unwrap();
     let moved = volume.join("source.bin");
-    let (history, op) = run(FileOpType::Move, &source, &volume);
-    assert_eq!(op.shared_copies.len(), 1);
+    let (history, done) = run(FileOpType::Move, &source, &volume);
+    assert_eq!(done.shared_copies.unwrap().len(), 1);
     let runtime = runtime();
     for _ in 0..2 {
         assert!(!source.exists());

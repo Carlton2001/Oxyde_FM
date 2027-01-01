@@ -2,95 +2,72 @@
 use super::{FileOpType, FileOperation};
 use crate::models::TransactionDetails;
 use crate::utils::path_text::encode;
+use std::mem::take;
+use std::path::{Path, PathBuf};
+
+/// `encode`, without a copy of a path that is text.
+fn text(path: PathBuf) -> String {
+    path.into_os_string()
+        .into_string()
+        .unwrap_or_else(|path| encode(Path::new(&path)))
+}
+
+fn texts(paths: Vec<PathBuf>) -> Vec<String> {
+    paths.into_iter().map(text).collect()
+}
+
+fn pairs(paths: Vec<(PathBuf, PathBuf)>) -> Vec<(String, String)> {
+    let paths = paths.into_iter();
+    paths.map(|(from, to)| (text(from), text(to))).collect()
+}
+
+fn named<T>(items: Vec<(PathBuf, T)>) -> Vec<(String, T)> {
+    let items = items.into_iter();
+    items.map(|(path, item)| (text(path), item)).collect()
+}
 
 impl FileOperation {
-    /// Its effects on the file system, complete or not.
-    pub(super) fn effects(&self) -> TransactionDetails {
-        let sources_str: Vec<String> = self.sources.iter().map(|p| encode(p)).collect();
-        let sources_str = if matches!(self.op_type, FileOpType::Trash) {
-            self.deleted_items
+    /// Its effects on the file system, complete or not. It keeps none of them: nothing else
+    /// reads them once it has ended, and they may be those of hundreds of thousands of files.
+    pub(super) fn take_effects(&mut self) -> TransactionDetails {
+        let deleted_items = take(&mut self.deleted_items);
+        let paths = if matches!(self.op_type, FileOpType::Trash) {
+            deleted_items
                 .iter()
                 .map(|entry| entry.path.clone())
                 .collect()
         } else {
-            sources_str
+            self.sources.iter().map(|path| encode(path)).collect()
         };
-        let target_str = self.destination.as_ref().map(|p| encode(p));
-
         TransactionDetails {
-            deleted_items: Some(self.deleted_items.clone()),
-            created_links: Some(self.created_links.clone()),
-            moved_links: Some(self.moved_links.clone()),
-            left_links: self.left_links.clone(),
-            directory_attributes: Some(self.directory_attributes.clone()),
-            renamed_dirs: Some(self.renamed_dirs.clone()),
+            deleted_items: Some(deleted_items),
+            created_links: Some(take(&mut self.created_links)),
+            moved_links: Some(take(&mut self.moved_links)),
+            left_links: take(&mut self.left_links),
+            directory_attributes: Some(take(&mut self.directory_attributes)),
+            renamed_dirs: Some(take(&mut self.renamed_dirs)),
             renamed_item_identity: None,
-            moved_directory_identities: Some(
-                self.moved_directory_identities
-                    .iter()
-                    .map(|(path, identity)| (encode(path), identity.clone()))
-                    .collect(),
-            ),
+            moved_directory_identities: Some(named(take(&mut self.moved_directory_identities))),
             new_folder_identity: None,
             new_links: Vec::new(),
             pasted_file: None,
             undo_left: Vec::new(),
-            moved_file_identities: Some(
-                self.moved_file_identities
-                    .iter()
-                    .map(|(path, identity)| (encode(path), identity.clone()))
-                    .collect(),
-            ),
-            copied_directory_identities: Some(
-                self.copied_directory_identities
-                    .iter()
-                    .map(|(path, identity)| (encode(path), identity.clone()))
-                    .collect(),
-            ),
-            paths: sources_str,
-            target_dir: target_str,
+            moved_file_identities: Some(named(take(&mut self.moved_file_identities))),
+            copied_directory_identities: Some(named(take(&mut self.copied_directory_identities))),
+            paths,
+            target_dir: self.destination.as_ref().map(|path| encode(path)),
             old_path: None,
             new_path: None,
-            created_files: Some(self.created_files.iter().map(|p| encode(p)).collect()),
-            created_dirs: Some(self.created_dirs.iter().map(|p| encode(p)).collect()),
-            overwritten_files: Some(self.overwritten_files.iter().map(|p| encode(p)).collect()),
-            moved_files: Some(
-                self.moved_files
-                    .iter()
-                    .map(|(s, d)| (encode(s), encode(d)))
-                    .collect(),
-            ),
-            trash_metadata_backups: Some(
-                self.trash_metadata_backups
-                    .iter()
-                    .map(|path| encode(path))
-                    .collect(),
-            ),
-            moved_dirs: Some(
-                self.moved_dirs
-                    .iter()
-                    .map(|(s, d)| (encode(s), encode(d)))
-                    .collect(),
-            ),
-            copied_files: Some(
-                self.copied_files
-                    .iter()
-                    .map(|(s, d)| (encode(s), encode(d)))
-                    .collect(),
-            ),
-            copied_file_hashes: Some(
-                self.copied_file_hashes
-                    .iter()
-                    .map(|(path, hash)| (encode(path), hash.clone()))
-                    .collect(),
-            ),
-            shared_copies: Some(self.shared_copies.clone()),
-            copied_file_identities: Some(
-                self.copied_file_identities
-                    .iter()
-                    .map(|(path, identity)| (encode(path), *identity))
-                    .collect(),
-            ),
+            created_files: Some(texts(take(&mut self.created_files))),
+            created_dirs: Some(texts(take(&mut self.created_dirs))),
+            overwritten_files: Some(texts(take(&mut self.overwritten_files))),
+            moved_files: Some(pairs(take(&mut self.moved_files))),
+            trash_metadata_backups: Some(texts(take(&mut self.trash_metadata_backups))),
+            moved_dirs: Some(pairs(take(&mut self.moved_dirs))),
+            copied_files: Some(pairs(take(&mut self.copied_files))),
+            copied_file_hashes: Some(named(take(&mut self.copied_file_hashes))),
+            shared_copies: Some(take(&mut self.shared_copies)),
+            copied_file_identities: Some(named(take(&mut self.copied_file_identities))),
         }
     }
 }

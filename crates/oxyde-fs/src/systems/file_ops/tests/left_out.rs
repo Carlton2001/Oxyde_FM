@@ -33,6 +33,7 @@ fn only_what_one_file_explains_lets_the_others_go_on() {
 struct Phone {
     root: tempfile::TempDir,
     target: tempfile::TempDir,
+    history: Arc<HistoryManager>,
 }
 
 const PHOTOS: [&str; 4] = ["IMG_1.HEIC", "IMG_2.MOV", "IMG_3.HEIC", "IMG_4.MOV"];
@@ -42,6 +43,7 @@ impl Phone {
         let phone = Self {
             root: tempfile::tempdir().unwrap(),
             target: tempfile::tempdir().unwrap(),
+            history: Arc::new(HistoryManager::new()),
         };
         fs::create_dir(phone.root.path().join("202611__")).unwrap();
         for name in PHOTOS {
@@ -65,7 +67,7 @@ impl Phone {
         tokio::runtime::Runtime::new()
             .unwrap()
             .block_on(FileOperationManager::execute_operation(
-                Arc::new(HistoryManager::new()),
+                self.history.clone(),
                 operation.clone(),
             ));
         let operation = operation.lock().unwrap();
@@ -109,7 +111,9 @@ fn a_folder_of_a_phone_is_copied_without_what_it_does_not_give() {
     assert_eq!((operation.processed_files, operation.total_files), (2, 4));
     assert_eq!(operation.processed_bytes, 20_000);
     assert_eq!(operation.total_bytes, 20_000);
-    assert_eq!(operation.created_files.len(), 2);
+    let history = phone.history.get_state();
+    let created = history.undo_stack[0].details.created_files.as_ref();
+    assert_eq!(created.unwrap().len(), 2);
 }
 
 #[test]

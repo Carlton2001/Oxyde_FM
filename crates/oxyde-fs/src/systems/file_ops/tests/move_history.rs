@@ -515,7 +515,8 @@ fn native_cross_volume_refused_source_delete_can_be_undone() {
         FileOperationManager::execute_operation(history.clone(), op.clone()).await;
         let state = op.lock().unwrap().clone();
         assert!(matches!(state.status, OpStatus::Error(ref message) if message.contains("cannot remove")), "{:?}", state.status);
-        assert_eq!(state.moved_files.len(), 1);
+        let moved = history.get_state().undo_stack[0].details.moved_files.clone();
+        assert_eq!(moved.unwrap().len(), 1);
         assert!(!regular.exists());
         assert_eq!(std::fs::read(&program).unwrap(), content);
         assert_eq!(std::fs::read(&target).unwrap(), content);

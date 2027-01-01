@@ -94,6 +94,7 @@ impl FileOperationManager {
         let closed = agreement.closed_to_user();
 
         let mut locked = op.lock().unwrap();
+        let history_entries = locked.deleted_items.len();
         locked.duration_ms = locked
             .active_duration()
             .map(|active| active.as_millis().min(u64::MAX as u128) as u64);
@@ -177,7 +178,7 @@ impl FileOperationManager {
                     _ => true,
                 };
             if let Some(t_type) = tx_type.filter(|_| has_undoable_effects) {
-                let details = locked.effects();
+                let details = locked.take_effects();
                 let tx = match reach {
                     HistoryReach::Barrier
                     | HistoryReach::PortableBarrier
@@ -216,7 +217,7 @@ impl FileOperationManager {
         } else if matches!(operation.op_type, FileOpType::Delete | FileOpType::Trash) {
             log::info!(target: "oxyde::delete_timing", "delete_operation_end op={} type={:?} status={:?} wall_s={:.6} processed_files={} total_files={} history_entries={} turbo_final={}",
                 operation.id, operation.op_type, operation.status, started_at.elapsed().as_secs_f64(),
-                operation.processed_files, operation.total_files, operation.deleted_items.len(), operation.turbo);
+                operation.processed_files, operation.total_files, history_entries, operation.turbo);
         }
     }
 }

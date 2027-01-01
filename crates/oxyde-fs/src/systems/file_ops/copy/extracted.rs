@@ -108,8 +108,7 @@ impl FileOperationManager {
     fn take_back(op: &Arc<Mutex<FileOperation>>, change: ProtectedChange<'_>) {
         let (mut effects, agreement) = {
             let locked = op.lock().unwrap();
-            let effects = locked.effects();
-            (effects, locked.agreement.clone())
+            (locked.clone().take_effects(), locked.agreement.clone())
         };
         let created = [&effects.created_dirs, &effects.created_files];
         let first = created.into_iter().flatten().flatten().next().cloned();

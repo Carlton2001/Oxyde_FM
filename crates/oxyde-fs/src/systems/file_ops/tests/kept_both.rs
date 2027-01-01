@@ -167,7 +167,9 @@ fn a_file_kept_with_another_is_numbered_and_undo_and_redo_follow_it() {
             transfer.from().len(),
             [3, 0][usize::from(kind == FileOpType::Move)]
         );
-        assert!(transfer.op.lock().unwrap().overwritten_files.is_empty());
+        let history = transfer.history.get_state();
+        let overwritten = history.undo_stack[0].details.overwritten_files.as_ref();
+        assert!(overwritten.unwrap().is_empty());
         transfer.there_and_back(&items, &there);
     }
 }

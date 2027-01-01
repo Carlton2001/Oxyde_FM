@@ -50,6 +50,13 @@ fn assert_moved_intact(moved: &Path) {
     assert_eq!(std::fs::read(moved.join("notes.txt")).unwrap(), b"notes");
 }
 
+/// How many folders the last operation moved whole.
+fn renamed_dirs(history: &HistoryManager) -> usize {
+    let state = history.get_state();
+    let renamed = state.undo_stack[0].details.renamed_dirs.as_ref();
+    renamed.unwrap().len()
+}
+
 #[::core::prelude::v1::test]
 fn a_folder_is_moved_whole_on_its_volume_and_undo_and_redo_rename_it_back_and_forth() {
     let root = tempfile::tempdir().unwrap();
@@ -64,7 +71,7 @@ fn a_folder_is_moved_whole_on_its_volume_and_undo_and_redo_rename_it_back_and_fo
         op.clone(),
     ));
     assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
-    assert_eq!(op.lock().unwrap().renamed_dirs.len(), 1);
+    assert_eq!(renamed_dirs(&history), 1);
     assert!(!source.exists());
     // The same folder, not a recreated one.
     assert_eq!(identity(&moved), folder);
@@ -107,7 +114,7 @@ fn a_folder_holding_an_open_item_moves_item_by_item_and_is_undone() {
     {
         let op = op.lock().unwrap();
         assert_eq!(op.status, OpStatus::Completed);
-        assert!(op.renamed_dirs.is_empty());
+        assert_eq!(renamed_dirs(&history), 0);
         assert_eq!((op.processed_files, op.total_files), (2, 2));
         assert_eq!((op.processed_bytes, op.total_bytes), (10, 10));
     }
@@ -204,7 +211,7 @@ fn a_folder_moved_whole_on_exfat_is_undone_and_redone_again_and_again() {
         history.clone(),
         op.clone(),
     ));
-    assert_eq!(op.lock().unwrap().renamed_dirs.len(), 1);
+    assert_eq!(renamed_dirs(&history), 1);
     for _ in 0..3 {
         assert!(!source.exists());
         assert_eq!(
