@@ -17,6 +17,22 @@ pub(super) fn path_on_drive(path: &str, root: &str) -> bool {
     !root.is_empty() && path_within(std::path::Path::new(path), std::path::Path::new(root))
 }
 
+/// What a size measurement under way may take to see that it is cancelled.
+const TRAVERSAL_END: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Waits until the cancelled measurements let go of their flags, their handles closed.
+/// Blocking.
+fn wait_for_traversals(flags: &[std::sync::Arc<std::sync::atomic::AtomicBool>]) {
+    let started = std::time::Instant::now();
+    while flags
+        .iter()
+        .any(|flag| std::sync::Arc::strong_count(flag) > 1)
+        && started.elapsed() < TRAVERSAL_END
+    {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 /// Whether the innermost mount holding `path` refuses writes. Under Linux, the list
 /// hides most mounts: a read-only `/` leaves the writable `/home` or `/var/home` mounted
 /// on it writable, and a link of `/` leads to where it points.
@@ -346,6 +362,21 @@ fn merge_drive_roots(
         .collect()
 }
 
+/// Whether `new` holds other volumes than `old`, or the same in another state.
+fn other_volumes(
+    old: &[oxyde_platform_api::models::DriveInfo],
+    new: &[oxyde_platform_api::models::DriveInfo],
+) -> bool {
+    old.len() != new.len()
+        || new.iter().any(|new| {
+            !old.iter().any(|old| {
+                (&old.path, &old.drive_type, &old.label, &old.file_system)
+                    == (&new.path, &new.drive_type, &new.label, &new.file_system)
+                    && (old.total_bytes, old.locked) == (new.total_bytes, new.locked)
+            })
+        })
+}
+
 /// The paths of `old` that `new` no longer has.
 fn missing_roots(
     old: &[oxyde_platform_api::models::DriveInfo],
@@ -381,6 +412,48 @@ fn changed_volumes(
 }
 
 impl OxydeApp {
+    /// Stops the measurements and searches on the drive at `root`, whose open folders
+    /// would keep it busy; the sizes button stays on. Returns the flags of the
+    /// measurements, for `wait_for_traversals`.
+    fn stop_traversals_on(
+        &mut self,
+        root: &str,
+        cx: &mut Context<Self>,
+    ) -> Vec<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+        let mut flags = Vec::new();
+        let (mut searches, mut duplicates) = (Vec::new(), Vec::new());
+        for workspace in self.workspaces_mut() {
+            workspace.layout.visit_panes_mut(&mut |pane| {
+                for tab in &mut pane.tabs {
+                    if path_on_drive(&tab.path, root) {
+                        flags.extend(tab.folder_sizes.cancellation.clone());
+                        tab.leave_folder_sizes();
+                    }
+                    if tab
+                        .quick_search
+                        .as_ref()
+                        .is_some_and(|search| search.running && path_on_drive(&search.root, root))
+                    {
+                        searches.push(tab.id.clone());
+                    }
+                    let searched = super::duplicate_tab::parse_duplicates_path(&tab.path);
+                    if searched.is_some_and(|(roots, _)| {
+                        roots.iter().any(|folder| path_on_drive(folder, root))
+                    }) {
+                        duplicates.push(tab.id.clone());
+                    }
+                }
+            });
+        }
+        for id in searches {
+            self.stop_quick_search(&id, cx);
+        }
+        for id in duplicates {
+            self.stop_duplicate_search(&id, cx);
+        }
+        flags
+    }
+
     /// Unmounts or ejects a drive offered by `Volumes::actions`.
     pub(crate) fn release_drive(&mut self, path: String, eject: bool, cx: &mut Context<Self>) {
         self.context_menus.clear();
@@ -405,12 +478,14 @@ impl OxydeApp {
         self.sidebar_follow_task = None;
         self.pending_sidebar_requests.clear();
         self.put_off_subfolder_checks_on(&path, cx);
+        let traversals = self.stop_traversals_on(&path, cx);
         let watchers = self.take_all_watchers();
         self.reconcile_watchers(cx);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(move || {
                 use crate::platform::VolumeError;
+                wait_for_traversals(&traversals);
                 // Release watches and wait for their handles to close: an open handle keeps
                 // the volume busy.
                 for (watched_path, watcher) in watchers {
@@ -895,10 +970,14 @@ impl OxydeApp {
         self.forget_roots(&removed);
         let changed = changed_volumes(&self.places.drives, &drives);
         self.forget_roots(&changed);
+        // Not when only the free space moved, as it does all the time.
+        let other_volumes = other_volumes(&self.places.drives, &drives);
         self.places.drives = drives;
         self.renew_returned_drives(&changed, cx);
         // Inserted media or a new drive: try the failed watchers again at once.
-        self.failed_watchers.clear();
+        if other_volumes {
+            self.failed_watchers.clear();
+        }
         self.redirect_removed_drive_tabs(&removed, cx);
         self.refresh_sidebars();
         cx.notify();
@@ -1218,6 +1297,10 @@ mod polling_tests;
 mod renewal_tests;
 
 #[cfg(test)]
+#[path = "drive_watchers/tests/eject.rs"]
+mod eject_tests;
+
+#[cfg(test)]
 #[path = "drive_watchers/tests/hidden_tabs.rs"]
 mod hidden_tabs_tests;
 
@@ -1307,6 +1390,29 @@ mod tests {
         assert_eq!(snapshot, vec![known, usb]);
         // Absence from the quick snapshot removes the mount without waiting for details.
         assert!(merge_drive_roots(Vec::new(), &snapshot).is_empty());
+    }
+
+    #[::core::prelude::v1::test]
+    fn free_space_alone_makes_no_other_volume() {
+        let drive = |free_bytes, label: &str| oxyde_platform_api::models::DriveInfo {
+            path: "E:\\".into(),
+            label: label.into(),
+            drive_type: "removable".into(),
+            total_bytes: 100,
+            free_bytes,
+            media_type: None,
+            physical_id: None,
+            remote_path: None,
+            file_system: None,
+            volume_bytes: 0,
+            volume_id: None,
+            device: None,
+            disk_model: None,
+            locked: false,
+        };
+        assert!(!other_volumes(&[drive(50, "KEY")], &[drive(40, "KEY")]));
+        assert!(other_volumes(&[drive(50, "KEY")], &[drive(50, "OTHER")]));
+        assert!(other_volumes(&[], &[drive(50, "KEY")]));
     }
 
     #[::core::prelude::v1::test]
