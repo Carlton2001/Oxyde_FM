@@ -101,7 +101,10 @@ pub fn write_thumbnail_cache(
                 .map_err(std::io::Error::other)?;
         }
         // These entries have no end marker: one a power failure cut would show half a picture.
-        file.sync_all()
+        // On Windows, `write_preview_cache` flushes them all.
+        #[cfg(unix)]
+        file.sync_all()?;
+        Ok(())
     })?;
     Ok(())
 }
