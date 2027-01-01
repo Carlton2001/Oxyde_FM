@@ -90,7 +90,8 @@ enum Direction {
 /// Dropping without completion leaves the selected transaction in its stack.
 pub struct HistoryOperation<'a> {
     manager: &'a HistoryManager,
-    transaction: Transaction,
+    /// Taken only once the operation ends.
+    transaction: Option<Transaction>,
     direction: Direction,
     completed: bool,
     /// What an Undo stopped midway leaves to undo.
@@ -99,7 +100,11 @@ pub struct HistoryOperation<'a> {
 
 impl HistoryOperation<'_> {
     pub fn transaction(&self) -> &Transaction {
-        &self.transaction
+        self.transaction.as_ref().expect("reserved entry")
+    }
+
+    fn reserved(&mut self) -> &mut Transaction {
+        self.transaction.as_mut().expect("reserved entry")
     }
 
     pub fn complete(mut self) {
@@ -107,13 +112,13 @@ impl HistoryOperation<'_> {
     }
 
     pub(crate) fn complete_with_details(mut self, details: crate::models::TransactionDetails) {
-        self.transaction.details = details;
+        self.reserved().details = details;
         self.completed = true;
     }
 
     /// Ends an Undo that Redo does not take back.
     pub(crate) fn complete_for_good(mut self) {
-        self.transaction.reach = HistoryReach::UndoOnly;
+        self.reserved().reach = HistoryReach::UndoOnly;
         self.completed = true;
     }
 
@@ -126,6 +131,11 @@ impl HistoryOperation<'_> {
 impl Drop for HistoryOperation<'_> {
     fn drop(&mut self) {
         let mut expired = Vec::new();
+        // The interface waits for the lock: nothing is copied nor freed under it, a large
+        // transfer holding hundreds of thousands of paths.
+        let mut transaction = self.transaction.take();
+        let mut left = self.left.take();
+        let mut replaced = None;
         {
             let mut data = self.manager.state.lock().unwrap_or_else(|e| e.into_inner());
             if data.clear_requested {
@@ -137,21 +147,20 @@ impl Drop for HistoryOperation<'_> {
                 if self.completed {
                     match self.direction {
                         Direction::Undo => {
-                            data.history.undo_stack.pop().expect("reserved undo entry");
-                            if self.transaction.reach != HistoryReach::UndoOnly {
-                                data.history.redo_stack.push(self.transaction.clone());
-                            }
+                            replaced = data.history.undo_stack.pop();
+                            let again = transaction
+                                .take_if(|transaction| transaction.reach != HistoryReach::UndoOnly);
+                            data.history.redo_stack.extend(again);
                         }
                         Direction::Redo => {
-                            data.history.redo_stack.pop().expect("reserved redo entry");
-                            data.history.undo_stack.push(self.transaction.clone());
+                            replaced = data.history.redo_stack.pop();
+                            data.history.undo_stack.extend(transaction.take());
                         }
                     }
+                    assert!(replaced.is_some(), "reserved entry");
                 }
-                if let (Some(left), Some(entry)) =
-                    (self.left.take(), data.history.undo_stack.last_mut())
-                {
-                    entry.details = left;
+                if let (Some(left), Some(entry)) = (&mut left, data.history.undo_stack.last_mut()) {
+                    std::mem::swap(&mut entry.details, left);
                     entry.reach = HistoryReach::UndoOnly;
                 }
                 // New actions invalidate redo only after the reserved action finishes.
@@ -161,6 +170,7 @@ impl Drop for HistoryOperation<'_> {
             }
             data.active = false;
         }
+        drop((transaction, left, replaced));
         for transaction in expired {
             cleanup_metadata_backups(&transaction);
         }
@@ -280,7 +290,7 @@ impl HistoryManager {
             data.active = true;
             HistoryOperation {
                 manager: self,
-                transaction,
+                transaction: Some(transaction),
                 direction,
                 completed: false,
                 left: None,
