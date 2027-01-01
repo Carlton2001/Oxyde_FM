@@ -120,3 +120,22 @@ fn moving_a_tab_reports_the_never_listed_tab_it_uncovers() {
     state.move_tab_to_pane_id(&left, 0, &right);
     assert_eq!(state.panes_showing_unlisted_tabs(), [right]);
 }
+
+#[test]
+fn duplicating_an_inactive_tab_keeps_its_own_sort() {
+    use crate::workspace::{SortColumn, SortDirection};
+    let active = TabState::new("tab-0".into(), "/a".into());
+    let mut other = TabState::new("tab-1".into(), "/b".into());
+    other.sort_column = SortColumn::Modified;
+    other.sort_direction = SortDirection::Descending;
+    let mut pane = PaneState::new(active);
+    pane.tabs.push(other);
+    let id = pane.id.clone();
+    let mut state = WorkspaceState::new();
+    state.layout = LayoutNode::Pane(Box::new(pane));
+    let copy = state.duplicate_tab(&id, 1).unwrap();
+    let copy = &state.find_pane(&id).unwrap().tabs[copy];
+    assert_eq!(copy.path, "/b");
+    assert_eq!(copy.sort_column, SortColumn::Modified);
+    assert_eq!(copy.sort_direction, SortDirection::Descending);
+}

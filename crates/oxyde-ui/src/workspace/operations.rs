@@ -318,6 +318,7 @@ impl WorkspaceState {
                     tab.path.clone(),
                     (tab.view_mode, tab.gallery),
                     tab.group_mode,
+                    (tab.sort_column, tab.sort_direction),
                     // Listed again rather than searched again.
                     tab.duplicates
                         .as_ref()
@@ -329,13 +330,16 @@ impl WorkspaceState {
             None
         };
 
-        if let Some((path, (view_mode, gallery), group_mode, duplicates, results)) = duplicate {
+        if let Some((path, (view_mode, gallery), group_mode, sort, duplicates, results)) = duplicate
+        {
             self.add_tab(pane_id, path, true);
             if let Some(pane) = self.find_pane_mut(pane_id) {
                 let tab = pane.active_tab_mut();
                 tab.view_mode = view_mode;
                 tab.gallery = gallery;
                 tab.group_mode = group_mode;
+                // The copied tab's, not the active one's that `add_tab` followed.
+                (tab.sort_column, tab.sort_direction) = sort;
                 tab.duplicates = duplicates;
                 tab.results = results;
             }
