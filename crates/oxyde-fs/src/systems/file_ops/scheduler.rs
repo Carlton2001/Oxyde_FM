@@ -5,8 +5,8 @@ use super::{
     ScheduledOperation,
 };
 use crate::models::HistoryManager;
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
@@ -46,6 +46,52 @@ impl PathSet {
                     .match_indices('/')
                     .any(|(index, _)| self.exact.contains(&path[..index]))
         })
+    }
+}
+
+/// What a path reserves.
+struct Reserved {
+    text: String,
+    /// It is an archive, or lies in one, which `text` names.
+    archived: bool,
+}
+
+fn reserved(path: &Path) -> Reserved {
+    // Conservative lexical reservation only, not archive routing:
+    // over-reserving an archive-named directory is safe and avoids
+    // filesystem I/O while queue_operation_on runs on the UI thread.
+    let archive = crate::utils::archive::split_virtual_path(&path.to_string_lossy());
+    let archived = archive.is_some();
+    let path = archive.map_or_else(|| path.to_path_buf(), |(archive, _)| archive);
+    let absolute = if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir().unwrap_or_default().join(path)
+    };
+    let mut parts = Vec::new();
+    for component in absolute.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                parts.pop();
+            }
+            // `\\?\C:\x` and `C:\x` reserve the same path.
+            std::path::Component::Prefix(prefix) => parts.push(match prefix.kind() {
+                std::path::Prefix::Disk(letter) | std::path::Prefix::VerbatimDisk(letter) => {
+                    format!("{}:", char::from(letter))
+                }
+                std::path::Prefix::UNC(server, share)
+                | std::path::Prefix::VerbatimUNC(server, share) => {
+                    format!("//{}/{}", server.to_string_lossy(), share.to_string_lossy())
+                }
+                _ => prefix.as_os_str().to_string_lossy().into_owned(),
+            }),
+            other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
+        }
+    }
+    Reserved {
+        text: parts.join("/").to_lowercase(),
+        archived,
     }
 }
 
@@ -330,46 +376,26 @@ impl FileOperationManager {
                 .collect(),
             (_, destination) => destination.iter().cloned().collect(),
         };
+        // What is above a name is the same for thousands of files.
+        let mut folders = HashMap::new();
         op.sources
             .iter()
             .chain(destinations.iter())
             .map(|path| {
-                // Conservative lexical reservation only, not archive routing:
-                // over-reserving an archive-named directory is safe and avoids
-                // filesystem I/O while queue_operation_on runs on the UI thread.
-                let path = crate::utils::archive::split_virtual_path(&path.to_string_lossy())
-                    .map(|(archive, _)| archive)
-                    .unwrap_or_else(|| path.clone());
-                let absolute = if path.is_absolute() {
-                    path.clone()
-                } else {
-                    std::env::current_dir().unwrap_or_default().join(path)
+                let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+                    return reserved(path).text;
                 };
-                let mut parts = Vec::new();
-                for component in absolute.components() {
-                    match component {
-                        std::path::Component::CurDir => {}
-                        std::path::Component::ParentDir => {
-                            parts.pop();
-                        }
-                        // `\\?\C:\x` and `C:\x` reserve the same path.
-                        std::path::Component::Prefix(prefix) => parts.push(match prefix.kind() {
-                            std::path::Prefix::Disk(letter)
-                            | std::path::Prefix::VerbatimDisk(letter) => {
-                                format!("{}:", char::from(letter))
-                            }
-                            std::path::Prefix::UNC(server, share)
-                            | std::path::Prefix::VerbatimUNC(server, share) => format!(
-                                "//{}/{}",
-                                server.to_string_lossy(),
-                                share.to_string_lossy()
-                            ),
-                            _ => prefix.as_os_str().to_string_lossy().into_owned(),
-                        }),
-                        other => parts.push(other.as_os_str().to_string_lossy().into_owned()),
-                    }
+                let folder = folders
+                    .entry(folder.as_os_str())
+                    .or_insert_with(|| reserved(folder));
+                if folder.archived {
+                    // The whole archive.
+                    folder.text.clone()
+                } else if folder.text.is_empty() {
+                    reserved(path).text
+                } else {
+                    format!("{}/{}", folder.text, name.to_string_lossy().to_lowercase())
                 }
-                parts.join("/").to_lowercase()
             })
             .collect()
     }
@@ -445,3 +471,7 @@ impl FileOperationManager {
         .map_err(|error| error.to_string())?
     }
 }
+
+#[cfg(test)]
+#[path = "tests/reserved_paths.rs"]
+mod tests;

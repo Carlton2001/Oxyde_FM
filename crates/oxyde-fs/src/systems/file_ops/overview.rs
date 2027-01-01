@@ -2,6 +2,7 @@
 //! while rendering: their shared folder, the first ones by name, and how long the
 //! work ran without its pauses.
 use super::FileOperation;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -22,31 +23,48 @@ pub(super) fn common_parent(sources: &[PathBuf]) -> Option<PathBuf> {
         .then(|| parent.to_path_buf())
 }
 
+/// A path with the name it is sorted by.
+struct Named<'a> {
+    path: &'a Path,
+    name: Cow<'a, str>,
+    lowercase: String,
+}
+
+impl<'a> Named<'a> {
+    fn new(path: &'a Path) -> Self {
+        let name = path.file_name().unwrap_or(path.as_os_str());
+        let name = name.to_string_lossy();
+        Self {
+            path,
+            lowercase: name.to_lowercase(),
+            name,
+        }
+    }
+
+    fn compare(&self, other: &Self) -> Ordering {
+        crate::utils::compare_natural(&self.lowercase, &other.lowercase)
+            .then_with(|| crate::utils::compare_natural(&self.name, &other.name))
+            .then_with(|| self.path.cmp(other.path))
+    }
+}
+
 /// Natural, case-insensitive name order, as the file list sorts by name.
 pub fn compare_names(left: &Path, right: &Path) -> Ordering {
-    let name = |path: &Path| {
-        path.file_name()
-            .unwrap_or(path.as_os_str())
-            .to_string_lossy()
-            .into_owned()
-    };
-    let (left_name, right_name) = (name(left), name(right));
-    crate::utils::compare_natural(&left_name.to_lowercase(), &right_name.to_lowercase())
-        .then_with(|| crate::utils::compare_natural(&left_name, &right_name))
-        .then_with(|| left.cmp(right))
+    Named::new(left).compare(&Named::new(right))
 }
 
 /// The first `count` sources in name order, in one pass over them.
 pub(super) fn first_by_name(sources: &[PathBuf], count: usize) -> Vec<PathBuf> {
-    let mut first: Vec<&PathBuf> = Vec::with_capacity(count + 1);
+    let mut first: Vec<Named> = Vec::with_capacity(count + 1);
     for source in sources {
-        let at = first.partition_point(|kept| compare_names(kept, source).is_le());
+        let source = Named::new(source);
+        let at = first.partition_point(|kept| kept.compare(&source).is_le());
         if at < count {
             first.insert(at, source);
             first.truncate(count);
         }
     }
-    first.into_iter().cloned().collect()
+    first.iter().map(|kept| kept.path.to_path_buf()).collect()
 }
 
 impl FileOperation {
