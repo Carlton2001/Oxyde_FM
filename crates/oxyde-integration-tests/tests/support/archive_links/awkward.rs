@@ -202,6 +202,55 @@ pub fn a_small_file_served_by_a_driver_is_no_link() {
     });
 }
 
+/// Such a file is only written at its end: what a try that failed left of it is written over.
+pub fn a_small_file_kept_until_its_end_is_written_again() {
+    use crate::archive_questions::answering;
+    use oxyde_fs::systems::file_ops::{FailureAnswer, FileOperation};
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        for name in ["served.7z", "served.zip"] {
+            let archive = temp.path().join(name);
+            let members = [
+                ("served.txt", 0x420, &b"content"[..]),
+                ("b.txt", 0x20, b"b"),
+            ];
+            write_with_attributes(&archive, &members);
+            let output = temp.path().join(format!("out-{name}"));
+            let sources = vec![archive.clone()];
+            let op = FileOperation::new(FileOpType::Extract, sources.clone(), None, None)
+                .asking_about_failures();
+            let mut failures = 0;
+            let (result, asked) = with_hook_for_tests(
+                move |stage, _, _| {
+                    if stage == Stage::KeptBlockWritten && failures < 2 {
+                        failures += 1;
+                        return Err(std::io::Error::other("The disk failed"));
+                    }
+                    Ok(())
+                },
+                || {
+                    answering(
+                        op,
+                        |_| FailureAnswer::Retry,
+                        |op| {
+                            FileOperationManager::perform_extract(op, sources, Some(output.clone()))
+                        },
+                    )
+                },
+            );
+            result.unwrap();
+            let errors: Vec<_> = asked.iter().map(|item| item.cause.as_str()).collect();
+            assert!(
+                errors.len() == 2 && errors.iter().all(|it| it.contains("The disk failed")),
+                "{name}: {errors:?}"
+            );
+            let content = contents(&output);
+            assert_eq!(content["served.txt"], "content", "{name}");
+            assert_eq!(content.len(), 2, "{name}");
+        }
+    });
+}
+
 /// Linux takes 4,095 bytes, some volumes 1,024: the others of the archive are created.
 pub fn a_target_too_long_for_the_disk_stops_nothing() {
     native(|| {

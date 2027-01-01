@@ -568,18 +568,27 @@ pub(crate) fn decode(
                     Message::End { id } => {
                         let entry = state.entry(*id)?;
                         let path = target.path().join(place(entry)?);
-                        if entry.special.is_some() && output.is_none() {
-                            if stored.is_none() {
+                        if entry.special.is_some() {
+                            if stored.is_none() && output.is_none() {
                                 stored = links.end(entry)?;
                             }
                             if let Some(data) = &stored {
-                                let file = target.create_file(&path)?;
+                                if output.is_none() {
+                                    output = Some(target.create_file(&path)?.into());
+                                }
+                                let mut file = output.as_deref().ok_or_else(invalid)?;
+                                // A try that failed may have left some of it.
+                                file.seek(SeekFrom::Start(0))?;
                                 for block in data.chunks(MAX_BLOCK) {
-                                    write_block(target, &path, &file, block)?;
+                                    write_block(target, &path, file, block)?;
+                                    crate::utils::archive_mutation_test::checkpoint(
+                                        crate::utils::archive_mutation_test::Stage::KeptBlockWritten,
+                                        &path,
+                                        target.path(),
+                                    )?;
                                 }
                                 hasher.reset();
                                 hasher.update(data);
-                                output = Some(file.into());
                                 stored = None;
                             }
                         }

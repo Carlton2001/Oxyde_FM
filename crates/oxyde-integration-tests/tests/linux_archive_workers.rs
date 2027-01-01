@@ -751,6 +751,12 @@ fn a_small_file_served_by_a_driver_is_no_link() {
 }
 
 #[test]
+fn a_small_file_kept_until_its_end_is_written_again() {
+    let _slot = slot();
+    archive_links::awkward::a_small_file_kept_until_its_end_is_written_again();
+}
+
+#[test]
 fn a_target_too_long_for_the_disk_stops_nothing() {
     let _slot = slot();
     archive_links::awkward::a_target_too_long_for_the_disk_stops_nothing();

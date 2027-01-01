@@ -1391,6 +1391,12 @@ fn a_selection_of_links_counts_them_alone() {
 }
 
 #[test]
+fn a_small_file_kept_until_its_end_is_written_again() {
+    let _slot = slot();
+    archive_links::awkward::a_small_file_kept_until_its_end_is_written_again();
+}
+
+#[test]
 fn a_name_too_long_for_the_disk_costs_no_other() {
     let _slot = slot();
     archive_questions::a_name_too_long_for_the_disk_costs_no_other();

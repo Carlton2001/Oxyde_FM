@@ -11,6 +11,8 @@ pub enum Stage {
     BrokerBeforeSourceRead,
     /// A whole index is about to be asked to a worker, none being kept.
     BeforeIndexWorker,
+    /// A block was written of a file kept until its end, for it might have been a link.
+    KeptBlockWritten,
     /// A decoded file is on its device: the first path is the file, the second its root.
     OutputDurable,
     /// A view's file was handed to its device, whose cache was not waited for.
