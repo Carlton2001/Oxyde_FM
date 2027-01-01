@@ -59,23 +59,10 @@ fn check(controls: &dyn Fn() -> io::Result<Control>) -> io::Result<Control> {
     }
 }
 fn admission(
-    operation: &Operation,
+    waited: bool,
     controls: &dyn Fn() -> io::Result<Control>,
 ) -> io::Result<MutexGuard<'static, ()>> {
-    let slot = if matches!(
-        operation,
-        Operation::Decode {
-            selected: Some(_),
-            ..
-        } | Operation::Decode {
-            manifest_only: true,
-            ..
-        }
-    ) {
-        &TARGETED
-    } else {
-        &BULK
-    };
+    let slot = if waited { &TARGETED } else { &BULK };
     loop {
         let control = check(controls)?;
         if !control.paused {
@@ -104,10 +91,11 @@ fn deadline(operation: &Operation) -> Duration {
 
 pub(super) fn run(
     operation: Operation,
+    waited: bool,
     controls: &dyn Fn() -> io::Result<Control>,
     handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
 ) -> io::Result<Duration> {
-    let _slot = admission(&operation, controls)?;
+    let _slot = admission(waited, controls)?;
     let operation = sized(operation);
     let mut parent_failed = false;
     let stats = run_in(
@@ -489,28 +477,8 @@ mod tests {
                 ..Control::default()
             })
         };
-        let operation = Operation::Decode {
-            format: crate::utils::archive_io_protocol::Format::Zip,
-            source_size: 0,
-            selected: None,
-            stream_name: None,
-            volumes: Vec::new(),
-            manifest_only: false,
-            repeats: false,
-            last_names: false,
-            skips: false,
-            password: None,
-            extras: false,
-            limits: crate::utils::archive_io_protocol::Limits {
-                entries: 1,
-                bytes: 1,
-                depth: 1,
-                seconds: 1,
-                decoded: 1,
-            },
-        };
         assert_eq!(
-            admission(&operation, &controls).err().unwrap().kind(),
+            admission(false, &controls).err().unwrap().kind(),
             io::ErrorKind::Interrupted
         );
     }

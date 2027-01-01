@@ -101,14 +101,14 @@ pub mod archive_listing {
         native::run_in(executable, path, secret, internal, deadline, &|| Ok(()))
     }
     pub fn verify_in(executable: &Path, path: &Path) -> Result<(), CommandError> {
-        native::verify_in(executable, path, None)
+        native::verify_in(executable, path, None, &|| Ok(()))
     }
     pub fn verify_with_secret(
         executable: &Path,
         path: &Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     ) -> Result<(), CommandError> {
-        native::verify_in(executable, path, secret)
+        native::verify_in(executable, path, secret, &|| Ok(()))
     }
 
     pub fn index_in(

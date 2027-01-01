@@ -368,7 +368,9 @@ pub(crate) fn decode(
     let mut comment = None;
     let skips = matches!(operation, Operation::Decode { skips: true, .. });
     let started = std::time::Instant::now();
-    let result = platform().run_archive_io_worker(operation, &control, &mut |frame| {
+    // A copy of one file is an operation as any other: it may last, or be paused.
+    let waited = selected.is_some() && op.is_none();
+    let result = platform().run_archive_io_worker(operation, waited, &control, &mut |frame| {
         let mut answer = None;
         // What the frame asks for is done: only the files taken earlier may still fail.
         let mut done = false;

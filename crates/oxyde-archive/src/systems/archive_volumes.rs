@@ -145,7 +145,7 @@ pub(crate) fn index_rar_set(
         })
     };
     platform()
-        .run_archive_io_worker(operation, &controls, &mut |frame| {
+        .run_archive_io_worker(operation, true, &controls, &mut |frame| {
             frame.validate()?;
             match frame.message {
                 Message::Read {

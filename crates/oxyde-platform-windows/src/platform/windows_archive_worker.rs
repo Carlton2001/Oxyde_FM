@@ -172,15 +172,17 @@ pub(super) fn verify(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     patience: Option<Duration>,
+    checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<(), CommandError> {
-    let _slot = admission(&SLOT, patience, &|| Ok(()))?;
-    verify_in(&executable()?, path, secret)
+    let _slot = admission(&SLOT, patience, checkpoint)?;
+    verify_in(&executable()?, path, secret, checkpoint)
 }
 
 pub(super) fn verify_in(
     executable: &Path,
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
+    checkpoint: &dyn Fn() -> std::io::Result<()>,
 ) -> Result<(), CommandError> {
     let mut command = Command::new(executable);
     command
@@ -188,8 +190,8 @@ pub(super) fn verify_in(
         .arg(archive_listing_protocol::VERIFY_MODE)
         .arg(path)
         .arg("");
-    let bytes = confined(command, path, secret, DEADLINE, &|| Ok(()))?;
-    archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
+    let bytes = confined(command, path, secret, DEADLINE, checkpoint)?;
+    archive_listing_protocol::decode_index(&bytes, path, checkpoint).map(drop)
 }
 fn executable() -> Result<std::path::PathBuf, CommandError> {
     #[cfg(feature = "test-support")]

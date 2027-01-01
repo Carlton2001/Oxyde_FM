@@ -55,24 +55,10 @@ fn take(slot: &'static Mutex<()>) -> Option<MutexGuard<'static, ()>> {
 }
 
 fn admission(
-    operation: &Operation,
+    waited: bool,
     controls: &dyn Fn() -> io::Result<Control>,
 ) -> io::Result<MutexGuard<'static, ()>> {
-    // A selection or a set's listing has the user waiting.
-    let slot = if matches!(
-        operation,
-        Operation::Decode {
-            selected: Some(_),
-            ..
-        } | Operation::Decode {
-            manifest_only: true,
-            ..
-        }
-    ) {
-        &TARGETED
-    } else {
-        &BULK
-    };
+    let slot = if waited { &TARGETED } else { &BULK };
     loop {
         if !check(controls)?.paused {
             if let Some(guard) = take(slot) {
@@ -85,10 +71,11 @@ fn admission(
 
 pub(super) fn run(
     operation: Operation,
+    waited: bool,
     controls: &dyn Fn() -> io::Result<Control>,
     handler: &mut dyn FnMut(Frame) -> io::Result<Frame>,
 ) -> io::Result<Duration> {
-    let mut slot = admission(&operation, controls)?;
+    let mut slot = admission(waited, controls)?;
     let deadline = Duration::from_secs(match &operation {
         Operation::Decode { limits, .. } | Operation::Encode { limits, .. } => limits.seconds,
     });

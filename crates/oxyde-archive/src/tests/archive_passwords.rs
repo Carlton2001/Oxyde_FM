@@ -30,9 +30,15 @@ fn encrypted_seven_zip_headers_list_with_the_remembered_password() {
 
 fn check_passwords(archive: &Path, encrypted_headers: bool) {
     let verified = || {
-        verify_in(&worker(), archive, secret(archive).as_ref(), DEADLINE)
-            .err()
-            .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
+        verify_in(
+            &worker(),
+            archive,
+            secret(archive).as_ref(),
+            DEADLINE,
+            &|| Ok(()),
+        )
+        .err()
+        .and_then(|error| ArchivePasswordFailure::from_message(&error.to_string()))
     };
     if encrypted_headers {
         assert_eq!(
@@ -64,7 +70,14 @@ fn check_passwords(archive: &Path, encrypted_headers: bool) {
     }
     assert_eq!(verified(), Some(ArchivePasswordFailure::Wrong));
     remember(archive, ArchiveSecret::new("correct horse".into()).unwrap());
-    verify_in(&worker(), archive, secret(archive).as_ref(), DEADLINE).unwrap();
+    verify_in(
+        &worker(),
+        archive,
+        secret(archive).as_ref(),
+        DEADLINE,
+        &|| Ok(()),
+    )
+    .unwrap();
     let nested = list_in(
         &worker(),
         archive,
@@ -123,7 +136,14 @@ fn rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password() {
         )),
         Some(ArchivePasswordFailure::Wrong)
     );
-    assert!(verify_in(&worker(), &archive, secret(&archive).as_ref(), DEADLINE).is_err());
+    assert!(verify_in(
+        &worker(),
+        &archive,
+        secret(&archive).as_ref(),
+        DEADLINE,
+        &|| Ok(())
+    )
+    .is_err());
     remember(
         &archive,
         ArchiveSecret::new("correct horse".into()).unwrap(),
@@ -141,7 +161,14 @@ fn rar_lists_in_the_worker_and_its_encrypted_headers_need_the_password() {
             .name,
         "note.txt"
     );
-    assert!(verify_in(&worker(), &archive, secret(&archive).as_ref(), DEADLINE).is_ok());
+    assert!(verify_in(
+        &worker(),
+        &archive,
+        secret(&archive).as_ref(),
+        DEADLINE,
+        &|| Ok(())
+    )
+    .is_ok());
     let all = index_in(
         &worker(),
         &archive,

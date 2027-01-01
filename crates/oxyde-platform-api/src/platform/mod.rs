@@ -908,10 +908,13 @@ pub trait Platform: Send + Sync {
             _parents: parents,
         })
     }
+    /// `waited`: the user waits for this one before anything else, such as a file to open. It
+    /// has a slot of its own, which an operation that can be paused must never hold.
     #[cfg(feature = "archive-workers")]
     fn run_archive_io_worker(
         &self,
         operation: crate::utils::archive_io_protocol::Operation,
+        waited: bool,
         controls: &dyn Fn() -> std::io::Result<crate::utils::archive_io_protocol::Control>,
         handler: &mut dyn FnMut(
             crate::utils::archive_io_protocol::Frame,
@@ -944,13 +947,15 @@ pub trait Platform: Send + Sync {
         checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<Vec<crate::models::FileEntry>, crate::models::CommandError>;
     /// Checks the password remembered for an encrypted archive in a confined worker;
-    /// `patience` bounds the wait for a listing under way.
+    /// `patience` bounds the wait for a listing under way, and `checkpoint` stops the wait and
+    /// the worker. It must not wait itself: a listing waits for the slot.
     #[cfg(feature = "archive-workers")]
     fn verify_archive_password(
         &self,
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         patience: Option<std::time::Duration>,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<(), crate::models::CommandError>;
     fn initialize_preview_worker(&self) -> std::io::Result<()> {
         Ok(())

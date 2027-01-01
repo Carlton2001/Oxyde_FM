@@ -1036,7 +1036,8 @@ impl ArchiveWorkspaces {
             };
             let links = (usage, self.3.clone());
             let workspace = if let Some(op) = op {
-                let alone = only && usage == ViewUse::Copied && decodes_alone(&archive, &internal);
+                let alone =
+                    only && usage == ViewUse::Copied && decodes_alone(&archive, &internal, op);
                 let alone = alone.then_some(&*internal);
                 ArchiveWorkspace::open_transferred(archive.clone(), op, self.1, links, alone)?
             } else {
@@ -1064,6 +1065,16 @@ impl ArchiveWorkspaces {
     }
 }
 
+/// Refuses once `op` is cancelled, and never waits out a pause: for what holds a slot that
+/// others need.
+pub(super) fn unless_cancelled(op: &Arc<Mutex<FileOperation>>) -> impl Fn() -> std::io::Result<()> {
+    let cancel = op.lock().unwrap().cancel_flag.clone();
+    move || match cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        true => Err(std::io::ErrorKind::Interrupted.into()),
+        false => Ok(()),
+    }
+}
+
 /// The check is known already, unless the conflicts were never looked for.
 #[cfg(not(test))]
 const PATIENCE: Option<std::time::Duration> = Some(std::time::Duration::from_millis(300));
@@ -1071,10 +1082,14 @@ const PATIENCE: Option<std::time::Duration> = Some(std::time::Duration::from_mil
 /// Whether the member `internal` of `archive` is worth decoding without the others. None of this
 /// is trusted: what is decoded is checked as ever.
 #[cfg(not(test))]
-fn decodes_alone(archive: &Path, internal: &str) -> bool {
+fn decodes_alone(archive: &Path, internal: &str, op: &Arc<Mutex<FileOperation>>) -> bool {
     let Some(format) = ArchiveFormat::from_path(archive) else {
         return false;
     };
+    // Its password is only checked by listing it, which waits for a file being opened.
+    if crate::utils::archive_volumes::is_rar_volume_set(archive) {
+        return false;
+    }
     let Ok(member) = crate::utils::archive_security::relative_archive_path(internal) else {
         return false;
     };
@@ -1082,10 +1097,15 @@ fn decodes_alone(archive: &Path, internal: &str) -> bool {
     let file = super::archive_index::ordinary_file(archive, secret.as_ref(), &member);
     file.is_some_and(|file| file.is_less_alone(format))
         // A member in clear opens without the password that the rest of its archive needs.
-        && crate::commands::archive::verify_password(archive, PATIENCE).is_ok()
+        && crate::commands::archive::verify_password(
+            archive,
+            PATIENCE,
+            &unless_cancelled(op),
+        )
+        .is_ok()
 }
 #[cfg(test)]
-fn decodes_alone(_: &Path, _: &str) -> bool {
+fn decodes_alone(_: &Path, _: &str, _: &Arc<Mutex<FileOperation>>) -> bool {
     false
 }
 

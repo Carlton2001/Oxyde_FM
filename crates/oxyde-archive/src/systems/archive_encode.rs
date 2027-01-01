@@ -458,7 +458,7 @@ pub(super) fn run(
         }
     };
     let active = alongside(ahead.as_ref(), || {
-        platform().run_archive_io_worker(operation, &control, &mut handler)
+        platform().run_archive_io_worker(operation, false, &control, &mut handler)
     })?;
     budget.exclude_wait(started.elapsed().saturating_sub(active));
     budget.check_time()?;
@@ -525,7 +525,7 @@ fn verify(
     let mut decoded = 0u64;
     let started = Instant::now();
     let active =
-        platform().run_archive_io_worker(operation, &controls(Some(op)), &mut |frame| {
+        platform().run_archive_io_worker(operation, false, &controls(Some(op)), &mut |frame| {
             frame.validate()?;
             match &frame.message {
                 Message::Read {

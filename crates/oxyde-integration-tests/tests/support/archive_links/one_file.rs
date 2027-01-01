@@ -329,6 +329,60 @@ pub fn one_file_of_an_archive_damaged_at_its_end_is_told_unverified() {
     });
 }
 
+/// A copy may be paused for hours: a file opened meanwhile, of any archive, does not wait for it.
+pub fn one_file_decoded_alone_leaves_others_to_open() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let [target, export] = ["target", "export"].map(|name| {
+            let folder = temp.path().join(name);
+            fs::create_dir(&folder).unwrap();
+            folder
+        });
+        let [archive, other] = ["a.zip", "b.zip"].map(|name| {
+            let archive = temp.path().join(name);
+            write_zip(&archive, &members());
+            archive
+        });
+        settle();
+        list_archive_contents(archive.to_string_lossy().into_owned(), String::new()).unwrap();
+        let op = operation(FileOpType::Copy);
+        let pause = op.lock().unwrap().pause_flag.clone();
+        let (told, opened) = std::sync::mpsc::channel();
+        let mut opening = Some((other.join("first.txt"), export.clone(), told));
+        let held = pause.clone();
+        let hook = move |stage, _: &Path, _: &Path| {
+            if let Some((file, export, told)) =
+                opening.take_if(|_| stage == Stage::BrokerBeforeSourceRead)
+            {
+                held.store(true, Ordering::Relaxed);
+                std::thread::spawn(move || {
+                    native(|| {
+                        let open = oxyde_archive::commands::archive::extract_archive_file_to;
+                        let _ = told.send(open(&file, &export).map(drop).is_ok());
+                    })
+                });
+            }
+            Ok(())
+        };
+        let (copied, opened) = std::thread::scope(|scope| {
+            let resumed = pause.clone();
+            let waiting = scope.spawn(move || {
+                let opened = opened.recv_timeout(std::time::Duration::from_secs(30));
+                resumed.store(false, Ordering::Relaxed);
+                opened
+            });
+            let copied = with_hook_for_tests(hook, || {
+                let sources = vec![archive.join("docs/large.txt")];
+                FileOperationManager::perform_copy(&op, sources, Some(target.clone()), false, None)
+            });
+            (copied, waiting.join().unwrap())
+        });
+        assert_eq!(opened, Ok(true));
+        copied.unwrap();
+        assert!(target.join("large.txt").exists() && export.join("first.txt").exists());
+    });
+}
+
 /// Nothing is read again after a cancellation, and nothing is left.
 pub fn one_file_decoded_alone_is_cancelled_at_once() {
     native(|| {

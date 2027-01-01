@@ -119,9 +119,10 @@ pub(super) fn verify(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     patience: Option<Duration>,
+    checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
-    let _slot = admission(&SLOT, patience, &|| Ok(()))?;
-    verify_in(&executable()?, path, secret, DEADLINE)
+    let _slot = admission(&SLOT, patience, checkpoint)?;
+    verify_in(&executable()?, path, secret, DEADLINE, checkpoint)
 }
 
 pub fn verify_in(
@@ -129,6 +130,7 @@ pub fn verify_in(
     path: &Path,
     secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
     deadline: Duration,
+    checkpoint: &dyn Fn() -> io::Result<()>,
 ) -> Result<(), CommandError> {
     let bytes = confined(
         executable,
@@ -137,9 +139,9 @@ pub fn verify_in(
         path,
         secret,
         deadline,
-        &|| Ok(()),
+        checkpoint,
     )?;
-    archive_listing_protocol::decode_index(&bytes, path, &|| Ok(())).map(drop)
+    archive_listing_protocol::decode_index(&bytes, path, checkpoint).map(drop)
 }
 
 pub fn list_in(

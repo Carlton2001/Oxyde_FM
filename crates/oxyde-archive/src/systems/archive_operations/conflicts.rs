@@ -272,11 +272,12 @@ impl Archive {
     }
 
     /// Names in clear say nothing of the password the transfer will need.
-    fn unlocked(&self) -> bool {
+    fn unlocked(&self, op: &Arc<Mutex<FileOperation>>) -> bool {
+        let checkpoint = crate::systems::archive_workspace::unless_cancelled(op);
         !matches!(
             self.format,
             ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar
-        ) || crate::commands::archive::verify_password(&self.path, PATIENCE).is_ok()
+        ) || crate::commands::archive::verify_password(&self.path, PATIENCE, &checkpoint).is_ok()
     }
 }
 
@@ -419,7 +420,7 @@ pub fn from_indexes(
     archives
         .0
         .values()
-        .all(Archive::unlocked)
+        .all(|archive| archive.unlocked(op))
         .then_some(conflicts)
 }
 

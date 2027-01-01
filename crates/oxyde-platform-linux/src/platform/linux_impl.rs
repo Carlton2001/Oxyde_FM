@@ -95,13 +95,14 @@ impl Platform for LinuxPlatform {
     fn run_archive_io_worker(
         &self,
         operation: crate::utils::archive_io_protocol::Operation,
+        waited: bool,
         controls: &dyn Fn() -> std::io::Result<crate::utils::archive_io_protocol::Control>,
         handler: &mut dyn FnMut(
             crate::utils::archive_io_protocol::Frame,
         )
             -> std::io::Result<crate::utils::archive_io_protocol::Frame>,
     ) -> std::io::Result<std::time::Duration> {
-        super::linux_archive_io::run(operation, controls, handler)
+        super::linux_archive_io::run(operation, waited, controls, handler)
     }
     fn index_archive_contents(
         &self,
@@ -130,8 +131,9 @@ impl Platform for LinuxPlatform {
         path: &std::path::Path,
         secret: Option<&oxyde_archive_protocol::utils::archive_password::ArchiveSecret>,
         patience: Option<std::time::Duration>,
+        checkpoint: &dyn Fn() -> std::io::Result<()>,
     ) -> Result<(), crate::models::CommandError> {
-        super::linux_archive_list::verify(path, secret, patience)
+        super::linux_archive_list::verify(path, secret, patience, checkpoint)
     }
     fn open_archive_source(
         &self,

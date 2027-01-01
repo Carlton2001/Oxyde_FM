@@ -50,14 +50,19 @@ pub fn create_archive_directory_with_quality(
 
 /// Checks the password remembered for `path` before the action it unlocks.
 pub fn verify_archive_password(path: &Path) -> Result<(), CommandError> {
-    verify_password(path, None)
+    verify_password(path, None, &|| Ok(()))
 }
 
-/// Like [`verify_archive_password`]; `patience` bounds the wait for the worker's slot.
-pub(crate) fn verify_password(path: &Path, patience: Option<Duration>) -> Result<(), CommandError> {
+/// Like [`verify_archive_password`]; `patience` bounds the wait for the worker's slot, and
+/// `checkpoint` stops the check.
+pub(crate) fn verify_password(
+    path: &Path,
+    patience: Option<Duration>,
+    checkpoint: &dyn Fn() -> io::Result<()>,
+) -> Result<(), CommandError> {
     #[cfg(test)]
     {
-        let _ = patience;
+        let _ = (patience, checkpoint);
         super::archive_verify::verify_file(
             path,
             File::open(path)?,
@@ -69,14 +74,14 @@ pub(crate) fn verify_password(path: &Path, patience: Option<Duration>) -> Result
         let secret = crate::utils::archive_password::for_archive(path);
         // A split RAR is checked by listing it: RAR 5 refuses a wrong password there.
         let verified = if crate::utils::archive_volumes::is_rar_volume_set(path) {
-            crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), &|| Ok(()))
+            crate::systems::archive_volumes::index_rar_set(path, secret.as_ref(), checkpoint)
                 .map(drop)
         } else if matches!(
             ArchiveFormat::from_path(path),
             Some(ArchiveFormat::Zip | ArchiveFormat::SevenZip | ArchiveFormat::Rar)
         ) {
             archive_index::checked(path, secret.as_ref(), || {
-                platform().verify_archive_password(path, secret.as_ref(), patience)
+                platform().verify_archive_password(path, secret.as_ref(), patience, checkpoint)
             })
         } else {
             // The others have no password.
