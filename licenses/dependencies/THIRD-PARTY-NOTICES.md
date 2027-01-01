@@ -7749,8 +7749,8 @@ SOFTWARE.
 
 ## MIT License
 
-- zbus 5.19.2
-- zbus_macros 5.19.2
+- zbus 5.19.3
+- zbus_macros 5.19.3
 - zbus_names 4.3.5
 - zbus_xml 5.2.1
 - zvariant 5.15.2

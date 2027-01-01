@@ -14,7 +14,7 @@ Adding an alternative to the manifest does not replace an indirect dependency. D
 
 ## Basis of the decision
 
-- The audits show maintenance advisories only, no published vulnerability for Windows and Linux x86_64. zbus 5.19.2 and zvariant 5.15.2 fixed the last three (RUSTSEC-2026-0724, 0740 and 0741): do not go back to earlier versions.
+- The audits show maintenance advisories only, no published vulnerability for Windows and Linux x86_64. zbus 5.19.3 and zvariant 5.15.2 fixed the last four (RUSTSEC-2026-0724, 0740, 0741 and 0752): do not go back to earlier versions.
 - The audit workflow keeps the current report as an artifact.
 - `onig_sys` (Oniguruma, text coloring) is archived upstream since April 2025 without a RustSec advisory: [exposure and fallback](../architecture/content/viewer.md#oniguruma).
 
