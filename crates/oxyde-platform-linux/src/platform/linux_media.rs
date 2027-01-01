@@ -2,7 +2,7 @@
 //! itself and sends video frames on its clock, which the UI paints, as Wayland gives
 //! GPUI no way to place a foreign surface. This module is the parent side.
 use super::linux_sandbox::Source;
-use super::linux_worker::Worker;
+use super::linux_worker::{program, Worker};
 use super::{
     decode_media_info, decode_media_report, ViewerMediaControl, MEDIA_FAILED, MEDIA_REPORT_BYTES,
 };
@@ -76,7 +76,7 @@ impl Command {
 /// Blocking session on a background thread, until cancelled or the worker fails.
 pub(super) fn supervise(path: &Path, control: &ViewerMediaControl) -> io::Result<()> {
     let camera = super::linux_gio::on_camera(path).then_some(&READING);
-    supervise_in(&std::env::current_exe()?, path, camera, control)
+    supervise_in(&program()?, path, camera, control)
 }
 
 /// The videos of a camera take their turn from `camera`, and are copied: see `device_copy`.

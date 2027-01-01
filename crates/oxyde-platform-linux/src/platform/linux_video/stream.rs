@@ -1,5 +1,5 @@
 //! Parent side: one video worker at a time, its packets checked before the UI sees them.
-use super::super::linux_worker::Worker;
+use super::super::linux_worker::{program, Worker};
 use super::SIDE;
 use crate::utils::preview_protocol::{self, Limits, Reply};
 use image::RgbaImage;
@@ -26,13 +26,7 @@ pub(in crate::platform) fn stream(
         return Ok(());
     }
     let _slot = SLOT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    stream_in(
-        &std::env::current_exe()?,
-        path,
-        on_frame,
-        cancelled,
-        DEADLINE,
-    )
+    stream_in(&program()?, path, on_frame, cancelled, DEADLINE)
 }
 
 fn stream_in(

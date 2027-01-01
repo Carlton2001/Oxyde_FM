@@ -1,7 +1,7 @@
 //! Images, Office documents and audio tags decoded in a confined worker, as glycin
 //! loads images for Nautilus: a hostile file only reaches that process. One worker per
 //! request, so a compromised decoder never sees the next document.
-use super::linux_worker::Worker;
+use super::linux_worker::{program, Worker};
 use super::thumbnails;
 use crate::models::CommandError;
 use crate::utils::preview_protocol::{self, Reply};
@@ -27,7 +27,7 @@ pub(super) fn run(mode: &str, path: &Path) -> io::Result<Vec<u8>> {
         }
         _ => path.to_path_buf(),
     };
-    run_in(&std::env::current_exe()?, mode, &path)
+    run_in(&program()?, mode, &path)
 }
 
 pub fn run_in(executable: &Path, mode: &str, path: &Path) -> io::Result<Vec<u8>> {
@@ -107,7 +107,7 @@ pub(super) fn office_search(
         }
     };
     office_search_in(
-        &std::env::current_exe()?,
+        &program()?,
         path,
         office::search::DEADLINE.saturating_sub(started.elapsed()),
         checkpoint,

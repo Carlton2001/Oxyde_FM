@@ -6,6 +6,7 @@ As Nautilus delegates to external thumbnailers, Oxyde decodes in workers, so a b
 
 - Executables: `oxyde` (`--oxyde-preview-worker-v1`) for previews, `oxyde-archive-list-worker` and `oxyde-archive-io-worker` for archives. [The packages](../../guides/linux-distribution.md) install all three; a launch failure never triggers local decoding.
 - System libraries (GIO, poppler, GStreamer) load on first use (`library!` in `linux_library.rs`): without one, only its feature is missing, and no `-devel` package is needed to build.
+- A package update replaces the program of a running Oxyde: workers then start from the new one (`linux_worker::program`).
 - `linux_worker.rs`: piped I/O, start byte `0xA7`, time-bounded reads, `SIGKILL` to the whole process group and reaping on release.
 - `linux_spawn.rs` starts them with `clone(CLONE_VM | CLONE_VFORK)`, as `posix_spawn`, and runs the confinement's steps before the exec: system calls alone, in Oxyde's memory. `Command` with a `pre_exec` forks, which marks all of Oxyde's memory as shared: while a folder's thumbnails were made, the interface took 180,000 page faults a second and drew half as many frames.
 - Memory is capped by `RLIMIT_DATA`, not `RLIMIT_AS`, which would count the binary's mapped code. `MALLOC_ARENA_MAX=2`.

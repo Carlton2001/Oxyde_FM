@@ -1,6 +1,6 @@
 //! Parent side: one worker per thumbnail, and one per Viewer document that keeps it
 //! open so that a page far into a long document renders without reloading it.
-use super::super::linux_worker::Worker;
+use super::super::linux_worker::{program, Worker};
 use super::{CLOSE_DOCUMENT, DOCUMENT_CLOSED, GRID_SIDE, HOVER_SIDE, TEXT_REQUEST};
 use crate::models::CommandError;
 use crate::utils::preview_protocol::{self, Limits, Reply};
@@ -16,10 +16,6 @@ const CLOSE_DEADLINE: Duration = Duration::from_secs(2);
 /// one stays closed.
 const MAX_RESTARTS: u32 = 3;
 
-fn executable() -> Result<PathBuf, CommandError> {
-    Ok(std::env::current_exe()?)
-}
-
 fn single_image(reply: Reply) -> Result<RgbaImage, CommandError> {
     match reply {
         Reply::Images { mut frames, .. } if frames.len() == 1 => Ok(frames.remove(0).into_buffer()),
@@ -30,7 +26,7 @@ fn single_image(reply: Reply) -> Result<RgbaImage, CommandError> {
 
 /// The first page, 128 px for the grid or 1024 px for hover previews.
 pub(in crate::platform) fn thumbnail(path: &Path, grid: bool) -> Result<RgbaImage, CommandError> {
-    thumbnail_in(&executable()?, path, grid)
+    thumbnail_in(&program()?, path, grid)
 }
 
 fn thumbnail_in(executable: &Path, path: &Path, grid: bool) -> Result<RgbaImage, CommandError> {
@@ -62,7 +58,7 @@ pub(in crate::platform) struct Session {
 
 impl Session {
     pub(in crate::platform) fn open(path: &Path) -> Result<Self, CommandError> {
-        Self::open_in(&executable()?, path)
+        Self::open_in(&program()?, path)
     }
 
     fn open_in(executable: &Path, path: &Path) -> Result<Self, CommandError> {

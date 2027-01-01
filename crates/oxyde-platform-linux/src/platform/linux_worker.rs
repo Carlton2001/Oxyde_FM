@@ -9,13 +9,36 @@ use rustix::process::{
 use std::ffi::OsStr;
 use std::io::{self, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout};
 use std::time::{Duration, Instant};
 
 /// The Windows parent sends it once the job is attached; the worker waits for it.
 const START_GATE: u8 = 0xA7;
 const CHECKPOINT_INTERVAL: Duration = Duration::from_millis(50);
+
+/// The program itself, which serves as its own worker.
+pub(super) fn program() -> io::Result<PathBuf> {
+    Ok(installed(std::env::current_exe()?))
+}
+
+/// A package update replaces the program of a running Oxyde, which the kernel then names
+/// with " (deleted)" at the end: the new one is at the same place.
+fn installed(running: PathBuf) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    if running.exists() {
+        return running;
+    }
+    let replacement = running
+        .as_os_str()
+        .as_bytes()
+        .strip_suffix(b" (deleted)")
+        .map(|path| PathBuf::from(OsStr::from_bytes(path)));
+    match replacement {
+        Some(replacement) if replacement.is_file() => replacement,
+        _ => running,
+    }
+}
 
 pub(super) struct Worker {
     pid: Pid,
@@ -336,3 +359,7 @@ fn forget_outdated_registry() {
         log::warn!("GStreamer registry stamp not written: {error}");
     }
 }
+
+#[cfg(test)]
+#[path = "linux_worker/tests/program.rs"]
+mod tests;
