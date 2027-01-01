@@ -22,6 +22,14 @@ pub(super) struct Identity {
     pub write_protected: bool,
 }
 
+impl Identity {
+    /// What the partition table of its disk identifies that disk by, when it has one.
+    pub fn disk_id(&self) -> Option<String> {
+        let disk = Device::open(&format!(r"\\.\PhysicalDrive{}", self.disk_number?), 0).ok()?;
+        super::disk::disk_id(&disk)
+    }
+}
+
 pub(super) fn volume_path(letter: char) -> String {
     VolumeName::letter(letter).device()
 }

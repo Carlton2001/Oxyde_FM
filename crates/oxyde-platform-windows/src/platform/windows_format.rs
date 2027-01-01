@@ -117,14 +117,8 @@ pub(super) fn format_volume(
     let letter = root_letter(&request.root).ok_or(FormatFailure::Replaced)?;
     refuse_subst(letter).map_err(|_| FormatFailure::Replaced)?;
     let name = VolumeName::letter(letter);
-    let identity = probe::identify(&name).map_err(|error| {
-        log::warn!("Cannot read {name} before formatting: {error}");
-        FormatFailure::NoMedia
-    })?;
-    if identity.disk_number != request.disk_number
-        || (request.disk.is_none() && identity.volume_bytes != request.volume_bytes)
-        || !request.same_volume(probe::volume_information(letter).1)
-    {
+    let identity = shown(&name, request)?;
+    if !request.same_volume(probe::volume_information(letter).1) {
         return Err(FormatFailure::Replaced);
     }
     if identity.write_protected {
@@ -138,6 +132,21 @@ pub(super) fn format_volume(
         return elevated::reset_disk(request, progress);
     }
     format_named(&name, identity.media, request, progress)
+}
+
+/// What the volume `name` is, still on the disk the window showed and of its size.
+fn shown(name: &VolumeName, request: &FormatRequest) -> Result<probe::Identity, FormatFailure> {
+    let identity = probe::identify(name).map_err(|error| {
+        log::warn!("Cannot read {name} before formatting: {error}");
+        FormatFailure::NoMedia
+    })?;
+    if identity.disk_number != request.disk_number
+        || (request.disk.is_none() && identity.volume_bytes != request.volume_bytes)
+        || !request.same_disk(identity.disk_id().as_deref())
+    {
+        return Err(FormatFailure::Replaced);
+    }
+    Ok(identity)
 }
 
 /// Formats the volume `name` as `request` asks, checking its capacity first if asked.
@@ -165,6 +174,10 @@ fn format_named(
         raw.write_fat32(request.cluster_bytes, &label, !request.quick, progress)?;
     } else {
         raw.release();
+        // FormatEx opens it again by name. A reset disk has another identifier by now.
+        if request.disk.is_none() {
+            shown(name, request)?;
+        }
         fmifs::format(
             &name.root(),
             media,

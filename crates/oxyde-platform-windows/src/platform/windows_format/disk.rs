@@ -52,10 +52,11 @@ pub(super) fn reset(
     )
     .map_err(|error| failure(&error, FormatFailure::AccessDenied))?;
     let sector_bytes = check_disk(&disk, number, request)?;
-    // A disk without a table has no identifier: the volume shown tells it then.
-    let serial =
-        super::root_letter(&request.root).and_then(|at| super::probe::volume_information(at).1);
-    if !request.same_volume(serial) {
+    // A disk without a table has no identifier: the volume shown tells it then, which must
+    // still be on that disk.
+    let letter = super::root_letter(&request.root).ok_or(FormatFailure::Replaced)?;
+    super::shown(&super::VolumeName::letter(letter), request)?;
+    if !request.same_volume(super::probe::volume_information(letter).1) {
         return Err(FormatFailure::Replaced);
     }
     if !scheme.fits(request.disk_bytes, sector_bytes) {
