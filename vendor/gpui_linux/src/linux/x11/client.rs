@@ -1403,6 +1403,10 @@ impl X11Client {
                 );
                 let modifiers = modifiers_from_xinput_info(event.mods);
                 state.modifiers = modifiers;
+                // Oxyde: two quick drags from one place are not a double click.
+                if !is_within_click_distance(state.last_location, position) {
+                    state.last_mouse_button = None;
+                }
                 drop(state);
 
                 if event.valuator_mask[0] & 3 != 0 {

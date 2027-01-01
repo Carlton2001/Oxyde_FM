@@ -117,3 +117,9 @@ so the desktop compositor blended the whole window over what lies behind it at e
 Measured on an Intel UHD at 240 Hz, a 2200 x 1400 window scrolling a list: 78 to 170 ms of GPU
 time a second for `dwm.exe` before, 21 after, Oxyde's own time unchanged. Menus, tooltips and
 drag images stay premultiplied.
+
+Click counts (`ClickState` in `src/window.rs`, fed by `src/events.rs`, marked `Oxyde:`): a press
+counts from one again once the pointer left the place of the press before, as Qt does. Upstream
+compares only the places of the presses: two quick drags from one place were a double click, so
+panning a zoomed picture twice put it in full screen, and two quick selection rectangles opened
+the file they started on.

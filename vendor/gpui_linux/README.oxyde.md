@@ -280,3 +280,7 @@ compare both copies to the new upstream.
   popups, three at most, without surface nor image, serve the next ones. Upstream creates one
   for each popup, which compiles every shader on the drawing thread: 15 to 27 ms at each menu,
   submenu and tooltip.
+- `gpui_linux/src/linux/{wayland,x11}/client.rs`: a press counts from one again once the pointer
+  left the place of the press before, as Qt does. Upstream compares only the places of the
+  presses, so two quick drags from one place were a double click (see
+  `vendor/gpui_windows/README.oxyde.md`).

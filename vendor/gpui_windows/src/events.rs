@@ -413,6 +413,10 @@ impl WindowsWindowInner {
         let y = lparam.signed_hiword() as f32;
         let scale_factor = self.state.scale_factor.get();
         let new_position = logical_point(x, y, scale_factor);
+        // Oxyde: two quick drags from one place are not a double click.
+        self.state
+            .click_state
+            .pointer_moved(point(DevicePixels(x as i32), DevicePixels(y as i32)));
 
         let pressed_button = match MODIFIERKEYS_FLAGS(wparam.loword() as u32) {
             flags if flags.contains(MK_LBUTTON) => Some(MouseButton::Left),

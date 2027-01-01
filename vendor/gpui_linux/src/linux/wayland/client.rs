@@ -2856,7 +2856,12 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 if state.mouse_focused_window.is_none() {
                     return;
                 }
-                state.mouse_location = Some(point(px(surface_x as f32), px(surface_y as f32)));
+                let location = point(px(surface_x as f32), px(surface_y as f32));
+                state.mouse_location = Some(location);
+                // Oxyde: two quick drags from one place are not a double click.
+                if !is_within_click_distance(state.click.last_location, location) {
+                    state.click.last_mouse_button = None;
+                }
                 state.restore_cursor_after_hide();
 
                 if let Some(window) = state.mouse_focused_window.clone() {

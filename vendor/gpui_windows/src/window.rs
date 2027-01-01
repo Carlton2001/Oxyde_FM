@@ -1315,6 +1315,8 @@ pub(crate) struct ClickState {
     double_click_spatial_tolerance_width: Cell<i32>,
     double_click_spatial_tolerance_height: Cell<i32>,
     double_click_interval: Cell<Duration>,
+    /// Oxyde: the pointer left the place of the last press.
+    moved_away: Cell<bool>,
     pub(crate) current_count: Cell<usize>,
 }
 
@@ -1331,13 +1333,15 @@ impl ClickState {
             double_click_spatial_tolerance_width: Cell::new(double_click_spatial_tolerance_width),
             double_click_spatial_tolerance_height: Cell::new(double_click_spatial_tolerance_height),
             double_click_interval: Cell::new(double_click_interval),
+            moved_away: Cell::new(false),
             current_count: Cell::new(0),
         }
     }
 
     /// update self and return the needed click count
     pub fn update(&self, button: MouseButton, new_position: Point<DevicePixels>) -> usize {
-        if self.button.get() == button && self.is_double_click(new_position) {
+        let moved_away = self.moved_away.replace(false);
+        if !moved_away && self.button.get() == button && self.is_double_click(new_position) {
             self.current_count.update(|it| it + 1);
         } else {
             self.current_count.set(1);
@@ -1347,6 +1351,14 @@ impl ClickState {
         self.button.set(button);
 
         self.current_count.get()
+    }
+
+    /// Oxyde: the pointer moved. Away from the last press, that press was a drag or is over:
+    /// one that follows at the same place counts from one again, as with Qt.
+    pub fn pointer_moved(&self, position: Point<DevicePixels>) {
+        if !self.is_same_place(position) {
+            self.moved_away.set(true);
+        }
     }
 
     pub fn system_update(&self, wparam: usize) {
@@ -1369,10 +1381,13 @@ impl ClickState {
 
     #[inline]
     fn is_double_click(&self, new_position: Point<DevicePixels>) -> bool {
-        let diff = self.last_position.get() - new_position;
-
         self.last_click.get().elapsed() < self.double_click_interval.get()
-            && diff.x.0.abs() <= self.double_click_spatial_tolerance_width.get()
+            && self.is_same_place(new_position)
+    }
+
+    fn is_same_place(&self, position: Point<DevicePixels>) -> bool {
+        let diff = self.last_position.get() - position;
+        diff.x.0.abs() <= self.double_click_spatial_tolerance_width.get()
             && diff.y.0.abs() <= self.double_click_spatial_tolerance_height.get()
     }
 }
@@ -1762,6 +1777,21 @@ mod tests {
             state.update(MouseButton::Left, point(DevicePixels(0), DevicePixels(0))),
             1
         );
+    }
+
+    #[test]
+    fn test_drag_between_presses() {
+        let state = ClickState::new();
+        let press = point(DevicePixels(50), DevicePixels(50));
+        assert_eq!(state.update(MouseButton::Left, press), 1);
+        // A hand that shakes stays in place.
+        state.pointer_moved(point(DevicePixels(51), DevicePixels(49)));
+        assert_eq!(state.update(MouseButton::Left, press), 2);
+        // A drag, even back to its start, is not a click.
+        state.pointer_moved(point(DevicePixels(150), DevicePixels(50)));
+        state.pointer_moved(press);
+        assert_eq!(state.update(MouseButton::Left, press), 1);
+        assert_eq!(state.update(MouseButton::Left, press), 2);
     }
 
     #[test]
