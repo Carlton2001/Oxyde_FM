@@ -41,7 +41,7 @@ Loaded by `app/viewer/content`.
 | Type | How | Limits |
 | --- | --- | --- |
 | Image | LPAC session of its own (`image_session`), reused, freed when the content changes; [large ones](#large-pictures) are painted from tiles | 1 GiB job, 30 s, side 16384 px, 256 MiB of pixels; never enlarged |
-| PDF | All pages, in a `pdf-session` self-worker keeping the document open | 1 GiB job, 15 s per page; 6 decoded pages; 3 restarts per document |
+| PDF | All pages, in a `pdf-session` self-worker keeping the document open | 1 GiB job, 15 s per page; 6 decoded pages, 12 when more are on screen; 3 restarts per document |
 | Text | Whole file in memory (`viewer/text`) | 512 MiB |
 | Office | `office-document` in the Office worker: Word, each sheet, each slide, as `tag<TAB>text` | Stored values, no formats or formulas; doc, xls, ppt keep the hover preview |
 

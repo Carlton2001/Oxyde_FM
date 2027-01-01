@@ -17,11 +17,38 @@ use std::{
 
 /// Decoded pages kept around the visible range (about 16 MiB each at most).
 const MAX_PAGES: usize = 6;
+/// The same where more pages than that are on screen at once: wide pages in a
+/// narrow and tall view.
+const MAX_SHOWN_PAGES: usize = 12;
 const SKIPPED: &str = "PDF page left the view";
 
 mod layout;
 mod selection;
 mod view;
+
+/// The pages on screen, as `view` lays them out, with one more on each side. The
+/// range must fit the cache or pages evict each other in a loop.
+fn visible_range(
+    sizes: &[(f32, f32)],
+    top: usize,
+    offset: f32,
+    (width, height): (f32, f32),
+    rem: f32,
+) -> std::ops::Range<usize> {
+    // Before the first layout the view has no size: the first pages are enough.
+    let mut covered = -offset;
+    let mut shown = 1;
+    for (page_width, page_height) in sizes.iter().skip(top).take(MAX_SHOWN_PAGES - 2) {
+        let across = (width - 2.0 * rem).min(page_width * 2.0).max(0.0);
+        covered += across * page_height / page_width.max(1.0) + 0.75 * rem;
+        if covered >= height || height <= 0.0 {
+            break;
+        }
+        shown += 1;
+    }
+    let shown = shown.min(MAX_SHOWN_PAGES - 2);
+    top.saturating_sub(1)..top + shown + 1
+}
 
 pub(super) struct Pdf {
     path: String,
@@ -90,7 +117,8 @@ impl Pdf {
         self.recent.retain(|page| *page != index);
         self.recent.push_back(index);
         let mut evicted = Vec::new();
-        while self.recent.len() > MAX_PAGES {
+        let capacity = self.visible.len().clamp(MAX_PAGES, MAX_SHOWN_PAGES);
+        while self.recent.len() > capacity {
             if let Some(page) = self.recent.pop_front() {
                 self.cancel_page(page);
                 self.texts.remove(&page);
@@ -102,15 +130,16 @@ impl Pdf {
 
     /// Snapshot taken by the Viewer's render, before the list lays out: GPUI
     /// keeps the list state borrowed while it calls the item renderer.
-    pub(super) fn update_visible(&mut self) {
-        let top = self.list.logical_scroll_top().item_ix;
+    pub(super) fn update_visible(&mut self, rem: Pixels) {
+        let top = self.list.logical_scroll_top();
         let viewport = self.list.viewport_bounds().size;
-        let (width, height) = self.sizes.get(top).copied().unwrap_or((1.0, 1.0));
-        let page = (viewport.width.as_f32() * height / width.max(1.0)).max(1.0);
-        // The range, with its margin pages, must fit the cache or pages evict each other in a loop.
-        let count = ((viewport.height.as_f32() / page).ceil() as usize + 1)
-            .min(MAX_PAGES.saturating_sub(2).max(1));
-        self.visible = top.saturating_sub(1)..top + count + 1;
+        self.visible = visible_range(
+            &self.sizes,
+            top.item_ix,
+            top.offset_in_item.as_f32(),
+            (viewport.width.as_f32(), viewport.height.as_f32()),
+            rem.as_f32(),
+        );
         let visible = self.visible.clone();
         for pending in [&mut self.pending, &mut self.pending_texts] {
             pending.retain(|index, cancelled| {
@@ -221,7 +250,7 @@ impl Viewer {
                 let image = session
                     .page(index as u32)
                     .map_err(|error| error.to_string())?;
-                // Bounded by MAX_PAGES, not by the tooltips' shared pixel budget:
+                // Bounded by the page cache, not by the tooltips' shared pixel budget:
                 // hovering files must never make visible pages fail.
                 let image = Arc::new(RenderImage::new(vec![image::Frame::new(image)]));
                 crate::memory_diagnostics::track(&image, crate::memory_diagnostics::State::Decoded);

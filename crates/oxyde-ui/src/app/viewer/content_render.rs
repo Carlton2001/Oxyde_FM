@@ -170,7 +170,7 @@ impl Viewer {
         let theme = *cx.theme();
         let handle = cx.entity().downgrade();
         match &mut self.content {
-            Content::Pdf(pdf) => pdf.update_visible(),
+            Content::Pdf(pdf) => pdf.update_visible(window.rem_size()),
             Content::Text(_) => self.sync_text_layout(window, cx),
             _ => {}
         }

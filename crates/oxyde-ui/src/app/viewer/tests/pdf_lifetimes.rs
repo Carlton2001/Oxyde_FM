@@ -23,7 +23,7 @@ fn document() -> Pdf {
         selectable: false,
         selection: Default::default(),
         recent: VecDeque::new(),
-        visible: 0..20,
+        visible: 0..2,
         list: ListState::new(20, ListAlignment::Top, px(0.0)),
     }
 }
@@ -72,6 +72,29 @@ fn evicting_pages_bounds_pixels_and_cancels_requests_before_they_decode() {
     let probe = Arc::downgrade(&retired[0]);
     drop(retired);
     assert!(probe.upgrade().is_none());
+}
+
+#[::core::prelude::v1::test]
+fn every_page_on_screen_is_in_the_range_and_fits_the_cache() {
+    // 16:9 pages in a narrow and tall view: six of them on screen.
+    let slides = vec![(960.0, 540.0); 40];
+    let range = visible_range(&slides, 0, 0.0, (420.0, 1300.0), 16.0);
+    assert!(range.start == 0 && range.end >= 6, "{range:?}");
+    let range = visible_range(&slides, 20, 100.0, (420.0, 1300.0), 16.0);
+    assert!(range.contains(&19) && range.end >= 27, "{range:?}");
+    assert!(range.len() <= MAX_SHOWN_PAGES);
+    // Very flat pages: the cache stays bounded.
+    let strips = vec![(1000.0, 10.0); 100];
+    let range = visible_range(&strips, 20, 0.0, (420.0, 1300.0), 16.0);
+    assert_eq!(range.len(), MAX_SHOWN_PAGES);
+    let mut pdf = document();
+    pdf.visible = range;
+    for index in 0..20 {
+        pdf.touch_page(index);
+    }
+    assert_eq!(pdf.recent.len(), MAX_SHOWN_PAGES);
+    // Before the first layout.
+    assert_eq!(visible_range(&slides, 0, 0.0, (0.0, 0.0), 16.0), 0..2);
 }
 
 #[::core::prelude::v1::test]
