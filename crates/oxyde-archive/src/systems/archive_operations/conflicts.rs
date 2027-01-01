@@ -52,8 +52,11 @@ pub fn from_views(
     let mut resolved = || {
         let target = workspaces.resolve_for_operation(Path::new(&target), true, op)?;
         let sources = sources.iter();
-        let sources =
-            sources.map(|path| workspaces.resolve_for_operation(Path::new(path), false, op));
+        let only = sources.len() == 1 && !enters;
+        let sources = sources.map(|path| match only {
+            true => workspaces.resolve_only_source(Path::new(path), op),
+            false => workspaces.resolve_for_operation(Path::new(path), false, op),
+        });
         Ok::<_, String>((target, sources.collect::<Result<Vec<_>, _>>()?))
     };
     let (target, mut sources) = match resolved() {

@@ -114,7 +114,7 @@ pub(crate) struct Decoded {
     pub unverified: bool,
 }
 
-/// One member decoded alone, for an action that no operation follows.
+/// One member decoded alone.
 #[derive(Clone, Copy)]
 pub(crate) struct Selected<'a> {
     pub member: &'a str,
@@ -519,11 +519,11 @@ pub(crate) fn decode(
                         links.announced(entry)?;
                         if let Some(op) = op {
                             let mut op = op.lock().unwrap();
-                            op.total_files += 1;
                             if selected.is_none()
                                 || relative_archive_path(&entry.name)?
                                     == relative_archive_path(selected.unwrap())?
                             {
+                                op.total_files += 1;
                                 op.total_bytes += entry.size;
                                 if fidelity.is_none() {
                                     announced.add(entry.size);
@@ -745,6 +745,7 @@ pub(crate) fn decode(
         drop(completion);
         target.check_controlled(&mut || checkpoint())?;
         return Ok(Decoded {
+            left: damaged,
             selected: links.selected(),
             unverified: state.unverified(),
             ..Decoded::default()

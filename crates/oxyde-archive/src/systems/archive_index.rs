@@ -8,6 +8,8 @@ mod stamp;
 use crate::models::error::ArchivePasswordFailure;
 use crate::models::file_entry::ArchiveMember;
 use crate::models::{CommandError, FileEntry};
+use crate::utils::archive::ArchiveFormat;
+use crate::utils::archive_io_state::name_key;
 use crate::utils::archive_listing_protocol::{directory_entries, IndexReply};
 use crate::utils::archive_password::{same_archive, ArchiveSecret};
 use stamp::Stamp;
@@ -313,6 +315,67 @@ pub(crate) fn sizes(
         (written && selected.is_none_or(|selected| selected == path)).then_some(member.size)
     });
     Some(sizes.collect())
+}
+
+/// An ordinary file of an archive, with what it takes to reach it.
+pub(crate) struct OrdinaryFile {
+    size: u64,
+    /// The bytes of the members before it.
+    before: u64,
+    /// What the archive holds besides: files and folders, and their bytes.
+    others: u64,
+    other_bytes: u64,
+}
+
+impl OrdinaryFile {
+    /// Whether decoding it alone is less work than decoding the whole archive once. A TAR is read
+    /// whole first to check it, then up to this file again: the slowest codecs read these bytes
+    /// in the time it takes to write one file at most.
+    pub fn is_less_alone(&self, format: ArchiveFormat) -> bool {
+        const PER_FILE: u64 = 64 * 1024;
+        let spared = self.others.saturating_mul(PER_FILE);
+        match format {
+            // It is the archive.
+            ArchiveFormat::Stream(_) => false,
+            ArchiveFormat::Tar => self.size <= self.other_bytes.saturating_add(spared),
+            format if format.is_tar() => self.before.saturating_add(self.size) <= spared,
+            _ => true,
+        }
+    }
+}
+
+/// The member `internal` of `archive`, when the kept index tells that it is a file as any other
+/// and that no member wants its place, or that of a folder on its way.
+pub(crate) fn ordinary_file(
+    archive: &Path,
+    secret: Option<&ArchiveSecret>,
+    internal: &Path,
+) -> Option<OrdinaryFile> {
+    let kept = find(archive, secret)?;
+    let wanted_key = PathBuf::from(name_key(internal));
+    let (mut start, mut bytes) = (0, 0u64);
+    let mut found = None;
+    for member in &kept.index.members {
+        let path = &kept.index.paths[start..member.end as usize];
+        start = member.end as usize;
+        let key = PathBuf::from(name_key(Path::new(path)));
+        if key == wanted_key {
+            let ordinary = !member.is_dir && !member.is_symlink && member.archived.is_none();
+            if !ordinary || found.is_some() || Path::new(path) != internal {
+                return None;
+            }
+            found = Some((member.size, bytes));
+        } else if key.starts_with(&wanted_key) || (wanted_key.starts_with(&key) && !member.is_dir) {
+            return None;
+        }
+        bytes = bytes.saturating_add(member.size);
+    }
+    found.map(|(size, before)| OrdinaryFile {
+        size,
+        before,
+        others: kept.index.members.len() as u64 - 1,
+        other_bytes: bytes - size,
+    })
 }
 
 /// What `check` tells of `secret`, asked once for an archive whose index is kept: nothing it

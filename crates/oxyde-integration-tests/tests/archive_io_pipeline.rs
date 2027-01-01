@@ -1385,6 +1385,36 @@ fn links_copied_out_of_an_archive_stay_links() {
 }
 
 #[test]
+fn one_file_decoded_alone_is_the_one_of_the_whole_archive() {
+    let _slot = slot();
+    archive_links::one_file::one_file_decoded_alone_is_the_one_of_the_whole_archive();
+}
+
+#[test]
+fn one_file_whose_name_is_repeated_is_the_last_member() {
+    let _slot = slot();
+    archive_links::one_file::one_file_whose_name_is_repeated_is_the_last_member();
+}
+
+#[test]
+fn one_file_that_fails_alone_is_told_as_ever() {
+    let _slot = slot();
+    archive_links::one_file::one_file_that_fails_alone_is_told_as_ever();
+}
+
+#[test]
+fn one_file_decoded_alone_is_cancelled_at_once() {
+    let _slot = slot();
+    archive_links::one_file::one_file_decoded_alone_is_cancelled_at_once();
+}
+
+#[test]
+fn the_conflict_of_one_file_is_the_one_of_the_whole_archive() {
+    let _slot = slot();
+    archive_links::one_file::the_conflict_of_one_file_is_the_one_of_the_whole_archive();
+}
+
+#[test]
 fn links_are_browsed_and_opened_inside_their_archive() {
     let _slot = slot();
     archive_links::links_are_browsed_and_opened_inside_their_archive();

@@ -23,6 +23,8 @@ pub mod awkward;
 pub mod changes;
 #[path = "archive_links/extras.rs"]
 pub mod extras;
+#[path = "archive_links/one_file.rs"]
+pub mod one_file;
 
 /// The members of a fixture, in the archive's order.
 #[derive(Clone)]

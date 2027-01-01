@@ -279,6 +279,7 @@ impl ArchiveWorkspace {
             None,
             durability,
             (ViewUse::Rebuilt, Arc::default()),
+            None,
         )
     }
     /// The view its archive is rebuilt from.
@@ -287,23 +288,45 @@ impl ArchiveWorkspace {
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
     ) -> Result<Self, String> {
-        Self::open_transferred(archive, op, durability, (ViewUse::Rebuilt, Arc::default()))
+        let links = (ViewUse::Rebuilt, Arc::default());
+        Self::open_transferred(archive, op, durability, links, None)
     }
+    /// `alone`: the only member wanted, an ordinary file as far as the index tells. Whatever
+    /// goes wrong with it alone, the view of the whole archive decides, and tells.
     fn open_transferred(
         archive: PathBuf,
         op: &Arc<Mutex<FileOperation>>,
         durability: Durability,
         links: (ViewUse, Arc<HeldLinks>),
+        alone: Option<&str>,
     ) -> Result<Self, String> {
+        let alone = std::cell::Cell::new(alone);
         FileOperationManager::with_room(op, || {
-            Self::open_controlled(
-                archive.clone(),
-                &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
-                ArchiveLimits::WORKSPACE,
-                Some(op),
-                durability,
-                links.clone(),
-            )
+            let open = |alone| {
+                Self::open_controlled(
+                    archive.clone(),
+                    &|| FileOperationManager::archive_checkpoint(op).map_err(std::io::Error::other),
+                    ArchiveLimits::WORKSPACE,
+                    Some(op),
+                    durability,
+                    links.clone(),
+                    alone,
+                )
+            };
+            let error = match open(alone.get()) {
+                Err(error) if alone.get().is_some() => error,
+                opened => return opened,
+            };
+            if crate::models::error::NotEnoughSpace::from_message(&error).is_some()
+                || crate::models::error::ArchiveSourceConflict::from_message(&error)
+                || FileOperationManager::archive_checkpoint(op).is_err()
+            {
+                return Err(error);
+            }
+            log::debug!("A member could not be decoded alone: its whole archive is");
+            alone.set(None);
+            // Counted from where it was, as any work done again.
+            Err(FileOperation::begin_again().to_string())
         })
     }
     #[cfg(all(test, target_os = "windows"))]
@@ -319,6 +342,7 @@ impl ArchiveWorkspace {
             None,
             Durability::default(),
             Default::default(),
+            None,
         )
     }
     fn open_controlled(
@@ -328,6 +352,7 @@ impl ArchiveWorkspace {
         op: Option<&Arc<Mutex<FileOperation>>>,
         durability: Durability,
         links: (ViewUse, Arc<HeldLinks>),
+        alone: Option<&str>,
     ) -> Result<Self, String> {
         #[cfg(not(test))]
         let _io_cancellation = super::archive_io::watch_io(op, limits.max_duration)
@@ -344,7 +369,7 @@ impl ArchiveWorkspace {
             .map_err(|e| e.to_string())?,
         );
         Self::open_in_directory_controlled(
-            archive, checkpoint, limits, directory, op, durability, links,
+            archive, checkpoint, limits, directory, op, durability, links, alone,
         )
     }
 
@@ -363,8 +388,10 @@ impl ArchiveWorkspace {
             None,
             Durability::default(),
             Default::default(),
+            None,
         )
     }
+    #[allow(clippy::too_many_arguments)]
     fn open_in_directory_controlled(
         archive: PathBuf,
         checkpoint: &dyn Fn() -> std::io::Result<()>,
@@ -373,6 +400,7 @@ impl ArchiveWorkspace {
         _op: Option<&Arc<Mutex<FileOperation>>>,
         _durability: Durability,
         (usage, held): (ViewUse, Arc<HeldLinks>),
+        _alone: Option<&str>,
     ) -> Result<Self, String> {
         let archive = crate::utils::path_security::validate_path(&archive.to_string_lossy())
             .map_err(|e| e.to_string())?;
@@ -430,17 +458,18 @@ impl ArchiveWorkspace {
         .map_err(|e| e.to_string())?;
         #[cfg(not(test))]
         let policy = LinkPolicy::Hold(usage, held.clone());
+        #[cfg(not(test))]
+        let alone = _alone.map(|member| super::archive_io::Selected {
+            member,
+            name: member,
+            checkpoint: &|| Ok(()),
+        });
         #[cfg(all(target_os = "windows", not(test)))]
-        let super::archive_io::Decoded {
-            left,
-            records,
-            unverified,
-            ..
-        } = super::archive_io::decode(
+        let decoded = super::archive_io::decode(
             &archive,
             source.try_clone().map_err(|e| e.to_string())?,
             &mut directory.owner.lock().unwrap(),
-            None,
+            alone,
             &budget,
             _op,
             _durability,
@@ -453,14 +482,14 @@ impl ArchiveWorkspace {
         let folders = directory.owner.lock().unwrap().folders();
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
-        let (folders, left, records, unverified) = {
+        let (folders, decoded) = {
             let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
                 .map_err(|e| e.to_string())?;
             let decoded = super::archive_io::decode(
                 &archive,
                 source.try_clone().map_err(|e| e.to_string())?,
                 &mut owner,
-                None,
+                alone,
                 &budget,
                 _op,
                 _durability,
@@ -468,13 +497,20 @@ impl ArchiveWorkspace {
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
-            (
-                owner.folders(),
-                decoded.left,
-                decoded.records,
-                decoded.unverified,
-            )
+            (owner.folders(), decoded)
         };
+        // The index took it for a file, and nothing was written.
+        #[cfg(not(test))]
+        if alone.is_some() && (decoded.selected.is_some() || !decoded.left.is_empty()) {
+            return Err("A member is no ordinary file".into());
+        }
+        #[cfg(not(test))]
+        let super::archive_io::Decoded {
+            left,
+            records,
+            unverified,
+            ..
+        } = decoded;
         // Never follow archive-provided links when copying or rebuilding a workspace.
         for entry in walkdir::WalkDir::new(directory.path()).follow_links(false) {
             if entry.map_err(|e| e.to_string())?.file_type().is_symlink() {
@@ -958,7 +994,7 @@ impl ArchiveWorkspaces {
             .unwrap_or_default()
     }
     pub fn resolve(&mut self, path: &Path, destination: bool) -> Result<PathBuf, String> {
-        self.resolve_controlled(path, destination, None)
+        self.resolve_controlled(path, destination, None, false)
     }
     pub fn resolve_for_operation(
         &mut self,
@@ -966,13 +1002,23 @@ impl ArchiveWorkspaces {
         destination: bool,
         op: &Arc<Mutex<FileOperation>>,
     ) -> Result<PathBuf, String> {
-        self.resolve_controlled(path, destination, Some(op))
+        self.resolve_controlled(path, destination, Some(op), false)
+    }
+    /// The only item a transfer copies to a folder of the disk: an ordinary file is decoded
+    /// without the rest of its archive, which changes nothing but the time it takes.
+    pub fn resolve_only_source(
+        &mut self,
+        path: &Path,
+        op: &Arc<Mutex<FileOperation>>,
+    ) -> Result<PathBuf, String> {
+        self.resolve_controlled(path, false, Some(op), true)
     }
     fn resolve_controlled(
         &mut self,
         path: &Path,
         destination: bool,
         op: Option<&Arc<Mutex<FileOperation>>>,
+        only: bool,
     ) -> Result<PathBuf, String> {
         let virtual_path = if destination {
             virtual_destination(path)
@@ -990,7 +1036,9 @@ impl ArchiveWorkspaces {
             };
             let links = (usage, self.3.clone());
             let workspace = if let Some(op) = op {
-                ArchiveWorkspace::open_transferred(archive.clone(), op, self.1, links)?
+                let alone = only && usage == ViewUse::Copied && decodes_alone(&archive, &internal);
+                let alone = alone.then_some(&*internal);
+                ArchiveWorkspace::open_transferred(archive.clone(), op, self.1, links, alone)?
             } else {
                 ArchiveWorkspace::open_controlled(
                     archive.clone(),
@@ -999,6 +1047,7 @@ impl ArchiveWorkspaces {
                     None,
                     self.1,
                     links,
+                    None,
                 )?
             };
             self.0.insert(key.clone(), workspace);
@@ -1013,6 +1062,31 @@ impl ArchiveWorkspaces {
         }
         path.to_path_buf()
     }
+}
+
+/// The check is known already, unless the conflicts were never looked for.
+#[cfg(not(test))]
+const PATIENCE: Option<std::time::Duration> = Some(std::time::Duration::from_millis(300));
+
+/// Whether the member `internal` of `archive` is worth decoding without the others. None of this
+/// is trusted: what is decoded is checked as ever.
+#[cfg(not(test))]
+fn decodes_alone(archive: &Path, internal: &str) -> bool {
+    let Some(format) = ArchiveFormat::from_path(archive) else {
+        return false;
+    };
+    let Ok(member) = crate::utils::archive_security::relative_archive_path(internal) else {
+        return false;
+    };
+    let secret = crate::utils::archive_password::for_archive(archive);
+    let file = super::archive_index::ordinary_file(archive, secret.as_ref(), &member);
+    file.is_some_and(|file| file.is_less_alone(format))
+        // A member in clear opens without the password that the rest of its archive needs.
+        && crate::commands::archive::verify_password(archive, PATIENCE).is_ok()
+}
+#[cfg(test)]
+fn decodes_alone(_: &Path, _: &str) -> bool {
+    false
 }
 
 pub(crate) fn mutation_operation(quality: &str) -> Arc<Mutex<FileOperation>> {

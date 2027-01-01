@@ -90,6 +90,64 @@ fn a_kept_index_gives_back_the_folders_and_the_tree_of_the_worker() {
 }
 
 #[test]
+fn only_an_ordinary_file_that_nothing_disputes_is_decoded_alone() {
+    let temp = tempfile::tempdir().unwrap();
+    let archive = temp.path().join("source.zip");
+    fs::write(&archive, b"content").unwrap();
+    let file = |name: &str| ordinary_file(&archive, None, Path::new(name));
+    assert!(file("root.txt").is_none(), "without an index");
+    let mut all = entries(&archive);
+    let mut link = member(&archive, "link", 4);
+    link.is_symlink = true;
+    let mut hard = member(&archive, "hard", 4);
+    hard.archive_member = Some(Box::new(ArchiveMember::HardLink("link".into())));
+    let taken = ["a", "a/b", "twice", "twice"].map(|name| member(&archive, name, 1));
+    all.extend([link, hard].into_iter().chain(taken));
+    keep_now(&archive, None, &all);
+    let found = file("docs2/deep/er.txt").unwrap();
+    let OrdinaryFile {
+        size,
+        before,
+        others,
+        other_bytes,
+    } = found;
+    assert_eq!((size, before, others, other_bytes), (5, 3, 9, 22));
+    let text = |name: &str| name.replace('/', std::path::MAIN_SEPARATOR_STR);
+    for name in ["docs/école.txt", "root.txt"] {
+        assert!(file(&text(name)).is_some(), "{name}");
+    }
+    for name in [
+        "docs", "docs2", "link", "hard", "a", "a/b", "twice", "absent", "",
+    ] {
+        assert!(file(&text(name)).is_none(), "{name}");
+    }
+    assert!(file("ROOT.txt").is_none(), "another name");
+    forget(&archive);
+}
+
+/// A compressed TAR is read twice for one file: with few others to spare, that is longer.
+#[test]
+fn a_large_file_far_in_a_compressed_tar_is_not_decoded_alone() {
+    const MIB: u64 = 1024 * 1024;
+    let file = |size, before, others| OrdinaryFile {
+        size,
+        before,
+        others,
+        other_bytes: before,
+    };
+    let (few, many) = (file(MIB, 100 * MIB, 4), file(MIB, 100 * MIB, 20_000));
+    for format in [ArchiveFormat::TarGz, ArchiveFormat::TarXz] {
+        assert!(!few.is_less_alone(format) && many.is_less_alone(format));
+        assert!(file(3_000, 0, 1).is_less_alone(format), "the first one");
+    }
+    for format in [ArchiveFormat::Zip, ArchiveFormat::SevenZip] {
+        assert!(few.is_less_alone(format));
+    }
+    assert!(few.is_less_alone(ArchiveFormat::Tar));
+    assert!(!file(100 * MIB, MIB, 4).is_less_alone(ArchiveFormat::Tar));
+}
+
+#[test]
 fn a_changed_or_replaced_archive_is_read_again() {
     let temp = tempfile::tempdir().unwrap();
     let archive = temp.path().join("source.zip");

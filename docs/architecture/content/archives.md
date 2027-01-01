@@ -125,6 +125,7 @@ A TAR updated by `tar -r` gives a name twice. As GNU tar does, extraction and co
 - A mutation rebuilds in the original's folder. Identity, size, date, BLAKE3 and provenance are checked before replacing; an external change aborts.
 - The rebuilt file takes what the user gave the original (`Platform::keep_attributes`). Windows: added access rights, hidden and system attributes, creation date, other streams. Linux: permissions, access list, owner or group where allowed, `user.*` attributes. Linux: where the group cannot be given, the accounts of the access list keep theirs and the new group has no more than everybody. Windows does not get back encryption, compression nor the owner, and a share that refuses the rights leaves those of the folder. An archive opened through a link is changed where it is, and the link stays.
 - A view opened to copy or to compare has no hash of its archive, and refuses a rebuild.
+- The view of one ordinary file copied out to the disk, or compared with it, only holds that file (`resolve_only_source`), when a [kept index](#kept-indexes) knows it and it is less work (`OrdinaryFile::is_less_alone`): not for a large file, or one far in a compressed TAR, with few others to spare. Whatever fails then, the whole archive is decoded, and tells.
 - Creating a folder in an archive is a panel operation (`file_ops/new_folder.rs`), taking one of the two scheduler slots.
 - For a group, all archives are prepared, then published keeping originals until all succeed, restored on failure. **This is neither atomic nor a durable transaction after a crash.** Unrestorable backups are kept and reported.
 - A move removes only sources actually copied. A copy out of an archive is undone without Redo; mutations and moves out stop Undo ([undo](../files/undo.md#reach-of-an-entry)).
@@ -151,7 +152,7 @@ Before queuing and again before running, conflicts are looked up in the indexes,
 - A temporary view is extracted when the index cannot answer: folder merge, taken name in a dateless format, split RAR, case-only equality, unusual date, oversized or refused archive.
 - The check waits at most 300 ms for a worker slot, then uses a view.
 - It can be cancelled at any moment, however large the selection (`file_ops/checking.rs`): nothing is queued then.
-- The transfer always extracts its own view: a damaged archive may only be reported then, leaving nothing at the destination and keeping sources.
+- The transfer always extracts its own view, which may only hold the file it copies: a damaged archive may only be reported then, leaving nothing at the destination and keeping sources.
 
 ## Encrypted archives
 

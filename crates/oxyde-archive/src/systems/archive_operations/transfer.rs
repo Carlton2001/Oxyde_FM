@@ -73,9 +73,15 @@ pub(in crate::systems) fn transfer_with(
     let real_target = workspaces.resolve_for_operation(&target, true, op)?;
     let mut real_sources = Vec::new();
     let mut left = Vec::new();
+    // Nothing else of its archive is needed: neither a rebuild nor another item reads the view.
+    let only = sources.len() == 1 && !is_move && target_archive.is_none();
     for source in &sources {
         FileOperationManager::archive_checkpoint(op)?;
-        let real = workspaces.resolve_for_operation(source, false, op)?;
+        let real = if only {
+            workspaces.resolve_only_source(source, op)?
+        } else {
+            workspaces.resolve_for_operation(source, false, op)?
+        };
         left.extend(workspaces.left(&real));
         real_sources.push(real);
     }
