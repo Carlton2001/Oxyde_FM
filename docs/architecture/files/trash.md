@@ -21,7 +21,7 @@ Each selected item goes back to its original path independently; a notice lists 
 - A missing original folder is not recreated.
 - When its place is taken, the item goes back as a move instead (`ItemToMove`, `trash_settings/moves_back.rs`), with the conflict dialog of any transfer: skip, [keep both](operations.md#keep-both), replace or merge, for one or for all. One dialog serves the whole selection, whatever its folders. Skipped or cancelled, it stays in the trash.
 - As in any transfer, a replaced file goes only once the new one has its name, and is not kept: Undo puts the restored item back in the trash, not the file it replaced.
-- Undo of a deletion asks nothing: a taken place stops it.
+- Undo of a deletion asks nothing: a taken place stops it. On Windows, another item deleted from the same place does not, even in use or damaged, as long as exactly one is the recorded object.
 - Linux: a no-replace rename, then the `.trashinfo` and the KDE `directorysizes` entry are removed. Across file systems, the item goes back as a move too.
 - Windows: the payload is moved back after its parents are held and checked (`windows_trash_restore.rs`); a guessed name is never retried.
 - Windows: the bin replaced the inherited rights of the item and of all it holds by its own, for the user alone. Once back, they inherit from their folder again (`windows_inherited_rights.rs`): about 0.7 s for 10,000 files. Rights given to an item itself stay, what inherits nothing is left alone, and no link is followed.
