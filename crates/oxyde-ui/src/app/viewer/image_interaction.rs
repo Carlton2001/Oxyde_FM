@@ -19,6 +19,8 @@ pub(super) struct ImageView {
     labels_top: Pixels,
     /// Clock of the animation shown, restarted when the image changes.
     animation: Option<(ImageId, std::time::Instant)>,
+    /// Draws the animation again when the frame of this image ends.
+    next_frame: Option<(ImageId, Task<()>)>,
     /// The animation's frame last painted.
     pub(super) frame: usize,
     /// The image's width in pixels, which the zoom's percentage counts against.
@@ -37,6 +39,7 @@ impl Default for ImageView {
             presentation: (false, false),
             labels_top: Pixels::ZERO,
             animation: None,
+            next_frame: None,
             frame: 0,
             natural_width: 1.0,
         }
@@ -234,19 +237,30 @@ impl Viewer {
                                 + offset,
                             dimensions,
                         );
-                        let frame = animation
-                            .map_or(0, |started| animation_frame(&image, started.elapsed()));
+                        let (frame, left) = animation.map_or((0, None), |started| {
+                            let (frame, left) = animation_frame(&image, started.elapsed());
+                            (frame, Some(left))
+                        });
+                        // A draw per frame of the picture rather than of the screen.
+                        let next = left.filter(|_| !cx.reduce_motion() && window.is_visible());
+                        let view = window.current_view();
+                        let mut moved = false;
                         let _ = handle.update(cx, |this, cx| {
                             this.image_view.target = target;
                             this.image_view.frame = frame;
                             if reserve && this.image_view.labels_top != top {
                                 this.image_view.labels_top = top;
-                                cx.notify();
+                                moved = true;
+                            }
+                            if let Some(left) = next {
+                                this.image_view.redraw_after(image.id, left, view, cx);
                             }
                             this.set_overlay_media(target, cx);
                         });
-                        if animation.is_some() && !cx.reduce_motion() && window.is_visible() {
-                            window.request_animation_frame();
+                        // Measured too late for this frame: a notification sent while
+                        // drawing is dropped.
+                        if moved {
+                            crate::elements::redraw::at_next_frame(window);
                         }
                         window.with_content_mask(
                             Some(ContentMask { bounds: available }),
@@ -354,8 +368,39 @@ fn animation_clock(
     }
 }
 
-/// The frame shown after `elapsed`, looping over the frames' own delays.
-fn animation_frame(image: &RenderImage, elapsed: std::time::Duration) -> usize {
+impl ImageView {
+    /// Notifies `view` once the frame of `image`, shown for `left` more, ends.
+    fn redraw_after(
+        &mut self,
+        image: ImageId,
+        left: std::time::Duration,
+        view: EntityId,
+        cx: &mut Context<Viewer>,
+    ) {
+        if self
+            .next_frame
+            .as_ref()
+            .is_some_and(|(pending, _)| *pending == image)
+        {
+            return;
+        }
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(left).await;
+            let _ = this.update(cx, |this, cx| {
+                this.image_view.next_frame = None;
+                App::notify(cx, view);
+            });
+        });
+        self.next_frame = Some((image, task));
+    }
+}
+
+/// The frame shown after `elapsed`, looping over the frames' own delays, and the
+/// time it has left.
+fn animation_frame(
+    image: &RenderImage,
+    elapsed: std::time::Duration,
+) -> (usize, std::time::Duration) {
     let delay = |index: usize| {
         std::time::Duration::from(image.delay(index))
             .as_millis()
@@ -366,11 +411,12 @@ fn animation_frame(image: &RenderImage, elapsed: std::time::Duration) -> usize {
     for index in 0..image.frame_count() {
         let delay = delay(index);
         if remaining < delay {
-            return index;
+            let left = (delay - remaining) as u64;
+            return (index, std::time::Duration::from_millis(left));
         }
         remaining -= delay;
     }
-    0
+    (0, std::time::Duration::from_millis(delay(0) as u64))
 }
 
 impl Viewer {
