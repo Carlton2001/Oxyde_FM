@@ -4,8 +4,9 @@
 use log::warn;
 use std::time::{Duration, Instant};
 use windows::{
-    core::PCSTR,
+    core::{w, PCSTR, PCWSTR},
     Win32::{
+        Foundation::WAIT_FAILED,
         System::{
             DataExchange::{IsClipboardFormatAvailable, RegisterClipboardFormatW},
             Ole::{OleInitialize, OleUninitialize, CF_HDROP},
@@ -16,8 +17,9 @@ use windows::{
                 CMINVOKECOMMANDINFO,
             },
             WindowsAndMessaging::{
-                DispatchMessageW, FindWindowW, GetWindowThreadProcessId, PeekMessageW,
-                TranslateMessage, MSG, PM_REMOVE, SW_SHOWNORMAL,
+                DispatchMessageW, FindWindowExW, GetWindowThreadProcessId,
+                MsgWaitForMultipleObjectsEx, PeekMessageW, TranslateMessage, MSG,
+                MWMO_INPUTAVAILABLE, PM_REMOVE, QS_ALLINPUT, SW_SHOWNORMAL,
             },
         },
     },
@@ -28,13 +30,29 @@ const PUMP_AFTER_PASTE: Duration = Duration::from_secs(30);
 /// While the shell's progress window of this process is open, the transfer goes on.
 const PUMP_WHILE_TRANSFERRING: Duration = Duration::from_secs(12 * 3600);
 
+/// How often the progress window is looked for.
+const LOOK_EVERY: Duration = Duration::from_millis(20);
+
 fn transferring() -> bool {
-    let window = unsafe { FindWindowW(windows::core::w!("OperationStatusWindow"), None) };
-    let mut process = 0u32;
-    window.is_ok_and(|window| {
+    own_window(w!("OperationStatusWindow"))
+}
+
+/// Whether this process has a window of `class`, behind another program's or not.
+fn own_window(class: PCWSTR) -> bool {
+    let mut previous = None;
+    // Bounded: windows may change places meanwhile.
+    for _ in 0..1000 {
+        let Ok(window) = (unsafe { FindWindowExW(None, previous, class, None) }) else {
+            return false;
+        };
+        let mut process = 0u32;
         unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
-        process == std::process::id()
-    })
+        if process == std::process::id() {
+            return true;
+        }
+        previous = Some(window);
+    }
+    false
 }
 
 fn virtual_files_offered() -> bool {
@@ -74,7 +92,19 @@ fn pump_messages(duration: Duration) {
                 DispatchMessageW(&message);
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        // The shell's copy thread reaches objects of this one through its messages: each
+        // is served at once.
+        let waited = unsafe {
+            MsgWaitForMultipleObjectsEx(
+                None,
+                LOOK_EVERY.as_millis() as u32,
+                QS_ALLINPUT,
+                MWMO_INPUTAVAILABLE,
+            )
+        };
+        if waited == WAIT_FAILED {
+            std::thread::sleep(LOOK_EVERY);
+        }
     }
 }
 
@@ -111,3 +141,7 @@ pub(super) fn paste_into(target: &str) -> Result<bool, String> {
     }
     result.map(|()| true)
 }
+
+#[cfg(test)]
+#[path = "windows_system_paste/tests/windows.rs"]
+mod tests;
