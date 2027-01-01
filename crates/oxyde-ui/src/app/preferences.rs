@@ -131,7 +131,10 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
-                .spawn(async { oxyde_fs::commands::system::clear_app_cache() })
+                .spawn(async {
+                    let _pause = crate::preview_disk::writer::pause();
+                    oxyde_fs::commands::system::clear_app_cache()
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.clearing_cache = false;

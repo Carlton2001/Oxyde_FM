@@ -48,7 +48,7 @@ Hover previews stay in memory; grid thumbnails have a disk cache. Loading, valid
 | Grid thumbnail | One frame, 128 px, Triangle; reuses RAM pixels, loads no preview on miss |
 | Gallery thumbnail | One frame, 256 or 512 px by the column's width in physical pixels |
 | Persisted thumbnail | JPEG 75 if opaque, PNG with alpha; 24 KiB per file, 1 MiB for the gallery (usually 20 to 80 KiB) |
-| Windows storage | `oxyde/thumbnails` under the user or portable cache; 256 MiB, 4096 entries |
+| Windows storage | `oxyde/thumbnails` under the user or portable cache; 256 MiB, 4096 entries; once full, a sixteenth is freed at once |
 
 ### HEIC photos
 
@@ -94,7 +94,8 @@ Only the videos of a camera or an iPhone are not, on Linux: GVfs gives them whol
 - Windows: Office entries are read and written by a one-shot worker, so the parent decodes nothing encoded where Shell handlers ran. Linux: the parent does.
 - Keys use path, type, size and date, checked around decoding. Errors are not cached. The signature proves neither identity nor content.
 - Linux: entries are not flushed to the disk, except those of Office, which have no end marker to show that one was cut. The folder (256 MiB, 4096 entries) is listed once a minute or when its totals reach the budget, and eviction goes a sixteenth below it.
-- Clear cache invalidates running generations; old preview caches are ignored until then.
+- A new thumbnail is shown first, then written by one thread (`preview_disk/writer.rs`), from a queue of 256 thumbnails and 16 MiB where requests find it meanwhile. Past it, the thread that made a thumbnail writes it itself: a folder seen ends up cached. Exit leaves it 2 s.
+- Clear cache empties that queue and invalidates running generations; old preview caches are ignored until then.
 
 ## Lifetime of pixels
 

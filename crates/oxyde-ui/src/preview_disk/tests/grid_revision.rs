@@ -10,19 +10,19 @@ fn stale_listing_is_rejected_before_decoding_and_a_new_revision_has_new_pixels()
     let path = temp.path().join("image.png");
     std::fs::write(&path, b"original").unwrap();
     let old = read_stamp(&path).unwrap();
-    let before = checked_grid_image(&path, Some(&old), Detail::Grid, || {
+    let before = checked_grid_image(&path, Some(&old), Detail::Grid, |_| {
         Ok(pixels([1, 2, 3, 255]))
     })
     .unwrap();
     std::fs::write(&path, b"replacement with a different size").unwrap();
     assert!(
-        checked_grid_image(&path, Some(&old), Detail::Grid, || panic!(
+        checked_grid_image(&path, Some(&old), Detail::Grid, |_| panic!(
             "stale request decoded pixels"
         ))
         .is_err()
     );
     let fresh = read_stamp(&path).unwrap();
-    let after = checked_grid_image(&path, Some(&fresh), Detail::Grid, || {
+    let after = checked_grid_image(&path, Some(&fresh), Detail::Grid, |_| {
         Ok(pixels([4, 5, 6, 255]))
     })
     .unwrap();
@@ -37,7 +37,7 @@ fn a_late_decode_cannot_publish_after_modification_or_deletion() {
     for remove in [false, true] {
         std::fs::write(&path, b"original").unwrap();
         let stamp = read_stamp(&path).unwrap();
-        assert!(checked_grid_image(&path, Some(&stamp), Detail::Grid, || {
+        assert!(checked_grid_image(&path, Some(&stamp), Detail::Grid, |_| {
             if remove {
                 std::fs::remove_file(&path).unwrap();
             } else {
@@ -53,12 +53,12 @@ fn a_late_decode_cannot_publish_after_modification_or_deletion() {
 fn a_failed_or_deleted_source_can_be_recreated_and_grid_pixels_remain_bounded() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("image.png");
-    assert!(checked_grid_image(&path, None, Detail::Grid, || panic!(
+    assert!(checked_grid_image(&path, None, Detail::Grid, |_| panic!(
         "missing source decoded"
     ))
     .is_err());
     std::fs::write(&path, b"corrupt").unwrap();
-    assert!(checked_grid_image(&path, None, Detail::Grid, || Err(
+    assert!(checked_grid_image(&path, None, Detail::Grid, |_| Err(
         "corrupt decoder input".into()
     ))
     .is_err());
@@ -66,12 +66,12 @@ fn a_failed_or_deleted_source_can_be_recreated_and_grid_pixels_remain_bounded() 
     std::fs::write(&path, b"valid replacement").unwrap();
     let stamp = read_stamp(&path).unwrap();
     assert!(
-        checked_grid_image(&path, Some(&stamp), Detail::Grid, || Ok(RgbaImage::new(
+        checked_grid_image(&path, Some(&stamp), Detail::Grid, |_| Ok(RgbaImage::new(
             129, 1
         )))
         .is_err()
     );
-    let image = checked_grid_image(&path, Some(&stamp), Detail::Grid, || {
+    let image = checked_grid_image(&path, Some(&stamp), Detail::Grid, |_| {
         Ok(RgbaImage::new(128, 128))
     })
     .unwrap();
@@ -85,7 +85,7 @@ fn readable_sources_without_modification_times_keep_the_previous_decode_fallback
         None,
         Detail::Grid,
         || Ok((12, None)),
-        || Ok(pixels([1, 2, 3, 255])),
+        |_| Ok(pixels([1, 2, 3, 255])),
     )
     .unwrap();
     assert_eq!(image.as_bytes(0).unwrap().len(), 8);
@@ -97,7 +97,7 @@ fn readable_sources_without_modification_times_keep_the_previous_decode_fallback
             reads += 1;
             Ok((if reads == 1 { 12 } else { 13 }, None))
         },
-        || Ok(pixels([1, 2, 3, 255]))
+        |_| Ok(pixels([1, 2, 3, 255]))
     )
     .is_err());
 }

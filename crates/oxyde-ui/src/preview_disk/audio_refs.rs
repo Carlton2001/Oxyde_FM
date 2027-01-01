@@ -21,12 +21,7 @@ pub(super) fn resolve(source: &Path, bytes: Vec<u8>, limit: usize) -> Option<Vec
     (pixels.len() <= limit && blake3::hash(&pixels) == digest).then_some(pixels)
 }
 
-pub(super) fn publish(
-    source: &Path,
-    bytes: &[u8],
-    limit: usize,
-    valid: impl Fn() -> bool,
-) -> Result<()> {
+pub(super) fn publish(source: &Path, bytes: &[u8], limit: usize) -> Result<()> {
     let digest = blake3::hash(bytes);
     let path = source.with_file_name(format!("{}.jpg", digest.to_hex()));
     let mut reference = MAGIC.to_vec();
@@ -35,8 +30,5 @@ pub(super) fn publish(
     if resolve(source, reference.clone(), limit).as_deref() != Some(bytes) {
         publish_cache_bytes(&path, bytes)?;
     }
-    if valid() {
-        publish_cache_bytes(source, &reference)?;
-    }
-    Ok(())
+    publish_cache_bytes(source, &reference)
 }

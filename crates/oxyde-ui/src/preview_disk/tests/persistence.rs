@@ -1,10 +1,14 @@
 use super::*;
 
+fn key_of(source: &Path, kind: &str, detail: Detail, root: &Path) -> Option<Key> {
+    Key::in_root(source, &read_stamp(source)?, kind, detail, root)
+}
+
 fn fixture() -> (tempfile::TempDir, PathBuf, Key) {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source.png");
     std::fs::write(&source, b"source signature").unwrap();
-    let key = Key::in_root(
+    let key = key_of(
         &source,
         "grid-image",
         Detail::Grid,
@@ -25,7 +29,7 @@ fn pixels(animated: bool) -> Pixels {
 fn independent_readers_reuse_png_preserving_alpha_and_bgra() {
     let (_root, source, key) = fixture();
     key.write(&pixels(false));
-    let reopened = Key::in_root(
+    let reopened = key_of(
         &source,
         "grid-image",
         Detail::Grid,
@@ -52,8 +56,8 @@ fn changed_source_invalidates_existing_key_and_has_a_different_cache_name() {
     let (_root, source, key) = fixture();
     key.write(&pixels(false));
     std::fs::write(&source, b"new different length").unwrap();
-    assert!(key.read().is_none());
-    let next = Key::in_root(
+    assert!(!key.valid());
+    let next = key_of(
         &source,
         "grid-image",
         Detail::Grid,
@@ -62,29 +66,38 @@ fn changed_source_invalidates_existing_key_and_has_a_different_cache_name() {
     .unwrap();
     assert_ne!(key.file, next.file);
     assert!(next.read().is_none());
-    key.write(&pixels(false));
-    assert!(key.read().is_none());
+}
+
+#[test]
+fn pixels_of_a_source_changed_while_they_were_made_are_not_kept() {
+    let (_root, source, key) = fixture();
+    let (file, png) = (key.file.clone(), key.png_file());
+    std::fs::write(&source, b"new different length").unwrap();
+    key.persist(writer::generation(), pixels(false));
+    assert!(writer::pending(&file).is_none());
+    assert!(!file.exists() && !png.exists());
 }
 
 #[test]
 fn only_the_listed_revision_already_on_disk_skips_decoding() {
     let (_root, source, key) = fixture();
     let listed = read_stamp(&source).unwrap();
-    let again = || {
+    let again = |stamp: &Stamp| {
         Key::in_root(
             &source,
+            stamp,
             "grid-image",
             Detail::Grid,
             key.file.parent().unwrap(),
         )
     };
-    assert!(cached_image(&source, Some(&listed), Detail::Grid, again()).is_err());
+    assert!(cached_image(&source, Some(&listed), Detail::Grid, again).is_err());
     key.write(&pixels(false));
-    let image = cached_image(&source, Some(&listed), Detail::Grid, again()).unwrap();
+    let image = cached_image(&source, Some(&listed), Detail::Grid, again).unwrap();
     assert_eq!(image.as_bytes(0).unwrap(), pixels(false).bgra.as_raw());
     std::fs::write(&source, b"new different length").unwrap();
-    assert!(cached_image(&source, Some(&listed), Detail::Grid, again()).is_err());
-    assert!(cached_image(&source, None, Detail::Grid, again()).is_err());
+    assert!(cached_image(&source, Some(&listed), Detail::Grid, again).is_err());
+    assert!(cached_image(&source, None, Detail::Grid, again).is_err());
 }
 
 #[test]
@@ -117,7 +130,7 @@ fn persistence_failure_and_oversized_pixels_leave_no_cache_entry() {
 #[test]
 fn image_and_pdf_renditions_do_not_alias_and_names_use_existing_quota() {
     let (_root, source, key) = fixture();
-    let pdf = Key::in_root(
+    let pdf = key_of(
         &source,
         "grid-pdf",
         Detail::Grid,
@@ -133,7 +146,7 @@ fn image_and_pdf_renditions_do_not_alias_and_names_use_existing_quota() {
 #[test]
 fn matching_renditions_share_a_generation_lock() {
     let (_root, source, key) = fixture();
-    let other = Key::in_root(
+    let other = key_of(
         &source,
         "grid-image",
         Detail::Grid,
@@ -172,7 +185,7 @@ fn grid_rendition_is_small_jpeg() {
 #[test]
 fn transparent_thumbnail_over_byte_budget_is_not_persisted() {
     let (_root, source, large) = fixture();
-    let grid = Key::in_root(
+    let grid = key_of(
         &source,
         "grid-image",
         Detail::Grid,
@@ -225,7 +238,7 @@ fn each_size_of_a_thumbnail_has_its_own_file() {
         (Detail::Column, (256, 192)),
         (Detail::WideColumn, (512, 384)),
     ] {
-        let key = Key::in_root(&source, "grid-image", detail, cache).unwrap();
+        let key = key_of(&source, "grid-image", detail, cache).unwrap();
         assert!(key.read().is_none(), "{detail:?}");
         key.write(&photo);
         assert_eq!(key.read().unwrap().bgra.dimensions(), size);

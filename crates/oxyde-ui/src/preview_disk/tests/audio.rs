@@ -1,5 +1,9 @@
 use super::*;
 
+fn key_of(source: &Path, kind: &str, detail: Detail, root: &Path) -> Option<Key> {
+    Key::in_root(source, &read_stamp(source)?, kind, detail, root)
+}
+
 #[test]
 fn audio_thumbnails_share_one_disk_blob_and_keep_independent_source_revisions() {
     let root = tempfile::tempdir().unwrap();
@@ -8,8 +12,8 @@ fn audio_thumbnails_share_one_disk_blob_and_keep_independent_source_revisions() 
     std::fs::write(&first, b"first source").unwrap();
     std::fs::write(&second, b"second source").unwrap();
     let cache = root.path().join("cache");
-    let first_key = Key::in_root(&first, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
-    let second_key = Key::in_root(&second, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
+    let first_key = key_of(&first, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
+    let second_key = key_of(&second, "grid-audio-cover-v2", Detail::Grid, &cache).unwrap();
     let pixels = Pixels {
         bgra: RgbaImage::from_pixel(128, 64, image::Rgba([20, 40, 80, 120])),
         animated: false,
@@ -35,7 +39,7 @@ fn audio_thumbnails_share_one_disk_blob_and_keep_independent_source_revisions() 
     assert_eq!(first_key.read().unwrap().bgra, pixels.bgra);
     assert_eq!(second_key.read().unwrap().bgra, pixels.bgra);
     std::fs::write(&first, b"changed source with new tags").unwrap();
-    assert!(first_key.read().is_none());
+    assert!(!first_key.valid());
     assert!(second_key.read().is_some());
     let digest = blake3::Hash::from(<[u8; 32]>::try_from(&reference[8..]).unwrap());
     let blob = cache.join(format!("{}.jpg", digest.to_hex()));
@@ -55,7 +59,7 @@ fn a_cover_of_the_gallery_is_shared_too_and_leaves_the_one_of_the_grid() {
     let root = tempfile::tempdir().unwrap();
     let cache = root.path().join("cache");
     let songs = ["first.mp3", "second.mp3"].map(|name| root.path().join(name));
-    let key = |song: &Path, detail| Key::in_root(song, "grid-audio-cover-v2", detail, &cache);
+    let key = |song: &Path, detail| key_of(song, "grid-audio-cover-v2", detail, &cache);
     // Noise, heavier than what the grid allows itself.
     let bgra = RgbaImage::from_fn(512, 512, |x, y| {
         let value = blake3::hash(&[x.to_le_bytes(), y.to_le_bytes()].concat());

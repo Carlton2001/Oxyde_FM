@@ -5,7 +5,7 @@ How Oxyde ends, and what to do if a process stays after its windows are gone.
 ## Contract to preserve
 
 1. Close windows: secondary ones first, main ones 200 ms later (`main_windows::lifecycle::close_all`), so the close fade does not show them through. Closing one of several main windows is no shutdown.
-2. Finish cleanup: history, temporary files, last preferences and geometry.
+2. Finish cleanup: history, temporary files, last preferences and geometry, then the thumbnails still to write (2 s bound).
 3. Leave GPUI, stop Tokio with a bound, flush logs.
 4. Call `Platform::finish_process_shutdown` last, then return from `main`.
 

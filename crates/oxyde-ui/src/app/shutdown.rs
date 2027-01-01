@@ -65,6 +65,7 @@ pub(super) fn begin_preferences_write(write: impl FnOnce() + Send + 'static) -> 
 pub fn finish_pending_cleanup() {
     PREFERENCES.finish();
     HISTORY.finish();
+    crate::preview_disk::writer::close();
 }
 
 impl super::OxydeApp {

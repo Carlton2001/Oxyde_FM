@@ -15,6 +15,7 @@ const SIDE: u32 = oxyde_preview::utils::image_preview_decode::POLICY.output_side
 const MAX_BYTES: usize = 24 * 1024;
 const MARKER: &[u8; 8] = b"OXYDEpv2";
 mod audio_refs;
+pub(crate) mod writer;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 
 /// How large a thumbnail is made: each has its own file on disk.
@@ -84,22 +85,29 @@ struct Key {
     /// A file of a phone: `stamp` is what its folder's listing tells, not read again.
     on_device: bool,
 }
+#[derive(Clone)]
 struct Pixels {
     bgra: RgbaImage,
     animated: bool,
     limited: bool,
 }
 impl Key {
-    fn new(source: &Path, kind: &str, detail: Detail) -> Option<Self> {
+    fn new(source: &Path, stamp: &Stamp, kind: &str, detail: Detail) -> Option<Self> {
         Self::in_root(
             source,
+            stamp,
             kind,
             detail,
             &oxyde_platform_api::app_paths::cache_dir()?.join("thumbnails"),
         )
     }
-    fn in_root(source: &Path, kind: &str, detail: Detail, root: &Path) -> Option<Self> {
-        let stamp = read_stamp(source)?;
+    fn in_root(
+        source: &Path,
+        stamp: &Stamp,
+        kind: &str,
+        detail: Detail,
+        root: &Path,
+    ) -> Option<Self> {
         let source = std::path::absolute(source).ok()?;
         let side = detail.side();
         let key = blake3::hash(
@@ -111,7 +119,7 @@ impl Key {
         );
         Some(Self {
             source,
-            stamp,
+            stamp: stamp.clone(),
             file: root.join(format!("{}.jpg", key.to_hex())),
             side,
             max_bytes: detail.max_bytes(),
@@ -140,7 +148,12 @@ impl Key {
     fn valid(&self) -> bool {
         self.on_device || read_stamp(&self.source).as_ref() == Some(&self.stamp)
     }
+    /// The entry of the revision `stamp` tells: the caller checks that the source still
+    /// has it.
     fn read(&self) -> Option<Pixels> {
+        if let Some(pixels) = writer::pending(&self.file) {
+            return Some(pixels);
+        }
         let file = crate::platform::platform()
             .read_cache_file(&self.file)
             .or_else(|_| crate::platform::platform().read_cache_file(&self.png_file()))
@@ -178,9 +191,6 @@ impl Key {
         for pixel in bgra.pixels_mut() {
             pixel.0.swap(0, 2);
         }
-        if !self.valid() {
-            return None;
-        }
         Some(Pixels {
             bgra,
             animated,
@@ -193,10 +203,14 @@ impl Key {
             self.file.file_stem().unwrap().to_string_lossy()
         ))
     }
-    fn write(&self, pixels: &Pixels) {
-        if !self.valid() {
-            return;
+    /// Hands the pixels to the writer once the source is known not to have changed while
+    /// they were made. Checked here, not by the writer: an unreachable share would hold it.
+    fn persist(self, generation: Option<u64>, pixels: Pixels) {
+        if self.valid() {
+            writer::enqueue(generation, self, pixels);
         }
+    }
+    fn write(&self, pixels: &Pixels) {
         let result = (|| -> std::io::Result<()> {
             let mut rgba = pixels.bgra.clone();
             if rgba.width() > SIDE || rgba.height() > SIDE {
@@ -240,11 +254,8 @@ impl Key {
                     "Shared preview exceeds cache entry budget",
                 ));
             }
-            if !self.valid() {
-                return Ok(());
-            }
             if self.shared_audio {
-                audio_refs::publish(&self.file, &bytes, self.max_bytes, || self.valid())
+                audio_refs::publish(&self.file, &bytes, self.max_bytes)
             } else {
                 publish_cache_bytes(&destination, &bytes)
             }
@@ -284,8 +295,8 @@ pub(crate) fn load_grid(
     renderer: &SvgRenderer,
 ) -> Result<Arc<RenderImage>, String> {
     let load = || {
-        checked_grid_image(Path::new(path), expected, detail, || {
-            load_grid_pixels(path, audio, detail, renderer)
+        checked_grid_image(Path::new(path), expected, detail, |stamp| {
+            load_grid_pixels(path, stamp, audio, detail, renderer)
         })
     };
     if audio {
@@ -309,6 +320,7 @@ pub(crate) fn load_device_grid(
     let bgra = match key.as_ref().and_then(Key::read) {
         Some(cached) => cached.bgra,
         None => {
+            let generation = writer::generation();
             let bgra =
                 crate::portable_previews::thumbnail_pixels(path, size, detail, cancel, renderer)?;
             let pixels = Pixels {
@@ -316,8 +328,8 @@ pub(crate) fn load_device_grid(
                 animated: false,
                 limited: false,
             };
-            if let Some(key) = &key {
-                key.write(&pixels);
+            if let Some(key) = key {
+                key.persist(generation, pixels.clone());
             }
             pixels.bgra
         }
@@ -334,18 +346,23 @@ pub(crate) fn cached_grid(
     expected: Option<&Stamp>,
     detail: Detail,
 ) -> Result<Arc<RenderImage>, String> {
-    let key = Key::new(Path::new(path), grid_kind(path, false), detail);
-    cached_image(Path::new(path), expected, detail, key)
+    let kind = grid_kind(path, false);
+    let path = Path::new(path);
+    cached_image(path, expected, detail, |stamp| {
+        Key::new(path, stamp, kind, detail)
+    })
 }
 
 fn cached_image(
     path: &Path,
     expected: Option<&Stamp>,
     detail: Detail,
-    key: Option<Key>,
+    key: impl FnOnce(&Stamp) -> Option<Key>,
 ) -> Result<Arc<RenderImage>, String> {
-    checked_grid_image(path, expected, detail, || {
-        key.and_then(|key| key.read())
+    checked_grid_image(path, expected, detail, |stamp| {
+        stamp
+            .and_then(key)
+            .and_then(|key| key.read())
             .map(|pixels| pixels.bgra)
             .ok_or_else(|| "No cached thumbnail".into())
     })
@@ -367,7 +384,7 @@ fn checked_grid_image(
     path: &Path,
     expected: Option<&Stamp>,
     detail: Detail,
-    load: impl FnOnce() -> Result<RgbaImage, String>,
+    load: impl FnOnce(Option<&Stamp>) -> Result<RgbaImage, String>,
 ) -> Result<Arc<RenderImage>, String> {
     checked_grid_image_with_metadata(
         expected,
@@ -384,13 +401,13 @@ fn checked_grid_image_with_metadata(
     expected: Option<&Stamp>,
     detail: Detail,
     mut metadata: impl FnMut() -> Result<(u64, Option<Stamp>), String>,
-    load: impl FnOnce() -> Result<RgbaImage, String>,
+    load: impl FnOnce(Option<&Stamp>) -> Result<RgbaImage, String>,
 ) -> Result<Arc<RenderImage>, String> {
     let before = metadata()?;
     if expected.is_some_and(|expected| Some(expected) != before.1.as_ref()) {
         return Err("Thumbnail source changed since listing".into());
     }
-    let pixels = load()?;
+    let pixels = load(before.1.as_ref())?;
     if metadata()? != before {
         return Err("Thumbnail source changed during loading".into());
     }
@@ -414,13 +431,14 @@ fn sized(image: RgbaImage, detail: Detail) -> RgbaImage {
 
 fn load_grid_pixels(
     path: &str,
+    stamp: Option<&Stamp>,
     audio: bool,
     detail: Detail,
     renderer: &SvgRenderer,
 ) -> Result<RgbaImage, String> {
     let kind = grid_kind(path, audio);
     let (pdf, video) = (kind == "grid-pdf", kind == "grid-video-2s-upright");
-    let key = Key::new(Path::new(path), kind, detail);
+    let key = stamp.and_then(|stamp| Key::new(Path::new(path), stamp, kind, detail));
     let lease = generation_lock(key.as_ref());
     let _guard = lease.as_ref().map(|lock| {
         lock.lock()
@@ -429,6 +447,7 @@ fn load_grid_pixels(
     let pixels = if let Some(cached) = key.as_ref().and_then(Key::read) {
         cached.bgra
     } else {
+        let generation = writer::generation();
         // Reuse only a valid RAM preview; browsing never creates a disk preview.
         let source = if audio {
             crate::audio_covers::thumbnail_pixels(Path::new(path), detail)?
@@ -457,11 +476,15 @@ fn load_grid_pixels(
         };
         let pixels = sized(source, detail);
         if let Some(key) = key {
-            key.write(&Pixels {
-                bgra: pixels.clone(),
-                animated: false,
-                limited: false,
-            });
+            let bgra = pixels.clone();
+            key.persist(
+                generation,
+                Pixels {
+                    bgra,
+                    animated: false,
+                    limited: false,
+                },
+            );
         }
         pixels
     };
