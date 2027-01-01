@@ -52,7 +52,16 @@ pub(super) fn save(
         };
         let mut created = None;
         if let Some(alias) = alias {
-            let Some(collection) = keyring.collection(alias).await? else {
+            let collection = match keyring.collection(alias).await {
+                // Nothing can be kept for the session: what was kept for good goes all the
+                // same, or it would be tried again at each mount.
+                Err(error) if save == PasswordSave::Session => {
+                    keyring.delete(&kept).await?;
+                    return Err(error);
+                }
+                collection => collection?,
+            };
+            let Some(collection) = collection else {
                 // The user closed the keyring's window.
                 return Ok(());
             };
@@ -61,12 +70,8 @@ pub(super) fn save(
                 return Ok(());
             }
         }
-        for item in kept.iter().filter(|item| Some(*item) != created.as_ref()) {
-            let prompt: OwnedObjectPath =
-                (keyring.proxy(item, ITEM).await?.call("Delete", &())).await?;
-            keyring.confirm(&prompt).await?;
-        }
-        Ok(())
+        let replaced = kept.iter().filter(|item| Some(*item) != created.as_ref());
+        keyring.delete(replaced).await
     })
 }
 
@@ -109,6 +114,15 @@ impl Keyring {
         (self.manager().await?)
             .call("SearchItems", &(attributes,))
             .await
+    }
+
+    async fn delete(&self, items: impl IntoIterator<Item = &OwnedObjectPath>) -> zbus::Result<()> {
+        for item in items {
+            let prompt: OwnedObjectPath =
+                (self.proxy(item, ITEM).await?.call("Delete", &())).await?;
+            self.confirm(&prompt).await?;
+        }
+        Ok(())
     }
 
     async fn password(&self, uuid: &str) -> zbus::Result<Option<Zeroizing<String>>> {

@@ -33,8 +33,19 @@ fn a_password_is_kept_replaced_and_forgotten() {
     assert_eq!(found(VOLUME), "");
 }
 
-/// A keyring without a collection for the session, as KeePassXC's.
+/// A keyring without a collection for the session, as KeePassXC's: whether one was created.
 struct WithoutSession(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+/// The password it kept for good: whether it was deleted.
+struct Kept(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+#[zbus::interface(name = "org.freedesktop.Secret.Item")]
+impl Kept {
+    fn delete(&self) -> OwnedObjectPath {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        ObjectPath::from_static_str_unchecked("/").into()
+    }
+}
 
 #[zbus::interface(name = "org.freedesktop.Secret.Service")]
 impl WithoutSession {
@@ -47,7 +58,8 @@ impl WithoutSession {
         &self,
         _attributes: HashMap<String, String>,
     ) -> (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) {
-        Default::default()
+        let kept = ObjectPath::from_static_str_unchecked("/kept");
+        (vec![kept.into()], Vec::new())
     }
 
     fn read_alias(&self, _name: &str) -> OwnedObjectPath {
@@ -67,16 +79,20 @@ impl WithoutSession {
 
 #[test]
 #[ignore = "needs a session bus of its own, without a keyring"]
-fn a_password_for_the_session_never_makes_a_collection_that_outlives_it() {
+fn a_password_for_the_session_never_outlives_it_and_ends_the_one_kept_for_good() {
     let created = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let deleted = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let _service = zbus::blocking::connection::Builder::session()
         .unwrap()
         .name(SERVICE)
         .unwrap()
         .serve_at(PATH, WithoutSession(created.clone()))
         .unwrap()
+        .serve_at("/kept", Kept(deleted.clone()))
+        .unwrap()
         .build()
         .unwrap();
     save(VOLUME, "secret", PasswordSave::Session, "Test").unwrap_err();
     assert!(!created.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(deleted.load(std::sync::atomic::Ordering::Relaxed));
 }
