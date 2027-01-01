@@ -1,6 +1,6 @@
 //! Copies into a folder that stands for the view of an archive, whose limits and refusals the
 //! tests decide. No archive is read or written.
-use oxyde_core::models::error::MemberLeft;
+use oxyde_core::models::error::{MemberLeft, MemberNameFailure};
 use oxyde_fs::models::{CommandError, ConflictEntry};
 use oxyde_fs::systems::file_ops::archives::{
     self, ArchiveOperations, ArchiveViewBudget, ArchiveViewLinks, Leaving, WithoutArchives,
@@ -81,6 +81,9 @@ impl ArchiveOperations for Views {
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError> {
         WithoutArchives.check_conflicts(op, sources, target, check)
+    }
+    fn refused_name(&self, path: &Path) -> Option<MemberNameFailure> {
+        oxyde_platform_api::utils::archive_security::refused_name(path)
     }
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget> {
         #[cfg(windows)]

@@ -2,7 +2,7 @@
 //! one implementation before any operation ([`install`]); the engine keeps scheduling,
 //! progress, cancellation and history, and delegates every effect inside an archive.
 use super::FileOperation;
-use crate::models::error::MemberLeft;
+use crate::models::error::{MemberLeft, MemberNameFailure};
 use crate::models::{CommandError, ConflictAction, ConflictEntry};
 use crate::platform::LinkTarget;
 use std::any::Any;
@@ -91,6 +91,8 @@ pub trait ArchiveOperations: Send + Sync {
         target: String,
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError>;
+    /// Why an archive does not take the name of `path`, an item to copy into its view.
+    fn refused_name(&self, path: &Path) -> Option<MemberNameFailure>;
     /// The bounds of a copy into temporary views, applied while it plans.
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget>;
 }
@@ -220,6 +222,9 @@ impl ArchiveOperations for WithoutArchives {
         check: &mut dyn FnMut(Vec<String>, String) -> Result<Vec<ConflictEntry>, CommandError>,
     ) -> Result<Vec<ConflictEntry>, CommandError> {
         check(sources, target)
+    }
+    fn refused_name(&self, _path: &Path) -> Option<MemberNameFailure> {
+        None
     }
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget> {
         unreachable!("no archive view is lent without archive operations")

@@ -1,6 +1,7 @@
 //! The archive side of the engine's contract ([`crate::systems::file_ops::archives`]):
 //! temporary views, mutation locks, rebuilds and their limits. The application installs it
 //! before any operation.
+use crate::models::error::MemberNameFailure;
 use crate::models::{CommandError, ConflictAction, ConflictEntry};
 use crate::systems::archive_workspace::{
     check_writable, lock_for_operation, mutation_locks, virtual_destination, virtual_source,
@@ -108,6 +109,10 @@ impl ArchiveOperations for Archives {
             Some(conflicts) => Ok(conflicts),
             None => conflicts::from_views(op, sources, target, check),
         }
+    }
+
+    fn refused_name(&self, path: &Path) -> Option<MemberNameFailure> {
+        crate::utils::archive_security::refused_name(path)
     }
 
     fn view_budget(&self) -> Box<dyn ArchiveViewBudget> {
