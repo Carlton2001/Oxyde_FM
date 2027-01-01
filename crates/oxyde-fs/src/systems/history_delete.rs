@@ -15,7 +15,7 @@ use crate::{
 #[cfg(test)]
 use std::fs::File;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     path::{Path, PathBuf},
     sync::Arc,
@@ -38,6 +38,9 @@ struct SelectedSource {
     _parents: Arc<HeldParents>,
     file: KeptFile,
 }
+#[cfg(test)]
+#[path = "history_delete/tests/candidates.rs"]
+mod candidate_tests;
 #[cfg(test)]
 #[path = "history_delete/tests/closed.rs"]
 mod closed_tests;
@@ -332,18 +335,44 @@ impl Undone {
         }
     }
 }
+/// The items of the Recycle Bin that `journal` may name, under their restore names. Telling one
+/// reads its record: only those deleted from the same folders are, unless that is not enough.
+fn candidates(
+    items: &[trash::TrashItem],
+    journal: &[HistoryDeletedItem],
+    restore_name: &dyn Fn(&trash::TrashItem) -> trash::TrashItem,
+) -> Vec<trash::TrashItem> {
+    use crate::commands::ops::normalize_restore_path;
+    let folders: HashSet<_> = journal
+        .iter()
+        .filter_map(|entry| Path::new(&entry.path).parent())
+        .map(normalize_restore_path)
+        .collect();
+    let (near, others): (Vec<_>, Vec<_>) = items
+        .iter()
+        .partition(|item| folders.contains(&normalize_restore_path(&item.original_parent)));
+    let mut named: Vec<_> = near.into_iter().map(restore_name).collect();
+    let found: HashSet<_> = named
+        .iter()
+        .map(|item| normalize_restore_path(&item.original_path()))
+        .collect();
+    let missing = |entry: &HistoryDeletedItem| {
+        !entry.is_restored() && !found.contains(&normalize_restore_path(Path::new(&entry.path)))
+    };
+    if journal.iter().any(missing) {
+        named.extend(others.into_iter().map(restore_name));
+    }
+    named
+}
 /// Restores the items whose identity was recorded.
 pub(crate) fn undo(details: &TransactionDetails) -> Result<Undone, CommandError> {
     let entries = entries(details)?;
     let items = platform()
         .list_trash_items()
         .map_err(CommandError::TrashError)?;
-    let items: Vec<_> = items
-        .iter()
-        .map(crate::commands::ops::item_with_correct_restore_name)
-        .collect();
+    let restore_name = &crate::commands::ops::item_with_correct_restore_name;
     let left = undo_with(entries, &mut |journal| {
-        platform().restore_trash_history(items.clone(), journal)
+        platform().restore_trash_history(candidates(&items, journal, restore_name), journal)
     })?;
     Ok(Undone::of(entries, left))
 }
@@ -355,10 +384,11 @@ pub(crate) fn closed(
 ) -> Result<Option<std::path::PathBuf>, CommandError> {
     let waits = |entry: &&HistoryDeletedItem| !entry.is_restored() && entry.identity.is_some();
     let mut first = None;
+    let mut folders = Folders::default();
     for entry in entries(details)?.iter().filter(waits) {
         let path = std::path::PathBuf::from(&entry.path);
         // Put back by an administrator whose answer never came.
-        let home = SelectedSource::new(&path).is_ok_and(|found| {
+        let home = SelectedSource::new_in(&path, &mut folders).is_ok_and(|found| {
             let known = |identity: HistoryFileIdentity| identity.matches(&found.file);
             entry.identity.is_some_and(|it| known(it).unwrap_or(false))
         });
@@ -398,12 +428,10 @@ pub(crate) fn undo_administered(
     let failed = administrator_error;
     let entries = entries(details).map_err(|error| failed(error.to_string()))?;
     let items = platform().list_trash_items().map_err(failed)?;
-    let items: Vec<_> = items
-        .iter()
-        .map(crate::commands::ops::item_with_correct_restore_name)
-        .collect();
+    let restore_name = &crate::commands::ops::item_with_correct_restore_name;
     let left = undo_with(entries, &mut |journal| {
-        platform().restore_trash_history_with(items.clone(), journal, side, reach)
+        let items = candidates(&items, journal, restore_name);
+        platform().restore_trash_history_with(items, journal, side, reach)
     });
     let left = left.map_err(|error| failed(error.to_string()))?;
     for path in &left {

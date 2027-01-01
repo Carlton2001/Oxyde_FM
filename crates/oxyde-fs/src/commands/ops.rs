@@ -253,7 +253,7 @@ pub async fn get_total_recycle_bin_usage() -> Result<(u64, u64), CommandError> {
 }
 
 #[cfg(target_os = "windows")]
-fn normalize_restore_path(path: &std::path::Path) -> String {
+pub(crate) fn normalize_restore_path(path: &std::path::Path) -> String {
     path.to_string_lossy()
         .to_lowercase()
         .replace('/', "\\")

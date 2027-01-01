@@ -2,12 +2,14 @@
 use super::{Administrator, AdministratorError, FileIdentity, ProtectedChange};
 use crate::{
     models::error::{TrashRestoreFailure, TrashRestoreIssue},
-    systems::path_parents::HeldParents,
+    systems::path_parents::{HeldParents, SharedParents},
 };
 use std::{
+    collections::HashMap,
     fs::File,
     io,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 fn failure(issue: TrashRestoreIssue, path: &Path, detail: impl ToString) -> io::Error {
     log::warn!(target: "oxyde::trash_restore", "stage=native_validation_or_move issue={issue:?} path={path:?} error={}", detail.to_string());
@@ -23,17 +25,26 @@ fn normalized(path: &Path) -> String {
         .trim_start_matches("\\\\?\\")
         .to_lowercase()
 }
+/// The guards kept from one item to the next: those of the bin, and of the original folder.
+#[derive(Default)]
+struct Folders {
+    bin: SharedParents,
+    original: SharedParents,
+}
 struct Selection {
     payload: File,
     metadata: File,
     source: PathBuf,
     metadata_path: PathBuf,
     original: PathBuf,
-    destination: HeldParents,
-    _source_parents: HeldParents,
+    destination: Arc<HeldParents>,
+    _source_parents: Arc<HeldParents>,
 }
 impl Selection {
     fn new(item: &trash::TrashItem) -> io::Result<Self> {
+        Self::new_in(item, &mut Folders::default())
+    }
+    fn new_in(item: &trash::TrashItem, folders: &mut Folders) -> io::Result<Self> {
         use TrashRestoreIssue::{Changed, Unavailable};
         let source = PathBuf::from(&item.id);
         let original = item.original_path();
@@ -55,7 +66,7 @@ impl Selection {
         {
             return Err(failure(Unavailable, &source, "Invalid trash selection"));
         }
-        let parents = HeldParents::new(&source).map_err(|error| {
+        let parents = folders.bin.of(&source).cloned().map_err(|error| {
             failure(
                 Unavailable,
                 &source,
@@ -117,7 +128,7 @@ impl Selection {
                     format!("stage=open_payload: {error:?}"),
                 )
             })?;
-        let destination = HeldParents::new(&original).map_err(|error| {
+        let destination = folders.original.of(&original).cloned().map_err(|error| {
             failure(
                 Unavailable,
                 &original,
@@ -244,16 +255,20 @@ const BATCH: usize = 64;
 /// An error about `Rights` comes once all the items are back.
 pub(super) fn restore(items: Vec<trash::TrashItem>) -> Result<(), String> {
     let mut kept = None;
+    let mut folders = Folders::default();
     // Preflight every selected pair before starting a batch, without keeping
-    // the checks open. Each chunk is checked again just before its moves, and
-    // each native rename remains exclusive if a destination appears meanwhile.
-    for item in &items {
-        Selection::new(item).map_err(|error| error.to_string())?;
+    // the checks open. Each chunk is checked again just before its moves, which
+    // is enough for a single one, and each native rename remains exclusive if a
+    // destination appears meanwhile.
+    if items.len() > BATCH {
+        for item in &items {
+            Selection::new_in(item, &mut folders).map_err(|error| error.to_string())?;
+        }
     }
     for chunk in items.chunks(BATCH) {
         let selected = chunk
             .iter()
-            .map(Selection::new)
+            .map(|item| Selection::new_in(item, &mut folders))
             .collect::<io::Result<Vec<_>>>()
             .map_err(|error| error.to_string())?;
         for item in selected {
@@ -300,45 +315,58 @@ pub(super) fn restore_history(
     use crate::models::transaction::HistoryDeletedItem;
     // The recorded object among the items, still the one the journal names.
     let recorded = |entry: &HistoryDeletedItem,
-                    item: &trash::TrashItem|
+                    item: &trash::TrashItem,
+                    folders: &mut Folders|
      -> Result<Option<Selection>, String> {
         let expected = entry
             .identity
             .ok_or_else(|| history_failure(&entry.path, false).to_string())?;
-        let candidate = Selection::new(item).map_err(|error| error.to_string())?;
+        let candidate = Selection::new_in(item, folders).map_err(|error| error.to_string())?;
         let matches = expected
             .matches(&candidate.payload)
             .map_err(|_| history_failure(&entry.path, false).to_string())?;
         Ok(matches.then_some(candidate))
     };
+    let mut by_path: HashMap<String, Vec<&trash::TrashItem>> = HashMap::new();
+    for item in &items {
+        let path = normalized(&item.original_path());
+        by_path.entry(path).or_default().push(item);
+    }
+    let mut folders = Folders::default();
     let mut selected = Vec::new();
     for entry in journal.iter().filter(|entry| !entry.is_restored()) {
         let identity = entry
             .identity
             .ok_or_else(|| history_failure(&entry.path, false).to_string())?;
         // Put back by an administrator whose answer never came.
-        if at_home(Path::new(&entry.path), identity) {
+        if at_home(Path::new(&entry.path), identity, &mut folders.original) {
             entry.set_restored(true);
             continue;
         }
         let mut matching = Vec::new();
-        for item in items
-            .iter()
-            .filter(|item| normalized(&item.original_path()) == normalized(Path::new(&entry.path)))
-        {
-            if recorded(entry, item)?.is_some() {
-                matching.push(item);
+        let mut unreadable = None;
+        let candidates = by_path.get(&normalized(Path::new(&entry.path)));
+        for &item in candidates.into_iter().flatten() {
+            match recorded(entry, item, &mut folders) {
+                Ok(Some(_)) => matching.push(item),
+                Ok(None) => {}
+                // Another item deleted from the same place may be in use, or damaged: it
+                // only matters when the recorded one is not found.
+                Err(error) => {
+                    unreadable.get_or_insert(error);
+                }
             }
         }
-        if matching.len() != 1 {
-            return Err(history_failure(&entry.path, true).to_string());
+        match (matching.as_slice(), unreadable) {
+            (&[item], _) => selected.push((entry, item)),
+            (&[], Some(error)) => return Err(error),
+            _ => return Err(history_failure(&entry.path, true).to_string()),
         }
-        selected.push((entry, matching[0]));
     }
     for chunk in selected.chunks(BATCH) {
         let mut prepared = Vec::with_capacity(chunk.len());
         for (entry, item) in chunk {
-            let selection = recorded(entry, item)?
+            let selection = recorded(entry, item, &mut folders)?
                 .ok_or_else(|| history_failure(&entry.path, true).to_string())?;
             prepared.push((entry, selection));
         }
@@ -358,8 +386,12 @@ pub(super) fn restore_history(
 }
 
 /// Whether the item recorded as `identity` is at `path`.
-fn at_home(path: &Path, identity: crate::models::transaction::HistoryFileIdentity) -> bool {
-    let found = HeldParents::new(path).and_then(|parents| {
+fn at_home(
+    path: &Path,
+    identity: crate::models::transaction::HistoryFileIdentity,
+    folder: &mut SharedParents,
+) -> bool {
+    let found = folder.of(path).and_then(|parents| {
         let path = parents.resolved_path(path)?;
         super::platform().track_source_item(parents.directory(), &path)
     });
@@ -490,6 +522,52 @@ mod tests {
         assert!(!first.sidecar.exists());
         second.preserved();
         assert_eq!(fs::read(&first.original).unwrap(), b"selected contents");
+    }
+    #[test]
+    fn delete_history_restore_goes_on_past_an_unreadable_item_of_the_same_original_path() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let first = Fixture::new("selected.txt", 2);
+        let second = Fixture::new("selected.txt", 2);
+        let entry = journal(&first);
+        let mut other = second.item.clone();
+        other.original_parent = first.item.original_parent.clone();
+        fs::write(&second.sidecar, metadata(&first.original, 2)).unwrap();
+        let in_use = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&second.source)
+            .unwrap();
+        let entries = std::slice::from_ref(&entry);
+        // Alone, it may be the recorded one: its own error is told.
+        let error = restore_history(vec![other.clone()], entries, None).unwrap_err();
+        assert_eq!(
+            TrashRestoreFailure::from_message(&error),
+            Some(TrashRestoreIssue::Unavailable)
+        );
+        assert!(!entry.is_restored());
+        restore_history(vec![other, first.item.clone()], entries, None).unwrap();
+        assert!(entry.is_restored());
+        assert_eq!(fs::read(&first.original).unwrap(), b"selected contents");
+        drop(in_use);
+        second.preserved();
+    }
+    #[test]
+    fn delete_history_restore_refuses_two_items_of_the_recorded_identity() {
+        let first = Fixture::new("selected.txt", 2);
+        let entry = journal(&first);
+        let linked = first.source.with_file_name("$Rlinked.txt");
+        fs::hard_link(&first.source, &linked).unwrap();
+        fs::copy(&first.sidecar, linked.with_file_name("$Ilinked.txt")).unwrap();
+        let mut other = first.item.clone();
+        other.id = linked.into_os_string();
+        let items = vec![first.item.clone(), other];
+        let error = restore_history(items, std::slice::from_ref(&entry), None).unwrap_err();
+        assert_eq!(
+            crate::models::error::HistoryDeleteFailure::from_message(&error),
+            Some(true)
+        );
+        first.preserved();
+        assert!(!first.original.exists());
     }
     #[test]
     fn delete_history_restore_tracks_partial_results_and_keeps_retries_safe() {
