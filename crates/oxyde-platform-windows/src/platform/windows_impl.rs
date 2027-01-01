@@ -853,6 +853,14 @@ impl Platform for WindowsPlatform {
     ) -> std::io::Result<()> {
         super::windows_inherited_rights::inherit(item, parents)
     }
+    fn keep_attributes(
+        &self,
+        original: &std::fs::File,
+        rewritten: &std::fs::File,
+    ) -> std::io::Result<()> {
+        super::windows_kept_attributes::keep(original, rewritten);
+        Ok(())
+    }
     fn detach_trash_metadata(
         &self,
         entry: &super::TrashTransferEntry,

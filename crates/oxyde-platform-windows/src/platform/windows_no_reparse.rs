@@ -397,6 +397,27 @@ pub(super) fn read_provenance_stream(parent: &File, leaf: &OsStr) -> io::Result<
     )
 }
 
+/// A stream of `file`, named as the system lists it, whatever the file is called now.
+pub(super) fn open_stream(
+    file: &File,
+    name: &[u16],
+    access: u32,
+    disposition: u32,
+) -> io::Result<File> {
+    let root = file.as_raw_handle();
+    // All sharing: the handle of the file already says what others may do.
+    let directory = Some(false);
+    open_name(
+        name.to_vec(),
+        root,
+        directory,
+        access,
+        7,
+        disposition,
+        false,
+    )
+}
+
 /// Exclusively create one child of an already retained directory.
 pub(super) fn create_relative(
     parent: &File,

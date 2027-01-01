@@ -238,6 +238,9 @@ fn check_mark(metadata: &std::fs::Metadata) -> Result<(), String> {
 
 pub(crate) struct ArchiveWorkspace {
     pub archive: PathBuf,
+    /// The file itself, which `archive` may reach through a link outside Windows.
+    #[cfg(any(not(target_os = "windows"), test))]
+    real_archive: PathBuf,
     directory: WorkspaceDirectory,
     /// Its root as a transfer writes it.
     resolved_root: PathBuf,
@@ -378,6 +381,21 @@ impl ArchiveWorkspace {
         let mut source = crate::platform::platform()
             .open_archive_source(&archive, false)
             .map_err(|e| e.to_string())?;
+        // A rebuild takes the place of the file, never that of a link to it.
+        #[cfg(any(not(target_os = "windows"), test))]
+        let real_archive = {
+            let platform = crate::platform::platform();
+            let real = platform
+                .canonical_path(&archive)
+                .map_err(|e| e.to_string())?;
+            if !platform
+                .leads_to(&real, &source)
+                .map_err(|e| e.to_string())?
+            {
+                return Err(crate::models::error::ArchiveSourceConflict.to_string());
+            }
+            real
+        };
         let metadata = source.metadata().map_err(|e| e.to_string())?;
         let original_identity = crate::platform::platform()
             .file_identity(&source)
@@ -472,6 +490,8 @@ impl ArchiveWorkspace {
         let resolved_root = std::fs::canonicalize(directory.path()).map_err(|e| e.to_string())?;
         Ok(Self {
             archive: display_archive,
+            #[cfg(any(not(target_os = "windows"), test))]
+            real_archive,
             directory,
             resolved_root,
             folders,
@@ -642,7 +662,8 @@ impl ArchiveWorkspace {
         #[cfg(any(not(target_os = "windows"), test))]
         {
             check_writable(&self.archive)?;
-            let parent = self.archive.parent().ok_or("Invalid archive path")?;
+            let archive = &self.real_archive;
+            let parent = archive.parent().ok_or("Invalid archive path")?;
             let output = tempfile::tempdir_in(parent).map_err(|e| e.to_string())?;
             let destination = output
                 .path()
@@ -692,7 +713,7 @@ impl ArchiveWorkspace {
             result?;
             FileOperationManager::archive_checkpoint(op)?;
             let mut original = crate::platform::platform()
-                .open_file_for_move(&self.archive)
+                .open_file_for_move(archive)
                 .map_err(|e| e.to_string())?;
             let metadata = original.metadata().map_err(|e| e.to_string())?;
             check_mark(&metadata)?;
@@ -718,7 +739,7 @@ impl ArchiveWorkspace {
                 return Err(crate::models::error::ArchiveSourceConflict.to_string());
             }
             if let Some(data) = crate::platform::platform()
-                .read_file_provenance(&self.archive)
+                .read_file_provenance(archive)
                 .map_err(|e| e.to_string())?
             {
                 crate::platform::platform()
@@ -730,24 +751,25 @@ impl ArchiveWorkspace {
             let rebuilt = crate::platform::platform()
                 .open_file_for_move(&destination)
                 .map_err(|e| e.to_string())?;
-            for archive in before {
-                archive.check().map_err(|error| error.to_string())?;
+            crate::platform::platform()
+                .keep_attributes(&original, &rebuilt)
+                .map_err(|e| e.to_string())?;
+            for published in before {
+                published.check().map_err(|error| error.to_string())?;
             }
             rebuild.verify().map_err(|error| error.to_string())?;
             let written = Written::of(&rebuilt).map_err(|e| e.to_string())?;
             crate::platform::platform()
-                .rename_open_file_exclusive(&original, &self.archive, &backup)
+                .rename_open_file_exclusive(&original, archive, &backup)
                 .map_err(|e| e.to_string())?;
             if let Err(error) = crate::platform::platform().rename_open_file_exclusive(
                 &rebuilt,
                 &destination,
-                &self.archive,
+                archive,
             ) {
-                return match crate::platform::platform().rename_open_file_exclusive(
-                    &original,
-                    &backup,
-                    &self.archive,
-                ) {
+                return match crate::platform::platform()
+                    .rename_open_file_exclusive(&original, &backup, archive)
+                {
                     Ok(()) => Err(error.to_string()),
                     Err(restore) => Err(format!(
                         "{error}; original kept at {}: {restore}",
@@ -756,7 +778,7 @@ impl ArchiveWorkspace {
                 };
             }
             // Before anything else: what another program writes to it from here on is seen.
-            let published = Published::of(self.archive.clone(), &rebuilt, written);
+            let published = Published::of(archive.clone(), &rebuilt, written);
             // Outside Windows nothing kept other programs from writing to the original since
             // its fingerprint: if one did, its version comes back in place of the rebuild.
             let changed = original
@@ -766,9 +788,9 @@ impl ArchiveWorkspace {
             if changed {
                 let platform = crate::platform::platform();
                 let restored = platform
-                    .rename_open_file_exclusive(&rebuilt, &self.archive, &destination)
+                    .rename_open_file_exclusive(&rebuilt, archive, &destination)
                     .and_then(|()| {
-                        platform.rename_open_file_exclusive(&original, &backup, &self.archive)
+                        platform.rename_open_file_exclusive(&original, &backup, archive)
                     });
                 return Err(match restored {
                     Ok(()) => crate::models::error::ArchiveSourceConflict.to_string(),
@@ -782,7 +804,7 @@ impl ArchiveWorkspace {
             #[cfg(not(test))]
             crate::utils::archive_mutation_test::checkpoint(
                 crate::utils::archive_mutation_test::Stage::BeforeBackupRemoval,
-                &self.archive,
+                archive,
                 &backup,
             )
             .map_err(|e| e.to_string())?;
@@ -1161,6 +1183,9 @@ fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::model
 #[cfg(test)]
 #[path = "archive_workspace/tests/directories.rs"]
 mod directory_tests;
+#[cfg(test)]
+#[path = "archive_workspace/tests/kept_attributes.rs"]
+mod kept_attribute_tests;
 
 #[cfg(test)]
 mod tests {

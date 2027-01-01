@@ -172,6 +172,9 @@ impl ArchiveWorkspace {
                 .mark(&destination, &rebuilt, &data)
                 .map_err(|e| e.to_string())?;
         }
+        platform()
+            .keep_attributes(&original, &rebuilt)
+            .map_err(|e| e.to_string())?;
         rebuilt.sync_all().map_err(|e| e.to_string())?;
         let written = Written::of(&rebuilt).map_err(|e| e.to_string())?;
         FileOperationManager::archive_checkpoint(op)?;

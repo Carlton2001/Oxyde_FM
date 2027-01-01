@@ -15,9 +15,10 @@ use windows::Win32::Security::{
     SetSecurityDescriptorControl, SetSecurityDescriptorDacl, SetSecurityDescriptorGroup,
     SetSecurityDescriptorOwner, ACCESS_DENIED_ACE, ACE_HEADER, ACE_REVISION, ACL,
     DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GROUP_SECURITY_INFORMATION, INHERITED_ACE,
-    OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID, SECURITY_DESCRIPTOR,
-    SEF_AVOID_OWNER_CHECK, SEF_AVOID_PRIVILEGE_CHECK, SEF_DACL_AUTO_INHERIT,
+    OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    SECURITY_DESCRIPTOR, SEF_AVOID_OWNER_CHECK, SEF_AVOID_PRIVILEGE_CHECK, SEF_DACL_AUTO_INHERIT,
     SE_DACL_AUTO_INHERITED, SE_DACL_AUTO_INHERIT_REQ, SE_DACL_PROTECTED,
+    UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows::Win32::Storage::FileSystem::{
     FILE_ALL_ACCESS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
@@ -127,6 +128,39 @@ pub(super) fn add_entries(item: &File, entries: &[u8]) -> io::Result<()> {
             rights,
         )?;
     }
+    Ok(())
+}
+
+/// Gives `to` the rights of `from`, those of its own and those it inherited.
+pub(super) fn copy(from: &File, to: &File) -> io::Result<()> {
+    use super::windows_no_reparse::reopen;
+    if !super::windows_temporary::keeps_rights(to)? {
+        return Ok(());
+    }
+    let wanted = Descriptor::of(&reopen(from, READ_CONTROL.0, SHARED)?)?;
+    let current = Descriptor::of(&reopen(to, READ_CONTROL.0, SHARED)?)?;
+    let protected = |it: &Descriptor| Ok::<_, io::Error>(it.control()? & SE_DACL_PROTECTED.0 != 0);
+    let closed = protected(&wanted)?;
+    if wanted.same(&current)? && closed == protected(&current)? {
+        return Ok(());
+    }
+    if wanted.control()? & SE_DACL_AUTO_INHERITED.0 != 0 {
+        // Without the request, the system drops the mark of an inherited list.
+        let inherited = SE_DACL_AUTO_INHERIT_REQ | SE_DACL_AUTO_INHERITED;
+        unsafe { SetSecurityDescriptorControl(wanted.raw(), inherited, inherited) }?;
+    }
+    let inheritance = match closed {
+        true => PROTECTED_DACL_SECURITY_INFORMATION,
+        false => UNPROTECTED_DACL_SECURITY_INFORMATION,
+    };
+    let to = reopen(to, RIGHTS, SHARED)?;
+    unsafe {
+        SetKernelObjectSecurity(
+            HANDLE(to.as_raw_handle()),
+            DACL_SECURITY_INFORMATION | inheritance,
+            wanted.raw(),
+        )
+    }?;
     Ok(())
 }
 

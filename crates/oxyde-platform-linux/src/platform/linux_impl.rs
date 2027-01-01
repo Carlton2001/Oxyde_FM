@@ -359,6 +359,13 @@ impl Platform for LinuxPlatform {
     fn set_created_mode(&self, item: &std::fs::File, mode: u32) -> std::io::Result<()> {
         super::linux_permissions::set_mode(item, mode)
     }
+    fn keep_attributes(
+        &self,
+        original: &std::fs::File,
+        rewritten: &std::fs::File,
+    ) -> std::io::Result<()> {
+        super::linux_kept_attributes::keep(original, rewritten)
+    }
     fn open_copied_file(
         &self,
         parent: &std::fs::File,

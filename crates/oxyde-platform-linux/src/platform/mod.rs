@@ -35,6 +35,7 @@ mod linux_hidden_list;
 mod linux_impl;
 mod linux_instance;
 mod linux_io_priority;
+mod linux_kept_attributes;
 mod linux_library;
 mod linux_links;
 mod linux_managed_folders;

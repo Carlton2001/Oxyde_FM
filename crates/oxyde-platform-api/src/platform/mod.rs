@@ -1148,6 +1148,14 @@ pub trait Platform: Send + Sync {
     fn set_created_mode(&self, _item: &std::fs::File, _mode: u32) -> std::io::Result<()> {
         Ok(())
     }
+    /// Gives `rewritten`, about to take the place of `original`, what writing in place would
+    /// have kept: its permissions and other attributes, as far as the user may. Fails only
+    /// where it would stay open to more accounts than `original`.
+    fn keep_attributes(
+        &self,
+        original: &std::fs::File,
+        rewritten: &std::fs::File,
+    ) -> std::io::Result<()>;
     /// Move a link itself between held parents of one volume and return it;
     /// another volume fails with `CrossesDevices`.
     fn rename_link(

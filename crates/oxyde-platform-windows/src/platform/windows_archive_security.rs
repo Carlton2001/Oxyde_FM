@@ -94,7 +94,7 @@ fn provenance_path(path: &Path) -> PathBuf {
 /// a file there carries no Internet mark, and Windows itself drops the mark
 /// when copying to them. Opening `name:Zone.Identifier` there fails with
 /// "invalid name", or names an ordinary sibling file on the WSL share.
-fn has_named_streams(file: &File) -> io::Result<bool> {
+pub(super) fn has_named_streams(file: &File) -> io::Result<bool> {
     const FILE_NAMED_STREAMS: u32 = 0x0004_0000;
     let mut flags = 0;
     unsafe {
