@@ -16,8 +16,17 @@ type Picture = (bool, u64, u64);
 pub fn read(input: &mut (impl Read + Seek)) -> Option<Cover> {
     let head = bytes(input, 0, 12)?;
     let pictures = match head.as_slice() {
-        [b'I', b'D', b'3', ..] => id3(input, 0)?,
-        [b'f', b'L', b'a', b'C', ..] => flac(input)?,
+        [b'I', b'D', b'3', ..] => {
+            let pictures = id3(input, 0)?;
+            // Some taggers put this tag in front of a FLAC, which keeps its own pictures.
+            let after = after_id3(&head)?;
+            if pictures.is_empty() && bytes(input, after, 4)? == b"fLaC" {
+                flac(input, after)?
+            } else {
+                pictures
+            }
+        }
+        [b'f', b'L', b'a', b'C', ..] => flac(input, 0)?,
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E'] => chunks(input, little)?,
         [b'F', b'O', b'R', b'M', _, _, _, _, b'A', b'I', b'F', _] => chunks(input, big)?,
         [b'O', b'g', b'g', b'S', ..] => ogg(input)?,
@@ -44,6 +53,12 @@ fn synchsafe(bytes: &[u8]) -> u64 {
     bytes
         .iter()
         .fold(0, |total, byte| total << 7 | u64::from(byte & 0x7f))
+}
+
+/// Where a file goes on after the ID3 tag that starts it, whose footer is not in its size.
+fn after_id3(head: &[u8]) -> Option<u64> {
+    let footer = if head.get(5)? & 0x10 != 0 { 10 } else { 0 };
+    Some(10 + synchsafe(head.get(6..10)?) + footer)
 }
 
 fn id3(input: &mut (impl Read + Seek), start: u64) -> Option<Vec<Picture>> {
@@ -109,8 +124,9 @@ fn id3_picture(
     Some((front, start + (kind + 1 + description) as u64, end))
 }
 
-fn flac(input: &mut (impl Read + Seek)) -> Option<Vec<Picture>> {
-    let mut at = 4;
+/// From the `fLaC` at `start`.
+fn flac(input: &mut (impl Read + Seek), start: u64) -> Option<Vec<Picture>> {
+    let mut at = start + 4;
     let mut pictures = Vec::new();
     for _ in 0..MAX_STEPS {
         let head = bytes(input, at, 4)?;

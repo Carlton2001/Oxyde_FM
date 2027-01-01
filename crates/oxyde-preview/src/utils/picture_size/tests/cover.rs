@@ -95,6 +95,18 @@ fn a_flac_gives_the_shape_of_the_picture_and_not_the_one_it_tells() {
     assert_eq!(cover(&song), Some(Cover::Sized(320, 240)));
     let bare = joined(&[b"fLaC", &info, &block(0x81, &[0; 64])]);
     assert_eq!(cover(&bare), Some(Cover::Missing));
+    // Behind a tag without a picture, with a footer or not; `id3` ends with 4 bytes of sound.
+    let mut tag = id3(4, &[("TIT2", b"\0Title".to_vec())]);
+    tag.truncate(tag.len() - 4);
+    assert_eq!(cover(&joined(&[&tag, &song])), Some(Cover::Sized(320, 240)));
+    assert_eq!(cover(&joined(&[&tag, &bare])), Some(Cover::Missing));
+    assert_eq!(cover(&tag), Some(Cover::Missing));
+    tag[5] = 0x10;
+    let footer = [0; 10];
+    assert_eq!(
+        cover(&joined(&[&tag, &footer, &song])),
+        Some(Cover::Sized(320, 240))
+    );
 }
 
 #[test]
