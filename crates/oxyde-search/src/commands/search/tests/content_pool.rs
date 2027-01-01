@@ -5,6 +5,7 @@ fn file(name: &str) -> ContentFile {
     ContentFile {
         path: name.into(),
         link: false,
+        on_root_volume: true,
     }
 }
 

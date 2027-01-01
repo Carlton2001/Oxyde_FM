@@ -367,6 +367,11 @@ fn a_search_on_an_internal_disk_reads_in_several_threads() {
         1 << 41
     }
     let root = corpus();
+    symlink_file(
+        root.path().join("00/00-no.txt"),
+        root.path().join("link.txt"),
+    )
+    .unwrap();
     let expected = find(root.path(), 100_000, 0, &running(), &|_| None);
     for internal in [true, false] {
         let disks = Disks::with(
@@ -378,7 +383,7 @@ fn a_search_on_an_internal_disk_reads_in_several_threads() {
             search.run_on(&disks)
         });
         assert_eq!(found, expected);
-        // The walking thread asks for the root; each file is asked for by its reader.
+        // The walking thread asks for the root; the link is asked for by its reader.
         let own = thread::current().id();
         let readers = std::mem::take(&mut *READERS.lock().unwrap());
         let in_threads = readers.iter().any(|reader| *reader != own);
@@ -440,6 +445,7 @@ fn a_link_is_read_on_the_disk_of_its_target_and_leaves_its_folder_alone() {
                     let file = ContentFile {
                         path: folder.join(name),
                         link,
+                        on_root_volume: true,
                     };
                     let pattern = params.content.as_ref().unwrap();
                     if file_contains_content(&file, pattern, false, stop, &disks).unwrap() {
@@ -502,4 +508,27 @@ fn a_link_to_a_cloud_placeholder_is_not_opened() {
         .set_fixture_file_attributes(&target, OFFLINE)
         .unwrap();
     assert_eq!(search(), 0);
+}
+
+/// Each folder is a question to the system, longer than the reading of its files.
+#[test]
+fn the_disk_of_the_searched_volume_is_asked_for_once() {
+    static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    fn number(_: &Path) -> u64 {
+        ASKED.fetch_add(1, Ordering::Relaxed);
+        1 << 42
+    }
+    let root = tempfile::tempdir().unwrap();
+    for folder in 0..50 {
+        let folder = root.path().join(folder.to_string());
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("a.txt"), b"needle").unwrap();
+    }
+    for threads in [0, 4] {
+        let disks = Disks::with(root.path(), number, |_| true);
+        ASKED.store(0, Ordering::Relaxed);
+        let found = find_on(&disks, root.path(), 100, threads, &running(), &|_| None);
+        assert_eq!(found.matches.len(), 50);
+        assert_eq!(ASKED.load(Ordering::Relaxed), 1);
+    }
 }

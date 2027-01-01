@@ -99,7 +99,7 @@ impl<'a> Met<'a> {
 
 /// The device holding a file. Windows tells none: its walks enter no other volume, a folder
 /// where one is mounted being a link.
-fn device(metadata: &Metadata) -> Option<u64> {
+pub(super) fn device(metadata: &Metadata) -> Option<u64> {
     #[cfg(unix)]
     return Some(std::os::unix::fs::MetadataExt::dev(metadata));
     #[cfg(not(unix))]

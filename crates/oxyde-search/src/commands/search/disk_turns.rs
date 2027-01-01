@@ -3,7 +3,7 @@ use crate::utils::hardware::{get_physical_disk_id, is_internal_ssd};
 use std::{
     collections::{BTreeMap, VecDeque},
     path::{Path, PathBuf},
-    sync::{Condvar, Mutex, MutexGuard, PoisonError},
+    sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
     time::Duration,
 };
 
@@ -207,6 +207,7 @@ pub(in crate::commands) struct Disks {
     /// The number of the disk holding a path, 0 when unknown.
     number: fn(&Path) -> u64,
     internal: fn(&Path) -> bool,
+    root_disk: OnceLock<Disk>,
     /// The last folder asked for and its disk. Files come folder by folder: without it,
     /// every thread would query the system for the same new folder at the same time.
     folder: Mutex<Option<(PathBuf, Disk)>>,
@@ -231,6 +232,7 @@ impl Disks {
             real_root: std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()),
             number,
             internal,
+            root_disk: OnceLock::new(),
             folder: Mutex::default(),
         }
     }
@@ -238,7 +240,15 @@ impl Disks {
     /// Several files at once only on an internal solid-state disk: a hard disk, a network
     /// share, a removable drive or an unknown medium reads one file at a time.
     pub(in crate::commands) fn reads_several(&self) -> bool {
-        self.disk_of_target(&self.real_root).several
+        self.disk_of_root().several
+    }
+
+    /// The disk of the searched folder, asked for once: its volume holds most files, and the
+    /// system takes longer to tell the disk of a folder than to read a small file.
+    pub(super) fn disk_of_root(&self) -> Disk {
+        *self
+            .root_disk
+            .get_or_init(|| self.disk_of_target(&self.real_root))
     }
 
     /// The same for a folder of the walk, which may be on another disk than the searched one.

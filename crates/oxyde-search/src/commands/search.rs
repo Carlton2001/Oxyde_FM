@@ -463,6 +463,8 @@ struct ContentFile {
     path: PathBuf,
     /// A symbolic link: its content is its target's, maybe on another disk.
     link: bool,
+    /// Whether it is on the volume of the searched folder, as far as its metadata tell.
+    on_root_volume: bool,
 }
 
 /// The file holding the content of `link`, `None` when it has none.
@@ -507,6 +509,8 @@ fn file_contains_content(
     let path = target.as_deref().unwrap_or(&file.path);
     let disk = if file.link {
         disks.disk_of_target(path)
+    } else if file.on_root_volume {
+        disks.disk_of_root()
     } else {
         disks.disk_of_file(path)
     };

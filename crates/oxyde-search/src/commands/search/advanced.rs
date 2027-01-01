@@ -5,7 +5,7 @@ use super::{
     criteria::SearchParams,
     disk_turns::{Disks, MAX_READERS},
     file_contains_content, found_entry, search_archive,
-    walk::{with_walk, Met, Seen, Step, Walk},
+    walk::{device, with_walk, Met, Seen, Step, Walk},
     AdvancedSearchOptions, ContentFile, Indexer, QuickSearchEvent, Stop,
 };
 use crate::{
@@ -123,6 +123,7 @@ impl Search<'_> {
             count: 0,
             flush: Instant::now(),
         };
+        let root_device = std::fs::metadata(self.root).ok().as_ref().and_then(device);
         let mut walking = true;
         let mut candidates: VecDeque<Candidate> = VecDeque::new();
         // Index of the oldest candidate, among all those of the walk.
@@ -140,6 +141,7 @@ impl Search<'_> {
                             let file = ContentFile {
                                 path: candidate.path.clone(),
                                 link: candidate.link,
+                                on_root_volume: device(&candidate.metadata) == root_device,
                             };
                             match pool {
                                 Some(pool) => pool.submit(oldest + candidates.len(), file),

@@ -11,6 +11,7 @@ How file contents are read by [search](search.md): disk pacing, bounded memory a
 | Internal SSD (`Volumes::is_internal_ssd`: no seek penalty and a known internal bus on every disk behind the volume) | Up to 8 |
 | Hard disk, network, USB, card, virtual, unknown; F2FS, bcachefs, XFS with a real-time device | 1 |
 
+- The disk is asked for once for the volume of the searched folder, and for each folder of another one.
 - Nothing opens before its turn; waiting checks cancel every 10 ms.
 - A symbolic link takes its target's disk turn, and is skipped if the target is a cloud placeholder.
 - Turns are first come, first served.
