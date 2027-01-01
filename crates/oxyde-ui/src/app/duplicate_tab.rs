@@ -256,6 +256,14 @@ impl TabState {
         }
     }
 
+    /// Gone once the search under way is over.
+    pub(super) fn duplicates_running(&self) -> Option<std::sync::Weak<AtomicBool>> {
+        match &self.shown_duplicates()?.stage {
+            Stage::Searching(search) => Some(Arc::downgrade(&search.0)),
+            _ => None,
+        }
+    }
+
     /// The token of what the tab lists, which leaving the location cancels.
     fn duplicates_token(&mut self, token: Arc<AtomicBool>, running: bool) {
         self.quick_search = Some(QuickSearchState {

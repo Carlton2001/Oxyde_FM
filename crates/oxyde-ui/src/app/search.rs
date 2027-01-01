@@ -61,6 +61,13 @@ impl SearchInputSlide {
         self.revision = self.revision.wrapping_add(1);
     }
 }
+impl SearchCancellation {
+    /// That of a search already stopped.
+    fn over() -> Arc<Self> {
+        Arc::new(Self(Arc::new(AtomicBool::new(true))))
+    }
+}
+
 impl Drop for SearchCancellation {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Relaxed);
@@ -451,6 +458,8 @@ impl OxydeApp {
             tab.search_revision = tab.search_revision.wrapping_add(1);
             if let Some(search) = &mut tab.quick_search {
                 search.cancellation.0.store(true, Ordering::Relaxed);
+                // The search alone keeps its own, so that its end can be waited for.
+                search.cancellation = SearchCancellation::over();
                 search.running = false;
                 search.stopped = true;
             }

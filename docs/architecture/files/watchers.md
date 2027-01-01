@@ -27,7 +27,9 @@ Without that mask, opens and closes from Oxyde's own listings and size scans rea
 
 ## Watches made again
 
-A watch does not survive the removal or the rename of its folder, and a drive operation releases them all (`drive_watchers/renewal.rs`). The folders are watched again, then listed again for what changed in between. One absent at that moment is retried as soon as a listing finds it. Windows reports no rename of a watched folder itself.
+A watch does not survive the removal or the rename of its folder, and a drive operation releases them all (`drive_watchers/renewal.rs`). The folders are watched again, then listed again for what changed in between.
+
+One absent at that moment is tried again every 2 s (`watch_refused`), and as soon as a listing finds it; any other refusal waits 60 s. Windows reports no rename of a watched folder itself.
 
 ## Refresh after an operation
 

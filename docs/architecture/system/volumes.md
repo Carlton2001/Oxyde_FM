@@ -191,7 +191,7 @@ The engine handles them in `systems/file_ops/portable.rs` (`oxyde-fs`), with the
 - Linux names a drive by its label ("Root", "Data"); unlabeled ones "487 GB Volume". Windows keeps "Name (C:)".
 - **Rename** keeps a name in Oxyde only, by UUID (`volumes.json`, `app/volume_names.rs`), kept by a reset. Nothing is written to the disk; a reformat loses it. Mounted volumes only.
 - Unmounted volumes are dimmed under Drives. A click mounts and opens; the menu offers Open, Open in new tab, Mount (Unlock when encrypted), Format…, Properties.
-- Menu: Unmount, Eject, Format… (`app/drive_format.rs`). `release_drive` drops watchers first, or Linux answers Busy.
+- Menu: Unmount, Eject, Format… (`app/drive_format.rs`). `release_drive` first drops the watchers and stops the searches and measurements on the drive, then waits up to 15 s for their end and for the watches still being set up (`drive_watchers/traversals.rs`), or the system answers Busy.
 - "System properties" exists only on Windows.
 
 ## WSL and other servers (Windows)

@@ -6,6 +6,13 @@ use super::{DirectoryChanges, DirectoryWatcher};
 use crate::app::OxydeApp;
 use gpui::Context;
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// How long a folder that refuses a watch is left alone.
+const RETRY: Duration = Duration::from_secs(60);
+
+/// The same for a folder that was there and may come back.
+const RETURN: Duration = Duration::from_secs(2);
 
 impl OxydeApp {
     /// Takes every watch out for a drive operation.
@@ -57,20 +64,40 @@ impl OxydeApp {
         }
     }
 
-    /// The watch of `path` was just made or refused: lists the folder again if it changed
-    /// hands meanwhile.
-    pub(super) fn watch_renewed(&mut self, path: &str, installed: bool) {
-        if installed {
-            self.gone_folders.remove(path);
+    /// The watch of `path` was refused after `took`: it is asked again later, soon when the
+    /// folder was there before. Not where the refusal itself took long, as a silent server's.
+    /// True the first time.
+    pub(super) fn watch_refused(
+        &mut self,
+        path: &str,
+        took: Duration,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let returns = self.gone_folders.contains(path) && took < RETURN / 2;
+        let delay = if returns { RETURN } else { RETRY };
+        if returns {
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(delay).await;
+                let _ = this.update(cx, |this, cx| this.reconcile_watchers(cx));
+            })
+            .detach();
         }
-        if self.watchers_to_relist.remove(path) {
+        let next = Instant::now() + delay;
+        self.failed_watchers.insert(path.to_owned(), next).is_none()
+    }
+
+    /// The watch of `path` was just made or refused: lists the folder again if it changed
+    /// hands meanwhile, or came back.
+    pub(super) fn watch_renewed(&mut self, path: &str, installed: bool) {
+        let back = installed && self.gone_folders.remove(path);
+        if self.watchers_to_relist.remove(path) || back {
             if let Ok(mut queue) = self.watcher_changes.lock() {
                 queue.entry(path.to_owned()).or_default().rescan();
             }
         }
     }
 
-    /// A folder gone then listed again is watched at once, not after `WATCHER_RETRY`.
+    /// A folder gone then listed again is watched at once, not after `RETURN`.
     pub(in crate::app) fn retry_returned_folder(&mut self, path: &str) {
         if self.failed_watchers.contains_key(path) && self.gone_folders.remove(path) {
             self.failed_watchers.remove(path);
