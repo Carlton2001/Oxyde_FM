@@ -204,8 +204,23 @@ fn prepare(plan: &mut Plan) -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
     }
+    close_others_at_exec();
     restore_signals()?;
     plan.steps.iter_mut().try_for_each(|step| step())
+}
+
+/// Oxyde opens all it has closed at exec, but a library may not. What a step then leaves open
+/// stays so. Older kernels than 5.11 refuse, and only lose this precaution.
+fn close_others_at_exec() {
+    // SAFETY: a system call on the descriptors of the new process, which has its own table.
+    unsafe {
+        libc::syscall(
+            libc::SYS_close_range,
+            libc::STDERR_FILENO as libc::c_uint + 1,
+            libc::c_uint::MAX,
+            libc::CLOSE_RANGE_CLOEXEC,
+        );
+    }
 }
 
 /// Every signal unblocked, after the handlers of Oxyde have been taken away. An exec leaves

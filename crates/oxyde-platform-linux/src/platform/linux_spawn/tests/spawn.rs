@@ -116,7 +116,9 @@ fn a_program_receives_its_signals() {
 /// Standard streams apart, a program sees no descriptor of Oxyde.
 #[test]
 fn no_descriptor_reaches_the_program() {
-    let _open = std::fs::File::open("/proc/self/status").unwrap();
+    let open = std::fs::File::open("/proc/self/status").unwrap();
+    // As a library may leave it.
+    rustix::io::fcntl_setfd(&open, rustix::io::FdFlags::empty()).unwrap();
     let text = output(start(&shell("echo /proc/self/fd/*"), &mut []).unwrap());
     let numbers: Vec<_> = text
         .split_whitespace()
