@@ -232,3 +232,16 @@ fn a_prefetched_menu_answers_at_once() {
 fn submenu_items(session: u64, lazy: u32) -> Result<Vec<WinMenuItem>, CommandError> {
     super::submenu(session, lazy)
 }
+
+#[test]
+fn a_prefetch_keeps_the_menu_whose_number_the_pinned_rows_bear() {
+    let mut session = stub_session();
+    session.read_at = Instant::now() - Duration::from_secs(10);
+    session.closed_at = Some(Instant::now());
+    let key = session.key.clone();
+    SESSION.with(|current| *current.borrow_mut() = Some(session));
+    assert_eq!(read_here(key, PREFETCH_AGAIN_AFTER).unwrap().session, 7);
+    let closed = SESSION.with(|current| current.borrow().as_ref().unwrap().closed_at);
+    assert!(closed.is_none());
+    const { assert!(PREFETCH_AGAIN_AFTER.as_secs() > REUSE_FOR.as_secs()) };
+}

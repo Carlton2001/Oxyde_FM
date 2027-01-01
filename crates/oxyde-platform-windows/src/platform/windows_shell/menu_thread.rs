@@ -268,7 +268,8 @@ pub(super) fn call<T: Send + 'static>(
 }
 
 /// Runs `job`, a command, on the thread holding the current menu, which then serves no
-/// further menu. Waits as long as the command holds the thread.
+/// further menu. Waits as long as the command holds the thread, but not for an extension
+/// that keeps it from starting.
 pub(super) fn call_retiring<T: Send + 'static>(
     job: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, CommandError> {
@@ -280,7 +281,39 @@ pub(super) fn call_retiring<T: Send + 'static>(
         None => spawn()?,
     };
     worker.retired.store(true, Ordering::Release);
-    send(&worker, job).recv().map_err(|_| unavailable("ended"))
+    run_alone(&worker, job, now_ms)
+}
+
+fn run_alone<T: Send + 'static>(
+    worker: &Arc<Worker>,
+    job: impl FnOnce() -> T + Send + 'static,
+    now: impl Fn() -> u64,
+) -> Result<T, CommandError> {
+    let started = Arc::new(AtomicBool::new(false));
+    let running = started.clone();
+    let answer = send(worker, move || {
+        running.store(true, Ordering::Release);
+        job()
+    });
+    let mut left = false;
+    loop {
+        match answer.recv_timeout(Duration::from_millis(200)) {
+            Ok(value) => return Ok(value),
+            // Dropped from the queue, it can no longer run.
+            Err(mpsc::RecvTimeoutError::Disconnected) if left => {
+                return Err(unavailable("does not answer: a Shell extension holds it"));
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(unavailable("ended")),
+            // Taken from the queue just before, it runs all the same and is awaited.
+            Err(mpsc::RecvTimeoutError::Timeout)
+                if !left && !started.load(Ordering::Acquire) && worker.stuck_at(now()) =>
+            {
+                abandon(worker);
+                left = true;
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
 }
 
 /// Queues `job` to run after `delay`, unless a later prefetch replaces it first.

@@ -28,8 +28,10 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 /// A request for items read this recently takes that read: the prefetch made as the menu
 /// opened.
 const REUSE_FOR: Duration = Duration::from_secs(30);
-/// A prefetch for items read this recently, the same menu built again, reads nothing.
-const PREFETCH_AGAIN_AFTER: Duration = Duration::from_secs(1);
+/// A prefetch for items read this recently reads nothing: the rows pinned in Oxyde's menu
+/// bear the number of that read, which another one would end. Longer than `REUSE_FOR`, as
+/// the prefetch comes once they are shown.
+const PREFETCH_AGAIN_AFTER: Duration = Duration::from_secs(32);
 /// The context menu shows before its prefetch starts.
 const PREFETCH_DELAY: Duration = Duration::from_millis(100);
 /// A larger selection is read only when asked for.

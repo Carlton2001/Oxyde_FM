@@ -70,3 +70,34 @@ fn requests_run_in_turn_on_one_thread_that_owns_a_window() {
     let (second_thread, _) = call(answer).unwrap();
     assert_eq!(first_thread, second_thread);
 }
+
+/// The clock of a wait long enough for a job to be stuck.
+fn later() -> u64 {
+    now_ms() + STUCK_AFTER.as_millis() as u64
+}
+
+#[test]
+fn a_command_behind_a_stuck_extension_fails_and_never_runs() {
+    let worker = Arc::new(new_worker().unwrap());
+    worker.busy_since.store(now_ms(), Ordering::Release);
+    let ran = Arc::new(AtomicBool::new(false));
+    let job = ran.clone();
+    let result = run_alone(&worker, move || job.store(true, Ordering::Release), later);
+    assert!(result.is_err());
+    assert!(worker.take().is_err() && !ran.load(Ordering::Acquire));
+}
+
+#[test]
+fn a_command_that_started_is_awaited_however_long_it_takes() {
+    let worker = Arc::new(new_worker().unwrap());
+    let thread = worker.clone();
+    let running = std::thread::spawn(move || loop {
+        if let Ok(job) = thread.take() {
+            return thread.busy(job.run);
+        }
+        std::thread::yield_now();
+    });
+    let job = || std::thread::sleep(Duration::from_millis(500));
+    assert!(run_alone(&worker, job, later).is_ok());
+    running.join().unwrap();
+}
