@@ -98,19 +98,47 @@ pub(super) fn next_word(text: &str, index: usize) -> usize {
 }
 
 impl TextInput {
-    /// Before an edit replaces `range` with `text`: keeps the text to come back to,
-    /// unless the edit goes on typing the same word.
+    /// Before an edit of the field (erasing, pasting) replaces `range` with `text`: keeps
+    /// the text to come back to.
     pub(super) fn remember_edit(&mut self, range: &Range<usize>, text: &str) {
+        self.remember(range, text, false);
+    }
+
+    /// The same before the input method types `text`, which keeps nothing more when it
+    /// goes on with the same word.
+    pub(super) fn remember_typing(&mut self, range: &Range<usize>, text: &str) {
+        self.remember(range, text, true);
+    }
+
+    fn remember(&mut self, range: &Range<usize>, text: &str, typed: bool) {
         if self.password || self.marked_range.is_some() {
             return;
         }
-        let typing = range.is_empty() && !text.is_empty() && !text.contains(char::is_whitespace);
-        if !(typing && self.history.typing_at == Some(range.start)) {
+        let word = typed && !text.is_empty() && !text.contains(char::is_whitespace);
+        if !(word && range.is_empty() && self.history.typing_at == Some(range.start)) {
             self.history
                 .push(&self.content, self.selected_range.clone());
         }
-        self.history.typing_at = typing.then_some(range.start + text.len());
+        self.history.typing_at = word.then_some(range.start + text.len());
         self.history.redo.clear();
+    }
+
+    /// Before a composition starts: the step to come back to is the text before it.
+    /// Only its commit says where the word ends.
+    pub(super) fn begin_composition(&mut self, range: &Range<usize>, text: &str) {
+        self.remember_typing(range, text);
+        self.history.typing_at = None;
+    }
+
+    /// Once a composition is over: one cancelled leaves no step to undo, and what is
+    /// typed at `word_end` goes on with the word composed.
+    pub(super) fn end_composition(&mut self, word_end: Option<usize>) {
+        let undo = &mut self.history.undo;
+        let cancelled = undo.last().is_some_and(|step| step.content == self.content);
+        if cancelled {
+            undo.pop();
+        }
+        self.history.typing_at = word_end.filter(|_| !cancelled);
     }
 
     /// Before the whole text changes (a completion taken, the field emptied).
@@ -248,3 +276,7 @@ impl TextInput {
 #[cfg(test)]
 #[path = "tests/editing.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/history.rs"]
+mod history_tests;

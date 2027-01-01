@@ -202,6 +202,13 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         let target = range_utf16.map(|range| self.range_from_utf16(range));
+        let composing = self.marked_range.is_some();
+        if !composing {
+            let replaced = target.clone().unwrap_or(self.selected_range.clone());
+            if !(replaced.is_empty() && text.is_empty()) {
+                self.begin_composition(&replaced, text);
+            }
+        }
         let selected = compose(
             &mut self.content,
             &mut self.marked_range,
@@ -210,6 +217,9 @@ impl TextInput {
             text,
             caret_utf16,
         );
+        if composing && self.marked_range.is_none() {
+            self.end_composition(None);
+        }
         self.apply_ime_selection(selected, window, cx);
     }
 
@@ -221,6 +231,13 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         let target = range_utf16.map(|range| self.range_from_utf16(range));
+        let composing = self.marked_range.is_some();
+        // An empty text with no target changes nothing: see `commit`.
+        let erases = target.as_ref().is_some_and(|target| !target.is_empty());
+        if !composing && (erases || !text.is_empty()) {
+            let replaced = target.clone().unwrap_or(self.selected_range.clone());
+            self.remember_typing(&replaced, text);
+        }
         if let Some(selected) = commit(
             &mut self.content,
             &mut self.marked_range,
@@ -228,6 +245,10 @@ impl TextInput {
             target,
             text,
         ) {
+            if composing {
+                let word = !text.is_empty() && !text.contains(char::is_whitespace);
+                self.end_composition(word.then_some(selected.end));
+            }
             self.apply_ime_selection(selected, window, cx);
         }
     }
@@ -235,6 +256,7 @@ impl TextInput {
     /// The input method keeps the composed text as it stands.
     pub(super) fn ime_unmark(&mut self, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
+            self.end_composition(None);
             self.refresh_completions(cx);
             cx.notify();
         }
