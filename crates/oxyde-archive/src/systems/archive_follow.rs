@@ -20,6 +20,8 @@ struct Reads<'a> {
     name: &'a str,
     budget: ArchiveBudget,
     checkpoint: &'a dyn Fn() -> io::Result<()>,
+    /// The end of the archive, damaged or missing, does not prove what was read.
+    unverified: bool,
 }
 
 impl Reads<'_> {
@@ -68,7 +70,10 @@ impl Reads<'_> {
             super::output_durability::Durability::Kept,
             super::archive_links::LinkPolicy::Tell,
         )
-        .map(|decoded| decoded.selected)
+        .map(|decoded| {
+            self.unverified |= decoded.unverified;
+            decoded.selected
+        })
         .map_err(|e| e.to_string())
     }
 
@@ -104,22 +109,24 @@ impl Reads<'_> {
 }
 
 /// Decodes in `target` the file that the member `internal` is, or that its links lead to,
-/// under the name of `internal`: its extension says what opens it, as on a disk.
+/// under the name of `internal`: its extension says what opens it, as on a disk. Whether the
+/// archive does not prove it.
 pub(crate) fn decode_followed(
     archive: &Path,
     internal: &str,
     target: &mut OwnedTree,
     limits: ArchiveLimits,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let mut reads = Reads {
         archive,
         target,
         name: internal,
         budget: ArchiveBudget::new(limits),
         checkpoint: &|| Ok(()),
+        unverified: false,
     };
     let Some(content) = reads.member(internal)? else {
-        return Ok(());
+        return Ok(reads.unverified);
     };
     if matches!(content, Content::Device) {
         return Err(ArchiveLinkIssue::Special.to_string());
@@ -130,7 +137,7 @@ pub(crate) fn decode_followed(
             if read.as_ref() != Some(&file) && reads.member(&file)?.is_some() {
                 return Err(ArchiveLinkIssue::Broken.to_string());
             }
-            Ok(())
+            Ok(reads.unverified)
         }
         Resolved::Folder(_) => Err(ArchiveLinkIssue::Folder.to_string()),
         Resolved::Nowhere | Resolved::Unread(_) => Err(ArchiveLinkIssue::Broken.to_string()),
@@ -151,6 +158,7 @@ fn aside<T>(
         name: "member",
         budget: ArchiveBudget::new(ArchiveLimits::OPEN_FILE),
         checkpoint,
+        unverified: false,
     })
 }
 

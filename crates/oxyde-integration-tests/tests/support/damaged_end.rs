@@ -335,7 +335,8 @@ pub fn a_member_opens_without_proving_the_archive() {
                 let export = temp.path().join(format!("export-{index}"));
                 fs::create_dir(&export).unwrap();
                 let exported = extract_archive_file_to(&member, &export).unwrap();
-                assert_eq!(fs::read(exported).unwrap(), LAST);
+                assert!(exported.unverified);
+                assert_eq!(fs::read(exported.path).unwrap(), LAST);
                 let target = temp.path().join(format!("target-{index}"));
                 fs::create_dir(&target).unwrap();
                 refused(copied(&[member], &target, true), &archive);

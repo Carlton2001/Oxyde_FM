@@ -11,6 +11,7 @@ use crate::commands::archive::{
     extract_iso_file_for_open, extract_seven_file_for_open, extract_tar_file_for_open,
     extract_zip_file_for_open,
 };
+use crate::models::CommandError;
 #[cfg(not(test))]
 use crate::systems::archive_links::LinkPolicy;
 use crate::systems::archive_links::{Left, LeftMembers, ViewUse};
@@ -1151,7 +1152,8 @@ fn external_file_inner(path: &Path) -> Result<PathBuf, crate::models::CommandErr
         cache.attach_recovery(&mut owner);
         let destination =
             prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE)
-                .map_err(crate::models::CommandError::ArchiveError)?;
+                .map_err(crate::models::CommandError::ArchiveError)?
+                .path;
         cache.finish_owned(destination, owner)
     };
     #[cfg(all(not(target_os = "windows"), not(test)))]
@@ -1159,7 +1161,8 @@ fn external_file_inner(path: &Path) -> Result<PathBuf, crate::models::CommandErr
         let mut owner = super::archive_owned_tree::OwnedTree::new(cache.payload(), false)?;
         let destination =
             prepare_selection_owned(archive, &internal, &mut owner, ArchiveLimits::OPEN_FILE)
-                .map_err(crate::models::CommandError::ArchiveError)?;
+                .map_err(crate::models::CommandError::ArchiveError)?
+                .path;
         owner.hand_over();
         cache.finish(destination)
     };
@@ -1259,21 +1262,31 @@ fn prepare_selection_owned(
     internal: &str,
     target: &mut super::archive_owned_tree::OwnedTree,
     limits: ArchiveLimits,
-) -> Result<PathBuf, String> {
+) -> Result<ExportedFile, String> {
     let relative = crate::utils::archive_security::relative_archive_path(internal)
         .map_err(|e| e.to_string())?;
     if relative.as_os_str().is_empty() {
         return Err("Archive item is not a file".into());
     }
-    super::archive_follow::decode_followed(&archive, internal, target, limits)?;
-    Ok(target.path().join(relative))
+    let unverified = super::archive_follow::decode_followed(&archive, internal, target, limits)?;
+    Ok(ExportedFile {
+        path: target.path().join(relative),
+        unverified,
+    })
 }
 
-pub fn export_file(path: &Path, folder: &Path) -> Result<PathBuf, crate::models::CommandError> {
+/// One file taken out of an archive.
+#[derive(Debug)]
+pub struct ExportedFile {
+    pub path: PathBuf,
+    /// The end of the archive, damaged or missing, does not prove its content.
+    pub unverified: bool,
+}
+
+pub fn export_file(path: &Path, folder: &Path) -> Result<ExportedFile, CommandError> {
     super::archive_recovery::scope(|| export_file_inner(path, folder))
 }
-fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::models::CommandError> {
-    use crate::models::CommandError;
+fn export_file_inner(path: &Path, folder: &Path) -> Result<ExportedFile, CommandError> {
     let (archive, internal) = virtual_source(path)
         .ok_or_else(|| CommandError::ArchiveError("Archive file not found".into()))?;
     let _folder_guard = super::path_parents::HeldParents::new(&folder.join(".oxyde-extract"))?;
@@ -1284,12 +1297,17 @@ fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::model
     #[cfg(not(test))]
     let mut staging = super::archive_owned_tree::OwnedTree::temporary(folder)?;
     #[cfg(not(test))]
-    let selected =
-        prepare_selection_owned(archive, &internal, &mut staging, ArchiveLimits::OPEN_FILE)
-            .map_err(CommandError::ArchiveError)?;
-    #[cfg(test)]
-    let selected = prepare_selection(archive, &internal, staging.path())
+    let ExportedFile {
+        path: selected,
+        unverified,
+    } = prepare_selection_owned(archive, &internal, &mut staging, ArchiveLimits::OPEN_FILE)
         .map_err(CommandError::ArchiveError)?;
+    #[cfg(test)]
+    let (selected, unverified) = (
+        prepare_selection(archive, &internal, staging.path())
+            .map_err(CommandError::ArchiveError)?,
+        false,
+    );
     // The name shown, which a link does not share with its file.
     let shown = Path::new(&internal);
     let name = shown
@@ -1308,7 +1326,12 @@ fn export_file_inner(path: &Path, folder: &Path) -> Result<PathBuf, crate::model
             folder.join(name)
         };
         match super::file_copy::copy(&selected, &destination, false, &mut |_| Ok(())) {
-            Ok(_) => return Ok(destination),
+            Ok(_) => {
+                return Ok(ExportedFile {
+                    path: destination,
+                    unverified,
+                })
+            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(error) => return Err(error.into()),
         }
@@ -1382,7 +1405,9 @@ mod tests {
             assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
             let output = tempfile::tempdir().unwrap();
             std::fs::write(output.path().join("selected.txt"), b"foreign").unwrap();
-            let exported = export_file(&archive.join("selected.txt"), output.path()).unwrap();
+            let exported = export_file(&archive.join("selected.txt"), output.path())
+                .unwrap()
+                .path;
             assert_eq!(exported.file_name().unwrap(), "selected (1).txt");
             assert_eq!(std::fs::read(exported).unwrap(), b"safe");
             assert_eq!(
@@ -1413,7 +1438,9 @@ mod tests {
         assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
         let output = tempfile::tempdir().unwrap();
         std::fs::write(output.path().join("ROOT.TXT"), b"foreign").unwrap();
-        let exported = export_file(&archive.join("ROOT.TXT"), output.path()).unwrap();
+        let exported = export_file(&archive.join("ROOT.TXT"), output.path())
+            .unwrap()
+            .path;
         assert_eq!(exported.file_name().unwrap(), "ROOT (1).TXT");
         assert_eq!(std::fs::read(exported).unwrap(), b"root");
         assert_eq!(
@@ -1491,7 +1518,9 @@ mod tests {
             assert_eq!(std::fs::read_dir(target.path()).unwrap().count(), 1);
             let output = tempfile::tempdir().unwrap();
             std::fs::write(output.path().join("selected.txt"), b"foreign content").unwrap();
-            let permanent = export_file(&archive.join("selected.txt"), output.path()).unwrap();
+            let permanent = export_file(&archive.join("selected.txt"), output.path())
+                .unwrap()
+                .path;
             assert_eq!(permanent.file_name().unwrap(), "selected (1).txt");
             assert_eq!(std::fs::read(permanent).unwrap(), b"safe");
             assert_eq!(
@@ -1705,7 +1734,7 @@ mod tests {
                 .write_file_provenance(&archive, b"[ZoneTransfer]\r\nZoneId=3\r\n")
                 .unwrap();
             let virtual_path = archive.join("document.txt");
-            let exported = export_file(&virtual_path, &folder).unwrap();
+            let exported = export_file(&virtual_path, &folder).unwrap().path;
             assert_eq!(exported.parent(), Some(folder.as_path()));
             assert_ne!(exported, folder.join("document.txt"));
             assert_eq!(std::fs::read(&exported).unwrap(), b"archive contents");

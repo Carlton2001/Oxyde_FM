@@ -1,5 +1,6 @@
 use super::*;
 use crate::i18n::{FluentArgs, I18n, I18nContext, Message};
+use oxyde_core::models::error::FilesNotGiven;
 use std::time::Duration;
 
 mod timing;
@@ -291,23 +292,28 @@ impl OxydeApp {
                 cx.notify();
             });
             let result = tokio::task::spawn_blocking(move || {
-                let path = oxyde_archive::commands::archive::extract_archive_file_to(
+                let exported = oxyde_archive::commands::archive::extract_archive_file_to(
                     std::path::Path::new(&source),
                     &folder,
                 )?;
-                let opened = crate::platform::platform().open_item(&path.to_string_lossy());
-                Ok::<_, oxyde_core::models::CommandError>((path, opened))
+                let path = exported.path.to_string_lossy();
+                let opened = crate::platform::platform().open_item(&path);
+                Ok::<_, oxyde_core::models::CommandError>((exported, opened))
             })
             .await;
             let _ = this.update(cx, |this, cx| match result {
-                Ok(Ok((path, opened))) => {
+                Ok(Ok((exported, opened))) => {
                     this.toast(
                         ToastKind::Success,
                         Message::ArchiveCacheExported,
-                        path.to_string_lossy().into_owned(),
+                        exported.path.to_string_lossy().into_owned(),
                         0,
                         cx,
                     );
+                    if exported.unverified {
+                        let told = FilesNotGiven::only_unverified(1).to_string();
+                        this.report_notice((Message::TransferFailed, told), None);
+                    }
                     if let Err(error) = opened {
                         this.toast(ToastKind::Error, Message::OpenItemFailed, error, 0, cx);
                     }

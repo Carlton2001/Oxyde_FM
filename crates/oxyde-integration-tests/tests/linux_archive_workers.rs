@@ -269,12 +269,14 @@ fn a_selected_file_opens_and_exports_from_every_family() {
                     &virtual_file,
                     &folder,
                 )
-                .unwrap();
+                .unwrap()
+                .path;
                 let second = oxyde_archive::commands::archive::extract_archive_file_to(
                     &virtual_file,
                     &folder,
                 )
-                .unwrap();
+                .unwrap()
+                .path;
                 assert_ne!(first, second);
                 assert_eq!(fs::read(&first).unwrap(), expected);
                 assert_eq!(

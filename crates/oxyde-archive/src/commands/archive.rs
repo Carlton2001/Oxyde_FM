@@ -109,7 +109,8 @@ pub fn prepare_archive_file_for_open(path: &Path) -> Result<PathBuf, CommandErro
     crate::systems::archive_workspace::external_file(path)
 }
 
-pub fn extract_archive_file_to(path: &Path, folder: &Path) -> Result<PathBuf, CommandError> {
+pub use crate::systems::archive_workspace::ExportedFile;
+pub fn extract_archive_file_to(path: &Path, folder: &Path) -> Result<ExportedFile, CommandError> {
     crate::systems::archive_workspace::export_file(path, folder)
 }
 

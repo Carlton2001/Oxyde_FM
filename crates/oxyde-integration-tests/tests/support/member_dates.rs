@@ -78,7 +78,9 @@ fn every_way_out_of_a_marked_archive_keeps_the_date_of_the_member() {
                     ),
                     (
                         "exported",
-                        archive::extract_archive_file_to(&member, &exported).unwrap(),
+                        archive::extract_archive_file_to(&member, &exported)
+                            .unwrap()
+                            .path,
                     ),
                     ("pasted", pasted.join(member.file_name().unwrap())),
                 ] {

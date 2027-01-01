@@ -830,7 +830,8 @@ pub fn an_archive_that_repeats_a_name_is_never_changed() {
                     &archive.join("a.txt"),
                     &folder,
                 )
-                .unwrap();
+                .unwrap()
+                .path;
                 assert_eq!(fs::read_to_string(&opened).unwrap(), "last", "{archive:?}");
                 fs::remove_file(opened).unwrap();
             }
@@ -1099,8 +1100,9 @@ pub fn links_are_browsed_and_opened_inside_their_archive() {
             });
             let export = temp.path().join("export");
             fs::create_dir(&export).unwrap();
-            let exported =
-                archive::extract_archive_file_to(&archive.join("file.lnk"), &export).unwrap();
+            let exported = archive::extract_archive_file_to(&archive.join("file.lnk"), &export)
+                .unwrap()
+                .path;
             assert_eq!(exported, export.join("file.lnk"));
             assert_eq!(contents(&export).len(), 1);
             assert_eq!(fs::read(exported).unwrap(), b"content");

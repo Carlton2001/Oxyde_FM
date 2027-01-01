@@ -507,6 +507,18 @@ impl FilesNotGiven {
     /// Names listed for the interface; the items beyond are counted.
     pub const NAMED: usize = 200;
     const MARKER: &str = "Files not given: ";
+    /// All of the `total` files are there, from a damaged archive that does not prove them.
+    pub fn only_unverified(total: usize) -> Self {
+        Self {
+            failed: 0,
+            total,
+            skipped: false,
+            names: Vec::new(),
+            first: String::new(),
+            archived: Vec::new(),
+            unverified: true,
+        }
+    }
     /// Whether `message` is such a summary: the transfer went to its end.
     pub fn reported_by(message: &str) -> bool {
         message.starts_with(Self::MARKER)

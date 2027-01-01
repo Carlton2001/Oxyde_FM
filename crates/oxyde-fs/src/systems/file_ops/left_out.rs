@@ -131,15 +131,7 @@ impl FileOperation {
             OpStatus::Error(error) => !FilesNotGiven::reported_by(error),
             _ => false,
         };
-        (untold && self.kept_unverified).then(|| FilesNotGiven {
-            failed: 0,
-            total: self.total_files,
-            skipped: false,
-            names: Vec::new(),
-            first: String::new(),
-            archived: Vec::new(),
-            unverified: true,
-        })
+        (untold && self.kept_unverified).then(|| FilesNotGiven::only_unverified(self.total_files))
     }
 
     /// Goes on without `source`, planned for `size` bytes, that `cause` kept from being copied

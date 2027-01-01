@@ -872,12 +872,14 @@ fn production_selected_cache_and_permanent_export_cover_all_eight_families() {
                     &virtual_file,
                     &folder,
                 )
-                .unwrap();
+                .unwrap()
+                .path;
                 let second = oxyde_archive::commands::archive::extract_archive_file_to(
                     &virtual_file,
                     &folder,
                 )
-                .unwrap();
+                .unwrap()
+                .path;
                 assert_ne!(first, second);
                 assert_eq!(fs::read(&first).unwrap(), expected);
                 assert_eq!(fs::read(&second).unwrap(), expected);
@@ -956,7 +958,7 @@ fn selected_seven_wrapper_verifies_unselected_block_crc_tail_before_publication(
                     assert_no_cache_entries(&base);
                 } else {
                     assert_eq!(fs::read(cached.unwrap()).unwrap(), b"safe");
-                    assert_eq!(fs::read(exported.unwrap()).unwrap(), b"safe");
+                    assert_eq!(fs::read(exported.unwrap().path).unwrap(), b"safe");
                 }
             }
         });
