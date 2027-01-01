@@ -883,7 +883,8 @@ impl OxydeApp {
                 let listed_path = path.clone();
                 let listing_cancelled = cancelled.clone();
                 let listing = Box::pin(async move {
-                    let (archive_root, denied, reach) = tokio::task::spawn_blocking(move || {
+                    // Asked beside the reading: on a share, each is a round trip.
+                    let asked = tokio::task::spawn_blocking(move || {
                         let path = std::path::Path::new(&context_path);
                         let archive = oxyde_core::utils::archive::resolve_virtual_path(path)
                             .map(|(archive, _)| archive);
@@ -894,16 +895,15 @@ impl OxydeApp {
                                 crate::platform::ProtectedChange::AddFile { folder: path },
                             );
                         (archive, denied, reach)
-                    })
-                    .await
-                    .unwrap_or((None, false, false));
-                    let result = list_dir(
+                    });
+                    let list = list_dir(
                         listed_path,
                         Some(show_hidden),
                         Some(show_system),
                         listing_cancelled,
-                    )
-                    .await;
+                    );
+                    let (asked, result) = futures::join!(asked, list);
+                    let (archive_root, denied, reach) = asked.unwrap_or((None, false, false));
                     (archive_root, denied, reach, result)
                 });
                 // A server that stopped answering holds the read: the tab says so in time.
