@@ -519,6 +519,49 @@ fn preview_jobs_stuck_hover_read_gives_its_slot_back_within_the_spare_limit() {
 }
 
 #[test]
+fn preview_jobs_stuck_hover_read_gives_its_slot_back_after_its_caller_left() {
+    let runtime = runtime();
+    let queue = PreviewQueue::new(1);
+    let spares = Arc::new(Semaphore::new(1));
+    let blocker = Blocker::default();
+    let _release = ReleaseOnDrop(blocker.clone());
+    let work_blocker = blocker.clone();
+    let (started, received) = mpsc::channel();
+    let mut closed = Box::pin(queue.run_with_deadline(
+        runtime.handle().clone(),
+        Duration::from_millis(50),
+        &spares,
+        move || {
+            started.send(()).unwrap();
+            work_blocker.wait();
+            Ok::<_, String>(1)
+        },
+    ));
+    assert!(poll_once(closed.as_mut()).is_pending());
+    received.recv_timeout(PATIENCE).unwrap();
+    // The pointer leaves: the tooltip drops its load before the deadline.
+    drop(closed);
+    let next = runtime.block_on(async {
+        tokio::time::timeout(
+            PATIENCE,
+            queue.run_with_deadline(runtime.handle().clone(), PATIENCE, &spares, || {
+                Ok::<_, String>(2)
+            }),
+        )
+        .await
+    });
+    assert_eq!(next.unwrap().unwrap(), 2);
+    assert_eq!(spares.available_permits(), 0);
+    blocker.release();
+    let started = std::time::Instant::now();
+    while spares.available_permits() == 0 {
+        assert!(started.elapsed() < PATIENCE);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(queue.slots.available_permits(), 1);
+}
+
+#[test]
 fn preview_jobs_hover_deadline_runs_when_polled_outside_tokio() {
     let runtime = runtime();
     let queue = PreviewQueue::new(1);

@@ -113,6 +113,7 @@ impl PreviewQueue {
 impl PreviewQueue {
     /// Runs `work` like `run` without cancellation, but past `deadline` gives the
     /// slot back when `spares` has room: the work keeps running and holds a spare.
+    /// A caller that drops this future changes nothing to that.
     async fn run_with_deadline<T, E>(
         &self,
         runtime: Handle,
@@ -127,32 +128,42 @@ impl PreviewQueue {
         let Some(permit) = self.admit(None).await? else {
             return Err("Preview job cancelled".into());
         };
+        // Only the work holds the permit: the watch sees it gone once the work returns.
         let held = Arc::new(Mutex::new(permit));
-        let thread_held = held.clone();
-        let mut job = runtime.spawn_blocking(move || {
-            let _held = thread_held;
+        let watched = Arc::downgrade(&held);
+        let job = runtime.spawn_blocking(move || {
+            let _held = held;
             work().map_err(|error| error.to_string())
         });
-        loop {
-            // GPUI polls this future outside Tokio: the timer is created and
-            // runs inside a runtime task, never on the polling thread.
-            let timer = runtime.spawn(async move { tokio::time::sleep(deadline).await });
-            match futures::future::select(&mut job, timer).await {
-                futures::future::Either::Left((result, timer)) => {
-                    timer.abort();
-                    return result.map_err(|error| format!("Preview worker failed: {error}"))?;
-                }
-                futures::future::Either::Right(_) => {
-                    if let Ok(spare) = spares.clone().try_acquire_owned() {
-                        let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
-                        drop(std::mem::replace(&mut *held, spare));
-                        return Err(format!(
-                            "PreviewWorkerTimeout: Hover preview still reading after {deadline:?}"
-                        ));
-                    }
+        // A task of its own, as closing the tooltip drops this future while the read
+        // goes on. GPUI polls this future outside Tokio: the timer runs inside it too.
+        let spares = spares.clone();
+        let watch = runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(deadline).await;
+                let Some(held) = watched.upgrade() else {
+                    return false;
+                };
+                if let Ok(spare) = spares.clone().try_acquire_owned() {
+                    let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+                    drop(std::mem::replace(&mut *held, spare));
+                    return true;
                 }
             }
-        }
+        });
+        let result = match futures::future::select(job, watch).await {
+            futures::future::Either::Left((result, watch)) => {
+                watch.abort();
+                result
+            }
+            futures::future::Either::Right((Ok(true), _)) => {
+                return Err(format!(
+                    "PreviewWorkerTimeout: Hover preview still reading after {deadline:?}"
+                ));
+            }
+            futures::future::Either::Right((_, job)) => job.await,
+        };
+        result.map_err(|error| format!("Preview worker failed: {error}"))?
     }
 }
 
