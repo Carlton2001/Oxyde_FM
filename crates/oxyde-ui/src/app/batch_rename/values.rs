@@ -142,11 +142,10 @@ impl BatchRenameWindow {
         let select = self.select(format!("batch-missing-{}", side as usize), shown, cx);
         let coverage = self.evaluation.coverage.get(&field);
         let coverage = coverage.filter(|_| !self.computing).map(|found| {
-            let total = (0..self.paths.len()).filter(|row| self.is_included(*row));
             let mut args = FluentArgs::new();
             args.set("count", *found as i64);
             args.set("number", self.number(*found, cx));
-            args.set("total", self.number(total.count(), cx));
+            args.set("total", self.number(self.checks.included, cx));
             cx.i18n().text_with_args(Message::BatchCoverage, &args)
         });
         options

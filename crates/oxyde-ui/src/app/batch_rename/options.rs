@@ -60,7 +60,7 @@ impl BatchRenameWindow {
             ));
         }
         // Folders matter once the list has several.
-        if numbered && (self.recipe.numbering.per_folder || self.several_folders()) {
+        if numbered && (self.recipe.numbering.per_folder || self.several_folders) {
             let checked = self.recipe.numbering.per_folder;
             options = options.child(self.check(
                 "batch-per-folder",
@@ -107,12 +107,5 @@ impl BatchRenameWindow {
                 );
         }
         options
-    }
-
-    /// The list holds entries of several folders.
-    pub(super) fn several_folders(&self) -> bool {
-        let mut folders = self.paths.iter().map(|path| path.parent());
-        let first = folders.next();
-        first.is_some_and(|first| folders.any(|folder| folder != first))
     }
 }

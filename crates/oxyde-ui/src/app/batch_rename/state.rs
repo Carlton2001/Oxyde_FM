@@ -8,6 +8,7 @@ use gpui::*;
 use oxyde_fs::commands::batch_rename::{
     evaluate, explain, Evaluation, Progress, Recipe, Request, RowProblem, RowResult,
 };
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -68,6 +69,46 @@ impl Filter {
             Self::Manual => row.manual,
         }
     }
+}
+
+/// What the checkboxes amount to, read when the list, its filter or a check changes: hashing
+/// thousands of paths at each frame took longer than drawing them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Checks {
+    /// Rows of the whole list that are checked.
+    pub(super) included: usize,
+    /// All the rows shown are checked.
+    pub(super) checked: bool,
+    /// Some of them only.
+    pub(super) mixed: bool,
+}
+
+impl Checks {
+    fn read(paths: &[PathBuf], excluded: &HashSet<PathBuf>, visible: &[usize]) -> Self {
+        if excluded.is_empty() {
+            return Self {
+                included: paths.len(),
+                checked: !visible.is_empty(),
+                mixed: false,
+            };
+        }
+        let rows: Vec<bool> = paths.iter().map(|path| !excluded.contains(path)).collect();
+        let shown = visible
+            .iter()
+            .filter(|row| rows.get(**row) == Some(&true))
+            .count();
+        Self {
+            included: rows.iter().filter(|included| **included).count(),
+            checked: shown > 0 && shown == visible.len(),
+            mixed: shown > 0 && shown < visible.len(),
+        }
+    }
+}
+
+fn several_folders(paths: &[PathBuf]) -> bool {
+    let mut folders = paths.iter().map(|path| path.parent());
+    let first = folders.next();
+    first.is_some_and(|first| folders.any(|folder| folder != first))
 }
 
 /// The names as they are, while the engine has not answered for this list.
@@ -220,8 +261,13 @@ impl BatchRenameWindow {
             .collect()
     }
 
-    fn set_list(&mut self, paths: Vec<PathBuf>, rows: Vec<RowResult>, cx: &mut Context<Self>) {
+    pub(super) fn set_paths(&mut self, paths: Vec<PathBuf>) {
+        self.several_folders = several_folders(&paths);
         self.paths = Arc::new(paths);
+    }
+
+    fn set_list(&mut self, paths: Vec<PathBuf>, rows: Vec<RowResult>, cx: &mut Context<Self>) {
+        self.set_paths(paths);
         let mut shown = Evaluation::default();
         shown.rows = rows;
         self.evaluation = Arc::new(shown);
@@ -241,6 +287,11 @@ impl BatchRenameWindow {
             self.filter = Filter::All;
             self.visible = (0..self.evaluation.rows.len()).collect();
         }
+        self.read_checks();
+    }
+
+    fn read_checks(&mut self) {
+        self.checks = Checks::read(&self.paths, &self.excluded, &self.visible);
     }
 
     pub(super) fn set_filter(&mut self, filter: Filter, cx: &mut Context<Self>) {
@@ -264,6 +315,7 @@ impl BatchRenameWindow {
         self.computing = true;
         self.correcting = false;
         self.rename_next = false;
+        self.read_checks();
         if matches!(
             self.banner,
             Some(Banner::Extensions | Banner::Failed(_) | Banner::Reset(_) | Banner::Names { .. })

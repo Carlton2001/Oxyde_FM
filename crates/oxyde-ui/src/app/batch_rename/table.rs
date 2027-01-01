@@ -2,7 +2,7 @@
 //! them and what is wrong.
 use super::controls::{check_box, glyph, icon_button};
 use super::differences::differences;
-use super::{labels, BatchRenameWindow};
+use super::{labels, state::Checks, BatchRenameWindow};
 use crate::components::icons;
 use crate::components::tooltip::{NativeTooltipExt, Tooltip};
 use crate::i18n::{I18nContext, Message};
@@ -55,20 +55,10 @@ fn remark(
 }
 
 impl BatchRenameWindow {
-    /// Checks, unchecks or tells both, for the rows shown.
-    pub(super) fn checked_rows(&self) -> (bool, bool) {
-        let mut rows = self.visible.iter().map(|row| self.is_included(*row));
-        let Some(first) = rows.next() else {
-            return (false, false);
-        };
-        let mixed = rows.any(|row| row != first);
-        (first && !mixed, mixed)
-    }
-
     /// `apart` from the bar above, whose border no longer closes the header.
     pub(super) fn render_header(&self, apart: bool, cx: &mut Context<Self>) -> Div {
         let theme = *cx.theme();
-        let (checked, mixed) = self.checked_rows();
+        let Checks { checked, mixed, .. } = self.checks;
         let names = self.names.clone();
         let title = |message| {
             div()
@@ -126,7 +116,7 @@ impl BatchRenameWindow {
                     .child(self.render_names_edge(cx))
                     .child(div().flex_1().min_w_0().child(after)),
             )
-            .when(self.several_folders(), |header| {
+            .when(self.several_folders, |header| {
                 header.child(div().w(FOLDER).flex_none().child(folder))
             })
     }
@@ -161,7 +151,7 @@ impl BatchRenameWindow {
                             self.visible.len(),
                             move |range, window, cx| {
                                 source.update(cx, |this, cx| {
-                                    let folders = this.several_folders();
+                                    let folders = this.several_folders;
                                     let system = this
                                         .owner
                                         .upgrade()

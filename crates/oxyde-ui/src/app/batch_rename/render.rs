@@ -268,9 +268,8 @@ impl BatchRenameWindow {
         if self.paths.is_empty() {
             return status;
         }
-        let included = (0..self.paths.len()).filter(|row| self.is_included(*row));
         let mut args = FluentArgs::new();
-        let (changed, included) = (self.evaluation.changed(), included.count());
+        let (changed, included) = (self.evaluation.changed(), self.checks.included);
         args.set("count", changed as i64);
         args.set("number", self.number(changed, cx));
         args.set("total", self.number(included, cx));

@@ -82,7 +82,7 @@ impl BatchRenameWindow {
                     self.excluded.insert(to.clone());
                 }
             }
-            self.paths = Arc::new(paths);
+            self.set_paths(paths);
         }
         // What was read may be what changed.
         self.cache.clear();

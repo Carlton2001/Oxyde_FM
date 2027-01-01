@@ -54,7 +54,10 @@ pub(super) struct BatchRenameWindow {
 
     // The batch.
     paths: Arc<Vec<PathBuf>>,
+    /// The list holds entries of several folders: read once, not at each frame.
+    several_folders: bool,
     excluded: HashSet<PathBuf>,
+    checks: state::Checks,
     manual: HashMap<PathBuf, String>,
     number_duplicates: bool,
     recipe: Recipe,
@@ -315,7 +318,9 @@ impl BatchRenameWindow {
             window: window.window_handle(),
             focus: cx.focus_handle(),
             paths: Default::default(),
+            several_folders: false,
             excluded: Default::default(),
+            checks: Default::default(),
             manual: Default::default(),
             number_duplicates,
             request: Arc::new(Request {
