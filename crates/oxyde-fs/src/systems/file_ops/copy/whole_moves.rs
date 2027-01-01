@@ -8,6 +8,7 @@ use crate::models::transaction::{
 };
 use crate::platform::ProtectedChange;
 use crate::systems::given_names::GivenNames;
+use crate::systems::path_parents::SharedParents;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,6 +19,13 @@ pub(super) struct WholeFolder {
     pub source: PathBuf,
     pub identity: HistoryFileIdentity,
     pub destination: PathBuf,
+}
+
+/// The guards of both parents, kept from one folder to the next.
+#[derive(Default)]
+struct Guards {
+    source: SharedParents,
+    destination: SharedParents,
 }
 
 /// Folders left in place, that have to move item by item, with their identity and where
@@ -69,10 +77,13 @@ impl FileOperationManager {
         processed_files: &AtomicUsize,
     ) -> Result<Opened, String> {
         let mut opened = Opened::default();
+        let mut guards = Guards::default();
         for folder in folders {
-            Self::archive_checkpoint(op)?;
+            if Self::waited_checkpoint(op)? {
+                guards = Guards::default();
+            }
             loop {
-                match Self::move_whole_directory(op, folder, failures) {
+                match Self::move_whole_directory(op, folder, &mut guards, failures) {
                     Ok(true) => {
                         processed_files.fetch_add(1, Ordering::Relaxed);
                     }
@@ -81,6 +92,8 @@ impl FileOperationManager {
                         opened.insert(folder.source.clone(), place);
                     }
                     Err(refusal) => {
+                        // Nothing stays held while the user is asked.
+                        guards = Guards::default();
                         let place = (folder.source.as_path(), folder.destination.as_path());
                         if let Some(next) = Self::another_name(op, names, place, &refusal.error) {
                             folder.destination = next;
@@ -113,6 +126,7 @@ impl FileOperationManager {
     fn move_whole_directory(
         op: &Arc<Mutex<FileOperation>>,
         folder: &WholeFolder,
+        guards: &mut Guards,
         failures: &Failures,
     ) -> Result<bool, Refusal> {
         let WholeFolder {
@@ -121,12 +135,14 @@ impl FileOperationManager {
             destination,
         } = folder;
         op.lock().unwrap().item_started(source);
-        let renamed = crate::systems::item_rename::rename_captured_with_checkpoint(
-            source,
-            destination,
-            Some(*identity),
-            &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
-        );
+        let renamed = guards.source.of(source).and_then(|source_parents| {
+            crate::systems::item_rename::rename_held_with_checkpoint(
+                (source, source_parents),
+                (destination, guards.destination.of(destination)?),
+                Some(*identity),
+                &mut || Self::archive_checkpoint(op).map_err(std::io::Error::other),
+            )
+        });
         let identity = match renamed {
             Ok(identity) => identity,
             // The name now holds another folder than the one selected.

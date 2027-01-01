@@ -231,3 +231,42 @@ fn a_folder_moved_whole_on_exfat_is_undone_and_redone_again_and_again() {
             .unwrap();
     }
 }
+
+/// Folders beside each other share the guards of their parent, let go at the next parent.
+#[::core::prelude::v1::test]
+fn folders_of_several_parents_are_moved_whole_and_their_parents_let_go() {
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().join("target");
+    std::fs::create_dir(&target).unwrap();
+    let parents = ["one", "two"].map(|name| root.path().join(name));
+    let sources: Vec<_> = (0..6)
+        .map(|index| parents[index / 3].join(format!("{index}")))
+        .collect();
+    for source in &sources {
+        std::fs::create_dir_all(source.join("below")).unwrap();
+        std::fs::write(source.join("file.txt"), b"content").unwrap();
+    }
+    let folders: Vec<_> = sources.iter().map(|source| identity(source)).collect();
+    let op = Arc::new(Mutex::new(FileOperation::new(
+        FileOpType::Move,
+        sources.clone(),
+        Some(target.clone()),
+        None,
+    )));
+    let history = Arc::new(HistoryManager::new());
+    runtime().block_on(FileOperationManager::execute_operation(
+        history.clone(),
+        op.clone(),
+    ));
+    assert_eq!(op.lock().unwrap().status, OpStatus::Completed);
+    assert_eq!(renamed_dirs(&history), sources.len());
+    for (source, folder) in sources.iter().zip(folders) {
+        let moved = target.join(source.file_name().unwrap());
+        assert!(!source.exists());
+        assert_eq!(identity(&moved), folder);
+        assert_eq!(std::fs::read(moved.join("file.txt")).unwrap(), b"content");
+    }
+    for folder in parents.iter().chain([&target]) {
+        std::fs::rename(folder, folder.with_extension("renamed")).unwrap();
+    }
+}

@@ -50,6 +50,22 @@ pub fn rename_captured_with_checkpoint(
         None
     };
     let destination_parents = separate_destination.as_ref().unwrap_or(&parents);
+    rename_held_with_checkpoint(
+        (source, &parents),
+        (destination, destination_parents),
+        expected,
+        checkpoint,
+    )
+}
+
+/// As `rename_captured_with_checkpoint`, below folders already held, which the caller may keep
+/// from one item to the next.
+pub(crate) fn rename_held_with_checkpoint(
+    (source, parents): (&Path, &HeldParents),
+    (destination, destination_parents): (&Path, &HeldParents),
+    expected: Option<crate::models::transaction::HistoryFileIdentity>,
+    checkpoint: &mut dyn FnMut() -> io::Result<()>,
+) -> io::Result<Option<crate::models::transaction::HistoryFileIdentity>> {
     let source = parents.resolved_path(source)?;
     let destination = destination_parents.resolved_path(destination)?;
     let file = platform().open_rename_item(parents.directory(), &source)?;
@@ -64,7 +80,7 @@ pub fn rename_captured_with_checkpoint(
                 if !same_case_only_entry(
                     &file,
                     &target,
-                    &parents,
+                    parents,
                     destination_parents,
                     &source,
                     &destination,
