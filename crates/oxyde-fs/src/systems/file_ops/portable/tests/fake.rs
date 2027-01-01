@@ -31,6 +31,8 @@ struct State {
     refused: Vec<String>,
     /// Set for a while once the next file it gives is begun.
     pauses: Option<Arc<AtomicBool>>,
+    /// What happens once it has given so many more files.
+    after_reads: Option<(usize, Box<dyn FnOnce() + Send>)>,
     /// Requests it refuses, each once.
     fails: Vec<&'static str>,
     /// Changes the next file it takes.
@@ -63,6 +65,7 @@ impl Phone {
             pretends: false,
             refused: Vec::new(),
             pauses: None,
+            after_reads: None,
             fails: Vec::new(),
             corrupts: false,
             answers: usize::MAX,
@@ -140,6 +143,10 @@ impl Phone {
     /// Pauses an operation by its flag during the next file it reads.
     pub(crate) fn pausing(&self, flag: Arc<AtomicBool>) {
         self.0.lock().unwrap().pauses = Some(flag);
+    }
+    /// Has `action` run at the end of the file it gives as the `nth`.
+    pub(crate) fn after_read(&self, nth: usize, action: impl FnOnce() + Send + 'static) {
+        self.0.lock().unwrap().after_reads = Some((nth, Box::new(action)));
     }
     pub(crate) fn corrupting(&self) {
         self.0.lock().unwrap().corrupts = true;
@@ -303,6 +310,18 @@ impl PortableSession for Phone {
                 });
             }
             receive(piece)?;
+        }
+        let mut state = self.0.lock().unwrap();
+        let action = match state.after_reads.take() {
+            Some((1, action)) => Some(action),
+            waiting => {
+                state.after_reads = waiting.map(|(reads, action)| (reads - 1, action));
+                None
+            }
+        };
+        drop(state);
+        if let Some(action) = action {
+            action();
         }
         Ok(())
     }

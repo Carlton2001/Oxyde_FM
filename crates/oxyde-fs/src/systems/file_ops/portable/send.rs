@@ -3,8 +3,8 @@ use super::asking::Stuck;
 use super::names::{beside, Places};
 use super::{above, copying, failure, place, text, Devices, Run};
 use crate::models::error::{
-    NotEnoughSpace, SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, OVERLAPPING_SOURCES,
-    PORTABLE_HOLDS_NO_LINK,
+    NotEnoughSpace, SourceSelectionFailure, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE,
+    OVERLAPPING_SOURCES, PORTABLE_HOLDS_NO_LINK,
 };
 use crate::platform::{NewPortableFile, PortableSession, TrashTransferEntry};
 use crate::systems::copied_source::CopiedSource;
@@ -309,7 +309,7 @@ pub(super) fn run(
                 }
                 send(run, devices.holding(&file.destination)?, &file, is_move)
             },
-            &mut |_, hash| take_away(run, &file, hash),
+            &mut |devices, hash| take_away(run, devices, &file, hash),
         )?;
         if sent {
             run.file_done(&source);
@@ -418,7 +418,15 @@ impl Run {
         self.op.lock().unwrap().item_effect(source);
         let verified = self.stages.verified();
         let mut again = false;
+        let copy_gone = || {
+            let mut operation = self.op.lock().unwrap();
+            operation.copy_gone(source, destination, failures.folder_of(destination));
+        };
         while let Err(error) = take_away(devices, &hash) {
+            if error.to_string() == MOVED_COPY_GONE {
+                copy_gone();
+                return Ok(false);
+            }
             if std::mem::replace(&mut again, true) && error.kind() == io::ErrorKind::NotFound {
                 // Removed, although the device had not said so.
                 break;
@@ -444,8 +452,7 @@ impl Run {
             if let Err(error) = kept {
                 // Changed while the user was asked: the source is the only copy left.
                 log::warn!("{destination:?} no longer reads as its source: {error}");
-                let mut operation = self.op.lock().unwrap();
-                operation.copy_gone(source, destination, failures.folder_of(destination));
+                copy_gone();
                 return Ok(false);
             }
         }
@@ -538,11 +545,15 @@ fn send(
     deliver(run, device, held.file(), &file.destination, file.replace)
 }
 
-/// Removes the source of `file`, sent, which must still read as `hash`.
-fn take_away(run: &Run, file: &Outgoing, hash: &str) -> io::Result<()> {
+/// Removes the source of `file`, sent, which must still read as `hash`, like its copy.
+fn take_away(run: &Run, devices: &mut Devices, file: &Outgoing, hash: &str) -> io::Result<()> {
     let mut held = CopiedSource::open_selected(&file.source)?;
-    held.verify(hash, &mut || run.checkpoint())?;
-    held.remove_verified(&mut || run.checkpoint())
+    run.proved(devices, Some((&file.destination, hash)), &mut |_| {
+        let waits = run.waits.get();
+        held.verify(hash, &mut || run.checkpoint())?;
+        Ok(waits)
+    })?;
+    held.remove_verified(&mut || Ok(()))
         .map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => SourceSelectionFailure::changed(file.source.path()),
             _ => error,
@@ -582,7 +593,7 @@ pub(super) fn deliver(
     let path = portable_path::child(&folder, &written);
     let kept = run
         .read_back(device, &path, &hash, CopyStage::Verifying)
-        .and_then(|()| {
+        .and_then(|_| {
             if replace {
                 take_place(device, &path, destination, &name)
             } else {

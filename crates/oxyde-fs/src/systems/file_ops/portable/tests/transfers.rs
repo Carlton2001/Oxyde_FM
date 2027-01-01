@@ -1,6 +1,6 @@
 use super::fake::{Phone, STORAGE};
 use super::*;
-use crate::models::error::{FilesNotGiven, NotEnoughSpace};
+use crate::models::error::{FilesNotGiven, NotEnoughSpace, MOVED_COPY_GONE};
 use crate::models::{ConflictEntry, HistoryManager};
 use crate::systems::file_ops::{space::pretended, FileOpType, ItemOutcome};
 use std::fs;
@@ -377,6 +377,87 @@ fn a_pause_frees_the_phone_and_begins_its_file_again() {
     prepared(FileOpType::Copy, &[sent], &folder, &[], pausing).done();
     prepared(FileOpType::Copy, &[&source], STORAGE, &[], pausing).done();
     assert_eq!(phone.content("Copies/long.bin").unwrap(), long());
+}
+
+/// The source stays when its copy left while the operation was paused, which is the only copy.
+#[test]
+fn a_moved_file_stays_when_its_copy_left_during_a_pause() {
+    /// Pauses at the end of the `nth` file the phone gives, and has `lose` remove the copy.
+    fn pausing(
+        phone: &Phone,
+        nth: usize,
+        lose: impl FnOnce() + Send + 'static,
+    ) -> impl FnOnce(&FileOperation) {
+        let phone = phone.clone();
+        move |op| {
+            let pause = op.pause_flag.clone();
+            phone.after_read(nth, move || {
+                pause.store(true, Ordering::Relaxed);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    lose();
+                    pause.store(false, Ordering::Relaxed);
+                });
+            });
+        }
+    }
+    let gone = |outcome: Outcome| {
+        let message = outcome.result.unwrap_err();
+        assert!(message.contains(MOVED_COPY_GONE), "{message}");
+    };
+    let phone = Phone::plug();
+    let disk = tempfile::tempdir().unwrap();
+    let target = disk.path().to_str().unwrap();
+    let copy = disk.path().join("long.bin");
+
+    // Received, then read back on the phone.
+    let source = phone.file("long.bin", &long());
+    let removed = copy.clone();
+    let pause = pausing(&phone, 2, move || drop(fs::remove_file(removed)));
+    let outcome = prepared(FileOpType::Move, &[&source], target, &[], pause);
+    if cfg!(windows) {
+        // Held meanwhile: it could not be removed.
+        outcome.done();
+        assert_eq!(fs::read(&copy).unwrap(), long());
+        assert!(phone.tree().is_empty());
+    } else {
+        gone(outcome);
+        assert!(!copy.exists());
+        assert_eq!(phone.content("long.bin").unwrap(), long());
+    }
+
+    // Sent, then read back on the phone.
+    let phone = Phone::plug();
+    fs::write(&copy, long()).unwrap();
+    let there = phone.clone();
+    let pause = pausing(&phone, 1, move || there.without("long.bin"));
+    let sources = [copy.to_str().unwrap()];
+    gone(prepared(FileOpType::Move, &sources, STORAGE, &[], pause));
+    assert_eq!(fs::read(&copy).unwrap(), long());
+
+    // Given, read back on the phone, then its source too.
+    for replaced in [false, true] {
+        let phone = Phone::plug();
+        phone.without_moves();
+        let folder = phone.folder("Cible");
+        let source = phone.file("long.bin", &long());
+        let there = phone.clone();
+        let pause = pausing(&phone, 3, move || match replaced {
+            true => there.replace("Cible/long.bin", b"autre"),
+            false => there.without("Cible/long.bin"),
+        });
+        gone(prepared(FileOpType::Move, &[&source], &folder, &[], pause));
+        assert_eq!(phone.content("long.bin").unwrap(), long());
+    }
+
+    // A pause that changes nothing.
+    let phone = Phone::plug();
+    phone.without_moves();
+    let folder = phone.folder("Cible");
+    let source = phone.file("long.bin", &long());
+    let pause = pausing(&phone, 3, || ());
+    prepared(FileOpType::Move, &[&source], &folder, &[], pause).done();
+    assert_eq!(phone.tree(), ["Cible/", "Cible/long.bin"]);
 }
 
 #[test]

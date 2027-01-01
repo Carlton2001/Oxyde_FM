@@ -338,7 +338,8 @@ pub(super) fn run(
                 transfer(run, devices, file)
             },
             &mut |devices, hash| {
-                run.remove_moved(devices.holding(&file.source)?, &file.source, hash)
+                let copy = Some(file.destination.as_str());
+                run.remove_moved(devices, &file.source, hash, copy, &|| Ok(()))
             },
         )?;
         if sent {

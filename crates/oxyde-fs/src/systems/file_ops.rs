@@ -586,6 +586,11 @@ impl FileOperationManager {
 
     /// Honour pause, cancellation, priority and any pending view cleanup failure.
     pub fn archive_checkpoint(op: &Arc<Mutex<FileOperation>>) -> Result<(), String> {
+        Self::waited_checkpoint(op).map(|_| ())
+    }
+
+    /// As `archive_checkpoint`. Whether a pause was waited out.
+    fn waited_checkpoint(op: &Arc<Mutex<FileOperation>>) -> Result<bool, String> {
         #[cfg(all(target_os = "windows", not(test)))]
         if let Some(error) = &op.lock().unwrap().archive_cleanup_error {
             return Err(error.clone());
@@ -598,17 +603,19 @@ impl FileOperationManager {
                 locked.turbo_flag.clone(),
             )
         };
+        let mut waited = false;
         while pause.load(Ordering::Relaxed) {
             if cancel.load(Ordering::Relaxed) {
                 return Err("Operation cancelled".into());
             }
+            waited = true;
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
         if cancel.load(Ordering::Relaxed) {
             return Err("Operation cancelled".into());
         }
         follow_turbo_priority(turbo.load(Ordering::Relaxed), ThreadPriority::Normal);
-        Ok(())
+        Ok(waited)
     }
 
     /// Report bytes written through the archive service to the shared speed graph.

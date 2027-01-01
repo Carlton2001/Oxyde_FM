@@ -3,12 +3,12 @@ use super::asking::Stuck;
 use super::names::local;
 use super::{copying, failure, text, Devices, Run};
 use crate::models::error::{
-    COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, PORTABLE_DEVICE_GONE,
+    COPY_DIFFERS_FROM_SOURCE, COPY_TARGET_NOT_REPLACEABLE, MOVED_COPY_GONE, PORTABLE_DEVICE_GONE,
 };
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::FileEntry;
 use crate::platform::platform;
-use crate::systems::copy_output::Output;
+use crate::systems::copy_output::{with_sharing_retries, Output};
 use crate::systems::copy_stages::CopyStage;
 use crate::systems::destination_tree::DestinationTree;
 use crate::systems::file_ops::copy::Destinations;
@@ -20,7 +20,9 @@ use crate::systems::file_ops::retry::moved_folders;
 use crate::systems::file_ops::space;
 use crate::systems::file_ops::{device_conversion, FileOperationManager};
 use crate::systems::given_names::{follow, on_disk, GivenNames, Reason};
+use crate::systems::path_parents::HeldParents;
 use crate::utils::portable_path;
+use std::fs::File;
 use std::io::{self, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
@@ -329,9 +331,9 @@ pub(super) fn run(
         let before = run.op.lock().unwrap().processed_bytes;
         let verified = run.stages.verified();
         let mut file = file.clone();
-        let hash = loop {
+        let copied = loop {
             let error = match receive(run, &mut devices, &tree, &file, is_move) {
-                Ok(hash) => break hash,
+                Ok(copied) => break copied,
                 Err(error) => error,
             };
             run.op.lock().unwrap().processed_bytes = before;
@@ -367,25 +369,20 @@ pub(super) fn run(
             }
         };
         let verified = run.stages.verified();
+        let (hash, mut held) = (copied.hash.clone(), Some(copied));
         let mut tried = false;
         loop {
             // A copy leaves its source.
             if !is_move {
                 break;
             }
-            let kept = !tried || still_there(run, &file.destination, &hash);
-            run.verified_again(verified);
-            run.checkpoint().map_err(|error| error.to_string())?;
-            if !kept {
-                // Changed while the user was asked: the source is the only copy left.
-                let folder = left_out::folder_in(&target, &file.destination);
-                let mut operation = run.op.lock().unwrap();
-                operation.copy_gone(source, &file.destination, folder);
-                continue 'files;
-            }
             let again = std::mem::replace(&mut tried, true);
-            let device = devices.holding(&file.source);
-            let removed = device.and_then(|device| run.remove_moved(device, &file.source, &hash));
+            let removed = match held.take() {
+                Some(copied) => run.remove_moved(&mut devices, &file.source, &hash, None, &|| {
+                    copied.at_its_destination()
+                }),
+                None => Err(io::Error::other(MOVED_COPY_GONE)),
+            };
             let error = match removed {
                 Ok(()) => break,
                 // Removed, although the device had not said so.
@@ -394,6 +391,14 @@ pub(super) fn run(
             };
             if error.kind() == io::ErrorKind::NotConnected {
                 return Err(gone());
+            }
+            if error.to_string() == MOVED_COPY_GONE {
+                // Changed during a wait: the source is the only copy left.
+                run.verified_again(verified);
+                let folder = left_out::folder_in(&target, &file.destination);
+                let mut operation = run.op.lock().unwrap();
+                operation.copy_gone(source, &file.destination, folder);
+                continue 'files;
             }
             let what = copying(source, &file.destination);
             let message = failure(io::Error::new(error.kind(), error.to_string()), what);
@@ -404,9 +409,13 @@ pub(super) fn run(
                 reading: true,
                 size: 0,
             };
+            // The user may do as they wish with the copy meanwhile.
             if !run.again(&failures, &mut devices, stuck, error, message)? {
                 continue 'files;
             }
+            held = Received::still_there(run, &file.destination, &hash);
+            run.verified_again(verified);
+            run.checkpoint().map_err(|error| error.to_string())?;
         }
         run.file_done(source);
     }
@@ -419,22 +428,56 @@ pub(super) fn run(
     Ok(())
 }
 
-/// Whether the copy at `destination` is still the one made, whose content has this `hash`.
-fn still_there(run: &Run, destination: &Path, hash: &str) -> bool {
-    let mut check = || run.checkpoint();
-    let read = std::fs::File::open(destination)
-        .and_then(|copy| crate::systems::copy_hash::hash(&copy, &mut check));
-    read.is_ok_and(|(read, _)| read == hash)
+/// A file received and verified, held until its source is removed: on Windows, no program can
+/// write, move or remove it meanwhile.
+struct Received {
+    hash: String,
+    path: PathBuf,
+    copy: File,
+    _parents: HeldParents,
 }
 
-/// Copies `file`, compared with what the device gave. Returns the hash of its content.
+impl Received {
+    /// Holds the copy at `destination` again, if its content still has this `hash`.
+    fn still_there(run: &Run, destination: &Path, hash: &str) -> Option<Self> {
+        let open = || {
+            let parents = HeldParents::new(destination)?;
+            let path = parents.resolved_path(destination)?;
+            let copy =
+                with_sharing_retries(|| platform().open_copied_output(parents.directory(), &path))?;
+            let read = crate::systems::copy_hash::hash(&copy, &mut || run.checkpoint())?;
+            Ok::<_, io::Error>((read.0 == hash).then_some(Self {
+                hash: read.0,
+                path,
+                copy,
+                _parents: parents,
+            }))
+        };
+        open().unwrap_or_else(|error| {
+            log::warn!("{destination:?} could not be read again: {error}");
+            None
+        })
+    }
+
+    /// Refused unless its name still leads to it, which is what the user would find.
+    fn at_its_destination(&self) -> io::Result<()> {
+        // A kind of its own would speak of the source.
+        match platform().leads_to(&self.path, &self.copy) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(io::Error::other(MOVED_COPY_GONE)),
+            Err(error) => Err(io::Error::other(error)),
+        }
+    }
+}
+
+/// Copies `file`, compared with what the device gave.
 fn receive(
     run: &Run,
     devices: &mut Devices,
     tree: &DestinationTree,
     file: &Incoming,
     is_move: bool,
-) -> io::Result<String> {
+) -> io::Result<Received> {
     let parents = tree.file_parents(
         &file.destination,
         &mut || run.checkpoint(),
@@ -496,11 +539,16 @@ fn receive(
     }
     output.keep(&parents, &copied, file.replace)?;
     record(run, file, &copied, expected.clone());
-    Ok(expected)
+    Ok(Received {
+        hash: expected,
+        path: destination,
+        copy: copied,
+        _parents: parents,
+    })
 }
 
 /// What undoing the copy needs to find it unchanged.
-fn record(run: &Run, file: &Incoming, copied: &std::fs::File, hash: String) {
+fn record(run: &Run, file: &Incoming, copied: &File, hash: String) {
     let identity = HistoryFileIdentity::from_file(copied);
     let destination = file.destination.clone();
     let mut journal = run.op.lock().unwrap();

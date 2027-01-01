@@ -15,12 +15,13 @@ pub(crate) use names::local;
 
 use super::decisions::Decisions;
 use super::{FileOperation, FileOperationManager, OpStatus};
-use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, PORTABLE_DEVICE_GONE};
+use crate::models::error::{COPY_DIFFERS_FROM_SOURCE, MOVED_COPY_GONE, PORTABLE_DEVICE_GONE};
 use crate::models::{ConflictAction, FileEntry};
 use crate::platform::PortableSession;
 use crate::systems::copy_stages::{CopyStage, CopyStages, Scope};
 use crate::systems::given_names::{GivenNames, Reason};
 use crate::utils::portable_path;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -141,6 +142,9 @@ struct Run {
     op: Arc<Mutex<FileOperation>>,
     cancel: Arc<AtomicBool>,
     stages: Arc<CopyStages>,
+    /// The pauses waited out so far, and how many when a copy was last read back on a device.
+    waits: Cell<usize>,
+    copy_read: Cell<usize>,
     _scope: Scope,
 }
 
@@ -155,18 +159,22 @@ impl Run {
             cancel,
             _scope: Scope::enter(Some(stages.clone())),
             stages,
+            waits: Cell::new(0),
+            copy_read: Cell::new(0),
         }
     }
 
     /// Waits for the end of a pause, stops on cancellation.
     fn checkpoint(&self) -> io::Result<()> {
-        FileOperationManager::archive_checkpoint(&self.op).map_err(|error| {
+        let waited = FileOperationManager::waited_checkpoint(&self.op).map_err(|error| {
             if self.cancel.load(Ordering::Relaxed) {
                 io::Error::new(io::ErrorKind::Interrupted, error)
             } else {
                 io::Error::other(error)
             }
-        })
+        })?;
+        self.waits.set(self.waits.get() + usize::from(waited));
+        Ok(())
     }
 
     /// Reads the file `path` of `device`. `take` is given its pieces, or None to begin again:
@@ -233,16 +241,18 @@ impl Run {
         locked.processed_files += 1;
     }
 
-    /// Reads `path` on the device and compares it with what was copied.
+    /// Reads `path` on the device and compares it with what was copied. How many pauses came
+    /// before what it read.
     fn read_back(
         &self,
         device: &mut dyn PortableSession,
         path: &str,
         expected: &str,
         stage: CopyStage,
-    ) -> io::Result<()> {
+    ) -> io::Result<usize> {
         let _reading = self.stages.enter(stage);
         let (mut hasher, mut verified) = (blake3::Hasher::new(), 0);
+        let mut waits = self.waits.get();
         self.read(device, path, &mut |piece| {
             match piece {
                 Some(bytes) => {
@@ -252,15 +262,61 @@ impl Run {
                 }
                 None => {
                     hasher.reset();
+                    waits = self.waits.get();
                     self.stages.remove_verified(std::mem::take(&mut verified));
                 }
             }
             Ok(())
         })?;
-        if hasher.finalize().to_hex().as_str() == expected {
-            Ok(())
-        } else {
-            Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE))
+        if hasher.finalize().to_hex().as_str() != expected {
+            return Err(io::Error::other(COPY_DIFFERS_FROM_SOURCE));
+        }
+        if stage == CopyStage::Verifying {
+            self.copy_read.set(waits);
+        }
+        Ok(waits)
+    }
+
+    /// Reads the source of a moved file back by `source`, which tells the pauses before what it
+    /// read, until no pause came since. A `copy` on a device, where nothing can be held, is then
+    /// read again too: it may have been removed or replaced meanwhile.
+    fn proved(
+        &self,
+        devices: &mut Devices,
+        copy: Option<(&str, &str)>,
+        source: &mut dyn FnMut(&mut Devices) -> io::Result<usize>,
+    ) -> io::Result<()> {
+        let before = self.stages.verified();
+        let mut source_read = None;
+        loop {
+            if let Some((path, hash)) = copy.filter(|_| self.copy_read.get() != self.waits.get()) {
+                let verified = self.stages.verified();
+                let read = devices
+                    .holding(path)
+                    .and_then(|device| self.read_back(device, path, hash, CopyStage::Verifying));
+                self.verified_again(verified);
+                if let Err(error) = read {
+                    let untold = [io::ErrorKind::Interrupted, io::ErrorKind::NotConnected];
+                    if untold.contains(&error.kind()) {
+                        return Err(error);
+                    }
+                    log::warn!("{path:?} no longer reads as its source: {error}");
+                    return Err(io::Error::other(MOVED_COPY_GONE));
+                }
+            }
+            if source_read != Some(self.waits.get()) {
+                let counted = self.stages.verified();
+                source_read = Some(source(devices)?);
+                // Counted once, however many times it is read.
+                if self.stages.verified() > counted {
+                    self.stages.remove_verified(counted.saturating_sub(before));
+                }
+            }
+            self.checkpoint()?;
+            let waits = self.waits.get();
+            if source_read == Some(waits) && (copy.is_none() || self.copy_read.get() == waits) {
+                return Ok(());
+            }
         }
     }
 
@@ -270,17 +326,23 @@ impl Run {
         self.stages.remove_verified(since);
     }
 
-    /// Removes a moved file from the device once it still reads as the copy that stays.
+    /// Removes a moved file from the device once it still reads as the copy that stays: `copy`
+    /// on a device, or the one `there` finds at its destination.
     fn remove_moved(
         &self,
-        device: &mut dyn PortableSession,
+        devices: &mut Devices,
         path: &str,
         expected: &str,
+        copy: Option<&str>,
+        there: &dyn Fn() -> io::Result<()>,
     ) -> io::Result<()> {
-        self.read_back(device, path, expected, CopyStage::VerifyingSource)?;
-        self.checkpoint()?;
+        self.proved(devices, copy.map(|copy| (copy, expected)), &mut |devices| {
+            let device = devices.holding(path)?;
+            self.read_back(device, path, expected, CopyStage::VerifyingSource)
+        })?;
+        there()?;
         let _removing = self.stages.enter(CopyStage::RemovingSource);
-        device.remove(path)
+        devices.holding(path)?.remove(path)
     }
 
     /// Removes the folders a move emptied, the deepest first: one that still holds a file
