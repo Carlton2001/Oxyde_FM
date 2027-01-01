@@ -429,8 +429,30 @@ impl Gvfs {
         seconds.and(self.set_small(file, c"time::modified-usec", nanos / 1000))
     }
 
-    fn remove(&self, removal: &ProtectedRemoval) -> Result<(), AdministratorError> {
-        let path = self.entry(&removal.path)?;
+    /// The real folder of `path`, checked and agreed once for the items of one folder that
+    /// follow each other: `known` is the last one. Whether it served again.
+    fn folder_of(
+        &self,
+        known: &mut Option<(PathBuf, PathBuf)>,
+        path: &Path,
+    ) -> Result<(PathBuf, bool), AdministratorError> {
+        let parent = path
+            .parent()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        if let Some((_, resolved)) = known.as_ref().filter(|(known, _)| known == parent) {
+            return Ok((resolved.clone(), true));
+        }
+        let resolved = parents::resolved(parent)?;
+        self.authorized(&resolved)?;
+        *known = Some((parent.to_path_buf(), resolved.clone()));
+        Ok((resolved, false))
+    }
+
+    /// Removes the item of `folder`, already checked, if it is still the one expected.
+    fn remove(&self, removal: &ProtectedRemoval, folder: &Path) -> Result<(), AdministratorError> {
+        let name = removal.path.file_name();
+        let name = name.ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let path = folder.join(name);
         let (found, expected) = (std::fs::symlink_metadata(&path)?, removal.file.metadata()?);
         if found.is_dir()
             || (found.dev(), found.ino()) != (expected.dev(), expected.ino())
@@ -568,18 +590,10 @@ impl Administrator for Gvfs {
         files: Vec<ProtectedCopy>,
         control: &Arc<BatchControl>,
     ) -> Vec<BatchOutcome> {
-        // Checked and agreed once for the files of one folder.
-        let mut folder: Option<(PathBuf, PathBuf)> = None;
+        let mut known = None;
         Self::each(files, control, |copy| {
-            let parent = copy.path.parent().unwrap_or(Path::new(""));
-            if folder.as_ref().is_none_or(|(known, _)| known != parent) {
-                let resolved = parents::resolved(parent)?;
-                self.authorized(&resolved)?;
-                folder = Some((parent.to_path_buf(), resolved));
-            }
-            if let Some((_, resolved)) = &folder {
-                self.copy(copy, resolved, control)?;
-            }
+            let (folder, _) = self.folder_of(&mut known, &copy.path)?;
+            self.copy(copy, &folder, control)?;
             Ok(copy.path.clone())
         })
     }
@@ -594,8 +608,17 @@ impl Administrator for Gvfs {
             gio: self.gio,
             cancel: control.cancel.clone(),
         };
+        let mut known = None;
         Self::each(files, control, |removal| {
-            side.remove(removal)?;
+            let (folder, again) = side.folder_of(&mut known, &removal.path)?;
+            match side.remove(removal, &folder) {
+                // Nothing was done: the agreement may have ended since the first of them.
+                Err(AdministratorError::Refused(_)) if again => {
+                    side.authorized(&folder)?;
+                    side.remove(removal, &folder)?;
+                }
+                removed => removed?,
+            }
             Ok(removal.path.clone())
         })
     }
