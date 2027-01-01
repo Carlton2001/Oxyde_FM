@@ -89,7 +89,8 @@ impl<'a> PropertiesReader<'a> {
                 new.insert(members)
             }
         };
-        properties_in(members, &archive, &internal, path, false)
+        let wanted = wanted(&archive, &internal)?;
+        properties_in(members.below(&wanted), &archive, &internal, path, false)
     }
 }
 
@@ -98,26 +99,35 @@ pub(super) fn member_properties(
     internal: &str,
     path: &str,
 ) -> Result<FileProperties, CommandError> {
-    let members = Members::read(archive, &|| Ok(()))?;
-    properties_in(&members, archive, internal, path, true)
+    let entries = super::archive::index_and_keep(archive, None, &|| Ok(()))?;
+    let wanted = wanted(archive, internal)?;
+    // Sorting them all costs more than going through them once.
+    let below = entries
+        .iter()
+        .filter(|entry| Path::new(&entry.path).starts_with(&wanted));
+    properties_in(below, archive, internal, path, true)
 }
 
-/// `decode`: a target that the index lacks is read.
-fn properties_in(
-    members: &Members,
+/// The path that the index gives the item `internal`.
+fn wanted(archive: &Path, internal: &str) -> Result<PathBuf, CommandError> {
+    let internal = crate::utils::archive_security::relative_archive_path(internal)?;
+    Ok(archive.join(internal))
+}
+
+/// `entries`: those at or below the item. `decode`: a target that the index lacks is read.
+fn properties_in<'a>(
+    entries: impl Iterator<Item = &'a FileEntry>,
     archive: &Path,
     internal: &str,
     path: &str,
     decode: bool,
 ) -> Result<FileProperties, CommandError> {
-    let wanted = archive.join(crate::utils::archive_security::relative_archive_path(
-        internal,
-    )?);
+    let wanted = wanted(archive, internal)?;
     let (mut found, mut below) = (None, false);
     let (mut size, mut files, mut folders) = (0u64, 0u64, 0u64);
     // A folder may only appear in the names of what it holds.
     let mut implied = std::collections::HashSet::new();
-    for entry in members.below(&wanted) {
+    for entry in entries {
         let member = Path::new(&entry.path);
         if member == wanted {
             found = Some(entry);

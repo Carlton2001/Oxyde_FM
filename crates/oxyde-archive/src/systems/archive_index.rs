@@ -11,6 +11,7 @@ use crate::models::{CommandError, FileEntry};
 use crate::utils::archive_listing_protocol::{directory_entries, IndexReply};
 use crate::utils::archive_password::{same_archive, ArchiveSecret};
 use stamp::Stamp;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
@@ -87,19 +88,18 @@ impl Index {
                 .sum::<usize>()
     }
 
-    /// The entries whose path inside the archive starts with `prefix`, as the worker's reply
-    /// gave them.
+    /// The entries whose path inside the archive is `wanted`, as the worker's reply gave them.
     fn entries<'a>(
         &'a self,
         archive: &'a Path,
-        prefix: &'a str,
+        mut wanted: impl FnMut(&'a str) -> bool + 'a,
     ) -> impl Iterator<Item = FileEntry> + 'a {
         let origin = Arc::new(archive.to_path_buf());
         let mut start = 0;
         self.members.iter().filter_map(move |member| {
             let relative = &self.paths[start..member.end as usize];
             start = member.end as usize;
-            relative.starts_with(prefix).then(|| FileEntry {
+            wanted(relative).then(|| FileEntry {
                 archive_path: Some(origin.clone()),
                 name: relative
                     .rsplit(MAIN_SEPARATOR)
@@ -259,13 +259,42 @@ pub(crate) fn folder(
     let kept = find(archive, secret)?;
     // Only a first cut on the text: `directory_entries` compares whole components.
     let prefix = crate::utils::archive_security::relative_archive_path(internal).ok()?;
-    let entries = kept.index.entries(archive, prefix.to_str()?);
+    let entries = kept.index.entries(archive, listed(prefix.to_str()?));
     Some(directory_entries(archive, internal, entries))
+}
+
+/// Tells the paths that `directory_entries` may list in the folder `prefix`, each asked in the
+/// archive's order: of what is deeper, only the first gives its folder there.
+fn listed<'a>(prefix: &str) -> impl FnMut(&'a str) -> bool + use<'a, '_> {
+    let mut seen = HashSet::new();
+    move |relative| {
+        let Some(inside) = relative.strip_prefix(prefix) else {
+            return false;
+        };
+        let inside = match inside.strip_prefix(MAIN_SEPARATOR) {
+            Some(inside) => inside,
+            None if prefix.is_empty() => inside,
+            // The folder itself, or a name that only begins as its own.
+            None => return true,
+        };
+        match inside.split_once(MAIN_SEPARATOR) {
+            Some((first, deeper)) if !first.is_empty() && !deeper.is_empty() => seen.insert(first),
+            _ => {
+                seen.insert(inside);
+                true
+            }
+        }
+    }
 }
 
 /// Every entry of `archive`.
 pub(crate) fn whole(archive: &Path, secret: Option<&ArchiveSecret>) -> Option<Vec<FileEntry>> {
-    Some(find(archive, secret)?.index.entries(archive, "").collect())
+    Some(
+        find(archive, secret)?
+            .index
+            .entries(archive, |_| true)
+            .collect(),
+    )
 }
 
 /// The sizes of the files of `archive`, or that of `selected` alone.

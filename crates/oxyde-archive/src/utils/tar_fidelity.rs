@@ -2,6 +2,7 @@
 //! Covers plain TAR payloads/names/types/targets/mode/mtime, not compressed containers.
 use super::{
     archive_io_protocol::{Entry, Extras, Special, MAX_NAME},
+    archive_io_stream::WindowReader,
     archive_limits::{ArchiveBudget, ArchiveLimits},
     archive_links::{hard_target, target_text},
     archive_security::relative_archive_path,
@@ -163,24 +164,27 @@ fn pax(bytes: &[u8]) -> io::Result<Extended> {
     })
 }
 
+/// The archive, its headers read many at a time: small members leave few bytes between them.
+type Source<'a> = WindowReader<&'a mut File>;
+
 /// GNU sparse map (`S`): four blocks in the header, then 21 per extension
 /// header while the extension flag is set. Calls `visit` with each data
 /// block's offset in the file and its length, after the same checks as the
 /// tar crate. Returns the extension header count and the real size.
 fn sparse_map(
-    file: &mut File,
+    file: &mut Source<'_>,
     header: &[u8; 512],
     start: u64,
     length: u64,
     stored: u64,
-    visit: &mut dyn FnMut(&mut File, u64, u64) -> io::Result<()>,
+    visit: &mut dyn FnMut(&mut Source<'_>, u64, u64) -> io::Result<()>,
 ) -> io::Result<(u64, u64)> {
     if &header[257..265] != b"ustar  \0" {
         return Err(failure());
     }
     let real = number(&header[483..495])?;
     let (mut current, mut remaining) = (0u64, stored);
-    let mut block = |file: &mut File, entry: &[u8]| -> io::Result<()> {
+    let mut block = |file: &mut Source<'_>, entry: &[u8]| -> io::Result<()> {
         // An empty slot has a NUL first byte in either field.
         if entry[0] == 0 || entry[12] == 0 {
             return Ok(());
@@ -245,6 +249,7 @@ fn scan_impl(
     let budget = ArchiveBudget::new(limits);
     let selected = selected.map(relative_archive_path).transpose()?;
     let length = file.metadata()?.len();
+    let file = &mut WindowReader::new(file, 64 * 1024);
     let mut offset = 0u64;
     let mut records = Vec::new();
     let mut names = HashMap::new();

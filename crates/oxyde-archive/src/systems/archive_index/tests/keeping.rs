@@ -203,6 +203,34 @@ fn an_index_is_served_only_for_the_remembered_password_it_was_read_with() {
 }
 
 #[test]
+fn a_folder_is_listed_alike_whatever_the_order_of_its_members() {
+    let temp = tempfile::tempdir().unwrap();
+    let archive = temp.path().join("source.zip");
+    fs::write(&archive, b"content").unwrap();
+    let names = ["a/b/1", "a/b", "a", "ab", "a/2", "a/b/3", "b/1", "b", "a/2"];
+    for turn in 0..names.len() {
+        let mut all: Vec<_> = names
+            .iter()
+            .zip(1..)
+            .map(|(name, size)| member(&archive, name, size))
+            .collect();
+        for folder in [1, 2] {
+            all[folder].is_dir = true;
+        }
+        all.rotate_left(turn);
+        for all in [all.clone(), all.into_iter().rev().collect()] {
+            keep_now(&archive, None, &all);
+            for internal in ["", "a", "a/b", "b"] {
+                same(
+                    &folder(&archive, internal, None).unwrap().unwrap(),
+                    &directory_entries(&archive, internal, &all).unwrap(),
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_password_is_checked_once_for_an_index() {
     use crate::models::error::ArchivePasswordFailure::{self, Required, Wrong};
     let temp = tempfile::tempdir().unwrap();
