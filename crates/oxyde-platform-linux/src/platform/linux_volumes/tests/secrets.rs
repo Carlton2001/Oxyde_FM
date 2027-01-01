@@ -32,3 +32,51 @@ fn a_password_is_kept_replaced_and_forgotten() {
     assert_eq!(kept(), None);
     assert_eq!(found(VOLUME), "");
 }
+
+/// A keyring without a collection for the session, as KeePassXC's.
+struct WithoutSession(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+#[zbus::interface(name = "org.freedesktop.Secret.Service")]
+impl WithoutSession {
+    fn open_session(&self, _algorithm: &str, _input: Value<'_>) -> (OwnedValue, OwnedObjectPath) {
+        let path = ObjectPath::from_static_str_unchecked("/session");
+        (Value::from("").try_into().unwrap(), path.into())
+    }
+
+    fn search_items(
+        &self,
+        _attributes: HashMap<String, String>,
+    ) -> (Vec<OwnedObjectPath>, Vec<OwnedObjectPath>) {
+        Default::default()
+    }
+
+    fn read_alias(&self, _name: &str) -> OwnedObjectPath {
+        ObjectPath::from_static_str_unchecked("/").into()
+    }
+
+    fn create_collection(
+        &self,
+        _properties: HashMap<String, OwnedValue>,
+        _alias: &str,
+    ) -> (OwnedObjectPath, OwnedObjectPath) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        let none = || ObjectPath::from_static_str_unchecked("/").into();
+        (none(), none())
+    }
+}
+
+#[test]
+#[ignore = "needs a session bus of its own, without a keyring"]
+fn a_password_for_the_session_never_makes_a_collection_that_outlives_it() {
+    let created = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let _service = zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name(SERVICE)
+        .unwrap()
+        .serve_at(PATH, WithoutSession(created.clone()))
+        .unwrap()
+        .build()
+        .unwrap();
+    save(VOLUME, "secret", PasswordSave::Session, "Test").unwrap_err();
+    assert!(!created.load(std::sync::atomic::Ordering::Relaxed));
+}

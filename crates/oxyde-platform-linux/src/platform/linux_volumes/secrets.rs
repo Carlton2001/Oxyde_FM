@@ -136,12 +136,18 @@ impl Keyring {
     }
 
     /// The collection an alias names, unlocked; the default one is created when the user has
-    /// none. `None` when the user refused.
+    /// none. That of the session never is: another keyring than GNOME's, which has one, would
+    /// keep for good what it holds. `None` when the user refused.
     async fn collection(&self, alias: &str) -> zbus::Result<Option<OwnedObjectPath>> {
         let manager = self.manager().await?;
         let collection: OwnedObjectPath = manager.call("ReadAlias", &(alias,)).await?;
         if collection.as_str() != "/" {
             return Ok(self.unlock(&collection).await?.then_some(collection));
+        }
+        if alias != "default" {
+            return Err(zbus::Error::Failure(format!(
+                "This keyring has no \u{ab} {alias} \u{bb} collection"
+            )));
         }
         let properties = HashMap::from([(
             "org.freedesktop.Secret.Collection.Label",

@@ -67,7 +67,7 @@ Code: `crates/oxyde-platform-linux/src/platform/linux_volumes/`.
 LUKS, BitLocker and VeraCrypt volumes that UDisks2 recognizes, as in Nautilus.
 
 - A locked one is dimmed under Drives. A click, or Unlock in its menu, calls `mount`, which opens it with the password kept in the keyring, else gives `PasswordRequired` and what to ask. The window (`app/volume_password.rs`, sharing `app/password_prompt.rs` with archives) then calls `unlock`. A wrong password keeps it open.
-- Passwords are kept as GVfs keeps them, by the UUID of the volume (`secrets.rs`, Secret Service): Nautilus and Oxyde find each other's. The window offers GTK's three durations, as for servers. One that no longer opens the volume is replaced, or deleted when the new one is not kept.
+- Passwords are kept as GVfs keeps them, by the UUID of the volume (`secrets.rs`, Secret Service): Nautilus and Oxyde find each other's. The window offers GTK's three durations, as for servers. One that no longer opens the volume is replaced, or deleted when the new one is not kept. A keyring without a collection for the session, which GNOME's has, keeps nothing until logout: a warning says so.
 - The keyring may ask for its own password first. Nothing is offered without a keyring, nor for a volume without a UUID, such as VeraCrypt's.
 - VeraCrypt: UDisks2 looks for such volumes only when `/etc/udisks2/tcrypt.conf` exists (an empty file; restart `udisks2`). Without it neither Nautilus nor Oxyde lists them. It then lists as locked any disk filled with random data (`crypto_unknown`).
 - For VeraCrypt, the window also asks the PIM and whether to open the hidden volume, as Nautilus does. A wrong password takes about 8 s to refuse, twice that for a hidden volume: every hash is tried.
