@@ -64,7 +64,7 @@ impl FileOperationManager {
                 id,
             }
         });
-        let found = conflicts_for(&transfer, paths, target);
+        let found = conflicts_for(&transfer, paths, target, true);
         drop(shown);
         if stopped.load(Ordering::Relaxed) {
             return Ok(None);

@@ -186,14 +186,16 @@ pub async fn check_conflicts(
     target_dir: String,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let op = FileOperation::new(FileOpType::Copy, Vec::new(), None, None);
-    conflicts_for(&Arc::new(Mutex::new(op)), paths, target_dir)
+    conflicts_for(&Arc::new(Mutex::new(op)), paths, target_dir, true)
 }
 
-/// The conflicts of a transfer, looked for as `op`, which may be paused or stopped.
+/// The conflicts of a transfer, looked for as `op`, which may be paused or stopped. With
+/// `totals`, what the folders in conflict hold is counted, for the user who compares them.
 pub(crate) fn conflicts_for(
     op: &Arc<Mutex<FileOperation>>,
     paths: Vec<String>,
     target_dir: String,
+    totals: bool,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let checkpoint =
         || FileOperationManager::archive_checkpoint(op).map_err(CommandError::ArchiveError);
@@ -218,10 +220,10 @@ pub(crate) fn conflicts_for(
         || archives.virtual_destination(std::path::Path::new(&target_dir))
     {
         return archives.check_conflicts(op, paths, target_dir, &mut |paths, target| {
-            check_conflicts_real(paths, target, &checkpoint)
+            check_conflicts_real(paths, target, totals, &checkpoint)
         });
     }
-    check_conflicts_real(paths, target_dir, &checkpoint)
+    check_conflicts_real(paths, target_dir, totals, &checkpoint)
 }
 
 /// UI preparation only: the executor repeats this classification on held sources.

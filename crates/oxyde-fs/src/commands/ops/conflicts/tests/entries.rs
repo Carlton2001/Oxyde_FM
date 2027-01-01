@@ -4,7 +4,7 @@ fn check_conflicts_real(
     paths: Vec<String>,
     target: String,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
-    super::check_conflicts_real(paths, target, &|| Ok(()))
+    super::check_conflicts_real(paths, target, true, &|| Ok(()))
 }
 
 #[test]
@@ -29,6 +29,24 @@ fn conflict_preparation_rechecks_changed_targets_and_keeps_file_directory_totals
     };
     let first = check();
     assert_eq!(first.len(), 4);
+    // Checked again without the totals, the same items are in conflict.
+    let again = super::check_conflicts_real(
+        vec![source.to_string_lossy().into_owned()],
+        target_parent.to_string_lossy().into_owned(),
+        false,
+        &|| Ok(()),
+    );
+    let again = again.unwrap();
+    let pairs = |conflicts: &[ConflictEntry]| {
+        let pairs = conflicts.iter();
+        let mut pairs: Vec<_> = pairs
+            .map(|it| (it.source.path.clone(), it.target.path.clone()))
+            .collect();
+        pairs.sort();
+        pairs
+    };
+    assert_eq!(pairs(&again), pairs(&first));
+    assert!(again.iter().all(|it| it.source.folders_count.is_none()));
     assert_eq!(
         (
             first[0].source.size,

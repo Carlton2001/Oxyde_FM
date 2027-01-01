@@ -455,7 +455,8 @@ impl FileOperationManager {
             return Ok(());
         };
         tokio::task::spawn_blocking(move || {
-            let checked = crate::commands::ops::conflicts_for(&check, sources, destination)
+            // Only the names matter here: both trees are not walked again for their sizes.
+            let checked = crate::commands::ops::conflicts_for(&check, sources, destination, false)
                 .map_err(|error| error.to_string())?;
             let decisions = Decisions::new(Some(&resolutions), false);
             let settled = |path: &str| decisions.settle(&crate::utils::path_text::decode(path));

@@ -9,14 +9,16 @@ mod summaries;
 #[path = "conflicts/tests/entries.rs"]
 mod tests;
 
-/// `checkpoint` refuses to go on once the user stops it.
+/// `checkpoint` refuses to go on once the user stops it. Without `totals`, the folders keep the
+/// size their listing gives.
 pub(super) fn check_conflicts_real(
     paths: Vec<String>,
     target_dir: String,
+    totals: bool,
     checkpoint: &dyn Fn() -> Result<(), CommandError>,
 ) -> Result<Vec<ConflictEntry>, CommandError> {
     let mut conflicts = Vec::new();
-    let mut summaries = TreeSummaries::default();
+    let mut summaries = totals.then(TreeSummaries::default);
     let target_base = decoded(&validate_path(&target_dir)?).into_owned();
 
     let sources: Vec<_> = paths.iter().map(|path| decode(path)).collect();
@@ -89,7 +91,7 @@ fn add_conflict_recursive(
     source_path: &std::path::Path,
     target_path: &std::path::Path,
     conflicts: &mut Vec<ConflictEntry>,
-    summaries: &mut TreeSummaries,
+    summaries: &mut Option<TreeSummaries>,
     depth: usize,
     checkpoint: &dyn Fn() -> Result<(), CommandError>,
 ) -> Result<(), CommandError> {
@@ -100,12 +102,14 @@ fn add_conflict_recursive(
 
     // A link is copied as a link: one to a folder is one item rather than a merged folder.
     if source_entry.is_dir && !source_entry.is_symlink {
-        summaries
-            .get(&literal(source_path), checkpoint)?
-            .apply(&mut source_entry);
-        summaries
-            .get(&literal(target_path), checkpoint)?
-            .apply(&mut target_entry);
+        if let Some(summaries) = summaries {
+            summaries
+                .get(&literal(source_path), checkpoint)?
+                .apply(&mut source_entry);
+            summaries
+                .get(&literal(target_path), checkpoint)?
+                .apply(&mut target_entry);
+        }
         let merges = !target_entry.is_symlink;
 
         // Add the folder conflict itself
