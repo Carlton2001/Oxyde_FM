@@ -1705,6 +1705,10 @@ archive-left-damaged = { $count ->
     [one] { $number } item is damaged in the archive: its data cannot be read whole.
    *[other] { $number } items are damaged in the archive: their data cannot be read whole.
     }
+archive-unverified-title = Content not verified
+archive-unverified = The files were extracted, but their content could not be verified.
+archive-unverified-cause = The archive is damaged or incomplete: some files may be altered.
+archive-unverified-refused = The archive is damaged or incomplete: the content of its files could not be verified. Nothing was deleted or replaced. You can still copy its files elsewhere.
 
 grouping = Group by
 group-none = None

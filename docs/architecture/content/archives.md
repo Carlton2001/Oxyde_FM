@@ -58,7 +58,8 @@ A frame is a round trip, so a worker keeps them few: content travels by blocks o
 
 - `ArchiveFormat::from_path` checks compound TAR suffixes first. Codecs: [`utils/archive_codec.rs`](../../../crates/oxyde-archive-codec/src/utils/archive_codec.rs).
 - TAR members are read the same way everywhere ([`tar_members.rs`](../../../crates/oxyde-archive-codec/src/utils/tar_members.rs)): PAX global headers are skipped, contiguous and GNU sparse members are files, PAX sparse members refuse the archive. [Links and special files](../files/links.md#links-in-archives) are members of their own kind (`Special`), whose content is the target.
-- A compressed TAR is read to the end of the compressed member where the TAR ends, whose checksum is only compared there: an extraction refuses a damaged one. What follows, padding or foreign bytes, is ignored. LZMA-alone has no checksum, and a TAR.LZ4 cut short is not noticed after the TAR's end.
+- A compressed TAR is read to the end of the compressed member where the TAR ends, whose checksum is only compared there. What follows, padding or foreign bytes, is ignored. LZMA-alone has no checksum.
+- **Damaged or cut past its last member, a compressed TAR gives its files without proving them.** The worker sends every member, then `Message::Unverified`, accepted once and only when nothing is left to send; damage met before, or that hides anything but the zeros that end a TAR, fails as any other. An extraction, a copy or a drag out keeps the files and tells it at the end (`FilesNotGiven::unverified`). Opening a file only writes it to the log. What would write the archive again, take files out of it or replace an existing file by one of its own is refused (`ArchiveUnverified`), nothing being changed. Nothing remembers it: an index never says that a content was proved, and each action decodes the archive again.
 
 ### Single compressed files
 
@@ -103,7 +104,7 @@ An extraction or a copy out asks about the member that fails: [Retry, Skip, Skip
 - On Linux, one other extraction, compression or bulk view may start while a question waits (`ASIDE`), so at most one more memory envelope. **On Windows the others wait for the answer**: workers share one budget, and an operation that found it spent would fail instead of waiting its turn. Opening one file is never held up.
 - A member skipped is removed, with the folder it was if it is one, and told at the end (`FilesNotGiven`). In a move it stays in the archive.
 - **An archive never holds a part of a file.** A source that fails before its first byte is left out (`Message::Absent`). One that fails later is read again; skipped then, the archive starts again without it (`BEGIN_AGAIN`), as its beginning is already compressed. A source changed between two readings is refused. A move keeps the source of what was skipped.
-- Damaged data can be skipped in a ZIP only (`Message::Damaged`), each member being on its own there. In a 7z, a RAR, a compressed TAR or a single file, what follows it cannot be trusted: the extraction stops.
+- Damaged data can be skipped in a ZIP only (`Message::Damaged`), each member being on its own there. In a 7z, a RAR, a compressed TAR or a single file, what follows it cannot be trusted: the extraction stops, unless nothing follows it (see [formats](#formats)).
 - A copy out goes through a [view](#mutations), which nobody is asked about: a member it cannot hold, damaged or with a name too long for the disk, is told at the end, and only if it was wanted.
 - Changing an archive that holds a damaged member is refused: it could not be written again. So is a move out of it; a copy works.
 

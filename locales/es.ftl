@@ -2043,6 +2043,10 @@ archive-left-damaged = { $count ->
     [one] { $number } elemento está dañado en el archivo comprimido: sus datos no se pueden leer completos.
    *[other] { $number } elementos están dañados en el archivo comprimido: sus datos no se pueden leer completos.
     }
+archive-unverified-title = Contenido no verificado
+archive-unverified = Los archivos se han extraído, pero no se ha podido verificar su contenido.
+archive-unverified-cause = El archivo comprimido está dañado o incompleto: algunos archivos pueden estar alterados.
+archive-unverified-refused = El archivo comprimido está dañado o incompleto: no se ha podido verificar el contenido de sus archivos. No se ha eliminado ni reemplazado nada. Todavía puede copiar sus archivos en otro lugar.
 
 grouping = Agrupar por
 group-none = Ninguno

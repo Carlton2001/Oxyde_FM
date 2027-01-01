@@ -16,6 +16,8 @@ mod archive_index;
 mod archive_links;
 #[path = "support/archive_questions.rs"]
 mod archive_questions;
+#[path = "support/damaged_end.rs"]
+mod damaged_end;
 #[path = "support/iso.rs"]
 mod iso;
 #[path = "support/rar_sets.rs"]
@@ -640,6 +642,30 @@ fn rar_volume_sets_list_extract_and_open() {
 fn install_test_platform() {
     oxyde_platform_linux::platform::install();
     oxyde_archive::systems::archive_operations::install();
+}
+
+#[test]
+fn files_of_a_tar_damaged_at_its_end_come_out_and_are_told_unverified() {
+    let _slot = slot();
+    damaged_end::files_come_out_and_are_told_unverified();
+}
+
+#[test]
+fn a_tar_damaged_at_its_end_is_never_written_again() {
+    let _slot = slot();
+    damaged_end::the_archive_is_never_written_again();
+}
+
+#[test]
+fn a_tar_damaged_at_its_end_replaces_no_file() {
+    let _slot = slot();
+    damaged_end::no_file_is_replaced();
+}
+
+#[test]
+fn a_member_of_a_tar_damaged_at_its_end_opens_without_proving_it() {
+    let _slot = slot();
+    damaged_end::a_member_opens_without_proving_the_archive();
 }
 
 #[test]

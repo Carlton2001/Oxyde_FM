@@ -201,6 +201,28 @@ fn many_names_are_counted_past_a_limit() {
     assert_eq!(operation.total_bytes, 5000 - 5 * (NAMED as u64 + 10));
 }
 
+/// All of them are there, which a drag out still gives.
+#[test]
+fn files_of_a_damaged_archive_are_told_even_when_none_is_missing() {
+    let manager = FileOperationManager::new();
+    let mut operation = FileOperation::new(FileOpType::Extract, Vec::new(), None, None);
+    operation.total_files = 1;
+    operation.archive_unverified = true;
+    let told = operation.without_left_out().unwrap_err();
+    let left = FilesNotGiven::from_message(&told).unwrap();
+    assert!(left.unverified && !left.skipped);
+    assert_eq!((left.failed, left.total), (0, 1));
+    operation.status = OpStatus::Error(told);
+    let id = operation.id.clone();
+    let operation = Arc::new(Mutex::new(operation));
+    manager
+        .operations
+        .lock()
+        .unwrap()
+        .insert(id.clone(), operation);
+    assert!(manager.gave_all_but_links(&id));
+}
+
 /// Another volume, as a phone is one. None where the temporary folder is on this one too.
 #[cfg(unix)]
 fn other_volume(phone: &Phone) -> Option<tempfile::TempDir> {

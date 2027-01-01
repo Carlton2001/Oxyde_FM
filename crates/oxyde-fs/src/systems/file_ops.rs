@@ -194,6 +194,8 @@ pub struct FileOperation {
     left_out: left_out::LeftOut,
     /// The links and special files of an archive that were not created, and why.
     pub archived_left: Vec<(String, crate::models::error::MemberLeft)>,
+    /// Its files came from an archive whose end, which proves them, is damaged or missing.
+    pub archive_unverified: bool,
     /// For a retry or a drag out, the folder each source goes in, from the destination.
     folders: HashMap<PathBuf, PathBuf>,
     /// Writes for a drag to another application, into no place of the user's.
@@ -310,6 +312,7 @@ impl FileOperation {
             agreement: self.agreement.clone(),
             left_out: Default::default(),
             archived_left: Vec::new(),
+            archive_unverified: false,
             folders: HashMap::new(),
             for_drag: self.for_drag,
             unrecorded: self.unrecorded,
@@ -416,6 +419,7 @@ impl FileOperation {
             agreement: Default::default(),
             left_out: Default::default(),
             archived_left: Vec::new(),
+            archive_unverified: false,
             folders: HashMap::new(),
             for_drag: false,
             unrecorded: false,

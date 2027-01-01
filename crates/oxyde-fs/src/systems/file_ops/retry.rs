@@ -30,7 +30,8 @@ impl FileOperationManager {
         operation.left_out_retry()
     }
 
-    /// Whether transfer `id` ended having copied all but links that its archives hold.
+    /// Whether transfer `id` ended having copied all but links that its archives hold, or what
+    /// a damaged one could not prove.
     pub fn gave_all_but_links(&self, id: &str) -> bool {
         let operations = self.operations.lock().unwrap();
         let Some(operation) = operations.get(id) else {
@@ -39,7 +40,7 @@ impl FileOperationManager {
         let op = operation.lock().unwrap();
         matches!(&op.status, OpStatus::Error(error)
             if op.left_out.files.is_empty()
-                && !op.archived_left.is_empty()
+                && (op.archive_unverified || !op.archived_left.is_empty())
                 && op.archived_left.iter().all(|(_, cause)| *cause != MemberLeft::Damaged)
                 && op.without_left_out().as_ref() == Err(error))
     }

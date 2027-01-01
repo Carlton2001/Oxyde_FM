@@ -248,6 +248,8 @@ pub(crate) struct ArchiveWorkspace {
     folders: usize,
     /// The members of the archive that the view does not hold.
     left: LeftMembers,
+    /// Nothing proves what the view holds. Never so for one that its archive is rebuilt from.
+    unverified: bool,
     held: Arc<HeldLinks>,
     records: Mutex<Records>,
     length: u64,
@@ -429,7 +431,12 @@ impl ArchiveWorkspace {
         #[cfg(not(test))]
         let policy = LinkPolicy::Hold(usage, held.clone());
         #[cfg(all(target_os = "windows", not(test)))]
-        let super::archive_io::Decoded { left, records, .. } = super::archive_io::decode(
+        let super::archive_io::Decoded {
+            left,
+            records,
+            unverified,
+            ..
+        } = super::archive_io::decode(
             &archive,
             source.try_clone().map_err(|e| e.to_string())?,
             &mut directory.owner.lock().unwrap(),
@@ -441,12 +448,12 @@ impl ArchiveWorkspace {
         )
         .map_err(|e| e.to_string())?;
         #[cfg(test)]
-        let (folders, left, records) = (0, Vec::new(), Records::default());
+        let (folders, left, records, unverified) = (0, Vec::new(), Records::default(), false);
         #[cfg(all(target_os = "windows", not(test)))]
         let folders = directory.owner.lock().unwrap().folders();
         // The temporary directory goes away by itself; later edits work on plain files.
         #[cfg(all(not(target_os = "windows"), not(test)))]
-        let (folders, left, records) = {
+        let (folders, left, records, unverified) = {
             let mut owner = super::archive_owned_tree::OwnedTree::new(directory.path(), false)
                 .map_err(|e| e.to_string())?;
             let decoded = super::archive_io::decode(
@@ -461,7 +468,12 @@ impl ArchiveWorkspace {
             )
             .map_err(|e| e.to_string())?;
             owner.hand_over();
-            (owner.folders(), decoded.left, decoded.records)
+            (
+                owner.folders(),
+                decoded.left,
+                decoded.records,
+                decoded.unverified,
+            )
         };
         // Never follow archive-provided links when copying or rebuilding a workspace.
         for entry in walkdir::WalkDir::new(directory.path()).follow_links(false) {
@@ -512,6 +524,7 @@ impl ArchiveWorkspace {
             resolved_root,
             folders,
             left: LeftMembers::new(left),
+            unverified,
             held,
             records: Mutex::new(records),
             length: metadata.len(),
@@ -923,6 +936,15 @@ impl ArchiveWorkspaces {
             path.strip_prefix(it.root())
                 .is_ok_and(|inner| it.left.holds(inner))
         })
+    }
+    /// Whether nothing proves what one of the views holds.
+    pub fn unverified(&self) -> bool {
+        self.0.values().any(|it| it.unverified)
+    }
+    /// The same, for the view that holds `path`.
+    pub fn unverified_at(&self, path: &Path) -> bool {
+        let mut views = self.0.values();
+        views.any(|it| it.unverified && path.starts_with(it.root()))
     }
     /// The members at or below `path`, in a view, that the view does not hold: their names
     /// from the folder of `path`.

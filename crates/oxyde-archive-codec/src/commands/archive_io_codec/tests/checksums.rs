@@ -1,4 +1,4 @@
-//! A damaged compressed TAR is refused even when it still decodes, and what follows its
+//! A damaged compressed TAR is told even when it still decodes, and what follows its
 //! compressed stream does not matter.
 use super::*;
 
@@ -45,11 +45,32 @@ fn extracted(format: Format, bytes: Vec<u8>, content: &[u8]) {
         connection.0.unwrap();
         assert_eq!(connection.1.extracted.len(), files, "{format:?}");
         assert!(connection.1.extracted[&0] == content, "{format:?}");
+        assert!(!connection.1.state.unwrap().unverified(), "{format:?}");
+    }
+}
+/// One member, all of them, and the last of each name.
+const SELECTIONS: [(Option<&str>, bool); 3] =
+    [(None, false), (Some("noise.bin"), false), (None, true)];
+/// Every member was sent, then told unverified.
+fn unverified(format: Format, bytes: Vec<u8>, content: Option<&[u8]>) {
+    for (selected, last_names) in SELECTIONS {
+        let (result, broker) = decoding(format, bytes.clone(), selected, last_names);
+        let told = format!("{format:?} {selected:?} {last_names}");
+        result.expect(&told);
+        let state = broker.state.unwrap();
+        assert!(
+            broker.finished && state.finished() && state.unverified(),
+            "{told}"
+        );
+        let files = if selected.is_some() { 1 } else { 2 };
+        assert_eq!(broker.extracted.len(), files, "{told}");
+        if let Some(content) = content {
+            assert!(broker.extracted[&0] == content, "{told}");
+        }
     }
 }
 fn refused(format: Format, bytes: Vec<u8>) {
-    // One member, all of them, and the last of each name.
-    for (selected, last_names) in [(None, false), (Some("noise.bin"), false), (None, true)] {
+    for (selected, last_names) in SELECTIONS {
         let (result, broker) = decoding(format, bytes.clone(), selected, last_names);
         assert!(result.is_err(), "{format:?} {selected:?} {last_names}");
         assert!(!broker.finished && !broker.state.unwrap().finished());
@@ -89,26 +110,79 @@ fn decoding(
 }
 
 #[test]
-fn a_changed_byte_that_still_decodes_is_refused() {
+fn a_changed_byte_that_still_decodes_is_told_once_everything_is_sent() {
     let content = noise(200_000);
     let tar = tar_of(&content);
     for format in FORMATS {
         let mut bytes = compressed(format, &tar);
         extracted(format, bytes.clone(), &content);
-        let place = match format {
-            // The checksum of the block: noise does not decode once changed.
-            Format::TarBz2 => 10,
-            _ => bytes.len() / 2,
-        };
-        bytes[place] ^= 0x10;
-        if format != Format::TarBz2 {
-            // It does decode: only the checksum tells.
-            let codec = format.tar_codec().unwrap();
-            let mut decoder = crate::utils::archive_codec::decoder(codec, &bytes[..]).unwrap();
-            let mut decoded = vec![0; tar.len() - 512];
-            decoder.read_exact(&mut decoded).unwrap();
-            assert!(decoded != tar[..decoded.len()], "{format:?}");
+        if format == Format::TarBz2 {
+            // The checksum of the first block: noise does not decode once changed.
+            bytes[10] ^= 0x10;
+            refused(format, bytes);
+            continue;
         }
+        let place = bytes.len() / 2;
+        bytes[place] ^= 0x10;
+        // It does decode: only the checksum tells.
+        let codec = format.tar_codec().unwrap();
+        let decoder = crate::utils::archive_codec::decoder(codec, &bytes[..]);
+        let mut decoded = vec![0; tar.len() - 512];
+        decoder.unwrap().read_exact(&mut decoded).unwrap();
+        assert!(decoded != tar[..decoded.len()], "{format:?}");
+        unverified(format, bytes, None);
+    }
+}
+
+#[test]
+fn a_stream_cut_or_changed_at_its_very_end_still_gives_its_members() {
+    let content = noise(200_000);
+    let tar = tar_of(&content);
+    for format in FORMATS {
+        let bytes = compressed(format, &tar);
+        // The marks and checksums that end each format, in whole or in part.
+        for cut in 1..=4 {
+            let cut = bytes[..bytes.len() - cut].to_vec();
+            unverified(format, cut, Some(&content));
+        }
+        let mut changed = bytes;
+        // The last byte of a bzip2 stream may hold bits that mean nothing.
+        let place = changed.len() - 2;
+        changed[place] ^= 0x10;
+        unverified(format, changed, Some(&content));
+    }
+    // An LZ4 frame without its checksum and its end mark, between two blocks.
+    let bytes = compressed(Format::TarLz4, &tar);
+    for cut in 5..=8 {
+        let cut = bytes[..bytes.len() - cut].to_vec();
+        unverified(Format::TarLz4, cut, Some(&content));
+    }
+}
+
+/// What the damage hides must be told from what ends a TAR.
+#[test]
+fn a_stream_cut_before_its_last_member_or_past_other_data_is_refused() {
+    let content = noise(200_000);
+    let tar = tar_of(&content);
+    for format in FORMATS {
+        let bytes = compressed(format, &tar);
+        refused(format, bytes[..bytes.len() / 2].to_vec());
+        // Another TAR after the end of the first, which no reader shows.
+        let mut bytes = compressed(format, &[&tar[..], &tar].concat());
+        bytes.truncate(bytes.len() - 2);
+        refused(format, bytes);
+    }
+}
+
+/// A stream that never ends stops at the limits, and is no damaged end.
+#[test]
+fn a_stream_past_the_limits_after_its_members_is_refused() {
+    let tar = tar_of(&noise(1000));
+    let swollen = [&tar[..], &vec![0; 8 << 20]].concat();
+    for format in FORMATS {
+        let mut bytes = compressed(format, &swollen);
+        refused(format, bytes.clone());
+        bytes.truncate(bytes.len() - 2);
         refused(format, bytes);
     }
 }
@@ -166,13 +240,19 @@ fn a_tar_over_several_members_is_checked_up_to_its_end() {
         for damaged in 0..parts.len() {
             let mut parts = parts.clone();
             let part = &mut parts[damaged];
-            let place = if format == Format::TarBz2 {
-                10
-            } else {
-                part.len() / 2
+            // The checksums of the last one come after the last member.
+            let last = damaged == 2;
+            let place = match format {
+                _ if last => part.len() - 2,
+                Format::TarBz2 => 10,
+                _ => part.len() / 2,
             };
             part[place] ^= 0x10;
-            refused(format, parts.concat());
+            if last {
+                unverified(format, parts.concat(), Some(&content));
+            } else {
+                refused(format, parts.concat());
+            }
         }
     }
 }

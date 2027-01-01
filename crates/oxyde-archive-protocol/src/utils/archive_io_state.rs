@@ -32,6 +32,7 @@ pub struct ExtractionState {
     selected: Option<std::path::PathBuf>,
     preflight: bool,
     sealed: bool,
+    unverified: bool,
     finished: bool,
     entries: HashMap<u64, Entry>,
     names: HashSet<String>,
@@ -60,6 +61,7 @@ impl ExtractionState {
             selected,
             preflight,
             sealed: false,
+            unverified: false,
             finished: false,
             entries: HashMap::new(),
             names: HashSet::new(),
@@ -215,16 +217,14 @@ impl ExtractionState {
                 self.completed.insert(*id);
                 self.active = None;
             }
+            Message::Unverified => {
+                if !self.sealed || self.unverified || !self.whole() {
+                    return Err(invalid());
+                }
+                self.unverified = true;
+            }
             Message::Finished => {
-                if self.active.is_some()
-                    || (self.preflight && !self.sealed)
-                    || self.completed.len()
-                        != if self.selected.is_some() {
-                            1
-                        } else {
-                            self.entries.len()
-                        }
-                {
+                if (self.preflight && !self.sealed) || !self.whole() {
                     return Err(invalid());
                 }
                 self.finished = true;
@@ -234,6 +234,15 @@ impl ExtractionState {
         Ok(())
     }
 
+    /// Whether every member announced, or the selected one, was sent.
+    fn whole(&self) -> bool {
+        let wanted = match self.selected {
+            Some(_) => 1,
+            None => self.entries.len(),
+        };
+        self.active.is_none() && self.completed.len() == wanted
+    }
+
     /// Whether every member was announced and sent: only the end is to come.
     pub fn all_sent(&self) -> bool {
         self.sealed && self.active.is_none() && self.completed.len() == self.entries.len()
@@ -241,6 +250,10 @@ impl ExtractionState {
 
     pub fn finished(&self) -> bool {
         self.finished
+    }
+    /// Whether the worker told that nothing proves what it sent.
+    pub fn unverified(&self) -> bool {
+        self.unverified
     }
     pub fn written(&self) -> u64 {
         self.written
@@ -309,6 +322,34 @@ mod tests {
         assert_eq!(state.written(), 4);
         assert!(state.finished());
         assert!(state.accept(&Frame::new(Message::Finished)).is_err());
+    }
+
+    #[test]
+    fn content_is_told_unverified_once_all_of_it_is_there_and_only_once() {
+        let unverified = Frame::new(Message::Unverified);
+        for selected in [None, Some("safe")] {
+            let mut state = state(selected, selected.is_some());
+            state.accept(&entry(0, "safe", 0)).unwrap();
+            if selected.is_none() {
+                accept(&mut state, Message::Begin { id: 0 });
+                assert!(state.accept(&unverified).is_err());
+                accept(&mut state, Message::End { id: 0 });
+                // Other members may still be announced.
+                assert!(state.accept(&unverified).is_err());
+                accept(&mut state, Message::ManifestEnd);
+            } else {
+                accept(&mut state, Message::ManifestEnd);
+                assert!(state.accept(&unverified).is_err());
+                accept(&mut state, Message::Begin { id: 0 });
+                accept(&mut state, Message::End { id: 0 });
+            }
+            assert!(!state.unverified());
+            accept(&mut state, Message::Unverified);
+            assert!(state.unverified() && !state.finished());
+            assert!(state.accept(&unverified).is_err());
+            accept(&mut state, Message::Finished);
+            assert!(state.finished());
+        }
     }
 
     #[test]

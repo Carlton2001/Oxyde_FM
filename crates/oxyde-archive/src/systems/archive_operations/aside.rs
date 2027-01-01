@@ -3,7 +3,7 @@
 use crate::models::error::MemberLeft;
 use crate::platform::platform;
 use crate::systems::archive_io::Decoded;
-use crate::systems::archive_links::{Left, LinkPolicy};
+use crate::systems::archive_links::LinkPolicy;
 use crate::systems::archive_owned_tree::OwnedTree;
 use crate::systems::archive_recovery::untold;
 use crate::systems::file_ops::{FileOperation, FileOperationManager, OpStatus};
@@ -35,14 +35,14 @@ impl Drop for Aside {
 }
 
 /// Decodes `source` to be copied at `place`. `stream` names the only file of one that holds
-/// no folder.
+/// no folder. Also returns what it told of the archive.
 pub(super) fn decode(
     op: &Arc<Mutex<FileOperation>>,
     (source, file): (&Path, File),
     place: &Path,
     stream: Option<String>,
     budget: &ArchiveBudget,
-) -> Result<(Aside, Vec<Left>), String> {
+) -> Result<(Aside, Decoded), String> {
     let private = PrivateFolder::new("oxyde-extract-").map_err(|error| error.to_string())?;
     {
         let mut op = op.lock().unwrap();
@@ -51,7 +51,7 @@ pub(super) fn decode(
         op.total_bytes = 0;
         op.status = OpStatus::Running;
     }
-    let (content, decoded) = untold(|| decode_in(&private, op, (source, file), place, budget))
+    let (content, mut decoded) = untold(|| decode_in(&private, op, (source, file), place, budget))
         .map_err(|error| FileOperationManager::stopped_by(op, private.path(), &error))?;
     let aside = Aside {
         item: match stream {
@@ -59,11 +59,11 @@ pub(super) fn decode(
             None => content.path().to_path_buf(),
         },
         folder: place.parent().unwrap_or(place).to_path_buf(),
-        modes: decoded.modes,
+        modes: std::mem::take(&mut decoded.modes),
         content: Some(content),
         _private: private,
     };
-    Ok((aside, decoded.left))
+    Ok((aside, decoded))
 }
 
 fn decode_in(

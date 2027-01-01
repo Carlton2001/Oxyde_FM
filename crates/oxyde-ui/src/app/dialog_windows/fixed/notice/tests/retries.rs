@@ -27,6 +27,7 @@ fn left(first: String) -> String {
         names,
         first,
         archived: Vec::new(),
+        unverified: false,
     };
     left.to_string()
 }

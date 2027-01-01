@@ -119,6 +119,14 @@ pub(in crate::systems) fn transfer_with(
                 .collect::<Result<HashMap<_, _>, _>>()
         })
         .transpose()?;
+    // What a file replaces is lost: not for content that may be damaged. Folders merge.
+    let replaces = |(path, action): (&String, &ConflictAction)| {
+        let path = Path::new(path);
+        *action == ConflictAction::Replace && workspaces.unverified_at(path) && !path.is_dir()
+    };
+    if mapped_resolutions.iter().flatten().any(replaces) {
+        return Err(crate::models::error::ArchiveUnverified.to_string());
+    }
     let deferred_moves = is_move.then(|| {
         Arc::new(Mutex::new(
             crate::systems::archive_move_sources::ArchiveMoveSources::default(),
@@ -152,6 +160,7 @@ pub(in crate::systems) fn transfer_with(
         let mut locked = op.lock().unwrap();
         // Told at the end of the transfer, with what the user may skip meanwhile.
         locked.archived_left = left;
+        locked.archive_unverified = workspaces.unverified();
         for (link, _) in links {
             locked.item_outcomes.insert(link, ItemOutcome::Skipped);
         }

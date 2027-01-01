@@ -355,6 +355,9 @@ pub enum Message {
     Damaged {
         id: u64,
     },
+    /// Every member of a compressed TAR was sent, and the end of its compressed data is damaged
+    /// or missing: nothing proves what was sent.
+    Unverified,
     /// That of the ZIP, its bytes as data. Only for a parent that asked for `extras`.
     Comment,
     ManifestEnd,

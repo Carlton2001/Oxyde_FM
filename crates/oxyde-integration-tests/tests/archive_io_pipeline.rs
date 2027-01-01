@@ -27,6 +27,8 @@ mod archive_turbo;
 mod broker_cancellation;
 #[path = "support/cache_crash_recovery.rs"]
 mod cache_crash_recovery;
+#[path = "support/damaged_end.rs"]
+mod damaged_end;
 #[path = "support/grouped_publication.rs"]
 mod grouped_publication;
 #[path = "support/iso.rs"]
@@ -1284,6 +1286,30 @@ fn zip_members_keep_their_dates_through_compression_and_extraction() {
             .unwrap();
         assert_eq!(extracted, date);
     });
+}
+
+#[test]
+fn files_of_a_tar_damaged_at_its_end_come_out_and_are_told_unverified() {
+    let _slot = slot();
+    damaged_end::files_come_out_and_are_told_unverified();
+}
+
+#[test]
+fn a_tar_damaged_at_its_end_is_never_written_again() {
+    let _slot = slot();
+    damaged_end::the_archive_is_never_written_again();
+}
+
+#[test]
+fn a_tar_damaged_at_its_end_replaces_no_file() {
+    let _slot = slot();
+    damaged_end::no_file_is_replaced();
+}
+
+#[test]
+fn a_member_of_a_tar_damaged_at_its_end_opens_without_proving_it() {
+    let _slot = slot();
+    damaged_end::a_member_opens_without_proving_the_archive();
 }
 
 #[test]

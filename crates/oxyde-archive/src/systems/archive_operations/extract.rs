@@ -29,7 +29,7 @@ pub fn extract_within(
     destination: Option<PathBuf>,
     limits: ArchiveLimits,
 ) -> Result<(), String> {
-    let left = crate::systems::archive_recovery::scope(|| {
+    let (left, unverified) = crate::systems::archive_recovery::scope(|| {
         let extracted = FileOperationManager::with_room(op, || {
             let (sources, destination) = (sources.clone(), destination.clone());
             extract_with_limits(op, sources, destination, limits)
@@ -39,13 +39,14 @@ pub fn extract_within(
             let left = extracted.left.len() + op.lock().unwrap().sources_left_out().count();
             aside.bring(op, left)?;
         }
-        let left = extracted.left;
+        let told = (extracted.left, extracted.unverified);
         FileOperationManager::archive_publication_finished(op);
-        Ok::<_, String>(left)
+        Ok::<_, String>(told)
     })?;
     // Told once the rest is published, which this summary keeps.
     let mut locked = op.lock().unwrap();
     locked.archived_left = left;
+    locked.archive_unverified = unverified;
     locked.without_left_out()
 }
 
@@ -61,6 +62,8 @@ pub(in crate::systems) fn extract_with_limits(
 /// What an extraction made.
 pub(in crate::systems) struct Extracted {
     pub(in crate::systems) left: Vec<Left>,
+    /// Nothing proves its files.
+    pub(in crate::systems) unverified: bool,
     /// It is not at its place yet.
     #[cfg(not(test))]
     aside: Option<super::aside::Aside>,
@@ -142,8 +145,9 @@ pub(in crate::systems) fn extract_prepared(
         if aside {
             let (place, _) = super::free_archive_path(&place, 0);
             return super::aside::decode(op, (&source, file), &place, stream, &budget).map(
-                |(aside, left)| Extracted {
-                    left,
+                |(aside, decoded)| Extracted {
+                    left: decoded.left,
+                    unverified: decoded.unverified,
                     aside: Some(aside),
                 },
             );
@@ -219,12 +223,14 @@ pub(in crate::systems) fn extract_prepared(
             // Dropping the tree removes the now empty private folder.
             return Ok(Extracted {
                 left: Vec::new(),
+                unverified: false,
                 aside: None,
             });
         }
         tree.keep();
         Ok(Extracted {
             left: decoded.left,
+            unverified: decoded.unverified,
             aside: None,
         })
     }
@@ -358,6 +364,9 @@ pub(in crate::systems) fn extract_prepared(
             locked.processed_files = 1;
         }
         guard.0 = PathBuf::new();
-        Ok(Extracted { left: Vec::new() })
+        Ok(Extracted {
+            left: Vec::new(),
+            unverified: false,
+        })
     }
 }

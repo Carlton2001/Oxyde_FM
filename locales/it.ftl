@@ -2043,6 +2043,10 @@ archive-left-damaged = { $count ->
     [one] { $number } elemento è danneggiato nell’archivio: i suoi dati non possono essere letti per intero.
    *[other] { $number } elementi sono danneggiati nell’archivio: i loro dati non possono essere letti per intero.
     }
+archive-unverified-title = Contenuto non verificato
+archive-unverified = I file sono stati estratti, ma non è stato possibile verificarne il contenuto.
+archive-unverified-cause = L’archivio è danneggiato o incompleto: alcuni file possono essere alterati.
+archive-unverified-refused = L’archivio è danneggiato o incompleto: non è stato possibile verificare il contenuto dei suoi file. Non è stato eliminato né sostituito nulla. È ancora possibile copiarne i file altrove.
 
 grouping = Raggruppa per
 group-none = Nessuno

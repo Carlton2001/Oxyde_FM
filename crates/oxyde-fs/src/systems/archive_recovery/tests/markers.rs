@@ -25,6 +25,7 @@ fn a_copy_gone_to_its_end_without_some_items_reports_no_location() {
         names: vec!["a".into()],
         first: "odd".into(),
         archived: Vec::new(),
+        unverified: false,
     };
     let copy = |error: String| {
         scope::<(), String>(|| {

@@ -148,16 +148,28 @@ impl<M: Member> Stream for Members<M> {
 /// `FrameDecoder` returns 0 at the end of each frame; `lz4 -d` continues with the next.
 pub(super) struct Lz4Frames<R: Read> {
     decoder: lz4_flex::frame::FrameDecoder<Watched<R>>,
+    /// Some of the current frame was given, and not its end.
+    inside: bool,
     last: bool,
 }
 struct Watched<R> {
     inner: R,
+    /// What the current frame begins with.
+    magic: Vec<u8>,
     ended: bool,
+}
+impl<R> Watched<R> {
+    /// Frames of the first format end with the source, without a mark.
+    fn unmarked(&self) -> bool {
+        self.magic == [0x02, 0x21, 0x4c, 0x18]
+    }
 }
 impl<R: Read> Read for Watched<R> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
         let count = self.inner.read(bytes)?;
         self.ended |= count == 0 && !bytes.is_empty();
+        let missing = 4usize.saturating_sub(self.magic.len());
+        self.magic.extend_from_slice(&bytes[..count.min(missing)]);
         Ok(count)
     }
 }
@@ -166,8 +178,10 @@ impl<R: Read> Lz4Frames<R> {
         Self {
             decoder: lz4_flex::frame::FrameDecoder::new(Watched {
                 inner,
+                magic: Vec::new(),
                 ended: false,
             }),
+            inside: false,
             last: false,
         }
     }
@@ -177,8 +191,22 @@ impl<R: Read> Read for Lz4Frames<R> {
         loop {
             // Each empty result consumed a frame end or a header: the source advances.
             let count = self.decoder.read(bytes)?;
-            if count != 0 || bytes.is_empty() || self.last || self.decoder.get_ref().ended {
+            if count != 0 || bytes.is_empty() {
+                self.inside |= count != 0;
                 return Ok(count);
+            }
+            let source = self.decoder.get_mut();
+            if source.ended {
+                // The decoder takes a frame cut between two blocks for a whole one.
+                if self.last && self.inside && !source.unmarked() {
+                    return Err(io::ErrorKind::UnexpectedEof.into());
+                }
+                return Ok(0);
+            }
+            source.magic.clear();
+            self.inside = false;
+            if self.last {
+                return Ok(0);
             }
         }
     }

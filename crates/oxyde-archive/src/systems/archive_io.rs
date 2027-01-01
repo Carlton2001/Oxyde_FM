@@ -110,6 +110,8 @@ pub(crate) struct Decoded {
     pub records: Records,
     /// The permissions the archive gives to items decoded aside, where they were not set.
     pub modes: HashMap<PathBuf, u32>,
+    /// All is there, and nothing proves it: the end of the archive is damaged or missing.
+    pub unverified: bool,
 }
 
 /// One member decoded alone, for an action that no operation follows.
@@ -415,6 +417,7 @@ pub(crate) fn decode(
                     return Ok(ack());
                 }
                 Message::Damaged { .. } if !skips => return Err(invalid()),
+                Message::Unverified if format.tar_codec().is_none() => return Err(invalid()),
                 Message::Comment if extras && format == Format::Zip && comment.is_none() => {
                     comment = Some(frame.data);
                     return Ok(ack());
@@ -439,6 +442,13 @@ pub(crate) fn decode(
                     Message::Finished => verifier.finish()?,
                     _ => {}
                 }
+            }
+            if frame.message == Message::Unverified {
+                log::warn!("The end of {} is damaged or missing", path.display());
+                if policy.refuses() {
+                    return Err(io::Error::other(crate::models::error::ArchiveUnverified));
+                }
+                return Ok(ack());
             }
             frame
         };
@@ -736,6 +746,7 @@ pub(crate) fn decode(
         target.check_controlled(&mut || checkpoint())?;
         return Ok(Decoded {
             selected: links.selected(),
+            unverified: state.unverified(),
             ..Decoded::default()
         });
     }
@@ -834,6 +845,7 @@ pub(crate) fn decode(
         selected: None,
         records,
         modes: aside,
+        unverified: state.unverified(),
     })
 }
 

@@ -306,6 +306,8 @@ struct ReportedReader<'a, R, T> {
     reader: R,
     connection: &'a Connection<T>,
     pending: u64,
+    /// What was read failed, and not what was reported.
+    damaged: bool,
 }
 impl<'a, R, T> ReportedReader<'a, R, T> {
     fn new(reader: R, connection: &'a Connection<T>) -> Self {
@@ -313,12 +315,15 @@ impl<'a, R, T> ReportedReader<'a, R, T> {
             reader,
             connection,
             pending: 0,
+            damaged: false,
         }
     }
 }
 impl<R: Read, T: Exchange> Read for ReportedReader<'_, R, T> {
     fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
-        let count = self.reader.read(bytes)?;
+        let read = self.reader.read(bytes);
+        self.damaged = read.is_err();
+        let count = read?;
         self.pending += count as u64;
         while self.pending >= MAX_BLOCK as u64 || (count == 0 && self.pending != 0) {
             let reported = self.pending.min(MAX_BLOCK as u64);
@@ -679,13 +684,31 @@ fn tar_reader<T: Exchange + 'static>(
     }
 }
 /// A TAR ends before its compressed stream, whose checksum comes last: reads what is left of
-/// it, and nothing of what follows.
+/// it, and nothing of what follows. False when it is damaged or cut there, past the last member.
 fn check_stream<T: Exchange>(
     archive: tar::Archive<BudgetReader<'_, ReportedReader<'_, Box<dyn Stream>, T>>>,
-) -> io::Result<()> {
+) -> io::Result<bool> {
     let mut left = archive.into_inner();
     left.reader.reader.end_with_member();
-    io::copy(&mut left, &mut io::sink()).map(drop)
+    let mut padding = Padding { only: true };
+    match io::copy(&mut left, &mut padding) {
+        Ok(_) => Ok(true),
+        // Anything but the zeros that end a TAR may be members the damage hides.
+        Err(_) if left.reader.damaged && padding.only => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+struct Padding {
+    only: bool,
+}
+impl Write for Padding {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.only &= bytes.iter().all(|byte| *byte == 0);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 /// A member and the target of a link, sent as its content.
 struct TarMember {
@@ -766,6 +789,7 @@ fn decode_tar<T: Exchange + 'static>(
     let mut selection = None;
     let mut members = Vec::new();
     let mut sent = None;
+    let mut verified = true;
     let renewed = budget.renewed();
     let budget = if last_names {
         let mut archive = tar::Archive::new(BudgetReader {
@@ -779,7 +803,7 @@ fn decode_tar<T: Exchange + 'static>(
             budget.entry(&member.meta.name, member.meta.size)?;
             members.push(member.named());
         }
-        check_stream(archive)?;
+        verified &= check_stream(archive)?;
         sent = Some(repeated_names::last_of_each(members.drain(..))?);
         &renewed
     } else {
@@ -824,7 +848,7 @@ fn decode_tar<T: Exchange + 'static>(
         }
         members.push(member.named());
     }
-    check_stream(archive)?;
+    verified &= check_stream(archive)?;
     let sent = repeated_names::announce_last(connection, members)?;
     if requested.is_some() {
         let (meta, hash) = selection.ok_or_else(invalid)?;
@@ -869,6 +893,9 @@ fn decode_tar<T: Exchange + 'static>(
         if !found {
             return Err(invalid().into());
         }
+    }
+    if !verified {
+        notify(connection, Frame::new(Message::Unverified))?;
     }
     Ok(())
 }

@@ -264,10 +264,11 @@ impl FileOperation {
             ..
         } = &self.left_out;
         let archived = &self.archived_left;
-        if files.is_empty() && archived.is_empty() {
+        let unverified = self.archive_unverified;
+        if files.is_empty() && archived.is_empty() && !unverified {
             return Ok(());
         }
-        if self.total_files <= 1 && !skipped && archived.is_empty() {
+        if self.total_files <= 1 && !skipped && archived.is_empty() && !unverified {
             return Err(first.clone());
         }
         let name = |(source, folder): &(PathBuf, PathBuf)| {
@@ -296,6 +297,7 @@ impl FileOperation {
                 .collect(),
             first: first.clone(),
             archived: causes.into_iter().collect(),
+            unverified,
         };
         Err(left.to_string())
     }

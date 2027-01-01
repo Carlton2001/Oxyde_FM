@@ -808,6 +808,7 @@ pub(crate) fn recovery_cause_is_explained(cause: &str) -> bool {
     use oxyde_core::models::error::*;
     ArchiveLimitFailure::from_message(cause).is_some()
         || ArchiveProcessingFailure::from_message(cause)
+        || ArchiveUnverified::from_message(cause)
         || ArchiveSourceConflict::from_message(cause)
         || ArchivePasswordFailure::from_message(cause).is_some()
         || SourceSelectionFailure::from_message(cause).is_some()
@@ -923,8 +924,26 @@ fn counted_args(count: usize, language: crate::i18n::Language) -> crate::i18n::F
     args
 }
 
-/// How many files a phone or a camera did not give, or the user skipped, then why.
+/// How many files a phone or a camera did not give, or the user skipped, then why. Also that
+/// the files of a damaged archive are not verified.
 pub fn files_not_given(
+    left: &oxyde_core::models::error::FilesNotGiven,
+    i18n: &crate::i18n::I18n,
+) -> (gpui::SharedString, String) {
+    use crate::i18n::Message;
+    if !left.unverified {
+        return items_left(left, i18n);
+    }
+    let unverified = i18n.text(Message::ArchiveUnverified);
+    let damaged = i18n.text(Message::ArchiveUnverifiedCause);
+    if left.failed == 0 {
+        return (unverified, damaged.to_string());
+    }
+    let (heading, cause) = items_left(left, i18n);
+    (heading, format!("{cause}\n{unverified}\n{damaged}"))
+}
+
+fn items_left(
     left: &oxyde_core::models::error::FilesNotGiven,
     i18n: &crate::i18n::I18n,
 ) -> (gpui::SharedString, String) {
@@ -1069,6 +1088,9 @@ pub fn error_detail(detail: &str, i18n: &crate::i18n::I18n) -> String {
     }
     if oxyde_core::models::error::ArchiveProcessingFailure::from_message(detail) {
         return i18n.text(Message::ArchiveProcessingFailed).to_string();
+    }
+    if oxyde_core::models::error::ArchiveUnverified::from_message(detail) {
+        return i18n.text(Message::ArchiveUnverifiedRefused).to_string();
     }
     if let Some(failure) = oxyde_core::models::error::ArchivePasswordFailure::from_message(detail) {
         return i18n

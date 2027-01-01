@@ -1711,6 +1711,10 @@ archive-left-damaged = { $count ->
     [one] { $number } élément est endommagé dans l’archive : ses données ne peuvent pas être lues en entier.
    *[other] { $number } éléments sont endommagés dans l’archive : leurs données ne peuvent pas être lues en entier.
     }
+archive-unverified-title = Contenu non vérifié
+archive-unverified = Les fichiers ont été extraits, mais leur contenu n’a pas pu être vérifié.
+archive-unverified-cause = L’archive est endommagée ou incomplète : certains fichiers peuvent être altérés.
+archive-unverified-refused = L’archive est endommagée ou incomplète : le contenu de ses fichiers n’a pas pu être vérifié. Rien n’a été supprimé ni remplacé. Vous pouvez encore copier ses fichiers ailleurs.
 
 grouping = Grouper par
 group-none = Aucun

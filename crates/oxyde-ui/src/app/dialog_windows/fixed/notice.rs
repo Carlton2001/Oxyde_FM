@@ -64,9 +64,22 @@ fn listed(names: &[String]) -> Vec<(String, Option<String>)> {
 }
 
 /// A transfer that went on without what a phone or a camera did not give, without what the
-/// user skipped, or without the links of an archive that cannot be created.
+/// user skipped, or without the links of an archive that cannot be created. Also one that
+/// took all of them from a damaged archive.
 fn files_left(left: FilesNotGiven, retry: bool, i18n: &I18n) -> Notice {
     let (heading, cause) = crate::format::files_not_given(&left, i18n);
+    if left.failed == 0 {
+        return Notice {
+            title: i18n.text(Message::ArchiveUnverifiedTitle),
+            heading,
+            note: None,
+            cause: Some(cause),
+            locations: Vec::new(),
+            locations_label: Message::ArchiveLeftList,
+            more: None,
+            hint: None,
+        };
+    }
     let (title, others, list) = if !left.archived.is_empty() {
         (
             Message::ArchiveLeftTitle,
@@ -468,10 +481,17 @@ pub(super) fn render_notice(
     let left = FilesNotGiven::from_message(&detail);
     // Links left out by design are told, not blamed on a failure.
     let archived = left.as_ref().is_some_and(|left| !left.archived.is_empty());
-    let cause_color = if archived { theme.text } else { theme.error };
+    let unverified = left.as_ref().is_some_and(|left| left.unverified);
+    let cause_color = if archived || unverified {
+        theme.text
+    } else {
+        theme.error
+    };
     // A refusal destroyed nothing and failed nothing; the user chose what to skip.
     let (icon, tone) = if key == Message::DuplicateLastCopy {
         ("icons/files.svg", Tone::Neutral)
+    } else if unverified {
+        ("icons/triangle-exclamation-point.svg", Tone::Neutral)
     } else if archived || left.is_some_and(|left| left.skipped) {
         ("icons/info.svg", Tone::Neutral)
     // Done, with something left to look at.

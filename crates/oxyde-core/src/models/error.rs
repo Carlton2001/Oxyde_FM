@@ -431,7 +431,8 @@ impl DeleteBatchFailure {
 }
 
 /// Summary of a transfer that went on without some of its items: the files a phone or a
-/// camera did not give, or those the user skipped once they failed.
+/// camera did not give, or those the user skipped once they failed. Also of one that took all
+/// of them from a damaged archive.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FilesNotGiven {
     pub failed: usize,
@@ -447,6 +448,10 @@ pub struct FilesNotGiven {
     /// Among `failed`, the links and special files of an archive, by cause.
     #[serde(default)]
     pub archived: Vec<(MemberLeft, usize)>,
+    /// What came out of an archive is there, and nothing proves it (`ArchiveUnverified`).
+    /// Alone, `failed` is 0.
+    #[serde(default)]
+    pub unverified: bool,
 }
 
 /// Why a link or a special file of an archive was not created.
@@ -972,6 +977,23 @@ impl fmt::Display for ArchiveProcessingFailure {
     }
 }
 impl std::error::Error for ArchiveProcessingFailure {}
+
+/// Every file of a compressed TAR was read, and the end of the archive, which proves them, is
+/// damaged or missing: nothing is removed nor replaced because of them.
+#[derive(Clone, Copy, Debug)]
+pub struct ArchiveUnverified;
+impl ArchiveUnverified {
+    const MARKER: &str = "Archive content not verified [archive-unverified]";
+    pub fn from_message(message: &str) -> bool {
+        message.contains(Self::MARKER)
+    }
+}
+impl fmt::Display for ArchiveUnverified {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(Self::MARKER)
+    }
+}
+impl std::error::Error for ArchiveUnverified {}
 
 /// An encrypted archive refused its entries: no password yet, or a wrong one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

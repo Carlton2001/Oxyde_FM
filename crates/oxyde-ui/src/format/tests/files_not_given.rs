@@ -1,7 +1,8 @@
 use super::{error_detail, files_not_given, Language};
 use crate::i18n::{I18n, Message};
 use oxyde_core::models::error::{
-    ArchiveHoldsLinks, ArchiveLinkIssue, FilesNotGiven, MemberLeft, DEVICE_CONVERSION,
+    ArchiveHoldsLinks, ArchiveLinkIssue, ArchiveUnverified, FilesNotGiven, MemberLeft,
+    DEVICE_CONVERSION,
 };
 
 fn left(failed: usize, first: String) -> FilesNotGiven {
@@ -12,6 +13,7 @@ fn left(failed: usize, first: String) -> FilesNotGiven {
         names: vec!["202611__/IMG_2.MOV".into()],
         first,
         archived: Vec::new(),
+        unverified: false,
     }
 }
 
@@ -121,5 +123,31 @@ fn links_left_out_of_an_archive_are_counted_by_cause_in_every_language() {
             let shown = error_detail(&format!("Archive Error: {issue}"), &i18n);
             assert!(!shown.contains("Archive Error"), "{shown}");
         }
+    }
+}
+
+/// Told alone when every file came out, beside what is missing otherwise, and never with
+/// the words of the refusal.
+#[test]
+fn files_of_a_damaged_archive_are_told_unverified_in_every_language() {
+    for language in Language::ALL {
+        let i18n = I18n::for_language(language);
+        let text = |message| i18n.text(message);
+        let mut taken = left(0, String::new());
+        taken.names.clear();
+        taken.unverified = true;
+        let shown = error_detail(&taken.to_string(), &i18n);
+        let heading = text(Message::ArchiveUnverified);
+        let damaged = text(Message::ArchiveUnverifiedCause);
+        assert_eq!(shown, format!("{heading}\n{damaged}"));
+        let mut missing = left(1, String::new());
+        missing.archived = vec![(MemberLeft::Outside, 1)];
+        let (counted, causes) = files_not_given(&missing, &i18n);
+        missing.unverified = true;
+        let told = files_not_given(&missing, &i18n);
+        assert_eq!(told, (counted, format!("{causes}\n{shown}")));
+        let refused = format!("Archive Error: {ArchiveUnverified}");
+        let refused = error_detail(&refused, &i18n);
+        assert_eq!(refused, text(Message::ArchiveUnverifiedRefused).as_ref());
     }
 }

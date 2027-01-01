@@ -36,9 +36,10 @@ pub(crate) enum LinkPolicy {
 }
 
 impl LinkPolicy {
-    /// Whether what a view cannot hold stops the decoding.
+    /// Whether what a view cannot hold, or an archive that does not prove its content, stops
+    /// the decoding.
     #[cfg_attr(test, allow(dead_code))]
-    fn refuses(&self) -> bool {
+    pub fn refuses(&self) -> bool {
         matches!(self, Self::Hold(ViewUse::Moved | ViewUse::Rebuilt, _))
     }
 
