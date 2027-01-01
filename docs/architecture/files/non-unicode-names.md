@@ -16,7 +16,7 @@ NUL appears in no path, so the text matches no other file, and code opening it w
 ## Behavior
 
 - **Display**, as GLib: `U+FFFD` in names, tabs and address bar; "(invalid encoding)" in the list, grid and tooltip.
-- **Supported**: listing and watching such a folder, search, renaming such an item, trash restore and purge, copy and move between folders with their conflicts, Undo and Redo, as in Nautilus. The name stays byte for byte.
+- **Supported**: listing and watching such a folder, search, renaming such an item, New folder and New file inside it with their Undo, trash restore and purge, copy and move between folders with their conflicts, Undo and Redo, as in Nautilus. The name stays byte for byte.
 - **Refused before any effect** (`UnrepresentablePathFailure`, checked at preparation and in the queue), with a message inviting a rename: delete and trash, whose journal and results name items by text; compress, extract and transfers with an archive or a phone, which hold names in Unicode.
 - Paste on Linux takes such names from Nautilus, and gives them to it. Such an item is not offered to another program by a drag.
 - Open, preview and Properties use the decoded path on Windows. On Linux they fail without effect; Open With, Display and Run reach the file by its bytes.

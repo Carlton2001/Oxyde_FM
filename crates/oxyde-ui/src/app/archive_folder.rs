@@ -22,7 +22,7 @@ impl OxydeApp {
         let numbered = i18n
             .text_with_args(Message::NewFolderNumbered, &args)
             .replace(['\u{2068}', '\u{2069}'], "");
-        let parent = std::path::PathBuf::from(&folder);
+        let parent = oxyde_core::utils::path_text::decode(&folder);
         let mut operation = oxyde_fs::systems::file_ops::FileOperation::new_archive_folder(
             parent.clone(),
             move |index| {
@@ -62,7 +62,7 @@ impl OxydeApp {
         {
             self.queue_created_item_rename(
                 tab_id,
-                created.to_string_lossy().into_owned(),
+                oxyde_core::utils::path_text::encode(&created),
                 true,
                 cx,
             );

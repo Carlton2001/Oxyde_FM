@@ -279,7 +279,7 @@ impl Step {
                 let [path] = details.paths.as_slice() else {
                     return None;
                 };
-                let path = PathBuf::from(path);
+                let path = path_text::decode(path);
                 Some(match replay {
                     Replay::Undo => Self::RemoveFolder(path),
                     Replay::Redo => Self::CreateFolder(path),

@@ -71,7 +71,7 @@ impl AdministeredWork {
     pub(crate) fn item(&self) -> PathBuf {
         match self {
             Self::Rename { old, .. } => oxyde_core::utils::path_text::decode(old),
-            Self::Create { folder, .. } => PathBuf::from(folder),
+            Self::Create { folder, .. } => oxyde_core::utils::path_text::decode(folder),
             Self::Replay { entry, .. } => entry.item.clone(),
             Self::Restore { items } => items
                 .first()
@@ -143,7 +143,8 @@ impl AdministeredWork {
                 ..
             } => {
                 let _held = place.held()?;
-                item.create_as_administrator(Path::new(folder), language, side)
+                let folder = oxyde_core::utils::path_text::decode(folder);
+                item.create_as_administrator(&folder, language, side)
                     .map(Done::Created)
             }
             Self::Replay { entry, replay } => {

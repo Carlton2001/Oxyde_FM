@@ -4,7 +4,11 @@ use crate::models::error::{NewFolderHistoryFailure, NewFolderHistoryIssue as Iss
 use crate::models::transaction::HistoryFileIdentity;
 use crate::models::{CommandError, TransactionDetails};
 use crate::platform::platform;
-use std::{io, path::Path};
+use crate::utils::path_text::decode;
+use std::{
+    io,
+    path::{Path, PathBuf},
+};
 
 fn failure(issue: Issue, path: &Path) -> CommandError {
     CommandError::NewFolderHistory(NewFolderHistoryFailure {
@@ -28,20 +32,14 @@ pub(crate) fn create(path: &Path) -> io::Result<Option<HistoryFileIdentity>> {
         .ok())
 }
 
-fn single_path(details: &TransactionDetails) -> Result<&Path, CommandError> {
-    if details.paths.len() != 1 {
-        return Err(failure(
-            Issue::Unverified,
-            Path::new(
-                details
-                    .paths
-                    .first()
-                    .map(String::as_str)
-                    .unwrap_or_default(),
-            ),
-        ));
+fn single_path(details: &TransactionDetails) -> Result<PathBuf, CommandError> {
+    match details.paths.as_slice() {
+        [path] => Ok(decode(path)),
+        paths => {
+            let first = paths.first().map(|path| decode(path));
+            Err(failure(Issue::Unverified, &first.unwrap_or_default()))
+        }
     }
-    Ok(Path::new(&details.paths[0]))
 }
 
 /// Removes the folder if it is the one created, still empty. False when it was deleted since:
@@ -51,7 +49,7 @@ pub(crate) fn undo(details: &TransactionDetails) -> Result<bool, CommandError> {
         Err(CommandError::NewFolderHistory(failure))
             if failure.issue == Issue::Missing
                 && super::history_gone::gone(
-                    single_path(details)?,
+                    &single_path(details)?,
                     details.new_folder_identity,
                 ) =>
         {
@@ -65,7 +63,7 @@ fn undo_with_checkpoint(
     details: &TransactionDetails,
     checkpoint: &mut dyn FnMut() -> io::Result<()>,
 ) -> Result<(), CommandError> {
-    let path = single_path(details)?;
+    let path = &single_path(details)?;
     let expected = details
         .new_folder_identity
         .ok_or_else(|| failure(Issue::Unverified, path))?;
@@ -104,7 +102,7 @@ fn undo_with_checkpoint(
 }
 
 pub(crate) fn redo(details: &mut TransactionDetails) -> Result<(), CommandError> {
-    let path = single_path(details)?.to_path_buf();
+    let path = single_path(details)?;
     let identity = create(&path).map_err(|error| match error.kind() {
         io::ErrorKind::AlreadyExists => failure(Issue::Conflict, &path),
         io::ErrorKind::NotFound => failure(Issue::ParentMissing, &path),

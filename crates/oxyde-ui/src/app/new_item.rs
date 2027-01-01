@@ -5,6 +5,7 @@ use super::{OxydeApp, ToastKind};
 use crate::i18n::{FluentArgs, I18n, I18nContext, Language, Message};
 use crate::platform::{Administrator, AdministratorError, ProtectedChange};
 use gpui::*;
+use oxyde_core::utils::path_text::{decode, encode};
 use oxyde_fs::commands::administered;
 use oxyde_fs::models::transaction::{
     HistoryFileIdentity, PastedFile, Transaction, TransactionDetails, TransactionType,
@@ -75,7 +76,7 @@ impl NewItem {
 
     /// None when the folder goes into an archive, which an operation rebuilds.
     fn create(&self, folder: &str, i18n: &I18n) -> std::io::Result<Option<Created>> {
-        let path = Path::new(folder);
+        let path = &decode(folder);
         let in_archive = oxyde_core::utils::archive::resolve_virtual_path(path).is_some();
         let name = |counter: usize| self.name(counter, i18n);
         match self {
@@ -221,7 +222,7 @@ impl NewItem {
             _ => {
                 let beside = pasted_file::private_folder()?;
                 let made = self
-                    .create(&beside.path().to_string_lossy(), &i18n)?
+                    .create(&encode(beside.path()), &i18n)?
                     .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
                 let name = made.path.file_name().unwrap_or_default();
                 let (stem, extension) = split(&name.to_string_lossy());
@@ -347,7 +348,7 @@ impl OxydeApp {
                     move || {
                         item.create(&folder, &I18n::for_language(language))
                             .map_err(|error| {
-                                let folder = Path::new(&folder);
+                                let folder = &decode(&folder);
                                 let reach = error.kind() == std::io::ErrorKind::PermissionDenied
                                     && crate::platform::platform()
                                         .administrator_reach(item.change(folder));
@@ -400,7 +401,8 @@ impl OxydeApp {
         created: Created,
         cx: &mut Context<Self>,
     ) -> String {
-        let path = created.path.to_string_lossy().into_owned();
+        // As the listing writes it: a folder of the path may not be valid Unicode.
+        let path = encode(&created.path);
         if let Some(pasted) = created.pasted {
             self.show_pasted_file(&folder, &created.path, cx);
             self.history.push(pasted_file::transaction(pasted));
