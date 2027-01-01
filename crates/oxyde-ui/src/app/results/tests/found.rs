@@ -196,3 +196,23 @@ fn a_renamed_item_is_looked_for_in_its_folder_and_among_results() {
     go(&mut tab, "/home/me/a");
     assert!(tab.can_list(inside));
 }
+
+#[test]
+fn a_move_elsewhere_leaves_the_results_alone() {
+    let mut tab = found(&["/home/me/docs/invoice.txt"]);
+    let files = tab
+        .results
+        .as_ref()
+        .unwrap()
+        .found
+        .as_ref()
+        .unwrap()
+        .files
+        .clone();
+    tab.follow_results(&HashMap::from([("/srv/a", "/srv/b")]));
+    let after = &tab.results.as_ref().unwrap().found.as_ref().unwrap().files;
+    assert!(Arc::ptr_eq(&files, after));
+    // A move that takes a result to another place of the folder searched is followed.
+    tab.follow_results(&HashMap::from([("/home/me/docs", "/home/me/archive")]));
+    assert!(known(&tab).contains(&"/home/me/archive/invoice.txt"));
+}

@@ -70,6 +70,14 @@ impl Found {
     /// The former path stays known, for the move to be undone.
     fn follow(&mut self, moved: &HashMap<&str, &str>) {
         let root = self.search.root.trim_end_matches(is_separator);
+        // Only what went into the folder searched, or took it along, can change the
+        // results: most moves are elsewhere, and the list is not walked for them.
+        if !moved
+            .values()
+            .any(|to| within(to, root) || within(root, to.trim_end_matches(is_separator)))
+        {
+            return;
+        }
         let mut renamed: Vec<(usize, FileEntry)> = self
             .files
             .iter()
