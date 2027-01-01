@@ -14,9 +14,9 @@ fn content_types(paths: &[String]) -> Vec<String> {
     let mut types: Vec<String> = Vec::new();
     for path in paths {
         let path = path_text::decode(path);
-        let name = crate::platform::linux_mime::mime_type(&path, path.is_dir(), "").name;
-        if !types.contains(&name) {
-            types.push(name);
+        let name = crate::platform::linux_mime::type_name(&path, path.is_dir());
+        if !types.iter().any(|known| known == name) {
+            types.push(name.to_owned());
         }
     }
     types

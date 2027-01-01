@@ -401,9 +401,8 @@ fn unescape(text: &str) -> String {
 }
 
 /// Devices, pipes and sockets are named by their kind: opening a pipe would wait.
-fn special(path: &Path) -> Option<&'static str> {
+fn special(kind: std::fs::FileType) -> Option<&'static str> {
     use std::os::unix::fs::FileTypeExt;
-    let kind = std::fs::metadata(path).ok()?.file_type();
     [
         (kind.is_char_device(), "inode/chardevice"),
         (kind.is_block_device(), "inode/blockdevice"),
@@ -417,8 +416,13 @@ fn special(path: &Path) -> Option<&'static str> {
 /// The type's name alone: by file name when it names one type, else by content.
 pub(super) fn type_name(path: &Path, is_dir: bool) -> &'static str {
     if is_dir {
-        DIRECTORY
-    } else if let Some(mime) = special(path) {
+        return DIRECTORY;
+    }
+    let metadata = std::fs::metadata(path).ok();
+    let special = metadata
+        .as_ref()
+        .and_then(|found| special(found.file_type()));
+    if let Some(mime) = special {
         mime
     } else {
         let named = path
@@ -426,8 +430,7 @@ pub(super) fn type_name(path: &Path, is_dir: bool) -> &'static str {
             .map(|name| by_name(globs(), &name.to_string_lossy()))
             .unwrap_or_default();
         // GLib does not read an empty file: files of /proc and /sys look empty.
-        let empty =
-            std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.len() == 0);
+        let empty = metadata.is_some_and(|found| found.is_file() && found.len() == 0);
         match named[..] {
             _ if empty => ZERO_SIZE,
             [only] => only,
