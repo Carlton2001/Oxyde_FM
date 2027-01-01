@@ -69,6 +69,9 @@ pub(crate) struct DuplicateResults {
     comparing: HashMap<u32, Arc<SearchCancellation>>,
     /// Files found that were renamed from Oxyde, under their former names.
     renamed: HashSet<String>,
+    /// Files gone when the contents of their group were compared: one that comes back makes
+    /// it a group not compared.
+    missed: Vec<FoundFile>,
     view: GroupsView,
 }
 
@@ -106,6 +109,7 @@ impl DuplicateResults {
             check: None,
             comparing: HashMap::new(),
             renamed: HashSet::new(),
+            missed: Vec::new(),
             view: GroupsView::default(),
         };
         (results, search)
@@ -126,11 +130,20 @@ impl DuplicateResults {
     /// known too, for the renaming to be undone.
     fn follow_renamed_file(&mut self, old_path: &str, new_path: &str) {
         if let Stage::Found { files, .. } = &mut self.stage {
-            let Some(mut renamed) = files.iter().find(|file| file.path == old_path).cloned() else {
+            let Some(index) = files.iter().position(|file| file.path == old_path) else {
                 return;
             };
+            // Names are compared without their case.
+            let same_name = old_path.to_lowercase() == new_path.to_lowercase();
+            // Windows finds the file under both, which would make two copies of it; that also
+            // serves to undo the renaming.
+            if cfg!(windows) && same_name {
+                Arc::make_mut(files)[index].path = new_path.to_owned();
+                return;
+            }
+            let mut renamed = files[index].clone();
             self.renamed.insert(old_path.to_owned());
-            if self.options.by_name {
+            if self.options.by_name && !same_name {
                 return;
             }
             if !files.iter().any(|file| file.path == new_path) {
@@ -445,6 +458,7 @@ impl OxydeApp {
             cancellation: cancellation.clone(),
             again: false,
         });
+        let missed = results.missed.clone();
         let by_size = results.options.by_size;
         let roots = parse_duplicates_path(&path)
             .map(|(roots, _)| roots)
@@ -454,21 +468,27 @@ impl OxydeApp {
             let left = {
                 let (found, cancellation) = (found.clone(), cancellation.clone());
                 tokio::task::spawn_blocking(move || {
-                    still_duplicated(&found, by_size, &cancellation)
-                        .map(|left| (Listing::new(left.entries, &roots), left.lost))
+                    let mut left = still_duplicated(&found, by_size, &cancellation)?;
+                    let back = left.take_back(missed, by_size);
+                    Some((Listing::new(left.entries, &roots), left.lost, back))
                 })
                 .await
                 .ok()
                 .flatten()
             };
-            if let Some((listing, lost)) = left {
+            if let Some((listing, lost, back)) = left {
                 handle.update(cx, |this, cx| {
-                    let current = this
+                    let Some(results) = this
                         .tab_mut(&id)
                         .and_then(TabState::shown_duplicates_mut)
-                        .and_then(|results| results.found())
-                        .is_some_and(|now| Arc::ptr_eq(now, &found));
-                    if current {
+                        .filter(|results| {
+                            results.found().is_some_and(|now| Arc::ptr_eq(now, &found))
+                        })
+                    else {
+                        return;
+                    };
+                    // Changed, the results are read again below.
+                    if !results.bring_back(back) {
                         this.take_duplicates(&id, listing, &lost, cx);
                     }
                 });

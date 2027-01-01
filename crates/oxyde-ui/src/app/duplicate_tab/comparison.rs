@@ -7,7 +7,7 @@ use super::{DuplicateResults, OxydeApp, Stage, TabState};
 use crate::i18n::{I18nContext, Message};
 use gpui::Context;
 use oxyde_platform_api::models::DuplicateContent;
-use oxyde_search::commands::duplicates::{compare_contents, Comparison, FoundFile};
+use oxyde_search::commands::duplicates::{add_missed, compare_contents, Comparison, FoundFile};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,8 +28,9 @@ impl DuplicateResults {
             .collect()
     }
 
-    /// Puts what a comparison found of `group` in place of what was known.
-    fn compared(&mut self, group: u32, compared: Vec<FoundFile>) {
+    /// Puts what a comparison found of `group` in place of what was known, the files `gone`
+    /// by then kept aside.
+    fn compared(&mut self, group: u32, compared: Vec<FoundFile>, gone: Vec<FoundFile>) {
         if let Stage::Found { files, .. } = &mut self.stage {
             let mut known: Vec<FoundFile> = files
                 .iter()
@@ -38,7 +39,23 @@ impl DuplicateResults {
                 .collect();
             known.extend(compared);
             *files = Arc::new(known);
+            self.missed.extend(gone);
         }
+    }
+
+    /// The files `back` in their place, that the comparison of their group missed: it says
+    /// nothing of the group any more. Whether there was one.
+    pub(super) fn bring_back(&mut self, back: Vec<FoundFile>) -> bool {
+        let Stage::Found { files, .. } = &mut self.stage else {
+            return false;
+        };
+        if back.is_empty() {
+            return false;
+        }
+        self.missed
+            .retain(|missed| back.iter().all(|file| file.path != missed.path));
+        add_missed(Arc::make_mut(files), back, self.options.by_size);
+        true
     }
 }
 
@@ -109,8 +126,8 @@ impl OxydeApp {
                 }
                 results.comparing.remove(&group);
                 let failure = match comparison {
-                    Ok(Comparison::Done(compared)) => {
-                        results.compared(group, compared);
+                    Ok(Comparison::Done { compared, gone }) => {
+                        results.compared(group, compared, gone);
                         this.check_duplicates(&id, cx);
                         None
                     }

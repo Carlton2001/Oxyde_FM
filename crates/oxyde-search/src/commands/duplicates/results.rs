@@ -131,6 +131,46 @@ pub fn still_duplicated(
     Some(Remaining { entries, lost })
 }
 
+impl Remaining {
+    /// Of the files `missed`, gone when their group was compared, those that are back. The
+    /// others are lost.
+    pub fn take_back(&mut self, missed: Vec<FoundFile>, by_size: bool) -> Vec<FoundFile> {
+        let (back, still): (Vec<_>, Vec<_>) = missed
+            .into_par_iter()
+            .map(|file| (file.current(by_size).err(), file))
+            .partition(|(loss, _)| loss.is_none());
+        for (loss, file) in still {
+            self.lost
+                .entry(file.path)
+                .or_insert(loss.unwrap_or(Loss::Gone));
+        }
+        back.into_iter().map(|(_, file)| file).collect()
+    }
+}
+
+/// Adds to `found` the files `back`, which the comparison of their group missed: none of the
+/// group is known to be a copy of them, and it is as if it had not been compared. By size,
+/// a file the comparison found with another one is no candidate any more.
+pub fn add_missed(found: &mut Vec<FoundFile>, back: Vec<FoundFile>, by_size: bool) {
+    let sizes: HashMap<u32, u64> = back
+        .iter()
+        .map(|file| (file.member.group, file.size))
+        .collect();
+    found.retain_mut(|file| {
+        let Some(size) = sizes.get(&file.member.group) else {
+            return true;
+        };
+        file.member = DuplicateMember {
+            group: file.member.group,
+            part: 0,
+            content: DuplicateContent::NotCompared,
+        };
+        !by_size || file.size == *size
+    });
+    let known: HashSet<String> = found.iter().map(|file| file.path.clone()).collect();
+    found.extend(back.into_iter().filter(|file| !known.contains(&file.path)));
+}
+
 /// What comparing the contents of a group tells.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Comparison {
@@ -139,8 +179,12 @@ pub enum Comparison {
     Unreadable(usize),
     /// Reading some files would download them: nothing is read, nor said of the group.
     OnlineOnly(usize),
-    /// The group's files in their parts, as compared. One gone or changed meanwhile is absent.
-    Done(Vec<FoundFile>),
+    Done {
+        /// The group's files in their parts, as compared. One changed meanwhile is absent.
+        compared: Vec<FoundFile>,
+        /// Those that were no longer there, as they were known.
+        gone: Vec<FoundFile>,
+    },
 }
 
 /// Reads the files of one group and tells the identical ones from the others. Blocking.
@@ -148,12 +192,14 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
     let mut by_size: HashMap<u64, Vec<ScannedFile>> = HashMap::new();
     let mut names: HashMap<PathBuf, &FoundFile> = HashMap::new();
     let mut online_only: HashMap<u64, usize> = HashMap::new();
+    let mut gone = Vec::new();
     let turns = Turns::new();
     // The disk of each folder: files come from anywhere.
     let mut folders: HashMap<Option<PathBuf>, Turn> = HashMap::new();
     for file in group {
         let path = path_text::decode(&file.path);
         let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            gone.push(file.clone());
             continue;
         };
         if metadata.is_file() {
@@ -213,8 +259,12 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
     let mut done: Vec<FoundFile> = scanned
         .iter()
         // Written during the comparison, a file is not known to differ.
-        .filter(|file| {
-            std::fs::symlink_metadata(&file.path).is_ok_and(|metadata| file.is_unchanged(&metadata))
+        .filter(|file| match std::fs::symlink_metadata(&file.path) {
+            Ok(metadata) => file.is_unchanged(&metadata),
+            Err(_) => {
+                gone.extend(names.get(&file.path).map(|&file| file.clone()));
+                false
+            }
         })
         .filter_map(|file| {
             let found = names.get(&file.path)?;
@@ -236,7 +286,10 @@ pub fn compare_contents(group: &[FoundFile], cancel: &AtomicBool) -> Comparison 
         })
         .collect();
     done.sort_by(|a, b| a.path.cmp(&b.path));
-    Comparison::Done(done)
+    Comparison::Done {
+        compared: done,
+        gone,
+    }
 }
 
 /// As a listing gives a date.

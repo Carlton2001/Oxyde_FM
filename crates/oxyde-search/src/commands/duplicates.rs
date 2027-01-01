@@ -24,8 +24,8 @@ mod scope;
 mod turns;
 
 pub use results::{
-    compare_contents, is_one_file, is_unchanged, last_copies, still_duplicated, Comparison,
-    FoundFile, Loss, Remaining,
+    add_missed, compare_contents, is_one_file, is_unchanged, last_copies, still_duplicated,
+    Comparison, FoundFile, Loss, Remaining,
 };
 pub use scope::Shown;
 

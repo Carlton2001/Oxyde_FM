@@ -190,3 +190,22 @@ fn leaving_the_tab_cancels_its_search() {
     tab.quick_search = None;
     assert!(token.load(Ordering::Relaxed));
 }
+
+#[test]
+fn another_case_of_its_name_makes_no_second_copy_of_a_file() {
+    for by_name in [false, true] {
+        let mut tab = tab(
+            vec![entry("a/photo.jpg", 0), entry("b/photo.jpg", 0)],
+            DuplicateSearchOptions {
+                by_name,
+                by_size: true,
+                ..Default::default()
+            },
+        );
+        tab.follow_renamed_item("a/photo.jpg", "a/Photo.jpg");
+        let known = known(&tab);
+        assert!(known.contains(&"a/Photo.jpg"));
+        // Elsewhere the former name is another file's, kept for the renaming to be undone.
+        assert_eq!(known.len(), if cfg!(windows) { 2 } else { 3 });
+    }
+}

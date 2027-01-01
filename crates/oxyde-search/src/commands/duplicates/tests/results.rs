@@ -39,7 +39,7 @@ impl Files {
 
     fn compare(&mut self) {
         match compare_contents(&self.found, &AtomicBool::new(false)) {
-            Comparison::Done(found) => self.found = found,
+            Comparison::Done { compared, .. } => self.found = compared,
             other => panic!("{other:?}"),
         }
     }
@@ -295,4 +295,39 @@ fn only_the_names_of_one_file_are_one_file() {
     assert!(!one(&[0, 1, 3], false));
     assert!(!one(&[0], false));
     assert!(!one(&[0, 1], true));
+}
+
+#[test]
+fn a_file_gone_during_a_comparison_makes_its_group_not_compared_once_back() {
+    let mut files = files(&[
+        ("a", b"same"),
+        ("b", b"same"),
+        ("c", b"also"),
+        ("d", b"same"),
+    ]);
+    std::fs::remove_file(files.path("c")).unwrap();
+    let Comparison::Done { compared, gone } =
+        compare_contents(&files.found, &AtomicBool::new(false))
+    else {
+        panic!("not compared");
+    };
+    assert_eq!((compared.len(), gone.len()), (3, 1));
+    files.found = compared;
+    let back = |files: &Files| {
+        let mut left = still_duplicated(&files.found, true, &AtomicBool::new(false)).unwrap();
+        let back = left.take_back(gone.clone(), true);
+        (back, left.lost)
+    };
+    let (none, lost) = back(&files);
+    assert!(none.is_empty());
+    assert_eq!(lost.get(&gone[0].path), Some(&Loss::Gone));
+
+    std::fs::write(files.path("c"), b"also").unwrap();
+    let (returned, _) = back(&files);
+    // Written over since the search, it was compared with a size of its own.
+    files.found[2].size += 1;
+    add_missed(&mut files.found, returned, true);
+    let expected = ["a", "b", "c"].map(|name| (name.to_owned(), 0, DuplicateContent::NotCompared));
+    assert_eq!(files.members(), expected);
+    assert_eq!(files.listed(), ["a", "b", "c"]);
 }
