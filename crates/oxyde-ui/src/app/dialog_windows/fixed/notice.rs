@@ -127,6 +127,13 @@ fn asked_again(cause: &str) -> Message {
     }
 }
 
+/// Whether closing the programs that use an item may let it be deleted. Windows also denies the
+/// access to a program that runs; elsewhere, only the rights are missing.
+fn closing_helps(cause: &str) -> bool {
+    use oxyde_core::models::error::DeleteAccessDenied;
+    cfg!(target_os = "windows") || !DeleteAccessDenied::from_message(cause)
+}
+
 /// A deletion refused because it would leave no copy: `detail` lists a file per line.
 fn last_copy(detail: &str, i18n: &I18n) -> Notice {
     use oxyde_core::utils::path_text::display;
@@ -366,7 +373,7 @@ fn notice(key: Message, detail: &str, retry: Option<&RetriedWork>, i18n: &I18n) 
             more: batch
                 .as_ref()
                 .and_then(|batch| unlisted(batch.failed, left, i18n)),
-            hint: deletion.then(|| i18n.text(Message::DeleteRetryHint)),
+            hint: (deletion && closing_helps(cause)).then(|| i18n.text(Message::DeleteRetryHint)),
         };
     }
     let (title, heading) = match key {

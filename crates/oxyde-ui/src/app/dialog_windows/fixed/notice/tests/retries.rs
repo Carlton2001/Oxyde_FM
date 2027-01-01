@@ -75,6 +75,12 @@ fn a_transfer_offered_again_is_never_worded_as_a_deletion() {
                 hint(Message::DeleteRetryHint)
             )
         );
+        let denied = oxyde_core::models::error::DeleteAccessDenied { path: "/a".into() };
+        let closing = cfg!(target_os = "windows").then(|| text(Message::DeleteRetryHint));
+        assert_eq!(
+            shown(&denied.to_string(), Some(&deletion()), &i18n).1,
+            closing
+        );
         for message in [
             Message::FilesNotGivenHint,
             Message::FilesNotGivenOriginalsHint,
