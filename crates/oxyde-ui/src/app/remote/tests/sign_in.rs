@@ -14,15 +14,41 @@ fn shown_tab(app: &OxydeApp) -> String {
     pane.active_tab().id.clone()
 }
 
+fn connection(request: u64, cancel: &Arc<AtomicBool>, uri: &str) -> Connection {
+    Connection {
+        request,
+        cancel: cancel.clone(),
+        uri: uri.into(),
+    }
+}
+
+#[::core::prelude::v1::test]
+fn a_refresh_leaves_a_sign_in_under_way() {
+    with_app(|app, cx| {
+        app.handle = Some(cx.entity());
+        let id = shown_tab(app);
+        app.tab_mut(&id).unwrap().path = "sftp://nas/backup".into();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let pending = connection(1, &cancel, "sftp://nas/backup");
+        app.remote_connections.insert(id.clone(), pending);
+        app.pending_file_requests.insert(id.clone(), 1);
+        app.refresh_all_tabs(cx);
+        assert!(!cancel.load(Ordering::Acquire));
+        assert_eq!(app.pending_file_requests[&id], 1);
+        assert!(app.remote_connections.contains_key(&id));
+    });
+}
+
 #[::core::prelude::v1::test]
 fn a_closed_tab_gives_up_its_sign_in() {
     with_app(|app, cx| {
         let kept = Arc::new(AtomicBool::new(false));
         let gone = Arc::new(AtomicBool::new(false));
         let open = shown_tab(app);
-        app.remote_connections.insert(open, (1, kept.clone()));
         app.remote_connections
-            .insert("closed".into(), (2, gone.clone()));
+            .insert(open, connection(1, &kept, "sftp://nas"));
+        app.remote_connections
+            .insert("closed".into(), connection(2, &gone, "sftp://nas"));
         app.reconcile_watchers(cx);
         assert!(gone.load(Ordering::Acquire));
         assert!(!kept.load(Ordering::Acquire));

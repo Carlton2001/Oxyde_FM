@@ -33,6 +33,13 @@ pub(crate) struct RemoteLogin {
     pub(super) over: Option<AnyWindowHandle>,
 }
 
+/// A connection a tab waits for.
+pub(crate) struct Connection {
+    pub(crate) request: u64,
+    pub(crate) cancel: Arc<AtomicBool>,
+    pub(crate) uri: String,
+}
+
 enum Progress {
     Prompt(RemotePrompt, oneshot::Sender<RemoteAnswer>),
     Done(Result<RemoteLocation, RemoteError>),
@@ -166,8 +173,14 @@ impl OxydeApp {
             return;
         };
         let cancel = Arc::new(AtomicBool::new(false));
-        self.remote_connections
-            .insert(tab_id.clone(), (request_id, cancel.clone()));
+        self.remote_connections.insert(
+            tab_id.clone(),
+            Connection {
+                request: request_id,
+                cancel: cancel.clone(),
+                uri: uri.clone(),
+            },
+        );
         let over = self.current_main_window();
         cx.spawn(async move |_, cx| {
             let result = connect(&handle, cx, uri.clone(), cancel, over).await;
@@ -175,7 +188,7 @@ impl OxydeApp {
                 if this
                     .remote_connections
                     .get(&tab_id)
-                    .is_some_and(|(request, _)| *request == request_id)
+                    .is_some_and(|connection| connection.request == request_id)
                 {
                     this.remote_connections.remove(&tab_id);
                 }
@@ -290,7 +303,7 @@ impl OxydeApp {
 
     /// The tab went elsewhere: its connection in progress gives up.
     pub(super) fn cancel_remote_connection(&mut self, tab_id: &str) {
-        if let Some((_, cancel)) = self.remote_connections.remove(tab_id) {
+        if let Some(Connection { cancel, .. }) = self.remote_connections.remove(tab_id) {
             self.abandon_connection(&cancel);
         }
     }

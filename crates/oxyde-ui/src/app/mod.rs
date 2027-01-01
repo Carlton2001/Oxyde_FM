@@ -476,9 +476,8 @@ pub struct OxydeApp {
     pub(super) browsable_remotes: std::collections::HashSet<String>,
     /// Files of a phone being copied to be opened.
     portable_openings: std::collections::HashSet<String>,
-    /// Connections in progress by tab: their request and cancellation flag.
-    pub(super) remote_connections:
-        std::collections::HashMap<String, (u64, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
+    /// Connections in progress by tab.
+    pub(super) remote_connections: std::collections::HashMap<String, remote::Connection>,
     pub(crate) network_dialog_revision: u64,
     pub(crate) network_force_confirmation: Option<network::NetworkForceConfirmation>,
     pub(crate) quit_confirmation: Option<quit::QuitConfirmation>,

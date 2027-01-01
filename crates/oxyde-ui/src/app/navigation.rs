@@ -833,6 +833,15 @@ impl OxydeApp {
         let Some(handle) = self.handle.clone() else {
             return;
         };
+        // Signing in to this very address goes on: started again, it would close the
+        // prompt under the user, or open a second one.
+        if self
+            .remote_connections
+            .get(&tab_id)
+            .is_some_and(|connection| connection.uri == path)
+        {
+            return;
+        }
         self.watcher_pending_listings.remove(&tab_id);
         self.next_file_request = self.next_file_request.wrapping_add(1);
         let request_id = self.next_file_request;
