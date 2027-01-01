@@ -22,15 +22,18 @@ pub(super) fn check_conflicts_real(
     let trash_entries = crate::platform::platform()
         .trash_transfer_entries(&sources)
         .map_err(CommandError::TrashError)?;
+    let original_paths: std::collections::HashMap<_, _> = trash_entries
+        .iter()
+        .map(|entry| (entry.path.as_path(), entry.original_path.as_path()))
+        .collect();
     for path_str in paths {
         checkpoint()?;
         let source_path = decoded(&validate_path(&path_str)?).into_owned();
 
         // Conflict check
-        let display_path = trash_entries
-            .iter()
-            .find(|entry| entry.path == source_path)
-            .map(|entry| entry.original_path.as_path())
+        let display_path = original_paths
+            .get(source_path.as_path())
+            .copied()
             .unwrap_or(&source_path);
         if let Some(file_name) = display_path.file_name() {
             let target_path = target_in(&target_base, file_name);

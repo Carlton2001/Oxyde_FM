@@ -5,6 +5,7 @@ use super::{content_path, forget_directory_sizes, trash_root};
 use crate::models::transaction::{HistoryFileIdentity, HistoryMoveIdentity};
 use crate::platform::{platform, DetachedTrashMetadata, TrashTransferEntry};
 use crate::systems::path_parents::HeldParents;
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -31,15 +32,18 @@ pub(in crate::platform) fn entries(paths: &[PathBuf]) -> Result<Vec<TrashTransfe
         return Ok(Vec::new());
     }
     let items = platform().list_trash_items()?;
+    let mut listed = HashMap::new();
+    for item in &items {
+        if let Some(content) = content_path(item) {
+            listed.entry(content).or_insert(item);
+        }
+    }
     candidates
         .into_iter()
         .map(|path| {
-            let item = items
-                .iter()
-                .find(|item| content_path(item).as_deref() == Some(path))
-                .ok_or_else(|| {
-                    format!("Only whole items can leave the trash: {}", path.display())
-                })?;
+            let item = listed.get(path).ok_or_else(|| {
+                format!("Only whole items can leave the trash: {}", path.display())
+            })?;
             entry(path, item).map_err(|error| error.to_string())
         })
         .collect()
