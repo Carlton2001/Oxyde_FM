@@ -69,6 +69,9 @@ struct Known {
     files: HashMap<u64, Shape>,
     /// A better guess than the usual proportions: two pictures seldom weigh the same.
     contents: HashMap<u64, Shape>,
+    /// The files shown as a card because their thumbnail could not be made, each with
+    /// its content: the reason may have passed.
+    failed: HashMap<u64, u64>,
     revision: u64,
 }
 
@@ -77,6 +80,7 @@ impl Known {
         if self.files.len() >= MAX_KNOWN {
             self.files.clear();
             self.contents.clear();
+            self.failed.clear();
         }
         self.files.insert(key.file, shape);
         self.contents.insert(key.content, shape);
@@ -165,6 +169,21 @@ pub(super) fn publish() {
     KNOWN.with_borrow_mut(|known| known.revision += 1);
 }
 
+/// Guesses again the shape of the files whose thumbnail failed, as their thumbnails are
+/// asked for again: on a refresh asked for and when thumbnails are cleared.
+pub(crate) fn forget_failures() {
+    KNOWN.with_borrow_mut(|known| {
+        if known.failed.is_empty() {
+            return;
+        }
+        for (file, content) in std::mem::take(&mut known.failed) {
+            known.files.remove(&file);
+            known.contents.remove(&content);
+        }
+        known.revision += 1;
+    });
+}
+
 /// What the thumbnail of a file showed, `None` without one. Whether its card changes shape.
 pub(crate) fn correct(file: Key, size: Option<(u32, u32)>, guessed: Shape) -> bool {
     let shape = size.map_or(Shape::Card, |(width, height)| Shape::of(width, height));
@@ -172,6 +191,11 @@ pub(crate) fn correct(file: Key, size: Option<(u32, u32)>, guessed: Shape) -> bo
         let changed = shape.differs(known.get(file).unwrap_or(guessed));
         if changed || !known.files.contains_key(&file.file) {
             known.insert(file, shape);
+        }
+        if size.is_some() {
+            known.failed.remove(&file.file);
+        } else {
+            known.failed.insert(file.file, file.content);
         }
         known.revision += u64::from(changed);
         changed

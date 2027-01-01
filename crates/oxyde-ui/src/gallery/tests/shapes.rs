@@ -68,3 +68,18 @@ fn a_thumbnail_corrects_what_was_read_before_it() {
     let changed = FileEntry { size: 11, ..photo };
     assert_eq!(shape(&changed), Shape::Picture(4.0 / 3.0));
 }
+
+#[test]
+fn a_failed_thumbnail_is_forgotten_but_what_was_read_is_not() {
+    let (broken, icon) = (file("failed.jpg"), file("tiny-one.jpg"));
+    let guess = shape(&broken);
+    correct(Key::of(&broken), None, guess);
+    correct(Key::of(&icon), Some((16, 16)), shape(&icon));
+    assert_eq!(shape(&broken), Shape::Card);
+    let before = revision();
+    forget_failures();
+    assert_eq!(shape(&broken), guess);
+    assert!(!is_known(Key::of(&broken)));
+    assert_eq!(shape(&icon), Shape::Card);
+    assert_ne!(revision(), before);
+}

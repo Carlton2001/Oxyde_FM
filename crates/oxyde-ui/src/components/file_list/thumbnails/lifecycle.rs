@@ -303,6 +303,7 @@ fn evict(source: &Source, cx: &mut App) {
 
 pub(crate) fn clear_grid_thumbnails(cx: &mut App) {
     crate::audio_covers::clear();
+    crate::gallery::shapes::forget_failures();
     let sources = cx.default_global::<Owners>().reset();
     for source in sources {
         crate::components::tooltip::invalidate_media_preview(&source.path, cx);
