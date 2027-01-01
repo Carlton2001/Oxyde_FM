@@ -1,5 +1,7 @@
 use super::*;
 use zip::write::{FullFileOptions, SimpleFileOptions};
+#[path = "gathered.rs"]
+mod gathered;
 #[path = "parallel.rs"]
 mod parallel;
 #[cfg(test)]
@@ -92,7 +94,7 @@ pub(super) fn encode<T: Exchange>(
     match format {
         Format::Zip => {
             // raw_copy_file copies in small blocks; coalesce them before IPC.
-            let mut writer = zip::ZipWriter::new(io::BufWriter::with_capacity(MAX_BLOCK, output));
+            let mut writer = zip::ZipWriter::new(gathered::Gathered::new(output));
             let comment = comment.into_boxed_slice();
             writer.set_raw_comment(comment).map_err(io::Error::other)?;
             let mut jobs = ZipJobs::new(memory);
