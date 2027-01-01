@@ -1540,6 +1540,8 @@ pub trait Platform: Send + Sync {
         closed: &dyn Fn(ProtectedChange<'_>) -> bool,
     ) -> Result<(), String>;
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String>;
+    /// Empties every Recycle Bin. Elsewhere, the items the user agreed to are purged.
+    #[cfg(target_os = "windows")]
     fn empty_trash(&self) -> Result<(), String>;
     /// Prevent recursive sidebar expansion into OS-managed branches.
     fn bulk_expand_excluded(&self, path: &str, name: &str) -> bool;
@@ -1547,7 +1549,11 @@ pub trait Platform: Send + Sync {
     /// folder itself: one inside it is not told apart from any other. Reads no disk.
     fn is_managed_folder(&self, path: &std::path::Path) -> bool;
 
+    #[cfg(target_os = "windows")]
     fn recycle_bin_usage(&self) -> Result<(u64, u64), String>;
+    /// The size of the content of `items`, and how many of them have one.
+    #[cfg(not(target_os = "windows"))]
+    fn trash_usage(&self, items: &[trash::TrashItem]) -> (u64, u64);
     fn recycle_bin_config(
         &self,
         path: String,

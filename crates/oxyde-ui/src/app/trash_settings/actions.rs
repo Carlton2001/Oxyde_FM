@@ -74,16 +74,22 @@ impl OxydeApp {
                 self.queue_deletion(pending.paths, permanent, pending.copies, cx)
             }
             DeleteTarget::TrashItems { .. } => self.run_trash_action(false, pending.paths, cx),
-            DeleteTarget::WholeTrash => self.empty_trash_confirmed(cx),
+            DeleteTarget::WholeTrash => self.empty_trash_confirmed(pending.paths, cx),
         }
     }
 
-    /// Ask before emptying every volume's trash from its Properties.
-    pub(super) fn prompt_empty_trash(&mut self, count: u64, cx: &mut Context<Self>) {
+    /// Ask before emptying every volume's trash from its Properties. `paths` are the `count`
+    /// items where the system names them.
+    pub(super) fn prompt_empty_trash(
+        &mut self,
+        count: u64,
+        paths: Vec<String>,
+        cx: &mut Context<Self>,
+    ) {
         if self.pending_trash_delete.is_none() {
             self.prompt_delete(
                 DeleteTarget::WholeTrash,
-                Vec::new(),
+                paths,
                 None,
                 Vec::new(),
                 count,

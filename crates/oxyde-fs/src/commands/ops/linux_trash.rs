@@ -136,14 +136,18 @@ fn select(
     items: Vec<trash::TrashItem>,
     paths: Vec<String>,
 ) -> (Vec<trash::TrashItem>, Vec<(String, TrashRestoreIssue)>) {
-    let keyed = items
+    select_keyed(keyed(items), paths)
+}
+
+/// Each item with the content path that names it.
+fn keyed(items: Vec<trash::TrashItem>) -> Vec<(String, trash::TrashItem)> {
+    items
         .into_iter()
         .filter_map(|item| {
             let content = encode(&platform().trash_content_path(&item)?);
             Some((content, item))
         })
-        .collect();
-    select_keyed(keyed, paths)
+        .collect()
 }
 
 fn select_keyed(
@@ -198,12 +202,31 @@ fn selection_failure(path: String, issue: TrashRestoreIssue) -> (String, String)
     (path, error)
 }
 
-pub async fn empty_trash() -> Result<(), CommandError> {
+/// Permanently deletes those of `counted` that are still there, and nothing else: the prompt
+/// gave their number, and a drive silent then may have answered since, with a trash of its own.
+pub async fn empty_trash(counted: Vec<String>) -> Result<(), CommandError> {
     let started = std::time::Instant::now();
-    info!(target: "oxyde::trash_purge", "stage=start mode=empty");
-    platform().empty_trash().map_err(CommandError::TrashError)?;
+    info!(target: "oxyde::trash_purge", "stage=start mode=empty counted={}", counted.len());
+    let items = platform()
+        .list_trash_items()
+        .map_err(CommandError::TrashError)?;
+    let items = still_there(keyed(items), counted);
+    platform()
+        .purge_trash_items(items)
+        .map_err(CommandError::TrashError)?;
     info!(target: "oxyde::trash_purge", "stage=end mode=empty wall_s={:.6}", started.elapsed().as_secs_f64());
     Ok(())
+}
+
+fn still_there(
+    items: Vec<(String, trash::TrashItem)>,
+    counted: Vec<String>,
+) -> Vec<trash::TrashItem> {
+    let counted: HashSet<String> = counted.into_iter().collect();
+    items
+        .into_iter()
+        .filter_map(|(content, item)| counted.contains(&content).then_some(item))
+        .collect()
 }
 
 /// Permanently delete the selected items; unknown or ambiguous selections are skipped,
@@ -308,11 +331,27 @@ pub async fn restore_items(paths: Vec<String>) -> Result<Vec<String>, CommandErr
     Ok(report.restored)
 }
 
-/// Total size of the trash content and its item count.
-pub async fn get_total_recycle_bin_usage() -> Result<(u64, u64), CommandError> {
-    platform()
-        .recycle_bin_usage()
-        .map_err(CommandError::SystemError)
+/// What the trash holds, as its Properties show it.
+#[derive(Default)]
+pub struct TrashContents {
+    pub size: u64,
+    pub count: u64,
+    /// The content paths of the items counted, for `empty_trash`. Those of records left without
+    /// a content are there too, which `count` leaves out.
+    pub paths: Vec<String>,
+}
+
+pub async fn trash_contents() -> Result<TrashContents, CommandError> {
+    let items = platform()
+        .list_trash_items()
+        .map_err(CommandError::SystemError)?;
+    let (size, count) = platform().trash_usage(&items);
+    let paths = keyed(items).into_iter().map(|(content, _)| content);
+    Ok(TrashContents {
+        size,
+        count,
+        paths: paths.collect(),
+    })
 }
 
 #[cfg(test)]

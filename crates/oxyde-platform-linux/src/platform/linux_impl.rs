@@ -738,9 +738,6 @@ impl Platform for LinuxPlatform {
     fn purge_trash_items(&self, items: Vec<trash::TrashItem>) -> Result<(), String> {
         super::linux_trash::purge(&items)
     }
-    fn empty_trash(&self) -> Result<(), String> {
-        self.purge_trash_items(self.list_trash_items()?)
-    }
     fn trash_content_path(&self, item: &trash::TrashItem) -> Option<std::path::PathBuf> {
         super::linux_trash::content_path(item)
     }
@@ -825,8 +822,8 @@ impl Platform for LinuxPlatform {
         super::linux_templates::create(folder, template, names)
     }
 
-    fn recycle_bin_usage(&self) -> Result<(u64, u64), String> {
-        super::linux_trash::usage()
+    fn trash_usage(&self, items: &[trash::TrashItem]) -> (u64, u64) {
+        super::linux_trash::usage(items)
     }
 
     fn recycle_bin_config(

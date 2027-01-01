@@ -3,6 +3,7 @@
 use super::*;
 use crate::components::input::{InputAppearance, TextInputOptions};
 use crate::platform::TrashRetention;
+use oxyde_fs::commands::ops::TrashContents;
 
 mod render;
 pub(crate) use render::render;
@@ -20,7 +21,7 @@ pub(crate) struct TrashSettings {
     days_value: String,
     percent_value: String,
     confirm: bool,
-    usage: (u64, u64),
+    contents: TrashContents,
     loading: bool,
     pub(in crate::app) busy: bool,
     /// Entered values or saving refused, with the label of the refusal.
@@ -145,7 +146,7 @@ impl OxydeApp {
             days_value: String::new(),
             percent_value: String::new(),
             confirm: self.config.confirm_delete,
-            usage: (0, 0),
+            contents: TrashContents::default(),
             loading: true,
             busy: self.trash_emptying,
             error: None,
@@ -163,13 +164,14 @@ impl OxydeApp {
         cx.spawn(async move |this, cx| {
             let result = tokio::task::spawn_blocking(|| {
                 let platform = crate::platform::platform();
-                let usage = platform.recycle_bin_usage();
+                let contents = tokio::runtime::Handle::current()
+                    .block_on(oxyde_fs::commands::ops::trash_contents());
                 // Without desktop settings the summary and confirmation remain usable.
                 let retention = platform.trash_retention().unwrap_or_else(|error| {
                     log::warn!("Cannot read the desktop trash settings: {error}");
                     TrashRetention::Unavailable
                 });
-                (usage, retention)
+                (contents, retention)
             })
             .await;
             let _ = this.update(cx, |this, cx| {
@@ -182,12 +184,13 @@ impl OxydeApp {
                 };
                 dialog.loading = false;
                 match result {
-                    Ok((usage, retention)) => {
-                        match usage {
+                    Ok((contents, retention)) => {
+                        match contents {
                             _ if usage_after_emptying => {}
-                            Ok(usage) => dialog.usage = usage,
+                            Ok(contents) => dialog.contents = contents,
                             Err(error) => {
-                                dialog.content_error = Some((Message::TrashUsageError, error))
+                                dialog.content_error =
+                                    Some((Message::TrashUsageError, error.to_string()))
                             }
                         }
                         dialog.initial = retention.clone();
@@ -356,15 +359,16 @@ impl OxydeApp {
         let Some(dialog) = &self.trash_settings else {
             return;
         };
-        if dialog.busy || dialog.loading || dialog.usage.1 == 0 {
+        if dialog.busy || dialog.loading || dialog.contents.count == 0 {
             return;
         }
-        let count = dialog.usage.1;
-        self.prompt_empty_trash(count, cx);
+        let (count, paths) = (dialog.contents.count, dialog.contents.paths.clone());
+        self.prompt_empty_trash(count, paths, cx);
     }
 
-    /// Runs once the prompt is accepted, even if Properties closed meanwhile.
-    pub(super) fn empty_trash_confirmed(&mut self, cx: &mut Context<Self>) {
+    /// Runs once the prompt is accepted, even if Properties closed meanwhile. `counted` are the
+    /// items it told.
+    pub(super) fn empty_trash_confirmed(&mut self, counted: Vec<String>, cx: &mut Context<Self>) {
         if self.trash_emptying
             || self
                 .trash_settings
@@ -384,9 +388,9 @@ impl OxydeApp {
             let result = tokio::task::spawn_blocking(|| {
                 tokio::runtime::Handle::current().block_on(async {
                     // Read again even after a failure: part of the Trash may be gone.
-                    let emptied = oxyde_fs::commands::ops::empty_trash().await;
-                    let usage = oxyde_fs::commands::ops::get_total_recycle_bin_usage().await;
-                    (emptied, usage)
+                    let emptied = oxyde_fs::commands::ops::empty_trash(counted).await;
+                    let contents = oxyde_fs::commands::ops::trash_contents().await;
+                    (emptied, contents)
                 })
             })
             .await;
@@ -398,12 +402,12 @@ impl OxydeApp {
                         dialog.busy = false;
                         dialog.emptying = false;
                     }
-                    let (usage, failure) = match result {
-                        Ok((emptied, usage)) => emptied_outcome(emptied, usage),
+                    let (contents, failure) = match result {
+                        Ok((emptied, contents)) => emptied_outcome(emptied, contents),
                         Err(error) => (None, Some((Message::TrashEmptyError, error.to_string()))),
                     };
-                    if let Some(usage) = usage {
-                        dialog.usage = usage;
+                    if let Some(contents) = contents {
+                        dialog.contents = contents;
                     }
                     dialog.content_error = failure;
                 }

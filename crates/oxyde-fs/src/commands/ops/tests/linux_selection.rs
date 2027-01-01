@@ -1,4 +1,4 @@
-use super::select_keyed;
+use super::{select_keyed, still_there};
 use crate::models::error::TrashRestoreIssue;
 
 fn keyed(content: &str, original: &str) -> (String, trash::TrashItem) {
@@ -41,6 +41,14 @@ fn content_paths_match_exactly_without_case_folding() {
             TrashRestoreIssue::Unavailable
         )]
     );
+}
+
+#[test]
+fn emptying_takes_the_items_counted_that_are_still_there_and_no_other() {
+    let counted = ["/t/files/note.txt", "/t/files/gone", "/home/u/Rapport.txt"];
+    let items = still_there(listing(), counted.map(String::from).into());
+    let ids: Vec<_> = items.iter().map(|item| item.id.as_os_str()).collect();
+    assert_eq!(ids, ["/t/files/note.txt.trashinfo"]);
 }
 
 #[test]

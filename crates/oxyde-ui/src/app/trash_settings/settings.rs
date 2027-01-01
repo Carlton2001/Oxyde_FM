@@ -312,11 +312,12 @@ impl OxydeApp {
             return;
         }
         let count = dialog.usage.1;
-        self.prompt_empty_trash(count, cx);
+        self.prompt_empty_trash(count, Vec::new(), cx);
     }
 
-    /// Runs once the prompt is accepted, even if Properties closed meanwhile.
-    pub(super) fn empty_trash_confirmed(&mut self, cx: &mut Context<Self>) {
+    /// Runs once the prompt is accepted, even if Properties closed meanwhile. Windows counts
+    /// its items without naming them.
+    pub(super) fn empty_trash_confirmed(&mut self, _: Vec<String>, cx: &mut Context<Self>) {
         if self.trash_emptying
             || self
                 .trash_settings

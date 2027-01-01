@@ -260,8 +260,7 @@ fn write_atomically(path: &Path, content: &[u8], durable: bool) -> std::io::Resu
         .map_err(|error| error.error)
 }
 
-pub(super) fn usage() -> Result<(u64, u64), String> {
-    let items = listing::list()?;
+pub(super) fn usage(items: &[trash::TrashItem]) -> (u64, u64) {
     let mut size = 0_u64;
     let mut count = 0_u64;
     for content in items.iter().filter_map(content_path) {
@@ -282,7 +281,7 @@ pub(super) fn usage() -> Result<(u64, u64), String> {
         }
         count += u64::from(present);
     }
-    Ok((size, count))
+    (size, count)
 }
 
 use super::{KdeLimitAction, KdeTrashLimits, TrashRetention};

@@ -256,12 +256,12 @@ fn render_body(
 ) -> Div {
     let theme = *cx.theme();
     let disabled = dialog.loading || dialog.busy;
-    let size = crate::format::format_size(dialog.usage.0, false, false, cx.i18n().language());
+    let size = crate::format::format_size(dialog.contents.size, false, false, cx.i18n().language());
     let mut count_args = FluentArgs::new();
-    count_args.set("count", dialog.usage.1);
+    count_args.set("count", dialog.contents.count);
     count_args.set(
         "formatted",
-        crate::format::format_number(dialog.usage.1, cx.i18n().language()),
+        crate::format::format_number(dialog.contents.count, cx.i18n().language()),
     );
     let empty = handle.clone();
     let mut body = div().flex().flex_col().gap(rems(1.5)).child(
@@ -311,7 +311,7 @@ fn render_body(
                     cx.i18n().text(Message::TrashDeleteAll),
                     ButtonVariant::Secondary,
                 )
-                .enabled(!disabled && dialog.usage.1 > 0)
+                .enabled(!disabled && dialog.contents.count > 0)
                 .on_press(move |_, cx| {
                     empty.update(cx, |this, cx| this.empty_trash_from_settings(cx));
                 }),

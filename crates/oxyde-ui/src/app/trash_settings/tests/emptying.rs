@@ -4,7 +4,7 @@ use crate::i18n::Message;
 #[test]
 fn emptied_outcome_keeps_the_usage_read_after_success() {
     assert_eq!(
-        emptied_outcome::<String>(Ok(()), Ok((0, 0))),
+        emptied_outcome::<_, String>(Ok(()), Ok((0, 0))),
         (Some((0, 0)), None)
     );
 }
@@ -12,7 +12,7 @@ fn emptied_outcome_keeps_the_usage_read_after_success() {
 #[test]
 fn emptied_outcome_labels_a_failed_reading_apart_from_emptying() {
     assert_eq!(
-        emptied_outcome(Ok(()), Err("read".to_string())),
+        emptied_outcome::<(u64, u64), _>(Ok(()), Err("read".to_string())),
         (None, Some((Message::TrashUsageError, "read".to_string())))
     );
 }
@@ -27,7 +27,7 @@ fn emptied_outcome_reports_a_failed_emptying_before_its_reading() {
         )
     );
     assert_eq!(
-        emptied_outcome(Err("empty".to_string()), Err("read".to_string())),
+        emptied_outcome::<(u64, u64), _>(Err("empty".to_string()), Err("read".to_string())),
         (None, Some((Message::TrashEmptyError, "empty".to_string())))
     );
 }

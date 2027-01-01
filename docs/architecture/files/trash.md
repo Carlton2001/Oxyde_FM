@@ -35,6 +35,7 @@ Deleting inside the trash, or **Empty trash**, removes items permanently, withou
 
 - Windows: the Shell stops at its first failure, so items are deleted by halves around the refusing ones (`windows_trash/purge.rs`). The `$I…` record is removed after the `$R…` content, or it would stay unseen.
 - `SHEmptyRecycleBinW` is not used: it opens its own prompt for items in use, then drops their records and reports success, leaving content on disk.
+- Linux: **Empty trash** from Properties takes the items counted there and no other: a drive that answers later keeps its own, which the next count shows.
 - Linux: a folder loses all it can (`linux_file_tree::remove_what_can_go`). Refused entries stay with their parents and record; links are not followed, other file systems not entered.
 
 ## Settings
