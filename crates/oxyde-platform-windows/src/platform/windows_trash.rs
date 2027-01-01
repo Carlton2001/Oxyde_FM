@@ -24,6 +24,33 @@ pub(super) fn original_path(id: &Path) -> Option<PathBuf> {
     parse_original_path(&metadata_bytes(&mut file).ok()?)
 }
 
+/// Whether `path` names an item of the bin `user` has on a local drive. There, an item is its
+/// content and its record, so that the Shell need not list the whole bin to know it.
+fn in_bin_of(user: &str, path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    let mut parts = path.components();
+    let drive = matches!(
+        parts.next(),
+        Some(Component::Prefix(prefix))
+            if matches!(prefix.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_))
+    );
+    let names = |part: Option<Component>, name: &str| {
+        part.is_some_and(|part| part.as_os_str().eq_ignore_ascii_case(name))
+    };
+    drive
+        && parts.next() == Some(Component::RootDir)
+        && names(parts.next(), "$Recycle.Bin")
+        && names(parts.next(), user)
+        && parts.count() == 1
+        && !super::hardware::is_network_path(path)
+}
+
+/// An item whose content and record are both there.
+fn is_whole(path: &Path) -> bool {
+    let there = |path: &Path| path.symlink_metadata().is_ok();
+    there(path) && record_of(path).is_some_and(|record| there(&record))
+}
+
 pub(super) fn transfer_entries(
     paths: &[PathBuf],
 ) -> Result<Vec<super::TrashTransferEntry>, String> {
@@ -51,14 +78,23 @@ pub(super) fn transfer_entries(
             .trim_start_matches("\\\\?\\")
             .to_lowercase()
     };
-    let listed: std::collections::HashSet<String> = list_items()?
-        .iter()
-        .map(|item| normalize(Path::new(&item.id)))
-        .collect();
+    let user = super::windows_user_token::current_user_sid();
+    let own = |path: &&PathBuf| user.as_ref().is_some_and(|user| in_bin_of(user, path));
+    let listed: Option<std::collections::HashSet<String>> = if candidates.iter().all(own) {
+        None
+    } else {
+        let items = list_items()?;
+        let ids = items.iter().map(|item| normalize(Path::new(&item.id)));
+        Some(ids.collect())
+    };
     candidates
         .into_iter()
         .map(|path| {
-            if !listed.contains(&normalize(path)) {
+            let available = match &listed {
+                Some(listed) => listed.contains(&normalize(path)),
+                None => is_whole(path),
+            };
+            if !available {
                 return Err(format!(
                     "Trash entry is no longer available: {}",
                     path.display()
@@ -232,6 +268,35 @@ mod fixture;
 mod tests {
     use super::fixture::*;
     use super::*;
+
+    #[test]
+    fn only_items_of_the_users_own_bin_are_known_without_listing_it() {
+        let user = "S-1-5-21-1-2-3-1001";
+        let own = |path: &str| in_bin_of(user, Path::new(path));
+        assert!(own(r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABC.txt"));
+        assert!(own(r"\\?\c:\$RECYCLE.BIN\s-1-5-21-1-2-3-1001\$RABC"));
+        for other in [
+            r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1002\$RABC.txt",
+            r"C:\Old disk\$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABC.txt",
+            r"C:\$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABC\$Rinside.txt",
+            r"C:$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABC.txt",
+            r"\\server\share\$Recycle.Bin\S-1-5-21-1-2-3-1001\$RABC.txt",
+        ] {
+            assert!(!own(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_item_is_available_only_with_both_its_content_and_its_record() {
+        let root = tempfile::tempdir().unwrap();
+        let (content, record) = (root.path().join("$Ra.txt"), root.path().join("$Ia.txt"));
+        std::fs::write(&record, b"record").unwrap();
+        assert!(!is_whole(&content));
+        std::fs::write(&content, b"content").unwrap();
+        assert!(is_whole(&content));
+        std::fs::remove_file(&record).unwrap();
+        assert!(!is_whole(&content));
+    }
 
     #[test]
     fn metadata_detach_preserves_same_content_replacements_and_in_place_edits_since_selection() {
