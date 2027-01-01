@@ -765,6 +765,12 @@ fn one_file_that_fails_alone_is_told_as_ever() {
 }
 
 #[test]
+fn one_file_of_an_archive_damaged_at_its_end_is_told_unverified() {
+    let _slot = slot();
+    archive_links::one_file::one_file_of_an_archive_damaged_at_its_end_is_told_unverified();
+}
+
+#[test]
 fn one_file_decoded_alone_is_cancelled_at_once() {
     let _slot = slot();
     archive_links::one_file::one_file_decoded_alone_is_cancelled_at_once();

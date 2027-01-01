@@ -298,6 +298,37 @@ pub fn one_file_that_fails_alone_is_told_as_ever() {
     });
 }
 
+/// Alone or not, a file that the end of its archive does not prove is told so, and replaces none.
+pub fn one_file_of_an_archive_damaged_at_its_end_is_told_unverified() {
+    native(|| {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("target");
+        let archive = temp.path().join("cut.tar.gz");
+        write_tar_gz(&archive, &members());
+        let mut bytes = fs::read(&archive).unwrap();
+        bytes.truncate(bytes.len() - 2);
+        fs::write(&archive, bytes).unwrap();
+        settle();
+        use ConflictAction::{KeepBoth, Replace, Skip};
+        for answer in [None, Some(KeepBoth), Some(Skip)] {
+            let (files, one) = both(&archive, "docs/a.txt", &target, answer.clone());
+            assert!(files > 1 && one == 1, "{files} {one} {answer:?}");
+            let (told, _) = outcome(&archive, "docs/a.txt", &target, answer);
+            assert!(told.starts_with("Err(\"Files not given: "), "{told}");
+        }
+        // What was read before the refusal is all that differs.
+        for known in [true, false] {
+            if !known {
+                forget(&archive);
+            }
+            let (told, files) = outcome(&archive, "docs/a.txt", &target, Some(Replace));
+            assert_eq!(files == 1, known, "{files}");
+            assert!(told.contains("[archive-unverified]"), "{told}");
+            assert!(told.contains(&format!("{:?}", Some(b"here"))), "{told}");
+        }
+    });
+}
+
 /// Nothing is read again after a cancellation, and nothing is left.
 pub fn one_file_decoded_alone_is_cancelled_at_once() {
     native(|| {
