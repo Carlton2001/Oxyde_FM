@@ -86,19 +86,22 @@ pub fn write_thumbnail_cache(
         if png {
             // Keeps the alpha channel, so a cache hit looks like the first generation.
             use image::ImageEncoder;
-            return image::codecs::png::PngEncoder::new(file)
+            image::codecs::png::PngEncoder::new(&mut *file)
                 .write_image(
                     image,
                     image.width(),
                     image.height(),
                     image::ExtendedColorType::Rgba8,
                 )
-                .map_err(std::io::Error::other);
+                .map_err(std::io::Error::other)?;
+        } else {
+            let rgb: image::RgbImage = image::buffer::ConvertBuffer::convert(image);
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut *file, 75)
+                .encode_image(&image::DynamicImage::ImageRgb8(rgb))
+                .map_err(std::io::Error::other)?;
         }
-        let rgb: image::RgbImage = image::buffer::ConvertBuffer::convert(image);
-        image::codecs::jpeg::JpegEncoder::new_with_quality(file, 75)
-            .encode_image(&image::DynamicImage::ImageRgb8(rgb))
-            .map_err(std::io::Error::other)
+        // These entries have no end marker: one a power failure cut would show half a picture.
+        file.sync_all()
     })?;
     Ok(())
 }

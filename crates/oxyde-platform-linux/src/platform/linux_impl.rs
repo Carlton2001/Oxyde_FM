@@ -518,8 +518,9 @@ impl Platform for LinuxPlatform {
             .create_new(true)
             .open(&temporary)?;
         let result = (|| {
+            // Not flushed to the disk, which each thumbnail would wait for: readers refuse an
+            // entry a power failure cut, by its end marker. `write` flushes one without any.
             write(&mut file)?;
-            file.sync_all()?;
             let _lease = super::linux_preview_quota::admit_beside(
                 &path,
                 &temporary,
