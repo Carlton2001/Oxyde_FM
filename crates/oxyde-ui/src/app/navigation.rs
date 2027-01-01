@@ -12,6 +12,8 @@ use std::sync::Arc;
 
 mod trash_loading;
 
+pub(super) mod sidebar_nodes;
+
 mod breadcrumb;
 
 impl OxydeApp {
@@ -300,68 +302,6 @@ impl OxydeApp {
         let force = crate::platform::platform().is_portable_path(&path)
             && self.state.expanded_paths.contains(&path);
         self.request_sidebar_nodes(path, force, cx);
-    }
-
-    pub(crate) fn request_sidebar_nodes(
-        &mut self,
-        path: String,
-        force: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let is_drive = self.places.drives.iter().any(|drive| drive.path == path);
-        if self.ejecting_drive {
-            return;
-        }
-        if (!self.state.expanded_paths.contains(&path) && !is_drive)
-            || (!force && self.places.sidebar_nodes.contains_key(&path))
-            || (!force && self.pending_sidebar_requests.contains_key(&path))
-        {
-            return;
-        }
-        self.next_file_request = self.next_file_request.wrapping_add(1);
-        let request_id = self.next_file_request;
-        self.pending_sidebar_requests
-            .insert(path.clone(), request_id);
-        let Some(handle) = self.handle.clone() else {
-            return;
-        };
-        cx.spawn(move |_, cx: &mut AsyncApp| {
-            let mut cx = cx.clone();
-            async move {
-                let result = oxyde_fs::commands::sidebar::get_sidebar_nodes(path.clone()).await;
-                handle.update(&mut cx, move |this, cx| {
-                    if this.pending_sidebar_requests.get(&path) != Some(&request_id) {
-                        return;
-                    }
-                    this.pending_sidebar_requests.remove(&path);
-                    match result {
-                        Ok(nodes)
-                            if this
-                                .workspaces()
-                                .any(|state| state.expanded_paths.contains(&path))
-                                || this
-                                    .places
-                                    .drives
-                                    .iter()
-                                    .any(|drive| paths_match(&drive.path, &path)) =>
-                        {
-                            this.places.sidebar_nodes.insert(path, nodes);
-                            this.refresh_sidebars();
-                            this.reconcile_watchers(cx);
-                            cx.notify();
-                        }
-                        Err(error) => {
-                            this.places.sidebar_nodes.remove(&path);
-                            this.refresh_sidebars();
-                            cx.notify();
-                            log::warn!("Cannot expand sidebar path {}: {error:?}", path);
-                        }
-                        Ok(_) => {}
-                    }
-                });
-            }
-        })
-        .detach();
     }
 
     pub fn navigate_to(&mut self, pane_id: &str, path: String, cx: &mut Context<Self>) {

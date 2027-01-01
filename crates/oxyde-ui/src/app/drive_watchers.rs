@@ -787,23 +787,9 @@ impl OxydeApp {
                                 return;
                             }
                             this.renew_gone_watchers(&changed, cx);
+                            // The tree's folders are shared: read once for all windows.
+                            this.reread_sidebar_nodes(&changed, cx);
                             this.for_each_main_window(cx, |this, cx| {
-                                // Refresh only affected expanded paths off the UI thread.
-                                for (path, change) in &changed {
-                                    if !change.listing {
-                                        continue;
-                                    }
-                                    if this.state.expanded_paths.contains(path)
-                                        || this
-                                            .places
-                                            .drives
-                                            .iter()
-                                            .any(|drive| &drive.path == path)
-                                    {
-                                        this.request_sidebar_nodes(path.clone(), true, cx);
-                                    }
-                                }
-
                                 // Reload every affected tab (active = full refresh, inactive = files only).
                                 let mut reloads = Vec::new();
                                 let mut size_updates = Vec::new();

@@ -90,6 +90,11 @@ impl DirectoryChanges {
         self.listing
     }
 
+    /// The subfolders and files the changes named, `None` when any may have changed.
+    pub(in crate::app) fn named_children(&self) -> Option<HashSet<String>> {
+        (!self.all_sizes).then(|| self.children.clone())
+    }
+
     pub(super) fn rescan(&mut self) {
         self.listing = true;
         self.all_sizes = true;

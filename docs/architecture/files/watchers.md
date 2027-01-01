@@ -48,6 +48,10 @@ After a listing, a tab opens the listed subfolders to know which show an arrow a
 - Events name the subfolders whose permissions change, which no date shows. Polling and overflows name nothing.
 - One check runs at a time per tab. Leaving the folder stops it and drops its answers. Ejecting its drive puts it off, as a folder it opens would keep the drive.
 
+## Folders of the tree
+
+An unfolded folder of the sidebar is read once for all windows, one reading at a time, followed by one more for what changed meanwhile (`navigation/sidebar_nodes.rs`). A reading after a change opens only the subfolders it names, and all of them again once the last full reading is `ARROWS_KEPT` old.
+
 ## Drive gone for a moment
 
 - A drive missing from the surveys is forgotten after two seconds (`drive_watchers/absences.rs`), so a tab survives a quick remount.
