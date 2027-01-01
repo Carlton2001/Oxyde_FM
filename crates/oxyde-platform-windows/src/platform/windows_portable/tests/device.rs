@@ -52,6 +52,26 @@ fn a_phone_is_listed_down_to_its_photos() {
     ));
 }
 
+/// Without asking a device that does not exist.
+#[test]
+fn an_answer_that_came_too_late_serves_the_next_list() {
+    let storage = Storage {
+        name: "Interne".into(),
+        takes: Takes::Files,
+    };
+    let known = |id: &str| sharing(|sharing| sharing.get(id).cloned());
+    learn_late("test: silent phone", 5, Vec::new());
+    assert_eq!(known("test: silent phone"), None);
+    let signal = Arc::new(ChangeSignal::default());
+    wake_with(&signal);
+    learn_late("test: late phone", 5, vec![storage.clone()]);
+    assert_eq!(signal.value(), 1);
+    // An older answer does not replace it.
+    learn("test: late phone", 4, Vec::new());
+    assert_eq!(known("test: late phone"), Some((5, vec![storage])));
+    sharing(|sharing| sharing.remove("test: late phone"));
+}
+
 /// The driver keeps the size it first saw, the phone tells the current one.
 #[test]
 #[ignore = "needs a phone plugged in"]

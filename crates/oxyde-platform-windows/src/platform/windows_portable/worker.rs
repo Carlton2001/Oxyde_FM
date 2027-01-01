@@ -92,8 +92,9 @@ fn opened<'a>(devices: &'a mut Devices, device: &str) -> io::Result<&'a mut Open
 
 /// The storages `device` shares: none while a phone only charges, nor always while it is
 /// locked. None without an answer within `timeout`, as during a long transfer. One that
-/// shares nothing stays open, and tells when it does.
-pub(super) fn storages(device: String, timeout: Duration) -> Option<Vec<Storage>> {
+/// shares nothing stays open, and tells when it does. An answer that comes too late is kept
+/// for the next list, as one to a question asked at `change`.
+pub(super) fn storages(device: String, change: u64, timeout: Duration) -> Option<Vec<Storage>> {
     let (reply, answer) = channel();
     submit(Box::new(move |devices| {
         let mut items =
@@ -118,7 +119,9 @@ pub(super) fn storages(device: String, timeout: Duration) -> Option<Vec<Storage>
                 name: item.name,
             }));
         }
-        let _ = reply.send(storages);
+        if let Err(late) = reply.send(storages) {
+            super::learn_late(&device, change, late.0);
+        }
     }))
     .ok()?;
     answer.recv_timeout(timeout).ok()

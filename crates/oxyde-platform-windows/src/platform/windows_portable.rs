@@ -212,14 +212,33 @@ fn shares_files(id: &str, timeout: Duration) -> Option<bool> {
     if known == Some((change, true)) {
         return Some(true);
     }
-    match worker::storages(id.to_owned(), timeout) {
+    match worker::storages(id.to_owned(), change, timeout) {
         Some(storages) => {
             let shares = !storages.is_empty();
-            sharing(|sharing| sharing.insert(id.to_owned(), (change, storages)));
+            learn(id, change, storages);
             Some(shares)
         }
         None => known.map(|(_, shares)| shares),
     }
+}
+
+/// Keeps the `storages` a device answered to a question asked at `change`.
+fn learn(id: &str, change: u64, storages: Vec<Storage>) {
+    sharing(|sharing| {
+        if sharing.get(id).is_none_or(|(known, _)| *known <= change) {
+            sharing.insert(id.to_owned(), (change, storages));
+        }
+    });
+}
+
+/// As `learn`, once nobody waits for the answer any more: the devices are listed again for it.
+fn learn_late(id: &str, change: u64, storages: Vec<Storage>) {
+    // One that shares nothing would be asked, and late, for ever.
+    if storages.is_empty() {
+        return;
+    }
+    learn(id, change, storages);
+    wake();
 }
 
 /// The devices `drives` just left out, which share nothing: a phone that only charges, or
