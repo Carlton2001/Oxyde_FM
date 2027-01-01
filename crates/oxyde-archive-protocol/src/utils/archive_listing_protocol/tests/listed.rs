@@ -77,7 +77,7 @@ fn a_folder_comes_with_the_index_it_was_taken_from() {
 fn an_index_that_cannot_be_sent_leaves_the_folder_alone() {
     let archive = Path::new(ARCHIVE);
     // Few enough for a folder, too many for an index in the parent.
-    let entries: Vec<_> = (0..MAX_REPLY / std::mem::size_of::<FileEntry>())
+    let entries: Vec<_> = (0..MAX_MEMORY / std::mem::size_of::<FileEntry>())
         .map(|index| member(&format!("docs/{index}")))
         .collect();
     let expected = facts(&alone(entries.clone(), ""));
@@ -237,4 +237,16 @@ fn an_index_of_repeated_names_gives_the_last_member_of_each() {
             facts(&directory_entries(archive, folder, &entries).unwrap()),
         );
     }
+}
+
+#[test]
+fn the_index_of_a_large_archive_is_kept() {
+    let archive = Path::new(ARCHIVE);
+    let name = "n".repeat(40);
+    let entries: Vec<_> = (0..90_000)
+        .map(|index| member(&format!("docs/{name}{index}")))
+        .collect();
+    let bytes = reply(entries, "");
+    let listed = decode_listed(bytes, archive, "").unwrap();
+    assert_eq!(listed.index.unwrap().validate(archive).unwrap().len(), 90_000);
 }

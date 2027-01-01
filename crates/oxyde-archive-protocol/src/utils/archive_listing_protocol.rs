@@ -26,6 +26,9 @@ pub const INDEX_MODE: &str = "index";
 pub const VERIFY_MODE: &str = "verify";
 
 pub const MAX_REPLY: usize = 32 * 1024 * 1024;
+/// What the entries of a reply may take in the parent, where each repeats the archive's path
+/// and has more fields than it was sent with.
+const MAX_MEMORY: usize = 2 * MAX_REPLY;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_ERROR: usize = 4096;
 /// Reply statuses after the entries (0) and an error text (1).
@@ -490,7 +493,7 @@ fn metadata_size(count: usize, parent: &Path) -> io::Result<usize> {
         .checked_add(parent.to_string_lossy().len())
         .and_then(|n| n.checked_add(1))
         .and_then(|per_entry| count.checked_mul(per_entry))
-        .filter(|size| *size <= MAX_REPLY)
+        .filter(|size| *size <= MAX_MEMORY)
         .ok_or_else(metadata_limit)
 }
 
@@ -632,7 +635,7 @@ fn decode_io(
                 }))
             })
             .ok_or_else(metadata_limit)?;
-        if metadata_bytes > MAX_REPLY {
+        if metadata_bytes > MAX_MEMORY {
             return Err(metadata_limit());
         }
         if !seen.insert(name) {
@@ -797,7 +800,7 @@ mod tests {
 
     #[test]
     fn long_trusted_prefix_cannot_amplify_a_small_reply_into_unbounded_parent_paths() {
-        let entries = (0..1100)
+        let entries = (0..2200)
             .map(|index| FileEntry {
                 name: format!("f{index}"),
                 ..FileEntry::default()
@@ -805,7 +808,7 @@ mod tests {
             .collect();
         let mut bytes = Vec::new();
         encode(Ok(entries), &mut bytes).unwrap();
-        assert!(bytes.len() < 32 * 1024);
+        assert!(bytes.len() < 64 * 1024);
         let prefix = "p".repeat(32700);
         let error = decode(&bytes, Path::new(&prefix), "").unwrap_err();
         assert!(matches!(
