@@ -335,11 +335,9 @@ impl FileOperationManager {
                     break;
                 }
 
-                while pause.load(Ordering::Relaxed) {
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                    if cancel.load(Ordering::Relaxed) {
-                        return Ok(());
-                    }
+                // Cancelled, or ended by another worker's failure.
+                if checkpoint().is_err() {
+                    return Ok(());
                 }
 
                 let begun = std::cell::Cell::new(begun);
@@ -903,6 +901,10 @@ impl FileOperationManager {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "tests/waiting_workers.rs"]
+mod waiting_workers_tests;
 
 #[cfg(all(test, target_os = "windows"))]
 #[path = "tests/replaced_moves.rs"]
