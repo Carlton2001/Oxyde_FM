@@ -210,6 +210,11 @@ impl ChooserForm {
 
     /// The folder open in the window and the entries selected there.
     fn browsed(&self, cx: &App) -> Browsed {
+        self.browsed_up_to(usize::MAX, cx)
+    }
+
+    /// [`Self::browsed`] with the first `most` entries selected.
+    fn browsed_up_to(&self, most: usize, cx: &App) -> Browsed {
         let Some(owner) = self.owner.upgrade() else {
             return Browsed::default();
         };
@@ -227,6 +232,7 @@ impl ChooserForm {
                 .filtered_files()
                 .iter()
                 .filter(|entry| tab.selected_paths.contains(&entry.path))
+                .take(most.min(tab.selected_paths.len()))
                 .cloned()
                 .collect(),
         }

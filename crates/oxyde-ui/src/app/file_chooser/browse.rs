@@ -60,7 +60,8 @@ impl ChooserForm {
 
     /// Whether the button that accepts has something to choose, or a name to save under.
     pub(super) fn can_accept(&self, cx: &App) -> bool {
-        let browsed = self.browsed(cx);
+        // Asked at each frame: two entries tell one selected from several.
+        let browsed = self.browsed_up_to(2, cx);
         // Servers and shares listed by address are opened, not chosen.
         if self.awaits_interaction() || browsed.in_network() {
             return false;
