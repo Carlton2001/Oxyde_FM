@@ -9,7 +9,6 @@ use super::{
 use oxyde_core::utils::compare_natural;
 use std::{
     borrow::Cow,
-    cmp::Ordering as Compare,
     collections::{BTreeMap, HashMap, HashSet},
     ffi::{OsStr, OsString},
     path::{Path, PathBuf},
@@ -323,9 +322,11 @@ fn numbering<S: Captured>(
         .iter_mut()
         .map(|unit| (key(unit[0]), std::mem::take(unit)))
         .collect();
+    // A missing disc comes before every other: taken for equal to each, it would leave the
+    // tracks without an order.
     let compare = |left: &Option<String>, right: &Option<String>| match (left, right) {
         (Some(left), Some(right)) => compare_natural(left, right),
-        _ => Compare::Equal,
+        _ => left.is_some().cmp(&right.is_some()),
     };
     keyed.sort_by(|(left, first), (right, second)| {
         let ordered = compare(&left[0], &right[0])
@@ -668,3 +669,7 @@ pub fn numbers(recipe: &Recipe) -> bool {
             .any(|part| matches!(part, Part::Counter { .. }))
     })
 }
+
+#[cfg(test)]
+#[path = "tests/numbering.rs"]
+mod tests;
