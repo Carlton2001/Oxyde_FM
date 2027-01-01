@@ -52,3 +52,33 @@ fn pinning_appends_once_and_unpinning_keeps_other_lines() {
     let leftovers = std::fs::read_dir(file.parent().unwrap()).unwrap().count();
     assert_eq!(leftovers, 1);
 }
+
+#[test]
+fn a_name_that_is_not_utf_8_is_written_as_other_programs_read_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("gtk-3.0/bookmarks");
+    let path = "/home/user/caf\0E9";
+    bookmarks::pin(&file, path).unwrap();
+    bookmarks::pin(&file, path).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "file:///home/user/caf%E9\n"
+    );
+    // The second line is how Oxyde wrote it before; no path holds the NUL of the third.
+    std::fs::write(
+        &file,
+        "file:///home/user/caf%E9\nfile:///home/user/caf%00E9\nfile:///home/user/a%00zz\n",
+    )
+    .unwrap();
+    let items: Vec<_> = bookmarks::items(&file)
+        .into_iter()
+        .map(|item| (item.name, item.path))
+        .collect();
+    let shown = ("caf\u{FFFD}".to_string(), path.to_string());
+    assert_eq!(items, [shown.clone(), shown]);
+    bookmarks::unpin(&file, path).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "file:///home/user/a%00zz\n"
+    );
+}

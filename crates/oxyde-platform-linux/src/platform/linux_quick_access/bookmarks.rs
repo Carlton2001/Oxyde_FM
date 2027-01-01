@@ -1,8 +1,11 @@
 //! GTK bookmarks: one `URI [name]` per line. Oxyde lists local folders and rewrites the
 //! file atomically, keeping the lines it does not show (network locations, names).
 use crate::models::QuickAccessItem;
-use percent_encoding::{percent_decode_str, utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use crate::utils::path_text;
+use percent_encoding::{percent_decode_str, percent_encode, AsciiSet, NON_ALPHANUMERIC};
+use std::ffi::OsStr;
 use std::io;
+use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 /// Characters GLib's `g_filename_to_uri` leaves unescaped in a path.
@@ -26,17 +29,24 @@ const PATH: &AsciiSet = &NON_ALPHANUMERIC
     .remove(b':')
     .remove(b'@');
 
-/// The local folder a line points to, and its optional name.
+/// The local folder a line points to, as `path_text` writes it, and its optional name.
 fn parse(line: &str) -> Option<(String, Option<&str>)> {
     let (uri, name) = match line.trim().split_once(' ') {
         Some((uri, name)) => (uri, Some(name).filter(|name| !name.is_empty())),
         None => (line.trim(), None),
     };
     let path = uri.strip_prefix("file://")?;
-    path.starts_with('/')
-        .then(|| percent_decode_str(path).decode_utf8().ok())
-        .flatten()
-        .map(|path| (path.into_owned(), name))
+    if !path.starts_with('/') {
+        return None;
+    }
+    let bytes: Vec<u8> = percent_decode_str(path).collect();
+    let path = match std::str::from_utf8(&bytes) {
+        // Oxyde once escaped the text of `path_text`, NUL included, which GLib refuses.
+        Ok(text) => path_text::decode(text),
+        Err(_) => Path::new(OsStr::from_bytes(&bytes)).to_path_buf(),
+    };
+    let real = !path.as_os_str().as_bytes().contains(&0);
+    real.then(|| (path_text::encode(&path), name))
 }
 
 fn read(file: &Path) -> io::Result<String> {
@@ -78,7 +88,7 @@ pub(super) fn items(file: &Path) -> Vec<QuickAccessItem> {
         .filter_map(parse)
         .map(|(path, name)| QuickAccessItem {
             name: name.map(str::to_string).unwrap_or_else(|| {
-                Path::new(&path)
+                path_text::decode(&path)
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_else(|| path.clone())
@@ -97,7 +107,9 @@ pub(super) fn pin(file: &Path, path: &str) -> io::Result<()> {
     {
         return Ok(());
     }
-    let line = format!("file://{}", utf8_percent_encode(path, PATH));
+    let decoded = path_text::decode(path);
+    let bytes = decoded.as_os_str().as_bytes();
+    let line = format!("file://{}", percent_encode(bytes, PATH));
     let mut lines: Vec<&str> = content.lines().collect();
     lines.push(&line);
     write(file, &lines)
