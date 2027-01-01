@@ -237,7 +237,8 @@ impl Platform for LinuxPlatform {
         permissions: std::fs::Permissions,
         _hidden: bool,
     ) -> std::io::Result<()> {
-        directory.set_permissions(permissions)
+        use std::os::unix::fs::PermissionsExt;
+        super::linux_file_copy::set_mode(directory, permissions.mode())
     }
     fn remove_empty_operation_directory(
         &self,

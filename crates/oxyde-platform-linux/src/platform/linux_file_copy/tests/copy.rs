@@ -327,3 +327,84 @@ fn a_copy_on_a_volume_that_shares_blocks_says_so() {
     std::fs::write(&source, b"changed").unwrap();
     assert_eq!(std::fs::read(&destination).unwrap(), content);
 }
+
+/// A volume without owners mounted writable by all gives its files to root.
+#[test]
+fn a_file_of_another_user_keeps_its_mode_without_an_error() {
+    let foreign = File::open("/etc/passwd").unwrap();
+    let status = foreign.metadata().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    if status.uid() == root.path().metadata().unwrap().uid() {
+        return;
+    }
+    set_mode(&foreign, 0o600).unwrap();
+    set_mode(&foreign, 0o4755).unwrap();
+    assert_eq!(foreign.metadata().unwrap().mode(), status.mode());
+}
+
+/// Makes the kernel answer `error` to this thread's copies between descriptors.
+fn refuse_kernel_copies(error: i32) {
+    let step = |code: u32, k: u32, jt: u8, jf: u8| libc::sock_filter {
+        code: code as u16,
+        jt,
+        jf,
+        k,
+    };
+    let mut filter = [
+        step(libc::BPF_LD | libc::BPF_W | libc::BPF_ABS, 0, 0, 0),
+        step(
+            libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K,
+            libc::SYS_copy_file_range as u32,
+            0,
+            1,
+        ),
+        step(
+            libc::BPF_RET | libc::BPF_K,
+            libc::SECCOMP_RET_ERRNO | error as u32,
+            0,
+            0,
+        ),
+        step(libc::BPF_RET | libc::BPF_K, libc::SECCOMP_RET_ALLOW, 0, 0),
+    ];
+    let program = libc::sock_fprog {
+        len: filter.len() as u16,
+        filter: filter.as_mut_ptr(),
+    };
+    // SAFETY: the program lives until the calls return, and only binds this thread.
+    unsafe {
+        assert_eq!(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), 0);
+        assert_eq!(
+            libc::prctl(libc::PR_SET_SECCOMP, libc::SECCOMP_MODE_FILTER, &program),
+            0
+        );
+    }
+}
+
+#[test]
+fn a_copy_the_kernel_refuses_is_made_by_reading_and_writing() {
+    for error in [libc::EACCES, libc::EPERM, libc::ENOENT, libc::ETXTBSY] {
+        std::thread::spawn(move || {
+            refuse_kernel_copies(error);
+            let root = tempfile::tempdir().unwrap();
+            let source = root.path().join("source");
+            let content = pattern(3 * BUFFER + 7);
+            std::fs::write(&source, &content).unwrap();
+            let destination = root.path().join("copy");
+            copy_all(&source, &destination, None).unwrap();
+            assert_eq!(std::fs::read(&destination).unwrap(), content);
+        })
+        .join()
+        .unwrap();
+    }
+    // A full disk stays an error.
+    std::thread::spawn(|| {
+        refuse_kernel_copies(libc::ENOSPC);
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        std::fs::write(&source, b"content").unwrap();
+        let error = copy_all(&source, &root.path().join("copy"), None).unwrap_err();
+        assert_eq!(error.raw_os_error(), Some(libc::ENOSPC));
+    })
+    .join()
+    .unwrap();
+}

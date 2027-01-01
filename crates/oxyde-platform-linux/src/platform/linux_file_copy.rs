@@ -372,7 +372,19 @@ impl Transfer<'_> {
                     *copied += count as u64;
                     (self.advance)(*copied);
                 }
-                Err(Errno::XDEV | Errno::NOSYS | Errno::OPNOTSUPP | Errno::INVAL) => {
+                Err(Errno::INTR) => {}
+                // The last four come from FUSE mounts and servers that refuse only this
+                // request; where the file itself is refused, the read or the write says so.
+                Err(
+                    Errno::XDEV
+                    | Errno::NOSYS
+                    | Errno::OPNOTSUPP
+                    | Errno::INVAL
+                    | Errno::NOENT
+                    | Errno::TXTBSY
+                    | Errno::PERM
+                    | Errno::ACCESS,
+                ) => {
                     self.by_kernel = false;
                     return Ok(false);
                 }
@@ -411,9 +423,11 @@ fn set_dates(file: &File, source: &std::fs::Metadata) -> io::Result<()> {
 /// FAT and exFAT refuse setuid, setgid and sticky bits with `EPERM`, and keep no other
 /// bit: the copy goes on without them, as file managers copy to such volumes. A mount
 /// with no modes at all, such as GVfs's FUSE view of a network share, answers
-/// `EOPNOTSUPP`: the file keeps the mode the mount gives.
-fn set_mode(file: &File, mode: u32) -> io::Result<()> {
+/// `EOPNOTSUPP`: the file keeps the mode the mount gives, as it does where all files belong
+/// to another user.
+pub(super) fn set_mode(file: &File, mode: u32) -> io::Result<()> {
     match file.set_permissions(Permissions::from_mode(mode)) {
+        Err(error) if crate::utils::file_dates::kept_for_owner(file, &error) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied && mode & 0o7000 != 0 => {
             file.set_permissions(Permissions::from_mode(mode & 0o777))
         }
