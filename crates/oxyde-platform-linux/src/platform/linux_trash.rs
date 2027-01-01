@@ -186,7 +186,8 @@ fn forget_directory_sizes(infos: &[&Path]) {
         let cache = root.join("directorysizes");
         let result = match std::fs::read(&cache) {
             Ok(content) => match without_cached_sizes(&content, &names) {
-                Some(kept) => write_atomically(&cache, &kept),
+                // KDE computes again a cache that a power cut would lose.
+                Some(kept) => write_atomically(&cache, &kept, false),
                 None => Ok(()),
             },
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -243,14 +244,16 @@ fn percent_decode(encoded: &[u8]) -> Vec<u8> {
     decoded
 }
 
-fn write_atomically(path: &Path, content: &[u8]) -> std::io::Result<()> {
+fn write_atomically(path: &Path, content: &[u8], durable: bool) -> std::io::Result<()> {
     use std::io::Write;
     let parent = path
         .parent()
         .ok_or_else(|| std::io::Error::other("Path has no parent"))?;
     let mut temporary = tempfile::NamedTempFile::new_in(parent)?;
     temporary.write_all(content)?;
-    temporary.as_file().sync_all()?;
+    if durable {
+        temporary.as_file().sync_all()?;
+    }
     temporary
         .persist(path)
         .map(|_| ())
@@ -364,7 +367,7 @@ pub(super) fn set_retention(retention: &TrashRetention) -> Result<(), String> {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
             }
-            write_atomically(&path, text.as_bytes()).map_err(|error| error.to_string())
+            write_atomically(&path, text.as_bytes(), true).map_err(|error| error.to_string())
         }
     }
 }
