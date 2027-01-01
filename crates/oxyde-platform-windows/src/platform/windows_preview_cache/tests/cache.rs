@@ -243,6 +243,49 @@ fn disk_quota_evicts_oldest_closed_entries_on_count_or_byte_pressure() {
 }
 
 #[test]
+fn a_full_cache_makes_room_for_several_entries_at_once() {
+    for policy in [quota(1000, 32), quota(32, 1000)] {
+        let root = tempfile::tempdir().unwrap();
+        for index in 0..32 {
+            seed(root.path(), index, b"1", 100 + u64::from(index));
+        }
+        write_with_policy(
+            &cache_path(root.path(), 40),
+            &root.path().join("entry.tmp"),
+            &mut |file| file.write_all(b"1"),
+            policy,
+        )
+        .unwrap();
+        // A sixteenth of 32 stays free, and the oldest went first.
+        for index in 0..32 {
+            assert_eq!(cache_path(root.path(), index).exists(), index >= 3);
+        }
+        assert!(cache_path(root.path(), 40).exists());
+    }
+}
+
+#[test]
+fn a_margin_held_by_open_entries_does_not_refuse_the_new_one() {
+    let root = tempfile::tempdir().unwrap();
+    let mut readers = Vec::new();
+    for index in 0..32 {
+        seed(root.path(), index, b"1", 100 + u64::from(index));
+        if index > 0 {
+            readers.push(File::open(cache_path(root.path(), index)).unwrap());
+        }
+    }
+    write_with_policy(
+        &cache_path(root.path(), 40),
+        &root.path().join("entry.tmp"),
+        &mut |file| file.write_all(b"1"),
+        quota(1000, 32),
+    )
+    .unwrap();
+    assert!(!cache_path(root.path(), 0).exists());
+    assert!(cache_path(root.path(), 40).exists());
+}
+
+#[test]
 fn disk_quota_skips_open_oldest_entry_and_evicts_the_next() {
     let root = tempfile::tempdir().unwrap();
     seed(root.path(), 1, b"1111", 100);

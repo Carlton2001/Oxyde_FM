@@ -251,6 +251,10 @@ fn acquire_lease(parent: &File) -> io::Result<File> {
     }
 }
 
+/// A full cache gives up this part of its budget at once: otherwise each new entry would
+/// sort them all to remove a single one.
+const MARGIN: u64 = 16;
+
 // Return the exclusive lease so the caller keeps it through native publication.
 pub(super) fn admit(
     parent: &File,
@@ -269,15 +273,21 @@ pub(super) fn admit(
     let start = Instant::now();
     let (mut bytes, mut entries, mut candidates) =
         scan(parent, destination, temporary, policy, start)?;
-    let fits = |entries: usize, bytes: u64| {
-        entries
-            .checked_add(1)
-            .is_some_and(|entries| entries <= policy.entries)
-            && bytes
-                .checked_add(incoming_bytes)
-                .is_some_and(|bytes| bytes <= policy.bytes)
+    let fits = |entries: usize, bytes: u64, with_margin: bool| {
+        let margin = |budget: u64| {
+            if with_margin {
+                budget / MARGIN
+            } else {
+                0
+            }
+        };
+        entries.checked_add(1).is_some_and(|entries| {
+            entries <= policy.entries - margin(policy.entries as u64) as usize
+        }) && bytes
+            .checked_add(incoming_bytes)
+            .is_some_and(|bytes| bytes <= policy.bytes - margin(policy.bytes))
     };
-    if fits(entries, bytes) {
+    if fits(entries, bytes, false) {
         return Ok(lease);
     }
     candidates.sort_by(|a, b| {
@@ -287,14 +297,22 @@ pub(super) fn admit(
             .then_with(|| a.name.cmp(&b.name))
     });
     for entry in candidates {
-        deadline(start, policy)?;
+        if let Err(error) = deadline(start, policy) {
+            if fits(entries, bytes, false) {
+                return Ok(lease);
+            }
+            return Err(error);
+        }
         if evict(parent, &entry).unwrap_or(false) {
             bytes -= entry.bytes;
             entries -= 1;
         }
-        if fits(entries, bytes) {
+        if fits(entries, bytes, true) {
             return Ok(lease);
         }
+    }
+    if fits(entries, bytes, false) {
+        return Ok(lease);
     }
     Err(io::Error::other(
         "Preview cache disk budget is occupied by protected entries",
