@@ -251,19 +251,16 @@ impl OxydeApp {
                 )
             })
             .await;
-            let error = match result {
+            let (message, error) = match result {
                 Ok(Ok(())) => return,
-                Ok(Err(error)) => error.to_string(),
-                Err(error) => error.to_string(),
+                Ok(Err(VolumeError::NoSessionKeyring)) => {
+                    (Message::VolumePasswordNoSession, String::new())
+                }
+                Ok(Err(error)) => (Message::VolumePasswordNotSaved, error.to_string()),
+                Err(error) => (Message::VolumePasswordNotSaved, error.to_string()),
             };
             let _ = this.update(cx, |this, cx| {
-                this.toast(
-                    ToastKind::Warning,
-                    Message::VolumePasswordNotSaved,
-                    error,
-                    0,
-                    cx,
-                );
+                this.toast(ToastKind::Warning, message, error, 0, cx);
             });
         })
         .detach();

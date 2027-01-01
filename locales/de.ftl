@@ -1203,6 +1203,7 @@ volume-password-prompt = „{ $name }“ ist verschlüsselt. Geben Sie das Passw
 volume-password-hidden = Verstecktes VeraCrypt-Volume öffnen
 volume-password-label = Passwort für „{ $name }“
 volume-password-not-saved = Der Datenträger ist geöffnet, aber sein Passwort konnte nicht gespeichert werden. { $detail }
+volume-password-no-session = Der Datenträger ist geöffnet, aber Ihr Schlüsselbund kann kein Passwort nur für die Sitzung merken. Wählen Sie „Dauerhaft merken“, um es zu speichern.
 volume-locked = Gesperrt
 drive-no-file-system = Das Passwort ist richtig, aber dieser Datenträger enthält kein Dateisystem, das sich direkt öffnen lässt.
 drive-unlock-window-failed = Das Entsperrfenster von Windows konnte nicht geöffnet werden. { $detail }

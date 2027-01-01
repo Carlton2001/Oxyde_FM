@@ -977,6 +977,7 @@ volume-password-prompt = “{ $name }” is encrypted. Enter its password to ope
 volume-password-hidden = Open the hidden VeraCrypt volume
 volume-password-label = Password of “{ $name }”
 volume-password-not-saved = The volume is open, but its password could not be saved. { $detail }
+volume-password-no-session = The volume is open, but your keyring cannot remember a password for the session only. To save this one, choose “Remember forever”.
 volume-locked = Locked
 drive-no-file-system = The password is right, but this volume holds no file system that opens directly.
 drive-unlock-window-failed = Unable to open the unlock window of Windows. { $detail }

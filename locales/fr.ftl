@@ -983,6 +983,7 @@ volume-password-prompt = « { $name } » est chiffré. Saisissez son mot de pass
 volume-password-hidden = Ouvrir le volume caché de VeraCrypt
 volume-password-label = Mot de passe de « { $name } »
 volume-password-not-saved = Le volume est ouvert, mais son mot de passe n’a pas pu être enregistré. { $detail }
+volume-password-no-session = Le volume est ouvert, mais votre trousseau de mots de passe ne peut rien retenir pour la seule session. Pour enregistrer ce mot de passe, choisissez « Retenir indéfiniment ».
 volume-locked = Verrouillé
 drive-no-file-system = Le mot de passe est correct, mais ce volume ne contient aucun système de fichiers à ouvrir directement.
 drive-unlock-window-failed = Impossible d’ouvrir la fenêtre de déverrouillage de Windows. { $detail }

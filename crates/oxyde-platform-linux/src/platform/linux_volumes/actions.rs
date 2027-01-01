@@ -95,8 +95,13 @@ pub(super) fn save_password(
         .map(|block| block.uuid.as_str())
         .filter(|uuid| !uuid.is_empty())
         .ok_or_else(|| VolumeError::Other(format!("{id} has no UUID")))?;
-    secrets::save(uuid, password, save, label)
-        .map_err(|error| VolumeError::Other(error.to_string()))
+    secrets::save(uuid, password, save, label).map_err(|error| {
+        if secrets::keeps_for_good_only(&error) {
+            VolumeError::NoSessionKeyring
+        } else {
+            VolumeError::Other(error.to_string())
+        }
+    })
 }
 
 fn check_block(id: &str) -> Result<(), VolumeError> {

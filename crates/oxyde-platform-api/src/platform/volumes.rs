@@ -157,6 +157,8 @@ pub enum VolumeError {
     WrongPassword,
     /// The volume is unlocked, and holds no filesystem to mount: LVM volumes, or nothing.
     NoFileSystem,
+    /// The user's keyring keeps passwords for good only, not for the session.
+    NoSessionKeyring,
     Other(String),
 }
 
@@ -172,6 +174,9 @@ impl std::fmt::Display for VolumeError {
             Self::PasswordRequired(_) => formatter.write_str("The volume needs its password"),
             Self::WrongPassword => formatter.write_str("Wrong password"),
             Self::NoFileSystem => formatter.write_str("The volume holds no known filesystem"),
+            Self::NoSessionKeyring => {
+                formatter.write_str("The keyring keeps nothing for the session alone")
+            }
             Self::Other(detail) => formatter.write_str(detail),
         }
     }

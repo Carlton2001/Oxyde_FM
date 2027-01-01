@@ -21,6 +21,13 @@ const SCHEMA: (&str, &str) = ("xdg:schema", "org.gnome.GVfs.Luks.Password");
 /// For the calls alone: the keyring's own window waits for the user as long as it takes.
 const CALL_TIMEOUT: Duration = Duration::from_secs(25);
 
+const NO_SESSION: &str = "This keyring keeps nothing for the session alone";
+
+/// Whether `save` failed because the keyring, KeePassXC's for one, only keeps for good.
+pub(super) fn keeps_for_good_only(error: &zbus::Error) -> bool {
+    matches!(error, zbus::Error::Failure(detail) if detail == NO_SESSION)
+}
+
 /// Session, parameters, value and content type.
 type Secret = (OwnedObjectPath, Vec<u8>, Vec<u8>, String);
 
@@ -159,9 +166,7 @@ impl Keyring {
             return Ok(self.unlock(&collection).await?.then_some(collection));
         }
         if alias != "default" {
-            return Err(zbus::Error::Failure(format!(
-                "This keyring has no \u{ab} {alias} \u{bb} collection"
-            )));
+            return Err(zbus::Error::Failure(NO_SESSION.into()));
         }
         let properties = HashMap::from([(
             "org.freedesktop.Secret.Collection.Label",

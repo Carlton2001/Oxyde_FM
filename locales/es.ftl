@@ -1203,6 +1203,7 @@ volume-password-prompt = «{ $name }» está cifrado. Introduzca su contraseña 
 volume-password-hidden = Abrir el volumen oculto de VeraCrypt
 volume-password-label = Contraseña de «{ $name }»
 volume-password-not-saved = El volumen está abierto, pero no se pudo guardar su contraseña. { $detail }
+volume-password-no-session = El volumen está abierto, pero su depósito de claves no puede recordar una contraseña solo durante la sesión. Para guardarla, elija «Recordar siempre».
 volume-locked = Bloqueado
 drive-no-file-system = La contraseña es correcta, pero este volumen no contiene ningún sistema de archivos que se pueda abrir directamente.
 drive-unlock-window-failed = No se pudo abrir la ventana de desbloqueo de Windows. { $detail }
