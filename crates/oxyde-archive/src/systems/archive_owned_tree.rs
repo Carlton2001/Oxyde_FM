@@ -911,14 +911,8 @@ mod tests {
             names.sort();
             names
         };
-        assert_eq!(
-            left(&tree.files),
-            ["7", "ab/3", "c/5"].map(|name| PathBuf::from(name))
-        );
-        assert_eq!(
-            left(&tree.directories),
-            ["ab", "c"].map(|name| PathBuf::from(name))
-        );
+        assert_eq!(left(&tree.files), ["7", "ab/3", "c/5"].map(PathBuf::from));
+        assert_eq!(left(&tree.directories), ["ab", "c"].map(PathBuf::from));
         for (name, there) in [("a", false), ("ab/3", true), ("c/d", false), ("6", false)] {
             assert_eq!(root.join(name).exists(), there, "{name}");
         }

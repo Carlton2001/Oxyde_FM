@@ -509,13 +509,14 @@ fn redo_reporting(
         delete.collect()
     })
 }
+type DeleteBatch<'a> =
+    dyn FnMut(&[(PathBuf, HistoryFileIdentity)]) -> Vec<crate::platform::ShellDeleteOutcome> + 'a;
+
 /// `delete` takes one item of any kind, or up to `batch` ordinary files.
 fn redo_batches(
     entries: &[HistoryDeletedItem],
     batch: usize,
-    delete: &mut dyn FnMut(
-        &[(PathBuf, HistoryFileIdentity)],
-    ) -> Vec<crate::platform::ShellDeleteOutcome>,
+    delete: &mut DeleteBatch<'_>,
 ) -> Result<(), CommandError> {
     // Preflight the whole remaining batch and keep metadata/parents retained.
     let mut folders = Folders::default();

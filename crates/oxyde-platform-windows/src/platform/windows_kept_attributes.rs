@@ -145,8 +145,10 @@ fn stream_names(file: &File) -> io::Result<Vec<Vec<u16>>> {
             .get(at + HEADER..at + HEADER + length)
             .ok_or_else(invalid)?;
         let name: Vec<u16> = name
-            .chunks_exact(2)
-            .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|unit| u16::from_le_bytes(*unit))
             .collect();
         let text = String::from_utf16_lossy(&name);
         if text != "::$DATA" && !text.eq_ignore_ascii_case(":Zone.Identifier:$DATA") {

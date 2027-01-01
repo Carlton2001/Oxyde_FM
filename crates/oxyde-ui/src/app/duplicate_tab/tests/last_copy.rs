@@ -172,7 +172,7 @@ fn two_deletions_checked_at_once_do_not_count_on_each_other() {
         let (a, b) = (text(&a), text(&b));
         app.queue_deletion(vec![a.clone()], true, Some(copies.clone()), cx);
         let check = app.last_copy_check(&copies, std::slice::from_ref(&b));
-        assert_eq!(check.last_copies([b.clone()].into()), [b.clone()]);
+        assert_eq!(check.last_copies([b.clone()].into()), [b.as_str()]);
         // The same one asked twice is refused by neither.
         let check = app.last_copy_check(&copies, std::slice::from_ref(&a));
         assert!(check.last_copies([a].into()).is_empty());
