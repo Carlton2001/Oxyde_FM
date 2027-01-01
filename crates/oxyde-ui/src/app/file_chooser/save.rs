@@ -387,6 +387,7 @@ impl ChooserForm {
             return;
         };
         let targets: Vec<PathBuf> = names.iter().map(|name| folder.join(name)).collect();
+        let browsed = self.browsed(cx).folder;
         self.name.task = Some(cx.spawn_in(window, async move |this, cx| {
             let checked = targets.clone();
             let existing = cx
@@ -399,6 +400,10 @@ impl ChooserForm {
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
                 this.name.task = None;
+                // Left meanwhile: the files were meant for what was chosen there.
+                if this.browsed(cx).folder != browsed {
+                    return;
+                }
                 if existing.is_empty() || this.extras.no_overwrite_prompt {
                     this.finish(Some(targets), window, cx);
                 } else {

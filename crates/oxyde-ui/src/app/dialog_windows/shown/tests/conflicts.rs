@@ -37,6 +37,25 @@ fn conflicts_open_by_themselves_after_a_long_check_or_other_conflicts() {
 }
 
 #[::core::prelude::v1::test]
+fn a_notice_of_another_window_asks_for_its_own() {
+    use crate::app::headless_tests::main_window;
+    use crate::i18n::Message;
+    with_app(|app, cx| {
+        let [first, second] = [1, 2].map(|id| main_window(app, id, cx));
+        for window in [first, first, second] {
+            app.reporting_from(Some(window), |app| {
+                app.report_notice((Message::TransferFailed, String::new()), None)
+            });
+        }
+        let shown = DialogKind::Notice.request(app);
+        app.dismiss_notice();
+        assert_eq!(DialogKind::Notice.request(app), shown);
+        app.dismiss_notice();
+        assert_ne!(DialogKind::Notice.request(app), shown);
+    });
+}
+
+#[::core::prelude::v1::test]
 fn closing_a_window_drops_the_conflicts_it_shows() {
     with_app(|app, cx| {
         ask(app, Instant::now());

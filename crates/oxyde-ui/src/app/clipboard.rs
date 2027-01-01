@@ -343,24 +343,28 @@ impl OxydeApp {
                 });
                 return;
             }
-            let _ = this.update(cx, |this, cx| match result {
-                Ok(Ok(((paths, _), _))) if as_link => this.link_pasted(paths, target_dir, cx),
-                Ok(Ok(((paths, is_cut), _))) if !paths.is_empty() => {
-                    if is_cut {
-                        this.execute_file_move(paths, target_dir, cx);
-                    } else {
-                        this.execute_file_copy(paths, target_dir, cx);
+            let _ = this.update(cx, |this, cx| {
+                this.reporting_from(origin, |this| match result {
+                    Ok(Ok(((paths, _), _))) if as_link => this.link_pasted(paths, target_dir, cx),
+                    Ok(Ok(((paths, is_cut), _))) if !paths.is_empty() => {
+                        if is_cut {
+                            this.execute_file_move(paths, target_dir, cx);
+                        } else {
+                            this.execute_file_copy(paths, target_dir, cx);
+                        }
                     }
-                }
-                Ok(Ok(_)) => {}
-                Ok(Err(error)) => this.toast(ToastKind::Error, Message::ToastFailed, error, 0, cx),
-                Err(error) => this.toast(
-                    ToastKind::Error,
-                    Message::ToastFailed,
-                    error.to_string(),
-                    0,
-                    cx,
-                ),
+                    Ok(Ok(_)) => {}
+                    Ok(Err(error)) => {
+                        this.toast(ToastKind::Error, Message::ToastFailed, error, 0, cx)
+                    }
+                    Err(error) => this.toast(
+                        ToastKind::Error,
+                        Message::ToastFailed,
+                        error.to_string(),
+                        0,
+                        cx,
+                    ),
+                })
             });
         })
         .detach();

@@ -92,8 +92,9 @@ impl DialogKind {
                 .map(|dialog| dialog.request_id().as_u64()),
             Self::Administrator => app.administrator_prompts.front().map(|prompt| prompt.id),
             Self::RunProgram => app.run_program.as_ref().map(|prompt| prompt.id),
-            // The next question shows in the same window, unless it was asked in another
-            // main window.
+            // The next question or notice shows in the same window, unless it comes from
+            // another main window.
+            Self::Notice => app.notice_window.map(|window| window.as_u64()),
             Self::Conflict => app
                 .pending_file_operations
                 .front()
@@ -141,6 +142,28 @@ pub(super) struct DialogWindow {
     context_menus: Vec<super::ContextMenuInstance>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
+}
+
+/// Makes `owner` own the dialog `window`; `locking`, it takes no input until the dialog goes.
+pub(super) fn attach(
+    window: raw_window_handle::RawWindowHandle,
+    owner: raw_window_handle::RawWindowHandle,
+    locking: bool,
+) {
+    let platform = crate::platform::platform();
+    let attached = if locking {
+        platform
+            .configure_fixed_dialog(window, owner)
+            .or_else(|error| {
+                log::debug!("{error}");
+                platform.set_window_owner(window, owner)
+            })
+    } else {
+        platform.set_window_owner(window, owner)
+    };
+    if let Err(error) = attached {
+        log::warn!("Cannot attach dialog window to Oxyde: {error}");
+    }
 }
 
 pub(crate) fn close_dialog_windows(cx: &mut App) {
@@ -374,20 +397,7 @@ impl OxydeApp {
                     native_owner,
                     raw_window_handle::HasWindowHandle::window_handle(window),
                 ) {
-                    let platform = crate::platform::platform();
-                    let attached = if kind.locks_owner() {
-                        platform
-                            .configure_fixed_dialog(handle.as_raw(), owner)
-                            .or_else(|error| {
-                                log::debug!("{error}");
-                                platform.set_window_owner(handle.as_raw(), owner)
-                            })
-                    } else {
-                        platform.set_window_owner(handle.as_raw(), owner)
-                    };
-                    if let Err(error) = attached {
-                        log::warn!("Cannot attach dialog window to Oxyde: {error}");
-                    }
+                    attach(handle.as_raw(), owner, kind.locks_owner());
                 }
                 tool_window::install_icon(kind.icon(), window);
                 let closing = close.clone();

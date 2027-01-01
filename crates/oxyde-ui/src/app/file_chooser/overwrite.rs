@@ -44,6 +44,9 @@ impl ChooserForm {
             window: window.window_handle(),
             form: cx.weak_entity(),
         };
+        let native_chooser = raw_window_handle::HasWindowHandle::window_handle(window)
+            .ok()
+            .map(|handle| handle.as_raw());
         let rem = window.rem_size();
         let size = size(rem * 27.5, rem * 10.0);
         let bounds = Bounds::new(
@@ -71,6 +74,12 @@ impl ChooserForm {
                 },
                 move |window, cx| {
                     window.set_rem_size(rem);
+                    if let (Some(chooser), Ok(handle)) = (
+                        native_chooser,
+                        raw_window_handle::HasWindowHandle::window_handle(window),
+                    ) {
+                        crate::app::dialog_windows::attach(handle.as_raw(), chooser, true);
+                    }
                     let asking = asker.clone();
                     window.on_window_should_close(cx, move |_, cx| {
                         answered(asking.clone(), false, cx);
