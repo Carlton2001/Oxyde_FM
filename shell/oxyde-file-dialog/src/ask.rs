@@ -158,14 +158,16 @@ fn read_all(handle: Handle, process: isize) -> Vec<u8> {
             return read;
         }
         if available == 0 {
+            // The launcher ends once it has answered, which ends the wait. Only a long answer
+            // comes in several parts, each waiting for the one before to be read.
+            let wait = if read.is_empty() { 50 } else { 5 };
             let ended =
-                unsafe { WaitForSingleObject(HANDLE(process as *mut core::ffi::c_void), 0) }
+                unsafe { WaitForSingleObject(HANDLE(process as *mut core::ffi::c_void), wait) }
                     != WAIT_TIMEOUT;
             // One more look once it ended: its last write may have come after the first.
             if ended && std::mem::replace(&mut ending, true) {
                 return read;
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
             continue;
         }
         let mut count = 0u32;
