@@ -330,6 +330,7 @@ path-error-access-denied-by-server = The server denies your account access to th
 path-error-locked = This drive is locked by BitLocker.
 path-error-failed = Could not open this folder. Check the path and try again.
 path-error-server-no-answer = The server did not answer in time. Try again once it is reachable.
+path-error-archive = Could not read this archive: it is damaged, incomplete, or in an unsupported format.
 
 ## File operations
 undo-failed = Could not undo: { $detail }

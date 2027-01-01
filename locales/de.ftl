@@ -466,6 +466,7 @@ path-error-locked = Dieses Laufwerk ist durch BitLocker gesperrt.
 
 path-error-failed = Ordner konnte nicht geöffnet werden. Prüfen Sie den Pfad und versuchen Sie es erneut.
 path-error-server-no-answer = Der Server hat nicht rechtzeitig geantwortet. Versuchen Sie es erneut, sobald er erreichbar ist.
+path-error-archive = Dieses Archiv konnte nicht gelesen werden: Es ist beschädigt, unvollständig oder hat ein nicht unterstütztes Format.
 
 undo-failed = Rückgängig machen fehlgeschlagen: { $detail }
 undo-copy-identity-changed = Dieses Element entspricht nicht mehr dem ursprünglich kopierten Objekt: { $detail }. Das Rückgängigmachen wurde zum Schutz Ihrer Dateien abgebrochen.

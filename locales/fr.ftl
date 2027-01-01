@@ -336,6 +336,7 @@ path-error-access-denied-by-server = Le serveur refuse l’accès à ce dossier 
 path-error-locked = Ce lecteur est verrouillé par BitLocker.
 path-error-failed = Impossible d’ouvrir ce dossier. Vérifiez le chemin et réessayez.
 path-error-server-no-answer = Le serveur n’a pas répondu à temps. Réessayez quand il sera joignable.
+path-error-archive = Impossible de lire cette archive : elle est endommagée, incomplète ou d’un format non pris en charge.
 
 ## File operations
 undo-failed = Annulation impossible : { $detail }

@@ -466,6 +466,7 @@ path-error-locked = Questa unità è bloccata da BitLocker.
 
 path-error-failed = Impossibile aprire la cartella. Controlla il percorso e riprova.
 path-error-server-no-answer = Il server non ha risposto in tempo. Riprova quando sarà raggiungibile.
+path-error-archive = Impossibile leggere questo archivio: è danneggiato, incompleto o in un formato non supportato.
 
 undo-failed = Impossibile annullare: { $detail }
 undo-copy-identity-changed = Questo elemento non corrisponde più all’oggetto copiato originale: { $detail }. L’annullamento è stato interrotto per preservare i file.

@@ -1012,9 +1012,6 @@ impl OxydeApp {
                                 tab.select_created_items();
                                 super::rename::reveal_renamed_item(tab, pane_width);
                             }
-                            // A refresh of a folder already shown that fails for a passing
-                            // reason (network drop, busy volume) keeps its list; a folder
-                            // gone, refused or locked still says so.
                             Err(error)
                                 if !reset_scroll
                                     && matches!(
@@ -1024,9 +1021,8 @@ impl OxydeApp {
                                     && !tab.files.is_empty()
                                     && matches!(
                                         crate::errors::path_load_status(&error),
-                                        crate::workspace::TabLoadStatus::Error(
-                                            Message::PathLoadFailed | Message::PathServerNoAnswer
-                                        )
+                                        crate::workspace::TabLoadStatus::Error(message)
+                                            if crate::errors::keeps_list(message)
                                     ) =>
                             {
                                 log::warn!("Cannot refresh {}, keeping its list: {error:?}", path);

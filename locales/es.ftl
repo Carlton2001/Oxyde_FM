@@ -466,6 +466,7 @@ path-error-locked = Esta unidad está bloqueada por BitLocker.
 
 path-error-failed = No se pudo abrir esta carpeta. Compruebe la ruta e inténtelo de nuevo.
 path-error-server-no-answer = El servidor no respondió a tiempo. Inténtelo de nuevo cuando esté accesible.
+path-error-archive = No se pudo leer este archivo comprimido: está dañado, incompleto o en un formato no compatible.
 
 undo-failed = No se pudo deshacer: { $detail }
 undo-copy-identity-changed = Este elemento ya no corresponde al objeto copiado originalmente: { $detail }. Se detuvo Deshacer para conservar sus archivos.

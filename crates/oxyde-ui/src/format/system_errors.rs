@@ -51,7 +51,7 @@ fn message_for(code: i32) -> Option<Message> {
         27 => Message::SystemErrorTooLarge,
         5 => Message::SystemErrorUnreadable,
         84 => Message::SystemErrorNameRefused,
-        100 | 101 | 110 | 112 | 113 => Message::SystemErrorNetwork,
+        100 | 101 | 107 | 110 | 112 | 113 => Message::SystemErrorNetwork,
         _ => return None,
     })
 }

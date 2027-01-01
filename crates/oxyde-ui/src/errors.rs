@@ -164,8 +164,48 @@ pub fn path_load_message(error: &CommandError) -> Message {
         CommandError::PathNotFound(_) => Message::PathNotFound,
         CommandError::AccessDenied(_) => Message::PathAccessDenied,
         CommandError::VolumeLocked(_) => Message::PathLocked,
+        CommandError::ArchiveError(detail) => archive_load_message(detail),
+        // The path is not at fault.
+        _ if crate::format::system_error(&error.to_string())
+            == Some(Message::SystemErrorNetwork) =>
+        {
+            Message::SystemErrorNetwork
+        }
         _ => Message::PathLoadFailed,
     }
+}
+
+/// An archive that does not open: the system's refusal when there is one, else its content.
+fn archive_load_message(detail: &str) -> Message {
+    use oxyde_archive_protocol::utils::archive_listing_protocol::DIRECTORY_NOT_FOUND;
+    if detail.contains(DIRECTORY_NOT_FOUND) {
+        return Message::PathNotFound;
+    }
+    match crate::format::system_error(detail) {
+        Some(Message::SystemErrorNotFound) => Message::PathNotFound,
+        Some(message) => message,
+        // Replaced while it was read, or refused for a reason without words of ours.
+        None if detail.contains("(os error ")
+            || oxyde_core::models::error::ArchiveSourceConflict::from_message(detail) =>
+        {
+            Message::PathLoadFailed
+        }
+        None => Message::PathArchiveUnreadable,
+    }
+}
+
+/// Whether a folder already shown keeps its list when reading it again fails with `message`:
+/// for a passing reason (network drop, busy volume), not when it is gone, refused or locked.
+pub fn keeps_list(message: Message) -> bool {
+    !matches!(
+        message,
+        Message::PathNotFound
+            | Message::PathAccessDenied
+            | Message::PathAccessDeniedByServer
+            | Message::PathLocked
+            | Message::ArchivePasswordRequired
+            | Message::ArchivePasswordRejected
+    )
 }
 
 /// The system's code of a refused listing: its text is in the system's language, the code
@@ -549,6 +589,45 @@ mod tests {
             path_load_message(&CommandError::IoError("os error 3".into())),
             Message::PathLoadFailed
         );
+    }
+
+    #[test]
+    fn a_damaged_archive_is_not_told_as_a_wrong_path() {
+        let archive = |detail: &str| path_load_message(&CommandError::ArchiveError(detail.into()));
+        assert_eq!(
+            archive("invalid Zip archive: Could not find EOCD"),
+            Message::PathArchiveUnreadable
+        );
+        assert_eq!(
+            archive("Archive directory not found"),
+            Message::PathNotFound
+        );
+        assert_eq!(archive("gone (os error 2)"), Message::PathNotFound);
+        assert_eq!(archive("other (os error 9999)"), Message::PathLoadFailed);
+        let in_use = if cfg!(windows) { 32 } else { 26 };
+        assert_eq!(
+            archive(&format!("held (os error {in_use})")),
+            Message::SystemErrorInUse
+        );
+        assert_eq!(
+            archive(&oxyde_core::models::error::ArchiveSourceConflict.to_string()),
+            Message::PathLoadFailed
+        );
+    }
+
+    #[test]
+    fn a_network_out_of_reach_is_told_and_keeps_the_list_shown() {
+        let code = if cfg!(windows) { 53 } else { 112 };
+        let message =
+            path_load_message(&CommandError::IoError(format!("no path (os error {code})")));
+        assert_eq!(message, Message::SystemErrorNetwork);
+        assert!(keeps_list(message));
+        assert!(keeps_list(Message::PathLoadFailed));
+        assert!(keeps_list(Message::PathServerNoAnswer));
+        assert!(keeps_list(Message::PathArchiveUnreadable));
+        assert!(!keeps_list(Message::PathNotFound));
+        assert!(!keeps_list(Message::PathAccessDenied));
+        assert!(!keeps_list(Message::PathLocked));
     }
 
     #[test]
