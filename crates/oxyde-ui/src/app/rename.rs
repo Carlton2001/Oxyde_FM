@@ -475,6 +475,10 @@ impl OxydeApp {
                         this.follow_rename(&path_for_check, &renamed_path, cx);
                     }
                     if !current_attempt {
+                        // Left while it was renaming: the lists still show what it did.
+                        if matches!(result, Ok(Ok(()))) {
+                            this.refresh_all_tabs(cx);
+                        }
                         return;
                     }
                     let result = match result {
@@ -666,3 +670,7 @@ fn initial_selection_len(name: &str, is_dir: bool, extension: Option<&str>) -> u
 #[cfg(test)]
 #[path = "rename/tests/selection.rs"]
 mod selection_tests;
+
+#[cfg(test)]
+#[path = "rename/tests/stale.rs"]
+mod stale_tests;
