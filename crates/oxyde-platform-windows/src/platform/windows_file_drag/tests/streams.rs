@@ -201,3 +201,29 @@ fn streamed_files_are_written_to_staging_then_removed_with_it() {
     }
     panic!("staging was not removed");
 }
+
+#[test]
+fn a_stream_left_at_its_end_is_written_whole() {
+    let content = b"read from the start";
+    let stream = unsafe { SHCreateMemStream(Some(content)) }.unwrap();
+    unsafe { stream.Seek(0, STREAM_SEEK_END, None) }.unwrap();
+    let mut medium = STGMEDIUM {
+        tymed: TYMED_ISTREAM.0 as u32,
+        u: STGMEDIUM_0 {
+            pstm: std::mem::ManuallyDrop::new(Some(stream)),
+        },
+        ..Default::default()
+    };
+    let entry = Entry {
+        relative: "file".into(),
+        directory: false,
+        size: Some(content.len() as u64),
+        modified: None,
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("file");
+    let result = write_medium(&medium, &entry, &path, &mut [0; 7]);
+    unsafe { ReleaseStgMedium(&mut medium) };
+    result.unwrap();
+    assert_eq!(std::fs::read(path).unwrap(), content);
+}

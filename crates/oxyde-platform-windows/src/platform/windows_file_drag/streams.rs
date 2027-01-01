@@ -324,6 +324,10 @@ fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8
         TYMED_ISTREAM => {
             let stream = unsafe { medium.u.pstm.as_ref() }.ok_or_else(|| Error::from(E_POINTER))?;
             let mut file = create()?;
+            // A source may leave it at the end of what it wrote: the data goes from the
+            // stream's start. One that cannot move is read from where it stands.
+            let _ = unsafe { stream.Seek(0, STREAM_SEEK_SET, None) };
+            let mut written = 0_u64;
             loop {
                 let mut read = 0_u32;
                 unsafe {
@@ -338,6 +342,11 @@ fn write_medium(medium: &STGMEDIUM, entry: &Entry, path: &Path, buffer: &mut [u8
                     break;
                 }
                 file.write_all(&buffer[..read as usize]).map_err(io_error)?;
+                written += u64::from(read);
+            }
+            // The announced size may be wrong: nothing is refused for it.
+            if let Some(size) = entry.size.filter(|size| written < *size) {
+                log::warn!("Streamed drop: {written} bytes received of {size} announced");
             }
             Ok(())
         }
